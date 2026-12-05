@@ -1,0 +1,78 @@
+"""Immutable data exchanged by the worktree code-review components."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class DiffLine:
+    """One displayable unified-diff line and its old/new line numbers."""
+
+    kind: str
+    text: str
+    old_line: int | None
+    new_line: int | None
+
+
+@dataclass(frozen=True)
+class DiffFile:
+    """One changed file with display rows; deleted files have a single notice."""
+
+    path: str
+    old_path: str
+    status: str
+    lines: tuple[DiffLine, ...]
+    additions: int = 0
+    deletions: int = 0
+    binary: bool = False
+
+
+@dataclass(frozen=True)
+class WorktreeInfo:
+    """An exact linked-worktree path and its checked-out branch label."""
+
+    path: Path
+    branch: str
+
+
+@dataclass(frozen=True)
+class ReviewWorkspace:
+    """A loaded worktree diff plus the repository's linked worktrees."""
+
+    root: Path
+    branch: str
+    files: tuple[DiffFile, ...]
+    worktrees: tuple[WorktreeInfo, ...]
+    snapshot: str = ""
+
+
+@dataclass(frozen=True)
+class ReviewSession:
+    """One live tracked coding session that can be selected for review.
+
+    ``source_project_path`` retains the tracker repository identity for project
+    settings when ``project_path`` resolves to a different task worktree.
+    """
+
+    token: str
+    note_id: str
+    project_path: str
+    project_name: str
+    kind: str
+    instance_number: int
+    task_description: str
+    source_project_path: str = ""
+
+
+@dataclass(frozen=True)
+class ReviewPosition:
+    """Persisted Cursor handoff selection plus reviewed files and seen pages."""
+
+    session_token: str
+    worktree_path: str
+    file_path: str
+    line_index: int
+    reviewed_files: tuple[str, ...] = ()
+    visited_pages: tuple[tuple[str, tuple[int, ...]], ...] = ()

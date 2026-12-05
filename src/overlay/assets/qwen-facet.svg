@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">Qwen facet mark</title>
+  <desc id="desc">An original faceted diamond for local Qwen agents served by LM Studio.</desc>
+  <g fill="currentColor">
+    <path d="M32 4 L54 22 L32 60 L10 22 Z" opacity="0.35"/>
+  </g>
+  <g stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M32 4 L54 22 L32 60 L10 22 Z"/>
+    <path d="M10 22h44"/>
+    <path d="M32 4 L22 22 L32 60"/>
+    <path d="M32 4 L42 22 L32 60"/>
+  </g>
+</svg>

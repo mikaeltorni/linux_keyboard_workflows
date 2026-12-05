@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">OpenRouter compass mark</title>
+  <desc id="desc">An original routed-path mark: two endpoints joined through a central hub.</desc>
+  <g stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6 20h12l10 12h10"/>
+    <path d="M6 44h12l10-12h10"/>
+  </g>
+  <g fill="currentColor">
+    <path d="M40 20 L58 32 L40 44 Z"/>
+  </g>
+</svg>

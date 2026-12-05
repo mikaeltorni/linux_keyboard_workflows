@@ -1,0 +1,470 @@
+"""Installer component contract tests for the phrase_automation repository."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+
+def test_list_components_exposes_only_optional_features():
+    """Core setup must not be deselectable from the component menu."""
+    result = subprocess.run(
+        ["bash", "install.sh", "--list-components"],
+        check=True,
+        cwd=Path(__file__).resolve().parents[1],
+        text=True,
+        capture_output=True,
+    )
+    component_ids = [line.split("\t", 1)[0] for line in result.stdout.splitlines()]
+
+    assert component_ids == [
+        "sequence_overlay",
+        "sound_effects",
+        "kitty_overlays",
+        "notes_overlay",
+        "deadline_notifications",
+        "git_notes",
+        "notes_auto_commit",
+        "notes_auto_push",
+        "notes_auto_pull",
+        "name_transformer",
+        "api_commands",
+        "devbuild",
+        "key_logging",
+    ]
+    assert "input_permissions" not in component_ids
+    assert "user_setup" not in component_ids
+
+
+def test_readonly_configurator_flags_bypass_core_install():
+    """The nested-configurator contract flags must answer instantly and
+    read-only: the master installer probes them to expose the git_notes
+    repo-name edit field in its component menu, and any fall-through would
+    run the full core install instead."""
+    project_root = Path(__file__).resolve().parents[1]
+    configurable = subprocess.run(
+        ["bash", "install.sh", "--list-configurable-components"],
+        check=True, cwd=project_root, text=True, capture_output=True,
+    )
+    assert configurable.stdout.split() == ["deadline_notifications", "git_notes"]
+
+    values = subprocess.run(
+        ["bash", "install.sh", "--list-component-config-values"],
+        check=True, cwd=project_root, text=True, capture_output=True,
+    )
+    value_ids = [line.split("\t", 1)[0] for line in values.stdout.splitlines()]
+    assert "git_notes" in value_ids
+
+    select_configure = subprocess.run(
+        ["bash", "install.sh", "--list-select-configure-components"],
+        check=True, cwd=project_root, text=True, capture_output=True,
+    )
+    assert select_configure.stdout.split() == ["git_notes"]
+
+    unknown = subprocess.run(
+        ["bash", "install.sh", "--configure-component", "bogus_component"],
+        cwd=project_root, text=True, capture_output=True, stdin=subprocess.DEVNULL,
+    )
+    assert unknown.returncode == 2
+    assert "Installing Phrase Automation core" not in unknown.stdout
+
+
+def test_git_notes_settings_prompt_only_saves_pending_name(tmp_path):
+    """The phase-1.5 menu prompt must do no provisioning: it only validates
+    and stores the typed name; GitHub/git work happens when the selection is
+    applied (configure_git_notes), which reads pending_repo back."""
+    project_root = Path(__file__).resolve().parents[1]
+    config_file = tmp_path / "notes-git.conf"
+    script = f"""
+set -euo pipefail
+source {project_root / 'install.sh'}
+PA_NOTES_GIT_CONFIG={config_file}
+run_as_target() {{ "$@"; }}
+restart_phrase_automation_service() {{ :; }}
+python3() {{ echo "provisioning must not run at prompt time" >&2; exit 9; }}
+PHRASE_AUTOMATION_NOTES_REPO=owner/my-notes configure_git_notes_settings
+grep -qxF pending_repo=owner/my-notes "$PA_NOTES_GIT_CONFIG"
+! grep -q '^mode=git' "$PA_NOTES_GIT_CONFIG"
+test "$(git_notes_status)" = "pending: owner/my-notes"
+if PHRASE_AUTOMATION_NOTES_REPO='bad name!' configure_git_notes_settings; then exit 1; fi
+"""
+
+    subprocess.run(["bash", "-c", script], check=True, cwd=project_root)
+
+
+def test_git_notes_components_have_required_dependencies_and_configurator():
+    manifest = Path("installer/components.sh").read_text(encoding="utf-8")
+
+    assert "git_notes|Git-backed notes storage" in manifest
+    # select_configure makes SPACE-toggling git_notes open the repo-name
+    # prompt immediately in every component menu.
+    assert "|Notes|notes_overlay|configure_git_notes_settings|git_notes_status|select_configure" in manifest
+    assert "notes_auto_commit" in manifest and "uninstall_notes_auto_commit|Notes|git_notes" in manifest
+    assert "notes_auto_push" in manifest and "uninstall_notes_auto_push|Notes|git_notes,notes_auto_commit" in manifest
+    assert "notes_auto_pull" in manifest and "uninstall_notes_auto_pull|Notes|git_notes" in manifest
+
+
+def test_notes_auto_push_is_selected_by_default():
+    """New notes installations select auto-push while existing state is separate."""
+    manifest = Path("installer/components.sh").read_text(encoding="utf-8")
+
+    assert "notes_auto_push|Automatically push notes commits|on|" in manifest
+
+
+def test_deadline_notification_component_is_default_on_and_configurable():
+    manifest = Path("installer/components.sh").read_text(encoding="utf-8")
+    installer = Path("install.sh").read_text(encoding="utf-8")
+
+    assert "deadline_notifications|Deadline notification overlay|on" in manifest
+    assert "configure_deadline_notification_settings" in manifest
+    assert "deadline_notification_status" in manifest
+    assert "PHRASE_AUTOMATION_NOTIFICATION_RGB" in installer
+    assert "PHRASE_AUTOMATION_NOTIFICATION_CORNER" in installer
+    assert 'install_apt_packages "deadline notification sound" ffmpeg yaru-theme-sound' in installer
+
+
+def test_notes_overlay_installs_git_and_reports_review_integrations():
+    """A clean notes/review install must not assume local Git/Cursor/Qwen tools."""
+    installer = Path("install.sh").read_text(encoding="utf-8")
+    body = installer.split("configure_notes_overlay()", 1)[1].split("\n}", 1)[0]
+
+    assert 'install_apt_packages "worktree code review" git' in body
+    assert "command -v cursor" in body
+    assert "command -v kitty-terminal-description" in body
+    assert "fail closed" in body
+    assert "Goal refinement" in body
+
+
+def test_installer_displays_git_notes_privacy_warning():
+    installer = Path("install.sh").read_text(encoding="utf-8")
+
+    assert "Git-backed notes can push the text of your notes" in installer
+    assert "\\033[31m" in installer
+
+
+def test_key_logging_component_is_explicitly_opt_in_with_security_warning():
+    """Sensitive key-event logging must never be selected by default."""
+    manifest = Path("installer/components.sh").read_text(encoding="utf-8")
+    installer = Path("install.sh").read_text(encoding="utf-8")
+
+    assert "key_logging|Developer key-event logging" in manifest
+    assert "|off|configure_key_logging|detect_key_logging|uninstall_key_logging" in manifest
+    assert "KEY LOGGING SECURITY WARNING" in installer
+    assert "developer purposes only" in installer
+    assert "keys and typed sequence content" in installer
+    assert "stored only on this machine" in installer
+    assert "turn it off when debugging is complete" in installer
+    assert "ENABLE KEY LOGGING" in installer
+
+
+def test_notes_overlay_installer_provisions_vscode_cli():
+    installer = Path("install.sh").read_text(encoding="utf-8")
+    vscode_lib = Path("lib/vscode_install.sh").read_text(encoding="utf-8")
+
+    assert "source \"$PROJECT_DIR/lib/vscode_install.sh\"" in installer
+    assert "install_vscode_for_notes" in installer
+    assert "detect_vscode_code" in vscode_lib
+    assert "code.visualstudio.com" in vscode_lib
+
+
+def test_devbuild_component_records_an_idempotent_runtime_flag(tmp_path):
+    """Selecting devbuild must enable §d without installing unrelated state."""
+    project_root = Path(__file__).resolve().parents[1]
+    flags_file = tmp_path / "config" / "enabled_features"
+    script = f"""
+set -euo pipefail
+source {project_root / 'install.sh'}
+PA_FEATURE_FLAGS_DIR={flags_file.parent}
+PA_FEATURE_FLAGS_FILE={flags_file}
+run_as_target() {{ "$@"; }}
+install_overlay_packages() {{ :; }}
+_isc_mark_installed() {{ :; }}
+dpkg() {{ return 0; }}
+configure_devbuild
+configure_devbuild
+test "$(grep -cxF devbuild "$PA_FEATURE_FLAGS_FILE")" -eq 1
+detect_devbuild
+uninstall_devbuild
+! detect_devbuild
+"""
+
+    subprocess.run(["bash", "-c", script], check=True, cwd=project_root)
+
+
+def test_key_logging_can_be_enabled_and_disabled_through_component_cli(tmp_path):
+    """The shared component CLI should persist both states and restart the service."""
+    project_root = Path(__file__).resolve().parents[1]
+    config_file = tmp_path / "config" / "key-logging.conf"
+    restart_log = tmp_path / "restarts"
+    script = f"""
+set -euo pipefail
+export XDG_STATE_HOME={tmp_path / 'state'}
+source {project_root / 'install.sh'}
+PA_KEY_LOGGING_CONFIG={config_file}
+run_as_target() {{ "$@"; }}
+restart_phrase_automation_service() {{ printf '%s\\n' restart >> {restart_log}; }}
+run_optional_components --select key_logging
+grep -qxF enabled=true "$PA_KEY_LOGGING_CONFIG"
+component_main --uninstall key_logging
+grep -qxF enabled=false "$PA_KEY_LOGGING_CONFIG"
+test "$(wc -l < {restart_log})" -eq 2
+"""
+
+    subprocess.run(["bash", "-c", script], check=True, cwd=project_root)
+
+
+def test_key_logging_rejects_unconfirmed_noninteractive_enable(tmp_path):
+    """Broad unattended selections must not silently opt into key logging."""
+    project_root = Path(__file__).resolve().parents[1]
+    config_file = tmp_path / "config" / "key-logging.conf"
+    script = f"""
+set -euo pipefail
+source {project_root / 'install.sh'}
+PA_KEY_LOGGING_CONFIG={config_file}
+run_as_target() {{ "$@"; }}
+restart_phrase_automation_service() {{ :; }}
+if configure_key_logging; then
+  exit 1
+fi
+test ! -e "$PA_KEY_LOGGING_CONFIG"
+"""
+
+    subprocess.run(["bash", "-c", script], check=True, cwd=project_root)
+
+
+def test_sync_feature_flags_without_receipts_keeps_existing_selection(tmp_path):
+    """A receipt-less run must not blank-truncate the enabled-features file.
+
+    An empty file disables every feature (unlike a missing file, which enables
+    all), so a machine set up before receipt tracking must keep its selection.
+    """
+    project_root = Path(__file__).resolve().parents[1]
+    flags_file = tmp_path / "config" / "enabled_features"
+    flags_file.parent.mkdir(parents=True)
+    flags_file.write_text("notes_overlay\nsequence_overlay\n", encoding="utf-8")
+    receipts = tmp_path / "receipts"
+    receipts.mkdir()
+    script = f"""
+set -euo pipefail
+source {project_root / 'install.sh'}
+PA_FEATURE_FLAGS_DIR={flags_file.parent}
+PA_FEATURE_FLAGS_FILE={flags_file}
+run_as_target() {{ "$@"; }}
+_isc_receipt_dir() {{ printf '%s\\n' {receipts}; }}
+sync_feature_flags
+grep -qxF notes_overlay "$PA_FEATURE_FLAGS_FILE"
+grep -qxF sequence_overlay "$PA_FEATURE_FLAGS_FILE"
+touch {receipts}/notes_overlay
+sync_feature_flags
+grep -qxF notes_overlay "$PA_FEATURE_FLAGS_FILE"
+! grep -qxF sequence_overlay "$PA_FEATURE_FLAGS_FILE"
+"""
+
+    subprocess.run(["bash", "-c", script], check=True, cwd=project_root)
+
+
+def test_sync_feature_flags_on_a_fresh_machine_starts_from_nothing_enabled(tmp_path):
+    """A fresh machine has no receipts *and* no flags file.
+
+    The missing-file default means "every feature enabled", so leaving it
+    absent makes a blank or partial install advertise optional features the
+    user never installed and the runtime then calls helpers that do not exist.
+    The receipt-less guard must therefore only protect an existing selection.
+    """
+    project_root = Path(__file__).resolve().parents[1]
+    flags_file = tmp_path / "config" / "enabled_features"
+    receipts = tmp_path / "receipts"
+    receipts.mkdir()
+    script = f"""
+set -euo pipefail
+source {project_root / 'install.sh'}
+PA_FEATURE_FLAGS_DIR={flags_file.parent}
+PA_FEATURE_FLAGS_FILE={flags_file}
+run_as_target() {{ "$@"; }}
+_isc_receipt_dir() {{ printf '%s\\n' {receipts}; }}
+sync_feature_flags
+test -f "$PA_FEATURE_FLAGS_FILE"
+! test -s "$PA_FEATURE_FLAGS_FILE"
+record_feature notes_overlay
+grep -qxF notes_overlay "$PA_FEATURE_FLAGS_FILE"
+! grep -qxF sound_effects "$PA_FEATURE_FLAGS_FILE"
+"""
+
+    subprocess.run(["bash", "-c", script], check=True, cwd=project_root)
+
+
+def test_installer_runs_core_before_optional_dispatch():
+    """Keep accepted core setup ahead of the shared optional plan.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print('parameters=none')
+    installer = Path("install.sh").read_text(encoding="utf-8")
+    main = installer.split('main() {', 1)[1]
+    assert main.index('isc_plan_install') < main.index('configure_core_setup')
+    assert main.index('configure_core_setup') < main.index('apply_optional_plan')
+    assert 'sync_feature_flags' in installer.split('apply_optional_plan() {', 1)[1].split('\n}', 1)[0]
+    print(None)
+
+
+def test_blank_default_install_skips_unsatisfiable_optional_components():
+    """A fresh `--default` run must complete successfully.
+
+    `notes_auto_push` is default-on but requires the default-off `git_notes`
+    and `notes_auto_commit`. On a blank machine that requirement can never be
+    met, and the shared framework must auto-skip the dependent rather than
+    mark the run failed — a non-zero return here aborts `main()` under
+    `set -euo pipefail` before `report_sudo_required`, so the user never sees
+    the manual follow-up steps. This pins the guarantee end to end against the
+    real manifest with every component installer stubbed out.
+    """
+    project_root = Path(__file__).resolve().parents[1]
+    harness = """
+    set -uo pipefail
+    source ./install.sh
+    _isc_is_installed() { return 1; }        # simulate a fresh machine
+    _isc_mark_installed() { :; }
+    isc_mark_installed() { :; }
+    INSTALLED=()
+    for entry in "${ISC_COMPONENTS[@]}"; do
+      IFS='|' read -r id _desc _def cfg _rest <<<"$entry"
+      eval "${cfg}() { INSTALLED+=(\\"${id}\\"); }"
+    done
+    _isc_run_selected "$(_isc_default_ids)"
+    echo "RC=$?"
+    printf 'INSTALLED=%s\\n' "${INSTALLED[*]:-}"
+    """
+    result = subprocess.run(
+        ["bash", "-c", harness],
+        cwd=project_root, text=True, capture_output=True,
+    )
+    assert "RC=0" in result.stdout, result.stdout + result.stderr
+
+    installed = next(
+        line.split("=", 1)[1].split()
+        for line in result.stdout.splitlines()
+        if line.startswith("INSTALLED=")
+    )
+    # The unsatisfiable dependent is skipped ...
+    assert "notes_auto_push" not in installed
+    assert "git_notes" not in installed
+    # ... while every self-contained default still installs.
+    for component in ("sequence_overlay", "notes_overlay", "name_transformer"):
+        assert component in installed
+
+
+def test_core_setup_checks_acc_before_input_packages_or_services(tmp_path):
+    """Check core-only installation using the real ACC import preflight.
+    Parameters: tmp_path - isolated target home and simulated ACC installation.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    root = Path(__file__).resolve().parents[1]
+    script = """
+    source ./install.sh
+    export AGENT_COMMAND_CENTER_DIR="$1/missing-source-checkout"
+    # Preserve the installer invocation while substituting external effects.
+    target_home="$1"
+    run_as_target() { env HOME="$target_home" "$@"; }
+    remove_legacy_speech_to_text_state() { echo migration; }
+    configure_input_permissions() { echo permissions; }
+    configure_user_setup() { echo service; }
+    sync_feature_flags() { echo flags; }
+    if isc_route_readonly_args --select ""; then exit $?; fi
+    main --select ""
+    """
+    command = ["bash", "-c", script, "_", str(tmp_path)]
+    missing = subprocess.run(command, cwd=root, text=True, capture_output=True)
+    assert missing.returncode == 1
+    assert "Install Agent Command Center before Phrase Automation" in missing.stderr
+    effects = {"migration", "permissions", "service", "flags"}
+    assert effects.isdisjoint(missing.stdout.splitlines()), missing.stdout
+
+    installed_module = tmp_path / ".local/bin/worktree_behind.py"
+    installed_module.parent.mkdir(parents=True)
+    installed_module.write_text("compute_behind_count = object()\nWorktreeBehindCache = object()\n")
+    installed = subprocess.run(command, cwd=root, text=True, capture_output=True)
+    assert installed.returncode == 0, installed.stderr
+    assert [line for line in installed.stdout.splitlines() if line in effects] == [
+        "migration", "permissions", "service", "flags",
+    ]
+    print(None)
+
+
+def test_overlay_installer_includes_cairo_signal_support_without_installing_packages(tmp_path):
+    """Clean installs provide the Cairo context required by GTK draw callbacks."""
+    project_root = Path(__file__).resolve().parents[1]
+    script = f"""
+set -euo pipefail
+source '{project_root / 'install.sh'}'
+install_apt_packages() {{ printf '%s\n' "$@"; }}
+install_overlay_packages 'test overlay'
+"""
+    result = subprocess.run(["bash", "-c", script], cwd=project_root,
+                            check=True, text=True, capture_output=True)
+    assert "python3-gi-cairo" in result.stdout.splitlines()
+    assert "gir1.2-gtk-3.0" in result.stdout.splitlines()
+
+
+def test_kitty_component_provisions_clipboard_clone_dependencies_idempotently(tmp_path):
+    """Exercise the selected Kitty component with isolated user files and stub packages.
+
+    Parameters: tmp_path - clean home and package log directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    script = """
+source ./install.sh
+TARGET_HOME="$1"
+PA_FEATURE_FLAGS_DIR="$TARGET_HOME/.config/phrase-automation"
+PA_FEATURE_FLAGS_FILE="$PA_FEATURE_FLAGS_DIR/enabled_features"
+run_as_target() { "$@"; }
+_isc_mark_installed() { :; }
+install_overlay_packages() { :; }
+install_apt_packages() { shift; printf '%s\\n' "$@"; }
+configure_kitty_overlays
+configure_kitty_overlays
+"""
+    result = subprocess.run(
+        ["bash", "-c", script, "test-installer", str(tmp_path)],
+        cwd=Path(__file__).resolve().parents[1],
+        check=True, capture_output=True, text=True,
+    )
+    for package in ("kitty", "git", "wl-clipboard", "xclip"):
+        assert result.stdout.splitlines().count(package) == 2, package
+    assert (tmp_path / ".config/phrase-automation/enabled_features").read_text() == "kitty_overlays\n"
+    print(None)
+
+
+def test_notes_component_provisions_job_indicator_dependencies(tmp_path):
+    """Exercise notes dependency setup twice against a clean temporary home.
+
+    Parameters: tmp_path - isolated user configuration directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    source = (Path(__file__).resolve().parents[1] / "install.sh").read_text()
+    body = source.split("configure_notes_overlay() {", 1)[1].split("\n}", 1)[0]
+    script = """
+set -euo pipefail
+TARGET_HOME="$1"
+msg() { :; }
+install_overlay_packages() { :; }
+configure_notes_workspaces() { :; }
+install_apt_packages() { shift; printf '%s\\n' "$@"; }
+run_as_target() { "$@"; }
+register_pa_feature() { :; }
+configure_notes_overlay() {
+""" + body.partition('  # Ctrl+E')[0] + """
+}
+configure_notes_overlay
+configure_notes_overlay
+"""
+    result = subprocess.run(
+        ["bash", "-c", script, "test-installer", str(tmp_path)],
+        check=True, text=True, capture_output=True,
+    )
+    for package in ("gir1.2-ayatanaappindicator3-0.1", "gnome-shell-extension-appindicator"):
+        assert result.stdout.splitlines().count(package) == 2, package
+    print(None)

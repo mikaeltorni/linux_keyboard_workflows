@@ -1,0 +1,2964 @@
+"""Nonblocking keyboard controller for worktree code review.
+
+Git, Cursor, OpenRouter, commit operations, state I/O, and overlay transport
+are submitted to workers. The grabbed evdev thread only updates small in-memory
+selections.
+"""
+
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass, replace
+from functools import partial
+import re
+import subprocess
+import threading
+from pathlib import Path
+from typing import Callable
+
+from evdev import ecodes
+
+from ..notes.project_unpushed import (
+    UnpushedPushCandidate, build_unpushed_push_plan,
+    compute_unpushed_count, push_unpushed_repos,
+)
+from ..notes.job_panel import JobCoordinator
+from ..notes.job_queue import KIND_TASK_COMPLETE, KIND_REPO_PUSH
+from ..notes.xrandr_current import cached_monitor_geometry, xrandr_current_argv
+from ..overlay.notes_display import (
+    REVIEW_ADDED_ROW_MARKER,
+    REVIEW_CONTEXT_ROW_MARKER,
+    REVIEW_HUNK_ROW_MARKER,
+    REVIEW_REMOVED_ROW_MARKER,
+    format_review_map_text,
+)
+from .commit_message import OpenRouterCommitMessageGenerator
+from .models import (
+    DiffFile,
+    DiffLine,
+    ReviewPosition,
+    ReviewSession,
+    ReviewWorkspace,
+    WorktreeInfo,
+)
+from .repository import CompletionReviewUnavailableError, GitReviewRepository, WorktreeChangedError
+from .sessions import match_note_ids_for_agent_title, match_sessions_for_title
+from .state import ReviewStateStore
+
+# A dark aubergine visually separates code review from the blue notes overlay
+# while preserving high contrast for white headers and colored diff rows.
+CODE_REVIEW_OVERLAY_COLOR = "rgba(66, 45, 92, 0.96)"
+# Darkened green for the F4 vibe "send to done" confirm (readable white text;
+# matches the done-toast family without a bright neon fill).
+VIBE_COMPLETE_OVERLAY_COLOR = "rgba(22, 110, 55, 0.94)"
+# Darkened amber for the §+Backspace "move to archive" confirm: clearly not
+# the green completion, without the red reserved for destructive deletes.
+VIBE_ARCHIVE_OVERLAY_COLOR = "rgba(140, 92, 16, 0.94)"
+# Darkened red reserved for the §+Delete warning: the only window-scoped action
+# that destroys the note instead of moving it somewhere it can be found again.
+VIBE_DELETE_OVERLAY_COLOR = "rgba(140, 26, 26, 0.94)"
+# The notes overlay's own blue for §+Home: the task simply returns to the todo
+# list it came from, so the card reads as a move rather than an ending.
+VIBE_TODO_OVERLAY_COLOR = "rgba(24, 62, 126, 0.94)"
+# Keep the completed F4 result visible long enough to read, then close it
+# without making the user dismiss the review window manually.
+VIBE_COMPLETE_RESULT_HIDE_SECONDS = 5.0
+
+# Window-scoped actions on the in-progress note linked to the focused kitty
+# console. Each is confirmed on the window itself before it runs, because every
+# one of them also kills the task's ACC tmux session and closes its window.
+WINDOW_ACTION_COMPLETE = "complete"
+WINDOW_ACTION_ARCHIVE = "archive"
+WINDOW_ACTION_DELETE = "delete"
+WINDOW_ACTION_TODO = "todo"
+
+
+@dataclass(frozen=True)
+class WindowNoteActionSpec:
+    """Confirm-card chrome and wording for one window-scoped note action.
+
+    Attributes:
+        color: Overlay background for the confirm, progress, and result frames.
+        prompt: Confirm question; formatted with ``display``.
+        progress: In-flight message; formatted with ``display``.
+        success: Result headline for moved notes; formatted with ``display``.
+        failure: Result headline when nothing moved; formatted with ``display``.
+        allows_push: Whether the ``P`` side-push control applies to this action.
+    """
+
+    color: str
+    prompt: str
+    progress: str
+    success: str
+    failure: str
+    allows_push: bool
+
+
+WINDOW_NOTE_ACTION_SPECS: dict[str, WindowNoteActionSpec] = {
+    WINDOW_ACTION_COMPLETE: WindowNoteActionSpec(
+        color=VIBE_COMPLETE_OVERLAY_COLOR,
+        prompt="Send “{display}” to done?",
+        progress="Moving “{display}” to Done…",
+        success="✓ Moved “{display}” to Done",
+        failure="Could not complete “{display}”.",
+        allows_push=True,
+    ),
+    WINDOW_ACTION_ARCHIVE: WindowNoteActionSpec(
+        color=VIBE_ARCHIVE_OVERLAY_COLOR,
+        prompt="Move “{display}” to the archive?",
+        progress="Archiving “{display}”…",
+        success="✓ Archived “{display}”",
+        failure="Could not archive “{display}”.",
+        allows_push=False,
+    ),
+    WINDOW_ACTION_DELETE: WindowNoteActionSpec(
+        color=VIBE_DELETE_OVERLAY_COLOR,
+        prompt=(
+            "⚠ Delete “{display}” permanently?\n"
+            "It is not archived — only the notes backup can recover it."
+        ),
+        progress="Deleting “{display}”…",
+        success="✓ Deleted “{display}”",
+        failure="Could not delete “{display}”.",
+        allows_push=False,
+    ),
+    WINDOW_ACTION_TODO: WindowNoteActionSpec(
+        color=VIBE_TODO_OVERLAY_COLOR,
+        prompt="Move “{display}” back to the todo list?",
+        progress="Moving “{display}” back to todo…",
+        success="✓ Moved “{display}” back to the todo list",
+        failure="Could not move “{display}” back to todo.",
+        allows_push=False,
+    ),
+}
+# Fallback/floor when the screen height is unknown (probe pending or headless).
+MAX_VISIBLE_DIFF_ROWS = 24
+# Estimated vertical advance of one overlay monospace row in pixels, including
+# label padding, at the default overlay font. Deliberately slightly generous so
+# a derived budget never overflows the monitor.
+DIFF_ROW_PIXELS = 22
+# Rows reserved for non-diff chrome: header, task description, worktree scope,
+# branch/path, file summary, more-lines counters, footer hints, and margins.
+REVIEW_CHROME_ROWS = 11
+# Lines skipped per Ctrl+↑/↓ press or Ctrl+wheel notch while browsing a diff.
+FAST_SCROLL_LINES = 10
+# Monospace column budgets for the full-height diff and its right-side map.
+# Together they stay within a 1920px monitor at the overlay's default font;
+# larger monitors retain generous unused margin instead of stretching code.
+REVIEW_DIFF_COLUMN_CHARS = 140
+REVIEW_MAP_COLUMN_CHARS = 64
+REVIEW_WORKTREE_INDICATOR_WIDTH = 112
+RouteDecision = tuple[bool, None, None]
+
+
+def visible_diff_rows_for_height(screen_height_px: int | None) -> int:
+    """Return the diff row budget that fills the screen without overflowing.
+
+    Args:
+        screen_height_px: Root desktop height in pixels, or ``None`` when the
+            probe has not completed (or failed, e.g. headless test runs).
+
+    Returns:
+        Row count derived from the screen height, never below the legacy
+        :data:`MAX_VISIBLE_DIFF_ROWS` fallback so small or unknown screens keep
+        the previous behavior.
+    """
+    if not screen_height_px or screen_height_px <= 0:
+        return MAX_VISIBLE_DIFF_ROWS
+    rows = screen_height_px // DIFF_ROW_PIXELS - REVIEW_CHROME_ROWS
+    return max(rows, MAX_VISIBLE_DIFF_ROWS)
+
+
+def probe_screen_height_px(logger=None) -> int | None:
+    """Return the primary overlay monitor height in pixels, or ``None``.
+
+    Read cached output geometry, preferring the primary output and falling
+    back to the first active output. Avoid the root desktop bounding box and
+    hardware-probing monitor-enumeration requests. Failure uses the fixed budget.
+
+    Args:
+        logger: Optional centralized project logger for query failures.
+    """
+    try:
+        output = subprocess.run(
+            xrandr_current_argv("--query"),
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+            check=True,
+        ).stdout
+        geometry = cached_monitor_geometry(output or "", fallback=True)
+        return geometry[3] if geometry else None
+    except (OSError, subprocess.SubprocessError) as error:
+        if logger is not None:
+            logger.warn("code_review/controller.py:screen_height_probe_failed", error=str(error))
+        return None
+
+
+def _session_vibe_keys(session: ReviewSession) -> set[str]:
+    """Return lower-cased comparison keys linking a session to a project.
+
+    Covers the project display name, its full repository path, and the path's
+    final directory component, including the original tracker repository before
+    worktree resolution. Humanized tracker names need not match Notes names.
+    """
+    keys: set[str] = set()
+    for raw in (session.project_name, session.project_path, session.source_project_path):
+        text = (raw or "").strip()
+        if not text:
+            continue
+        keys.add(text.casefold())
+        if "/" in text:
+            keys.add(text.rsplit("/", 1)[-1].casefold())
+    return keys
+
+
+def _classify_vibe(
+    sessions: list[ReviewSession],
+    vibe_project_names: set[str],
+) -> tuple[list[ReviewSession], list[ReviewSession]]:
+    """Split sessions into vibe-mode and non-vibe groups by project match.
+
+    A session is vibe-mode when any of its name/path/tail keys matches a project
+    tagged with vibe mode. The two lists preserve the caller's input ordering;
+    the non-vibe list comes first so normal review work is unaffected when
+    nothing is tagged.
+
+    Args:
+        sessions: Live review sessions to classify.
+        vibe_project_names: Lower-cased vibe project names and path tails.
+
+    Returns:
+        ``(vibe_sessions, normal_sessions)`` in the original relative order.
+    """
+    vibe: list[ReviewSession] = []
+    normal: list[ReviewSession] = []
+    for session in sessions:
+        if _session_vibe_keys(session) & vibe_project_names:
+            vibe.append(session)
+        else:
+            normal.append(session)
+    return vibe, normal
+
+
+class CodeReviewController:
+    """Drive session/worktree/file review and asynchronous acceptance."""
+
+    def __init__(
+        self,
+        *,
+        overlay,
+        session_provider: Callable[[], list[ReviewSession]] | None = None,
+        repository: GitReviewRepository | None = None,
+        state_store: ReviewStateStore | None = None,
+        commit_message_generator: OpenRouterCommitMessageGenerator | None = None,
+        cursor_launcher: Callable[[Path, int], object] | None = None,
+        complete_note: Callable[[str], object] | None = None,
+        archive_note: Callable[[str], object] | None = None,
+        delete_note: Callable[[str], object] | None = None,
+        todo_note: Callable[[str], object] | None = None,
+        job_coordinator: JobCoordinator | None = None,
+        submit: Callable[[Callable[[], None]], object] | None = None,
+        vibe_project_provider: Callable[[], set[str]] | None = None,
+        resolve_note_ids_for_title: Callable[[str], list[str]] | None = None,
+        focused_window_center_provider: Callable[[], tuple[int, int] | None]
+        | None = None,
+        logger=None,
+    ):
+        """Initialize review collaborators and empty UI state.
+
+        Args:
+            overlay: Shared overlay controller.
+            session_provider: Cached, I/O-free live session snapshot provider.
+            repository: Git worktree/diff service used only on workers.
+            state_store: Persistent Cursor handoff position store.
+            commit_message_generator: Shared OpenRouter/Qwen CLI adapter.
+            cursor_launcher: Non-waiting ``(path, line)`` editor launcher.
+            complete_note: Callback moving a linked in-progress note to done.
+            archive_note: Callback moving a linked in-progress note into the
+                used-notes archive. ``None`` leaves § + Backspace inert
+                instead of silently falling back to completion.
+            delete_note: Callback permanently removing a linked in-progress
+                note. ``None`` leaves § + Delete inert.
+            todo_note: Callback moving a linked in-progress note back to the
+                todo list. ``None`` leaves § + Home on its browse-list opener.
+            job_coordinator: Shared corner-panel queue for confirmed completion.
+                Without it, standalone consumers retain their inline result UI.
+            submit: Optional worker scheduler; defaults to a daemon thread.
+            vibe_project_provider: Optional callable returning the current set of
+                lower-cased vibe-mode project names (and repo path tails). When
+                provided, :meth:`open` refreshes the filter from live notes data
+                so toggling vibe mode in the projects submenu takes effect on the
+                next § + Right without a restart.
+            resolve_note_ids_for_title: Optional lookup from a focused kitty
+                window title to in-progress note ids (via ``agent_task``). Fills
+                the gap when tracker sessions lack ``phrase_automation_note_id``.
+            focused_window_center_provider: Optional ``(x, y)`` centre of the
+                focused kitty window for the green vibe confirm placement.
+            logger: Central project logger.
+        """
+        self.overlay = overlay
+        self.session_provider = session_provider or (lambda: [])
+        self.repository = repository or GitReviewRepository()
+        self.state_store = state_store or ReviewStateStore()
+        self.commit_message_generator = commit_message_generator or OpenRouterCommitMessageGenerator()
+        self.cursor_launcher = cursor_launcher or (lambda _path, _line: None)
+        self.complete_note = complete_note or (lambda _note_id: None)
+        # Optional on purpose: an unconfigured archive must report itself
+        # rather than route § + Backspace into a different destination.
+        self.archive_note = archive_note
+        self.delete_note = delete_note
+        self.todo_note = todo_note
+        self.job_coordinator = job_coordinator
+        self._completion_jobs: set[str] = set()
+        self._completion_without_review = False
+        self._vibe_push_session: ReviewSession | None = None
+        self.submit = submit
+        self.logger = logger
+        # Lower-cased names (and path tails) of projects tagged with vibe mode.
+        # Sessions whose project matches one of these are skipped by the § + Right
+        # review unless the user holds Ctrl to force a review. Matches are
+        # case-insensitive and tolerate both the project display name and the
+        # basename of its repository path.
+        self.vibe_project_names: set[str] = set()
+        self._vibe_project_provider = vibe_project_provider
+        self.resolve_note_ids_for_title = resolve_note_ids_for_title
+        self.focused_window_center_provider = focused_window_center_provider
+        self._included_vibe = False
+        self.active = False
+        self.loading = False
+        self.accepting = False
+        self.sessions: list[ReviewSession] = []
+        self.session_index = 0
+        self.workspace: ReviewWorkspace | None = None
+        self.worktree_index = 0
+        self.file_index = 0
+        self.line_index = 0
+        self.reviewed_files: set[str] = set()
+        # Zero-based pages that were actually displayed for each file. Kept
+        # separate from ``reviewed_files`` because a file earns its check only
+        # after all of its pages have been seen and the user presses Right.
+        self.visited_pages: dict[str, set[int]] = {}
+        self._review_notice = ""
+        self.confirm_accept = False
+        # Scoped opens (F4 on a focused kitty window, Right from the notes
+        # menu) ask before moving the linked feature to Done because completing
+        # it also tears down the session's tmux window. The plain § + Right
+        # review keeps its established auto-complete behavior.
+        self._confirm_completion = False
+        self._completion_review = False
+        self._completion_on_close: Callable[[], object] | None = None
+        # ``(note_id, commit, subject, result_label)`` awaits Done confirmation.
+        self.pending_completion: tuple[str, str, str, str] | None = None
+        # F4 vibe path: note ids awaiting the green "send to done" confirm.
+        self.pending_vibe_complete: tuple[str, ...] | None = None
+        # Which window-scoped action the pending confirm will run.
+        self._window_action = WINDOW_ACTION_COMPLETE
+        # Public-push review state. The notes menu supplies nonblocking
+        # callbacks so this controller owns diff navigation while the notes
+        # controller owns queueing and result reporting.
+        self._push_review = False
+        self._push_candidate: UnpushedPushCandidate | None = None
+        self._push_on_project: Callable[[UnpushedPushCandidate], object] | None = None
+        self._push_on_reviewed: Callable[[UnpushedPushCandidate], object] | None = None
+        self._push_on_close: Callable[[], object] | None = None
+        self._push_review_notified = False
+        self._vibe_confirm_display_title = ""
+        # Absolute screen centre used for the green vibe confirm (focused kitty).
+        self._vibe_confirm_center: tuple[int, int] | None = None
+        # True while the green single-window confirm/result UI is up. The
+        # confirmation blocks review navigation; the result is input-passive.
+        self._vibe_confirm_ui = False
+        # Timer for the completed F4 result card; only that terminal result
+        # auto-closes, while the confirmation remains user-controlled.
+        self._vibe_result_timer: threading.Timer | None = None
+        # True only while the completed result card is visible. The router uses
+        # this state to forward all input while the card waits to disappear.
+        self._vibe_result_visible = False
+        self.message = ""
+        self._generation = 0
+        self._lock = threading.RLock()
+        self.preparing_open = False
+        self._open_request: tuple[int, Callable[[], Callable[[int], RouteDecision]]] | None = None
+        self._open_worker_running = False
+        self._presentation_generation = 0
+        self._presentation_lock = threading.Lock()
+        # Runtime presentation uses one permanent worker and a coalescing
+        # in-memory queue. Held-key autorepeat can otherwise create hundreds of
+        # daemon threads, each waiting to paint a frame that is already stale.
+        # Tests that inject ``submit`` keep their deterministic inline path.
+        self._presentation_condition = threading.Condition()
+        self._presentation_queue: deque[tuple[Callable[[], None], bool]] = deque()
+        self._presentation_worker: threading.Thread | None = None
+        if self.submit is None:
+            self._presentation_worker = threading.Thread(
+                target=self._presentation_loop,
+                name="phrase-automation-review-overlay",
+                daemon=True,
+            )
+            self._presentation_worker.start()
+        # Whether the review overlay window is currently shown; lets ``work``
+        # in :meth:`_present` update text in place instead of re-showing the
+        # window (which blanks it and reads as flashing) on every repaint.
+        self._overlay_presented = False
+        # Screen height cached off-thread so ``_render`` (hotkey thread) never
+        # blocks on the xrandr subprocess; until the probe lands the row budget
+        # falls back to :data:`MAX_VISIBLE_DIFF_ROWS`.
+        self._screen_height_px: int | None = None
+        threading.Thread(
+            target=self._probe_screen_height,
+            name="phrase-automation-review-screen-probe",
+            daemon=True,
+        ).start()
+
+    def _probe_screen_height(self) -> None:
+        """Cache the desktop height for the fullscreen diff row budget."""
+        height = probe_screen_height_px(logger=self.logger)
+        with self._lock:
+            self._screen_height_px = height
+        self._log("screen_height_probed", height=height)
+
+    def _visible_diff_rows(self) -> int:
+        """Return the current diff row budget for the overlay window."""
+        rows = visible_diff_rows_for_height(self._screen_height_px)
+        if self.workspace is None:
+            return rows
+        indicator_rows = len(self._review_worktree_indicator())
+        extra_rows = max(indicator_rows - 1, 0)
+        return max(rows - extra_rows, 1)
+
+    def set_session_provider(self, provider: Callable[[], list[ReviewSession]]) -> None:
+        """Replace the cached live-session provider after monitor wiring."""
+        self.session_provider = provider
+
+    def _queue_open(
+        self, prepare: Callable[[], Callable[[int], RouteDecision]],
+        *, on_close: Callable[[], object] | None = None,
+    ) -> RouteDecision:
+        """Queue the latest review preparation without waiting for its data.
+
+        Parameters: self - review controller; prepare - worker operation returning
+            an in-memory state update; on_close - optional underlying view restoration.
+        Returns: a decision swallowing the review shortcut.
+        """
+        print(f"self={object.__repr__(self)} prepare={prepare} on_close={on_close}")
+        with self._lock:
+            self._cancel_vibe_result_timer()
+            self._generation += 1
+            self._open_request = (self._generation, prepare)
+            self.preparing_open = True
+            self.active = True
+            self.loading = True
+            self._push_review = False
+            self._completion_on_close = on_close
+            start_worker = not self._open_worker_running
+            self._open_worker_running = True
+        if start_worker:
+            self._submit(self._prepare_open_requests, name="phrase-automation-review-open")
+        result = (False, None, None)
+        print(result)
+        return result
+
+    def _prepare_open_requests(self) -> None:
+        """Resolve current review requests and ignore cancelled or older ones.
+
+        Parameters: self - review controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        while True:
+            with self._lock:
+                request = self._open_request
+                self._open_request = None
+                if request is None:
+                    self._open_worker_running = False
+                    break
+            generation, prepare = request
+            try:
+                # The providers can wait on another Notes process or the X server.
+                # They must run without the controller lock held.
+                prepare()(generation)
+            except Exception as error:
+                self._log("prepare_open_failed", error=type(error).__name__, level="warn")
+                self._open_scoped(
+                    generation, sessions=[], origin="prepare_failed",
+                    empty_message="Could not load the review. Press Esc to close.",
+                    on_close=self._completion_on_close,
+                )
+        print(None)
+
+    def _read_vibe_project_names(self) -> set[str]:
+        """Read current project flags off the input thread.
+
+        Parameters: self - review controller.
+        Returns: refreshed names or the last known set if the provider fails.
+        """
+        print(f"self={object.__repr__(self)}")
+        result = self.vibe_project_names
+        if self._vibe_project_provider is not None:
+            try:
+                refreshed = self._vibe_project_provider()
+                if isinstance(refreshed, (set, frozenset, list, tuple)):
+                    result = {str(item).casefold() for item in refreshed}
+            except Exception:  # pragma: no cover - best-effort live refresh
+                pass
+        print(result)
+        return result
+
+    def open(self, *, force: bool = False) -> RouteDecision:
+        """Open global review after fetching live targets and project flags.
+
+        Parameters: self - review controller; force - include vibe-mode projects.
+        Returns: a decision swallowing the review shortcut.
+        """
+        print(f"self={object.__repr__(self)} force={force}")
+        result = self._queue_open(partial(self._prepare_global_review, force))
+        print(result)
+        return result
+
+    def _prepare_global_review(self, force: bool) -> Callable[[int], RouteDecision]:
+        """Collect the live targets for global review on the worker.
+
+        Parameters: self - review controller; force - include vibe-mode projects.
+        Returns: operation that shows the prepared global review.
+        """
+        print(f"self={object.__repr__(self)} force={force}")
+        vibe_names = self._read_vibe_project_names()
+        result = partial(
+            self._show_global_review, all_sessions=list(self.session_provider()),
+            vibe_names=vibe_names, force=force,
+        )
+        print(result)
+        return result
+
+    def _show_global_review(
+        self, generation: int, *,
+        all_sessions: list[ReviewSession], vibe_names: set[str], force: bool,
+    ) -> RouteDecision:
+        """Open immediately with a loading state and scan Git on a worker.
+
+        Parameters: self - review controller; generation - current request id;
+            all_sessions - resolved live sessions;
+            vibe_names - refreshed vibe projects; force - include vibe-mode projects.
+        Returns: a decision swallowing the review shortcut.
+        """
+        print(f"self={object.__repr__(self)} generation={generation} all_sessions={all_sessions} vibe_names={vibe_names} force={force}")
+        result = (False, None, None)
+        with self._lock:
+            if generation != self._generation:
+                print(result)
+                return result
+            self.vibe_project_names = vibe_names
+            self._cancel_vibe_result_timer()
+            self._push_review = False
+            self._push_candidate = None
+            self._push_on_project = None
+            self._push_on_reviewed = None
+            self._push_on_close = None
+            self._push_review_notified = False
+            if force:
+                vibe_sessions, normal_sessions = _classify_vibe(
+                    all_sessions, self.vibe_project_names
+                )
+                # Honor vibe ordering but keep matched sessions reachable.
+                self.sessions = normal_sessions + vibe_sessions
+                self._included_vibe = bool(vibe_sessions)
+            else:
+                _vibe, self.sessions = _classify_vibe(all_sessions, self.vibe_project_names)
+                self._included_vibe = False
+            self.session_index = 0
+            self.active = True
+            self.loading = bool(self.sessions)
+            self.accepting = False
+            self.confirm_accept = False
+            self._confirm_completion = False
+            self._completion_review = False
+            self._completion_on_close = None
+            self.pending_completion = None
+            self.reviewed_files.clear()
+            self.visited_pages.clear()
+            self._review_notice = ""
+            self._vibe_confirm_ui = False
+            self._vibe_confirm_center = None
+            self._vibe_result_visible = False
+            if not self.sessions:
+                if _vibe_and_skipped(all_sessions, self.vibe_project_names):
+                    self.message = (
+                        "No reviewable sessions — vibe-mode projects are skipped. "
+                        "Hold Ctrl + Right to force a review."
+                    )
+                else:
+                    self.message = "No live in-progress agent sessions to review."
+            else:
+                self.message = "Loading exact worktree diff…"
+            self._present(reopen=True)
+            if self.sessions:
+                self._queue_initial_load()
+            self.preparing_open = False
+        self._log("open", sessions=len(self.sessions), force=force)
+        print(result)
+        return result
+
+    def open_for_note(
+        self,
+        note_id: str,
+        *,
+        on_close: Callable[[], object] | None = None,
+    ) -> RouteDecision:
+        """Open a review scoped to the session linked to one in-progress note.
+
+        Entered with Right from the notes menu after the caller has excluded
+        vibe-mode projects. Completion asks for confirmation because moving
+        the feature to Done also closes its tmux session.
+
+        Parameters: self - review controller; note_id - in-progress note to review;
+            on_close - optional callback restoring the notes list after review.
+        Returns: a decision swallowing the review shortcut.
+        """
+        print(f"self={object.__repr__(self)} note_id={note_id} on_close={on_close}")
+        result = self._queue_open(partial(self._prepare_note_review, note_id, on_close), on_close=on_close)
+        print(result)
+        return result
+
+    def _prepare_note_review(
+        self, note_id: str, on_close: Callable[[], object] | None,
+    ) -> Callable[[int], RouteDecision]:
+        """Collect live sessions and flags for a review scoped to a Notes entry.
+
+        Parameters: self - review controller; note_id - in-progress note to review;
+            on_close - optional Notes view restoration.
+        Returns: operation that shows the prepared review.
+        """
+        print(f"self={object.__repr__(self)} note_id={note_id} on_close={on_close}")
+        sessions = [
+            session
+            for session in list(self.session_provider())
+            if session.note_id == note_id
+        ]
+        result = partial(
+            self._open_scoped,
+            sessions=sessions,
+            origin="note",
+            empty_message="No live agent session is linked to this task.",
+            on_close=on_close,
+            vibe_names=self._read_vibe_project_names(),
+        )
+        print(result)
+        return result
+
+    def open_for_unpushed_project(
+        self,
+        candidate: UnpushedPushCandidate,
+        *,
+        on_push: Callable[[UnpushedPushCandidate], object],
+        on_reviewed: Callable[[UnpushedPushCandidate], object],
+        on_close: Callable[[], object],
+    ) -> RouteDecision:
+        """Open the shared diff reviewer for one committed push candidate.
+
+        The candidate's base-to-branch range is loaded on the review worker.
+        Enter asks the notes push flow to queue this branch. Left/Esc/Backspace
+        closes the diff and invokes ``on_close`` so the caller can restore its
+        candidate menu. Each action can push only this candidate.
+        No Git push runs in this controller or on the grabbed input thread.
+
+        Args:
+            candidate: Repository selected in the push-review menu.
+            on_push: Nonblocking callback for the selected candidate.
+            on_reviewed: Callback recording that every file in this candidate
+                reached the review boundary.
+            on_close: Callback used to restore the caller's menu after exit.
+
+        Returns:
+            A route decision swallowing the opening key.
+        """
+        with self._lock:
+            self._cancel_vibe_result_timer()
+            self.preparing_open = False
+            self._open_request = None
+            self._push_review = True
+            self._push_candidate = candidate
+            self._push_on_project = on_push
+            self._push_on_reviewed = on_reviewed
+            self._push_on_close = on_close
+            self._push_review_notified = False
+            self.sessions = [
+                ReviewSession(
+                    token=f"push:{candidate.repo_path}:{candidate.branch_name or 'HEAD'}",
+                    note_id="",
+                    project_path=candidate.repo_path,
+                    project_name=candidate.project_name,
+                    kind="push",
+                    instance_number=0,
+                    task_description="",
+                )
+            ]
+            self.session_index = 0
+            self.active = True
+            self.loading = True
+            self.accepting = False
+            self.confirm_accept = False
+            self._confirm_completion = False
+            self._completion_review = False
+            self._completion_on_close = None
+            self.pending_completion = None
+            self.pending_vibe_complete = None
+            self._included_vibe = False
+            self._vibe_confirm_ui = False
+            self._vibe_confirm_center = None
+            self._vibe_result_visible = False
+            self.workspace = None
+            self.reviewed_files.clear()
+            self.visited_pages.clear()
+            self._review_notice = ""
+            self.message = "Loading committed branch diff…"
+            self._present(reopen=True)
+            self._queue_unpushed_load(candidate)
+        self._log(
+            "open_unpushed_project",
+            project=candidate.project_name,
+            path=candidate.repo_path,
+            branch=candidate.branch_name or "",
+            commits=candidate.count,
+        )
+        return False, None, None
+
+    def open_for_title(self, title: str) -> RouteDecision:
+        """Resolve §+0 on a worker and open review or the vibe confirmation.
+
+        Parameters: self - review controller; title - focused Kitty window title.
+        Returns: a decision swallowing the review shortcut.
+        """
+        print(f"self={object.__repr__(self)} title={title}")
+        result = self._queue_open(partial(self._prepare_title_review, title))
+        print(result)
+        return result
+
+    def _prepare_title_review(self, title: str) -> Callable[[int], RouteDecision]:
+        """Resolve the title against live sessions and Notes on the review worker.
+
+        Parameters: self - review controller; title - focused Kitty window title.
+        Returns: operation that shows the scoped review or completion confirmation.
+        """
+        print(f"self={object.__repr__(self)} title={title}")
+        all_sessions = list(self.session_provider())
+        sessions = match_sessions_for_title(all_sessions, title)
+        compact = " ".join(title.split())
+        empty_message = (
+            "No live agent session matches the focused kitty window\n"
+            f"“{compact[:80]}”."
+        )
+        vibe_names = self._read_vibe_project_names()
+        title_note_ids = self._note_ids_for_title(compact)
+        if title_note_ids:
+            sessions = self._sessions_for_title_notes(all_sessions, title_note_ids)
+        self._log("focused_target_resolved", title=compact,
+                  tokens=[s.token for s in sessions], note_ids=[s.note_id for s in sessions])
+        vibe_sessions: list[ReviewSession] = []
+        normal_sessions: list[ReviewSession] = []
+        if sessions:
+            vibe_sessions, normal_sessions = _classify_vibe(
+                sessions, vibe_names
+            )
+        # Vibe when every matched live session is vibe, or when the title
+        # resolved an in-progress note and the project is vibe (via session
+        # classification or title-only match under a vibe project path).
+        sessions_are_vibe = bool(vibe_sessions) and not normal_sessions
+        self._log(
+            "title_mode_resolved",
+            vibe_sessions=len(vibe_sessions),
+            normal_sessions=len(normal_sessions),
+            source_projects=[session.source_project_path for session in sessions],
+        )
+        title_only_vibe = (
+            not sessions
+            and len(title_note_ids) == 1
+            and any(key and key in compact.casefold() for key in vibe_names)
+        )
+        if sessions_are_vibe or title_only_vibe:
+            result = partial(
+                self._vibe_confirm_matched_sessions,
+                sessions=sessions if sessions else vibe_sessions,
+                title=compact,
+                note_ids=title_note_ids,
+                center=self._read_focused_window_center(),
+                vibe_names=vibe_names,
+            )
+        else:
+            result = partial(
+                self._open_scoped, sessions=sessions, origin="kitty_title",
+                empty_message=empty_message, vibe_names=vibe_names,
+            )
+        print(result)
+        return result
+
+    def _sessions_for_title_notes(
+        self,
+        all_sessions: list[ReviewSession],
+        title_note_ids: list[str],
+    ) -> list[ReviewSession]:
+        """Return the single live session owned by the focused window's note.
+
+        A note identified by the focused title is authoritative: never fall back
+        to another task just because its project name matches. An ambiguous
+        match (several notes, or one note claimed by sessions in different
+        checkouts) resolves to nothing so no action can hit the wrong task.
+
+        Args:
+            all_sessions: Every live review session in the snapshot.
+            title_note_ids: Note ids resolved from the focused window title.
+
+        Returns:
+            A list holding at most one session.
+        """
+        linked = [s for s in all_sessions if s.note_id in title_note_ids]
+        identities = {(s.note_id, s.project_path) for s in linked}
+        if len(title_note_ids) == 1 and len(identities) == 1:
+            return linked[:1]
+        return []
+
+    def open_for_title_action(self, title: str, action: str) -> RouteDecision | None:
+        """Confirm a window-scoped store action on the focused console's note.
+
+        Entered with a §-prefixed key while a kitty terminal is focused
+        (§ + Backspace archives, § + Delete deletes for good, § + Home returns
+        the task to the todo list). Unlike § + 0 this never opens a diff review:
+        the note identified by the window title is shown in a confirm card and
+        the action only runs on Enter. The linked ACC tmux session and its Kitty
+        window are torn down with the note, exactly as completion does.
+
+        Args:
+            title: The focused kitty OS window title.
+            action: A key of :data:`WINDOW_NOTE_ACTION_SPECS`.
+
+        Returns:
+            A route decision swallowing the trigger key, or ``None`` when the
+            action is unknown, its store callback is not configured, or the
+            focused window resolves to no in-progress note — the caller then
+            falls back to that key's normal handling (so § + Home keeps opening
+            the paginated browse list outside an agent console).
+        """
+        if action not in WINDOW_NOTE_ACTION_SPECS:
+            self._log("window_action_unknown", action=action, level="warn")
+            return None
+        # An unconfigured action must give the key back rather than run a
+        # different one: no destination is better than the wrong destination.
+        if self._window_action_callable(action) is None:
+            self._log("window_action_unconfigured", action=action, level="warn")
+            return None
+        compact = " ".join(title.split())
+        note_ids = self._note_ids_for_title(compact)
+        if not note_ids:
+            self._log("window_action_unresolved", action=action, title=compact)
+            return None
+        sessions = self._sessions_for_title_notes(
+            list(self.session_provider()), note_ids
+        )
+        return self._vibe_confirm_matched_sessions(
+            None,
+            sessions=sessions,
+            title=compact,
+            note_ids=note_ids,
+            action=action,
+            center=self._read_focused_window_center(),
+        )
+
+    def _note_ids_for_title(self, title: str) -> list[str]:
+        """Resolve in-progress note ids for the focused kitty window title.
+
+        Uses :attr:`resolve_note_ids_for_title` only (``agent_task`` / live
+        window title → one note). Does **not** expand to every session on the
+        same project path — that produced multi-task cycle UIs for § + 0.
+
+        Args:
+            title: Compact focused window title.
+
+        Returns:
+            Ordered unique note ids for this window only, possibly empty.
+        """
+        note_ids: list[str] = []
+        seen: set[str] = set()
+        if self.resolve_note_ids_for_title is not None:
+            try:
+                resolved = self.resolve_note_ids_for_title(title)
+            except Exception as error:  # pragma: no cover - defensive
+                self._log(
+                    "title_note_resolve_failed",
+                    error=str(error),
+                    level="warn",
+                )
+                resolved = []
+            for note_id in resolved or []:
+                normalized = str(note_id or "").strip()
+                if normalized and normalized not in seen:
+                    seen.add(normalized)
+                    note_ids.append(normalized)
+        return note_ids
+
+    def _read_focused_window_center(self) -> tuple[int, int] | None:
+        """Probe the desktop placement for a focused-window confirmation.
+
+        Parameters: self - review controller.
+        Returns: the window center when available.
+        """
+        print(f"self={object.__repr__(self)}")
+        center = None
+        if self.focused_window_center_provider is not None:
+            try:
+                center = self.focused_window_center_provider()
+            except Exception as error:  # pragma: no cover - best-effort geometry
+                self._log("vibe_confirm_center_failed", error=str(error), level="warn")
+        print(center)
+        return center
+
+    def _vibe_confirm_matched_sessions(
+        self,
+        generation: int | None,
+        *,
+        sessions: list[ReviewSession],
+        title: str,
+        note_ids: list[str] | None = None,
+        action: str = WINDOW_ACTION_COMPLETE,
+        center: tuple[int, int] | None = None,
+        vibe_names: set[str] | None = None,
+    ) -> RouteDecision:
+        """Show an on-window confirm before running a window-scoped action.
+
+        Does not open the worktree diff. Enter runs the action's store callback
+        (the same :attr:`complete_note` path as review acceptance for § + 0);
+        Esc cancels.
+
+        Parameters: self - review controller; generation - queued request id or
+            None for a direct confirmation; sessions - matched vibe sessions;
+            title - compact Kitty title; note_ids - optional exact linked note ids;
+            action - confirmation kind; center - optional window center;
+            vibe_names - optional refreshed vibe project set.
+        Returns: a swallow decision with the confirmation active.
+        """
+        print(f"self={object.__repr__(self)} generation={generation} sessions={sessions} title={title} note_ids={note_ids} action={action} center={center} vibe_names={vibe_names}")
+        spec = WINDOW_NOTE_ACTION_SPECS[action]
+        resolved: list[str] = []
+        seen: set[str] = set()
+        for note_id in note_ids or []:
+            normalized = (note_id or "").strip()
+            if normalized and normalized not in seen:
+                seen.add(normalized)
+                resolved.append(normalized)
+        # Fallback only when the title matched exactly one linked session note
+        # (never bulk-complete every session on the project path).
+        if not resolved:
+            session_ids = [
+                (session.note_id or "").strip()
+                for session in sessions
+                if (session.note_id or "").strip()
+            ]
+            unique = list(dict.fromkeys(session_ids))
+            if len(unique) == 1:
+                resolved = unique
+        # Only the focused window's note — never every session on the project.
+        display = _display_title_for_confirm(title, sessions)
+        self._log(
+            "vibe_confirm_title",
+            action=action,
+            title=title,
+            display=display,
+            note_count=len(resolved),
+            center=center,
+        )
+        result = (False, None, None)
+        with self._lock:
+            if generation is not None and generation != self._generation:
+                print(result)
+                return result
+            if vibe_names is not None:
+                self.vibe_project_names = vibe_names
+            self._window_action = action
+            self._cancel_vibe_result_timer()
+            # Empty sessions so _render cannot show multi-session review chrome.
+            self._generation += 1
+            self._completion_without_review = False
+            self._vibe_push_session = sessions[0] if sessions else None
+            self.sessions = []
+            self._included_vibe = True
+            self.session_index = 0
+            self.active = True
+            self.loading = False
+            self.accepting = False
+            self.confirm_accept = False
+            self._confirm_completion = False
+            self._completion_review = False
+            self._completion_on_close = None
+            self.pending_completion = None
+            self.workspace = None
+            self.reviewed_files.clear()
+            self.visited_pages.clear()
+            self._review_notice = ""
+            self._vibe_confirm_ui = True
+            self._vibe_confirm_center = center
+            self._vibe_confirm_display_title = display
+            self._vibe_result_visible = False
+            if resolved:
+                self.pending_vibe_complete = tuple(resolved)
+                self.message = (
+                    f"{spec.prompt.format(display=display)}\n"
+                    f"Enter = confirm · {self._side_push_hint()}Esc = cancel"
+                )
+            else:
+                self.pending_vibe_complete = None
+                self.message = (
+                    f"No in-progress note for this window:\n“{display}”\n"
+                    f"{self._side_push_hint()}Esc closes."
+                )
+            self._present(reopen=True, vibe_confirm=True)
+            self.preparing_open = False
+        print(result)
+        return result
+
+    def _window_action_callable(self, action: str) -> Callable[[str], object] | None:
+        """Return the store callback backing one window-scoped action.
+
+        Args:
+            action: Key of :data:`WINDOW_NOTE_ACTION_SPECS`.
+
+        Returns:
+            The bound callback, or ``None`` when the consumer did not configure
+            it (an archive-less build must not fall back to completion).
+        """
+        if action == WINDOW_ACTION_ARCHIVE:
+            return self.archive_note
+        if action == WINDOW_ACTION_DELETE:
+            return self.delete_note
+        if action == WINDOW_ACTION_TODO:
+            return self.todo_note
+        return self.complete_note
+
+    def _handle_vibe_complete_confirm_key(self, code: int) -> RouteDecision:
+        """Accept or cancel the on-window §-action confirm (lock held).
+
+        Args:
+            code: Evdev keycode.
+
+        Returns:
+            Swallow decision; may schedule the confirmed store work.
+        """
+        pending = self.pending_vibe_complete
+        if pending is None:  # pragma: no cover - guarded by caller
+            return False, None, None
+        action = self._window_action
+        spec = WINDOW_NOTE_ACTION_SPECS[action]
+        if code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER):
+            note_ids = list(pending)
+            display = self._vibe_confirm_display_title or "feature"
+            # Only completion is long-running (backup, commit walk, Done move),
+            # so only it hands off to the shared background job panel. The other
+            # actions are single store moves and report inline.
+            if action == WINDOW_ACTION_COMPLETE and self.job_coordinator is not None:
+                return self._queue_note_completion(note_ids, display)
+            self.pending_vibe_complete = None
+            self.accepting = True
+            self.message = spec.progress.format(display=display)
+            self._present(vibe_confirm=True)
+            self._submit(
+                lambda: self._run_window_action(note_ids, display, action),
+                name="phrase-automation-vibe-complete-title",
+            )
+            self._log(
+                "vibe_confirm_accepted", action=action, note_count=len(note_ids)
+            )
+            return False, None, None
+        if code in (ecodes.KEY_ESC, ecodes.KEY_BACKSPACE, ecodes.KEY_LEFT):
+            self.pending_vibe_complete = None
+            self._vibe_confirm_center = None
+            self._log("vibe_confirm_cancelled", action=action)
+            return self.close()
+        return False, None, None
+
+    def _run_window_action(
+        self, note_ids: list[str], display: str, action: str
+    ) -> None:
+        """Worker: run one confirmed window-scoped action and show the result.
+
+        Args:
+            note_ids: Confirmed in-progress note ids.
+            display: Human-facing task title shown in the confirm card.
+            action: Key of :data:`WINDOW_NOTE_ACTION_SPECS`.
+        """
+        run = self._window_action_callable(action)
+        moved: list[str] = []
+        errors: list[str] = []
+        for note_id in note_ids:
+            try:
+                if run is not None and run(note_id):
+                    moved.append(note_id)
+                else:
+                    errors.append(f"{note_id}: already absent from In Progress")
+            except Exception as error:
+                errors.append(f"{note_id}: {error}")
+                self._log(
+                    "window_action_note_failed",
+                    action=action,
+                    note_id=note_id,
+                    error=str(error),
+                    level="warn",
+                )
+        self._apply_vibe_complete_result(display, moved, errors, action=action)
+
+    def _apply_vibe_complete_result(
+        self,
+        display: str,
+        completed: list[str],
+        errors: list[str],
+        *,
+        action: str = WINDOW_ACTION_COMPLETE,
+    ) -> None:
+        """Render the outcome of one window-scoped § action.
+
+        Args:
+            display: Human-facing task/title string shown in the confirm.
+            completed: Note ids successfully moved out of In Progress.
+            errors: Human-readable failures for ids that did not move.
+            action: Key of :data:`WINDOW_NOTE_ACTION_SPECS`.
+        """
+        spec = WINDOW_NOTE_ACTION_SPECS[action]
+        with self._lock:
+            if not self.active:
+                return
+            self.accepting = False
+            self.pending_vibe_complete = None
+            self._vibe_result_visible = True
+            dismiss_hint = (
+                f"Auto-closes in {VIBE_COMPLETE_RESULT_HIDE_SECONDS:g} seconds · "
+                "Input remains available · § reopens the notes menu."
+            )
+            headline = spec.success.format(display=display)
+            if completed and not errors:
+                self.message = (
+                    f"{headline} "
+                    f"({len(completed)} task(s); session closed).\n"
+                    f"{dismiss_hint}"
+                )
+            elif completed and errors:
+                self.message = (
+                    f"{headline} ({len(completed)} task(s)).\n"
+                    f"Also: {'; '.join(errors)}\n{dismiss_hint}"
+                )
+            else:
+                self.message = (
+                    f"{spec.failure.format(display=display)}\n"
+                    f"{'; '.join(errors) or 'No linked note moved.'}\n"
+                    f"{dismiss_hint}"
+                )
+            self._present(vibe_confirm=True)
+            self._schedule_vibe_result_auto_close()
+        self._log(
+            "vibe_complete_title_done",
+            action=action,
+            display=display,
+            completed=len(completed),
+            errors=len(errors),
+        )
+
+    def _open_scoped(
+        self,
+        generation: int,
+        *,
+        sessions: list[ReviewSession],
+        origin: str,
+        empty_message: str,
+        on_close: Callable[[], object] | None = None,
+        vibe_names: set[str] | None = None,
+    ) -> RouteDecision:
+        """Open the overlay restricted to explicitly targeted sessions.
+
+        Unlike :meth:`open`, the caller supplies the exact session instead of
+        requesting a global scan. Accepting asks before moving the linked
+        feature to Done because completion closes its tmux session.
+
+        Parameters: self - review controller; generation - current request id;
+            sessions - exact sessions to review;
+            origin - shortcut label; empty_message - display text for no matches;
+            on_close - optional view restoration; vibe_names - refreshed vibe projects.
+        Returns: a decision swallowing the review shortcut.
+        """
+        print(f"self={object.__repr__(self)} generation={generation} sessions={sessions} origin={origin} empty_message={empty_message} on_close={on_close} vibe_names={vibe_names}")
+        result = (False, None, None)
+        with self._lock:
+            if generation != self._generation:
+                print(result)
+                return result
+            if vibe_names is not None:
+                self.vibe_project_names = vibe_names
+            self._cancel_vibe_result_timer()
+            self._push_review = False
+            self._push_candidate = None
+            self._push_on_project = None
+            self._push_on_reviewed = None
+            self._push_on_close = None
+            self._push_review_notified = False
+            self.sessions = list(sessions)
+            self._included_vibe = bool(
+                self.sessions
+                and _classify_vibe(self.sessions, self.vibe_project_names)[0]
+            )
+            self.session_index = 0
+            self.active = True
+            self.loading = bool(self.sessions)
+            self.accepting = False
+            self.confirm_accept = False
+            self._confirm_completion = True
+            self._completion_review = True
+            self._completion_on_close = on_close
+            self.pending_completion = None
+            self.reviewed_files.clear()
+            self.visited_pages.clear()
+            self._review_notice = ""
+            self._vibe_confirm_ui = False
+            self._vibe_confirm_center = None
+            self._vibe_result_visible = False
+            self.message = (
+                "Loading complete task diff…" if self.sessions else empty_message
+            )
+            self._present(reopen=True)
+            if self.sessions:
+                self._queue_initial_load()
+            self.preparing_open = False
+        self._log("open_scoped", origin=origin, sessions=len(self.sessions))
+        print(result)
+        return result
+
+    def close(self) -> RouteDecision:
+        """Cancel preparation or save the current position and hide.
+
+        Parameters: self - review controller.
+        Returns: a decision swallowing the close shortcut.
+        """
+        print(f"self={object.__repr__(self)}")
+        with self._lock:
+            self._cancel_vibe_result_timer()
+            self._generation += 1
+            position = None if self._push_review or self.preparing_open else self._position()
+            self.preparing_open = False
+            self._open_request = None
+            self._completion_without_review = False
+            self.active = False
+            self.pending_vibe_complete = None
+            self._vibe_confirm_center = None
+            self._vibe_confirm_ui = False
+            self._window_action = WINDOW_ACTION_COMPLETE
+            self._vibe_result_visible = False
+            on_close = (
+                self._push_on_close
+                if self._push_review
+                else self._completion_on_close
+            )
+            self._push_review = False
+            self._push_candidate = None
+            self._push_on_project = None
+            self._push_on_reviewed = None
+            self._push_on_close = None
+            self._push_review_notified = False
+            self._completion_review = False
+            self._completion_on_close = None
+            self._present(visible=False, after=on_close)
+        if position is not None:
+            self._submit(
+                lambda: self._save_position_worker(position),
+                name="phrase-automation-review-state-save",
+            )
+        self._log("close")
+        result = (False, None, None)
+        print(result)
+        return result
+
+    def _schedule_vibe_result_auto_close(self) -> None:
+        """Arm the background timer that closes a completed F4 result.
+
+        The timer is cancellable so a manual close or a new review cannot be
+        interrupted by a stale completion callback. It runs outside the
+        grabbed input thread and only invokes the controller's nonblocking
+        close path.
+        """
+        self._cancel_vibe_result_timer()
+        timer: threading.Timer
+
+        def close_result() -> None:
+            self._auto_close_vibe_result(timer)
+
+        timer = threading.Timer(VIBE_COMPLETE_RESULT_HIDE_SECONDS, close_result)
+        timer.daemon = True
+        self._vibe_result_timer = timer
+        timer.start()
+        self._log(
+            "vibe_complete_result_auto_close_scheduled",
+            delay_seconds=VIBE_COMPLETE_RESULT_HIDE_SECONDS,
+        )
+
+    def _auto_close_vibe_result(self, timer: threading.Timer) -> None:
+        """Close the still-current F4 result when its read window expires."""
+        with self._lock:
+            if (
+                self._vibe_result_timer is not timer
+                or not self.active
+                or not self._vibe_confirm_ui
+                or self.pending_vibe_complete is not None
+                or self.accepting
+            ):
+                return
+            self._vibe_result_timer = None
+            self.close()
+        self._log("vibe_complete_result_auto_closed")
+
+    def _cancel_vibe_result_timer(self) -> None:
+        """Cancel any pending F4 result auto-close callback."""
+        timer = self._vibe_result_timer
+        self._vibe_result_timer = None
+        if timer is not None:
+            timer.cancel()
+
+    def handle_key(
+        self,
+        code: int,
+        *,
+        ctrl_down: bool = False,
+        alt_down: bool = False,
+        shift_down: bool = False,
+    ) -> RouteDecision:
+        """Handle a review key press without synchronous external work.
+
+        Parameters: self - the review controller; code - evdev key code;
+        ctrl_down - whether Ctrl is held; alt_down - whether Alt is held;
+        shift_down - whether Shift is held.
+        Returns: whether the event was consumed, its optional binding, and keycodes.
+        """
+        print(
+            f"self={object.__repr__(self)} code={code} ctrl_down={ctrl_down} "
+            f"alt_down={alt_down} shift_down={shift_down}"
+        )
+        # hotkey.__init__ imports this controller; resolve the catalog lazily.
+        from ..hotkey.notes_keymap import REVIEW_PUSH_KEYCODE
+
+        with self._lock:
+            if not self.active:
+                print(False, None, None)
+                return False, None, None
+            if self._push_review:
+                if alt_down and code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER):
+                    print(False, None, None)
+                    return False, None, None
+                if code in (ecodes.KEY_ESC, ecodes.KEY_BACKSPACE) or (
+                    code == ecodes.KEY_LEFT and not alt_down
+                ):
+                    result = self.close()
+                    print(result)
+                    return result
+                if code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER) and not alt_down:
+                    if self._push_review_ready():
+                        self._request_unpushed_push()
+                    else:
+                        self._block_unpushed_push()
+                    print(False, None, None)
+                    return False, None, None
+            if self._vibe_result_visible:
+                print(True, None, None)
+                return True, None, None
+            if not self._push_review and code == REVIEW_PUSH_KEYCODE and not (ctrl_down or alt_down or shift_down):
+                if not self.loading and not self.accepting:
+                    result = self._start_side_push()
+                    print(result)
+                    return result
+                print(False, None, None)
+                return False, None, None
+            if self.loading:
+                if code in (ecodes.KEY_ESC, ecodes.KEY_BACKSPACE):
+                    result = self.close()
+                    print(result)
+                    return result
+                print(False, None, None)
+                return False, None, None
+            # Green F4 confirmation owns only its confirm/cancel keys; the
+            # completed result returns earlier so it cannot capture input.
+            if self._vibe_confirm_ui:
+                if self.pending_vibe_complete is not None:
+                    result = self._handle_vibe_complete_confirm_key(code)
+                    print(result)
+                    return result
+                if code in (ecodes.KEY_ESC, ecodes.KEY_BACKSPACE):
+                    result = self.close()
+                    print(result)
+                    return result
+                print(False, None, None)
+                return False, None, None
+            if self.pending_completion is not None:
+                result = self._handle_pending_completion_key(code)
+                print(result)
+                return result
+            if code in (ecodes.KEY_ESC, ecodes.KEY_BACKSPACE):
+                result = self.close()
+                print(result)
+                return result
+            if self.accepting or self.loading:
+                print(False, None, None)
+                return False, None, None
+            if (
+                ctrl_down
+                and not alt_down
+                and not shift_down
+                and code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER)
+                and self._completion_review
+                and self.workspace is not None
+                and self.sessions
+                and self.sessions[self.session_index].note_id
+            ):
+                self._skip_review()
+                print(False, None, None)
+                return False, None, None
+            if ctrl_down and alt_down and code in (ecodes.KEY_UP, ecodes.KEY_DOWN):
+                self._switch_worktree(-1 if code == ecodes.KEY_UP else 1)
+                print(False, None, None)
+                return False, None, None
+            if alt_down and code in (ecodes.KEY_UP, ecodes.KEY_DOWN):
+                self._switch_session(-1 if code == ecodes.KEY_UP else 1)
+                print(False, None, None)
+                return False, None, None
+            if self.workspace is None or not self.workspace.files:
+                # A successfully loaded empty task diff has nothing left to
+                # review. Reuse acceptance's worker recheck and explicit Done
+                # confirmation; a load failure must never enter this path.
+                if (
+                    self.workspace is not None
+                    and self._completion_review
+                    and self.sessions[self.session_index].note_id
+                    and code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER)
+                ):
+                    self._log("empty_completion_requested", note_id=self.sessions[self.session_index].note_id)
+                    self._accept()
+                print(False, None, None)
+                return False, None, None
+            if alt_down and code in (ecodes.KEY_LEFT, ecodes.KEY_RIGHT):
+                self._switch_file(-1 if code == ecodes.KEY_LEFT else 1)
+                self._mark_current_page_visited()
+                self._present()
+                print(False, None, None)
+                return False, None, None
+            last_line = len(self._file().lines) - 1
+            if ctrl_down and shift_down and code == ecodes.KEY_UP:
+                self.line_index = 0
+            elif ctrl_down and shift_down and code == ecodes.KEY_DOWN:
+                self.line_index = max(last_line, 0)
+            elif ctrl_down and code == ecodes.KEY_UP:
+                self.line_index = max(self.line_index - FAST_SCROLL_LINES, 0)
+            elif ctrl_down and code == ecodes.KEY_DOWN:
+                self.line_index = min(self.line_index + FAST_SCROLL_LINES, max(last_line, 0))
+            elif code == ecodes.KEY_UP:
+                self.line_index = max(self.line_index - 1, 0)
+            elif code == ecodes.KEY_DOWN:
+                self.line_index = min(self.line_index + 1, len(self._file().lines) - 1)
+            elif code == ecodes.KEY_PAGEUP:
+                if shift_down:
+                    self._jump_hunk(-1)
+                else:
+                    self._jump_page(-1)
+            elif code == ecodes.KEY_PAGEDOWN:
+                if shift_down:
+                    self._jump_hunk(1)
+                else:
+                    self._jump_page(1)
+            elif code == ecodes.KEY_LEFT:
+                if self.confirm_accept:
+                    self.confirm_accept = False
+                else:
+                    self.file_index = max(self.file_index - 1, 0)
+                    self.line_index = 0
+            elif self.confirm_accept and code in (
+                ecodes.KEY_ENTER,
+                ecodes.KEY_KPENTER,
+            ):
+                # Enter is reserved for finishing after every file/page has
+                # been reviewed; Cursor uses its own deliberate chord below.
+                self._accept()
+                print(False, None, None)
+                return False, None, None
+            elif code == ecodes.KEY_RIGHT:
+                self._advance_or_accept()
+                print(False, None, None)
+                return False, None, None
+            elif (
+                code == ecodes.KEY_E
+                and ctrl_down
+                and shift_down
+                and not alt_down
+                and not self._push_review
+            ):
+                self._open_cursor()
+                print(False, None, None)
+                return False, None, None
+            self._mark_current_page_visited()
+            if self._current_file_pages_complete():
+                self._review_notice = ""
+            self._present()
+        print(False, None, None)
+        return False, None, None
+
+    @property
+    def input_passthrough(self) -> bool:
+        """Return whether the visible result card must leave input untouched."""
+        return self.active and self._vibe_result_visible
+
+    def _queue_initial_load(self) -> None:
+        """Restore persisted state and load its worktree entirely on a worker."""
+        self._completion_without_review = False
+        self._generation += 1
+        generation = self._generation
+        sessions = tuple(self.sessions)
+        completion_review = self._completion_review
+
+        def work() -> None:
+            restore = self.state_store.load()
+            session_index = 0
+            if restore is not None:
+                restored_index = next(
+                    (
+                        i
+                        for i, item in enumerate(sessions)
+                        if item.token == restore.session_token
+                    ),
+                    None,
+                )
+                if restored_index is not None:
+                    session_index = restored_index
+            requested = Path(sessions[session_index].project_path).resolve()
+            if (
+                restore is not None
+                and restore.session_token == sessions[session_index].token
+                and restore.worktree_path
+            ):
+                restored_path = Path(restore.worktree_path).resolve()
+                task_paths = {
+                    Path(session.project_path).resolve()
+                    for session in sessions
+                }
+                if not completion_review or restored_path in task_paths:
+                    requested = restored_path
+            try:
+                workspace = (
+                    self.repository.load_completion_workspace(requested)
+                    if completion_review
+                    else self.repository.load_workspace(requested)
+                )
+            except Exception as error:
+                self._apply_load_error(generation, error)
+                return
+            self._apply_workspace(
+                generation,
+                requested,
+                workspace,
+                restore=restore,
+                session_index=session_index,
+            )
+
+        self._submit(work, name="phrase-automation-review-initial-load")
+
+    def _queue_load(self, path: str | Path) -> None:
+        self._completion_without_review = False
+        self._generation += 1
+        generation = self._generation
+        requested = Path(path).resolve()
+        completion_review = self._completion_review
+
+        def work() -> None:
+            try:
+                workspace = (
+                    self.repository.load_completion_workspace(requested)
+                    if completion_review
+                    else self.repository.load_workspace(requested)
+                )
+            except Exception as error:  # worker boundary; error is surfaced in UI/log
+                self._apply_load_error(generation, error)
+                return
+            self._apply_workspace(generation, requested, workspace)
+
+        self._submit(work, name="phrase-automation-review-load")
+
+    def _queue_unpushed_load(self, candidate: UnpushedPushCandidate) -> None:
+        """Load one candidate's outgoing branch diff on a background worker.
+
+        Parameters: self - review controller; candidate - selected push review range.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} candidate={candidate}")
+        self._completion_without_review = False
+        self._generation += 1
+        generation = self._generation
+        requested = Path(candidate.repo_path).resolve()
+
+        def work() -> None:
+            """Load and publish the reviewed commit range.
+
+            Parameters: none.
+            Returns: None.
+            """
+            print("parameters=none")
+            try:
+                ref = {"head_ref": candidate.review_head} if candidate.review_head else {}
+                workspace = self.repository.load_unpushed_workspace(
+                    requested,
+                    branch=candidate.branch_name,
+                    base_ref=candidate.review_base,
+                    **ref,
+                )
+            except Exception as error:
+                self._apply_load_error(generation, error)
+                print(None)
+                return
+            self._apply_workspace(generation, requested, workspace)
+            print(None)
+
+        self._submit(work, name="phrase-automation-push-review-load")
+        print(None)
+
+    def _apply_workspace(
+        self,
+        generation: int,
+        requested: Path,
+        workspace: ReviewWorkspace,
+        *,
+        restore: ReviewPosition | None = None,
+        session_index: int | None = None,
+    ) -> None:
+        with self._lock:
+            if generation != self._generation or not self.active:
+                return
+            if self._completion_review:
+                workspace = replace(
+                    workspace,
+                    worktrees=self._task_review_worktrees(workspace),
+                )
+            self.workspace = workspace
+            if session_index is not None:
+                self.session_index = session_index
+            self.loading = False
+            self.message = ""
+            self.worktree_index = next(
+                (i for i, item in enumerate(workspace.worktrees) if item.path == requested),
+                next((i for i, item in enumerate(workspace.worktrees) if item.path == workspace.root), 0),
+            )
+            self.file_index = 0
+            self.line_index = 0
+            if restore and restore.worktree_path == str(requested):
+                self.reviewed_files = set(restore.reviewed_files)
+                restored_pages = {path: set(pages) for path, pages in restore.visited_pages}
+                self.visited_pages = {
+                    file.path: {
+                        page
+                        for page in restored_pages.get(file.path, set())
+                        if 0 <= page < self._page_count(file)
+                    }
+                    for file in workspace.files
+                    if file.path in restored_pages
+                }
+                # Positions saved before page tracking only carried a reviewed
+                # file set. Treat those files as fully seen so the additive
+                # state format never revokes an earlier completed review.
+                for file in workspace.files:
+                    if (
+                        file.path in self.reviewed_files
+                        and file.path not in self.visited_pages
+                    ):
+                        self.visited_pages[file.path] = set(
+                            range(self._page_count(file))
+                        )
+                file_index = next(
+                    (i for i, item in enumerate(workspace.files) if item.path == restore.file_path),
+                    None,
+                )
+                if file_index is not None:
+                    self.file_index = file_index
+                    self.line_index = min(
+                        restore.line_index,
+                        max(len(workspace.files[file_index].lines) - 1, 0),
+                    )
+            self._mark_current_page_visited()
+            self._present()
+        self._log(
+            "loaded",
+            worktree=str(requested),
+            files=len(workspace.files),
+            deleted_files=sum(file.status == "deleted" for file in workspace.files),
+        )
+
+    def _task_review_worktrees(
+        self, workspace: ReviewWorkspace
+    ) -> tuple[WorktreeInfo, ...]:
+        """Return only worktrees represented by this task's review sessions.
+
+        Completion reviews may have several live sessions attached to one
+        note. The repository reports every linked checkout, so intersect that
+        list with the scoped sessions and retain their order. Session paths
+        that are nested inside a checkout resolve to its registered root.
+        """
+        registered = {
+            item.path.resolve(): item
+            for item in workspace.worktrees
+        }
+        task_worktrees: list[WorktreeInfo] = []
+        seen: set[Path] = set()
+        for session in self.sessions:
+            session_path = Path(session.project_path).resolve()
+            containing = [
+                path
+                for path in registered
+                if session_path == path or session_path.is_relative_to(path)
+            ]
+            worktree_path = (
+                max(containing, key=lambda path: len(path.parts))
+                if containing
+                else session_path
+            )
+            if worktree_path in seen:
+                continue
+            seen.add(worktree_path)
+            task_worktrees.append(
+                registered.get(worktree_path)
+                or WorktreeInfo(worktree_path, worktree_path.name or str(worktree_path))
+            )
+        if task_worktrees:
+            return tuple(task_worktrees)
+        return (WorktreeInfo(workspace.root, workspace.branch),)
+
+    def _apply_load_error(self, generation: int, error: Exception) -> None:
+        """Report load failures; only absent repositories/history allow Done alone."""
+        with self._lock:
+            if generation != self._generation or not self.active:
+                return
+            self.loading = False
+            self.workspace = None
+            self.message = f"Could not load worktree: {error}"
+            if isinstance(error, CompletionReviewUnavailableError):
+                self._completion_without_review = True
+                session = self.sessions[self.session_index] if self.sessions else None
+                if self._completion_review and session is not None and session.note_id:
+                    self.pending_completion = (
+                        session.note_id, "", "No Git review performed", "Not reviewed",
+                    )
+                    self.message = (
+                        f"{error}\nNo Git review performed; nothing committed or pushed.\n"
+                        f"Move “{session.task_description or session.project_name}” to Done anyway?\n"
+                        "Enter = move to Done (closes its tmux session) · Esc = cancel"
+                    )
+                    self._log("completion_without_review_offered", note_id=session.note_id,
+                              reason=str(error))
+            self._present()
+        self._log("load_failed", error=str(error), level="warn")
+
+    def _switch_session(self, offset: int) -> None:
+        if len(self.sessions) < 2:
+            return
+        self.session_index = (self.session_index + offset) % len(self.sessions)
+        self.reviewed_files.clear()
+        self.visited_pages.clear()
+        self._review_notice = ""
+        self.loading = True
+        self.workspace = None
+        self.message = "Loading session worktree diff…"
+        self._present()
+        self._queue_load(self.sessions[self.session_index].project_path)
+
+    def _switch_worktree(self, offset: int) -> None:
+        if self.workspace is None or len(self.workspace.worktrees) < 2:
+            return
+        worktrees = self.workspace.worktrees
+        self.worktree_index = (self.worktree_index + offset) % len(worktrees)
+        target = worktrees[self.worktree_index]
+        self.reviewed_files.clear()
+        self.visited_pages.clear()
+        self._review_notice = ""
+        self.loading = True
+        self.message = "Loading linked worktree diff…"
+        self._present()
+        self._queue_load(target.path)
+
+    def _advance_or_accept(self) -> None:
+        if self.workspace is None or not self.workspace.files:
+            return
+        if not self.confirm_accept and not self._current_file_pages_complete():
+            self._show_next_unvisited_page()
+            return
+        if self._push_review:
+            current = self._file()
+            self.reviewed_files.add(current.path)
+            self._log("file_reviewed", path=current.path, push_review=True)
+            if self.file_index < len(self.workspace.files) - 1:
+                self.file_index += 1
+                self.line_index = 0
+                self._mark_current_page_visited()
+            else:
+                self.confirm_accept = True
+                self._notify_unpushed_reviewed()
+            self._present()
+            return
+        if self.confirm_accept:
+            # Right remains review navigation even after the final file.
+            # Only Enter can cross the acceptance boundary.
+            return
+        current = self._file()
+        self.reviewed_files.add(current.path)
+        self._log("file_reviewed", path=current.path, push_review=False)
+        if self.file_index < len(self.workspace.files) - 1:  # type: ignore[union-attr]
+            self.file_index += 1
+            self.line_index = 0
+            self._mark_current_page_visited()
+        else:
+            self.confirm_accept = True
+        self._present()
+
+    def _skip_review(self) -> None:
+        """Offer Done confirmation immediately without Git or state-file I/O.
+
+        Parameters: self - the scoped review controller with a linked task.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        session = self.sessions[self.session_index]
+        assert self.workspace is not None
+        self.sessions[self.session_index] = replace(
+            session, project_path=str(self.workspace.root),
+        )
+        self._generation += 1
+        self._completion_without_review = True
+        self.pending_completion = (
+            session.note_id, "", "No Git review performed", "Review skipped",
+        )
+        self.workspace = None
+        self.confirm_accept = False
+        self.accepting = False
+        self.message = (
+            "Review skipped; nothing committed or pushed.\n"
+            "Existing checkout changes are left in place.\n"
+            f"Move “{session.task_description or session.project_name}” to Done?\n"
+            "Enter = move to Done (closes its tmux session) · "
+            "←/Backspace = keep in progress · Esc = keep & close"
+        )
+        self._present()
+        self._log("review_skipped", note_id=session.note_id, git_work=False)
+        print(None)
+
+    def _accept(self) -> None:
+        session = self.sessions[self.session_index]
+        root = self._worktree_path()
+        reviewed_snapshot = self.workspace.snapshot if self.workspace is not None else ""
+        completion_review = self._completion_review
+        self.accepting = True
+        self.confirm_accept = False
+        self.message = (
+            "Verifying the reviewed task diff…"
+            if completion_review
+            else "Qwen is generating a conventional commit message…"
+        )
+        self._present()
+
+        def work() -> None:
+            note_completed = False
+            note_error = ""
+            result_label = "Committed"
+            try:
+                refreshed = (
+                    self.repository.load_completion_workspace(root)
+                    if completion_review
+                    else self.repository.load_workspace(root)
+                )
+                if reviewed_snapshot and refreshed.snapshot != reviewed_snapshot:
+                    self._apply_review_refresh(
+                        root,
+                        refreshed,
+                        "Worktree changed during review; the diff was refreshed. Review it again before accepting.",
+                    )
+                    return
+                dirty = self.repository.load_workspace(root)
+                if completion_review and not dirty.files:
+                    commit, subject = self.repository.head_identity(root)
+                    result_label = "Reviewed"
+                else:
+                    diff = self.repository.diff_for_commit_message(root)
+                    subject = self.commit_message_generator.generate(root, diff)
+                    commit = self.repository.commit_all(
+                        root,
+                        subject,
+                        expected_snapshot=refreshed.snapshot or None,
+                    )
+            except WorktreeChangedError as error:
+                try:
+                    refreshed = (
+                        self.repository.load_completion_workspace(root)
+                        if completion_review
+                        else self.repository.load_workspace(root)
+                    )
+                except Exception as reload_error:
+                    self._apply_accept_error(reload_error)
+                    return
+                self._apply_review_refresh(root, refreshed, str(error))
+                return
+            except Exception as error:  # Git/Qwen boundary; changes remain retryable
+                self._apply_accept_error(error)
+                return
+            if session.note_id and self._confirm_completion:
+                # Scoped entry (F4 / notes-menu Right): completing the feature
+                # also closes its tmux session, so ask before moving it to Done.
+                self._apply_accept_pending(
+                    session,
+                    commit,
+                    subject,
+                    result_label=result_label,
+                )
+                return
+            if session.note_id:
+                if self.job_coordinator is not None:
+                    with self._lock:
+                        self._queue_note_completion(
+                            [session.note_id], session.task_description or session.project_name,
+                        )
+                    return
+                try:
+                    note_completed = bool(self.complete_note(session.note_id))
+                except Exception as error:  # Commit already exists; report note failure accurately
+                    note_error = str(error)
+                    self._log("note_completion_failed", error=note_error, level="warn")
+            self._apply_accept_success(
+                commit,
+                subject,
+                linked_note=bool(session.note_id),
+                note_completed=note_completed,
+                note_error=note_error,
+            )
+
+        self._submit(work, name="phrase-automation-review-accept")
+        self._log("accept_started", worktree=str(root), note_id=session.note_id)
+
+    def _side_push_hint(self) -> str:
+        """Return the separate push control when a target and job panel exist."""
+        if self._completion_without_review or not self._window_action_allows_push():
+            return ""
+        target = self._vibe_push_session if self._vibe_confirm_ui else (
+            self.sessions[self.session_index] if self.sessions else None
+        )
+        return "P = push committed changes · " if target and self.job_coordinator else ""
+
+    def _window_action_allows_push(self) -> bool:
+        """Whether ``P`` (side push) applies to the confirm currently shown.
+
+        Pushing commits belongs to finishing a task. Archiving takes the task
+        out of play instead, so the control is hidden and inert there.
+        """
+        if not self._vibe_confirm_ui:
+            return True
+        return WINDOW_NOTE_ACTION_SPECS[self._window_action].allows_push
+
+    def _start_side_push(self) -> RouteDecision:
+        """Prepare one session checkout's push off-thread; never complete its note.
+
+        Called with the controller lock held. Vibe P explicitly approves a push;
+        non-vibe P opens the shared upstream-diff reviewer even for private repos.
+        Missing upstreams are reported, never invented. Esc invalidates the scan.
+        """
+        if self._completion_without_review or not self._window_action_allows_push():
+            return False, None, None
+        session = self._vibe_push_session if self._vibe_confirm_ui else (
+            self.sessions[self.session_index] if self.sessions else None
+        )
+        if session is None or self.job_coordinator is None:
+            return False, None, None
+        path = str(self.workspace.root) if self.workspace else session.project_path
+        vibe = bool(_classify_vibe([session], self.vibe_project_names)[0])
+        self._generation += 1
+        generation = self._generation
+        self.loading = True
+        self.message = f"Preparing push for {path}…\nEsc = cancel"
+        self._present()
+        self._log("side_push_requested", path=path, vibe=vibe)
+
+        def prepare() -> None:
+            try:
+                count = compute_unpushed_count(path)
+                if count is None:
+                    raise RuntimeError("Checkout or upstream unavailable; configure its upstream before pushing.")
+                if count == 0:
+                    raise RuntimeError("No unpushed commits in this checkout. Uncommitted changes are not pushed.")
+                plan = build_unpushed_push_plan(
+                    [(session.project_name, path, count)], logger=self.logger,
+                )
+                if len(plan.candidates) != 1:
+                    raise RuntimeError("Unable to prepare this checkout for push.")
+                candidate = plan.candidates[0]
+                with self._lock:
+                    if not self.active or generation != self._generation:
+                        return
+                    self.loading = False
+                    if vibe:
+                        self.close()
+                        self._queue_side_push(candidate)
+                    else:
+                        origin_close = self._completion_on_close
+                        self.open_for_unpushed_project(
+                            candidate,
+                            on_push=self._queue_side_push,
+                            on_reviewed=lambda item: None,
+                            on_close=origin_close or (lambda: None),
+                        )
+            except Exception as error:
+                with self._lock:
+                    if self.active and generation == self._generation:
+                        self.loading = False
+                        self.message = f"Push not started: {error}\n{self._side_push_hint()}Enter = continue completion · Esc = close"
+                        self._present()
+                self._log("side_push_prepare_failed", path=path, error=str(error), level="warn")
+
+        self._submit(prepare, name="phrase-automation-side-push-prepare")
+        return False, None, None
+
+    def _queue_side_push(self, candidate: UnpushedPushCandidate) -> None:
+        """Queue an explicitly approved checkout on the shared corner job panel.
+
+        Args:
+            candidate: The single prepared/reviewed session checkout. Completion
+                is independent; job results never reopen or replace a menu.
+        """
+        coordinator = self.job_coordinator
+        if coordinator is None:
+            return
+
+        def work(progress) -> None:
+            progress(10, f"Pushing {candidate.identity}…")
+            results = push_unpushed_repos((candidate,), logger=self.logger)
+            if not results or not all(ok for _path, ok, _detail in results):
+                detail = next((detail for _path, ok, detail in results if not ok), "No push result")
+                raise RuntimeError(detail)
+            progress(100, "Pushed; task remains in progress")
+            self._log("side_push_done", path=candidate.repo_path)
+
+        def enqueue() -> None:
+            try:
+                coordinator.enqueue(kind=KIND_REPO_PUSH, label=candidate.identity, work=work)
+                self._log("side_push_queued", path=candidate.repo_path)
+            except Exception as error:
+                self._log("side_push_enqueue_failed", error=str(error), level="warn")
+
+        self._submit(enqueue, name="phrase-automation-side-push-enqueue")
+
+    def _request_unpushed_push(self) -> None:
+        """Close a push review and queue only its selected candidate."""
+        self._notify_unpushed_reviewed()
+        candidate = self._push_candidate
+        callback = self._push_on_project
+        self._push_on_close = (
+            (lambda: callback(candidate))
+            if candidate is not None and callback is not None
+            else None
+        )
+        self.close()
+        if candidate is not None and callback is not None:
+            self._log(
+                "unpushed_push_project_requested",
+                project=candidate.project_name,
+                path=candidate.repo_path,
+            )
+
+    def _push_review_ready(self) -> bool:
+        """Return whether the visible committed diff has been fully reviewed."""
+        if self.loading or self._push_candidate is None or self.workspace is None:
+            return False
+        return not self.workspace.files or self.confirm_accept
+
+    def _block_unpushed_push(self) -> None:
+        """Keep an early push gesture in the reviewer and explain the gate."""
+        self.message = "Review every file with → before pushing."
+        self._present()
+        self._log(
+            "unpushed_push_blocked_unreviewed",
+            project=(self._push_candidate.project_name if self._push_candidate else ""),
+        )
+
+    def _notify_unpushed_reviewed(self) -> None:
+        """Record one completed candidate review exactly once per open."""
+        candidate = self._push_candidate
+        callback = self._push_on_reviewed
+        if self._push_review_notified or candidate is None or callback is None:
+            return
+        self._push_review_notified = True
+        callback(candidate)
+        self._log(
+            "unpushed_review_completed",
+            project=candidate.project_name,
+            path=candidate.repo_path,
+        )
+
+    def _apply_review_refresh(
+        self,
+        root: Path,
+        workspace: ReviewWorkspace,
+        message: str,
+    ) -> None:
+        """Replace a stale review after concurrent worktree edits are detected."""
+        with self._lock:
+            if not self.active:
+                return
+            self.workspace = workspace
+            self.accepting = False
+            self.loading = False
+            self.confirm_accept = False
+            self.reviewed_files.clear()
+            self.visited_pages.clear()
+            self._review_notice = ""
+            self.file_index = 0
+            self.line_index = 0
+            self.worktree_index = next(
+                (i for i, item in enumerate(workspace.worktrees) if item.path == root),
+                0,
+            )
+            self._mark_current_page_visited()
+            self.message = message
+            self._present()
+        self._log("review_refreshed", worktree=str(root), files=len(workspace.files))
+
+    def _apply_accept_pending(
+        self,
+        session: ReviewSession,
+        commit: str,
+        subject: str,
+        *,
+        result_label: str = "Committed",
+    ) -> None:
+        """Show the commit result and ask whether to move the feature to Done.
+
+        Confirming also deactivates the linked tmux session, so the prompt is
+        explicit about the consequence. Declining keeps the note in progress.
+        """
+        with self._lock:
+            if not self.active:
+                return
+            self.accepting = False
+            # Preserve a manually selected sibling checkout after clearing the
+            # diff below, so P cannot accidentally push the original session.
+            if self.workspace is not None:
+                from dataclasses import replace
+
+                self.sessions[self.session_index] = replace(
+                    session, project_path=str(self.workspace.root),
+                )
+            self.workspace = None
+            self.reviewed_files.clear()
+            self.visited_pages.clear()
+            self._review_notice = ""
+            self.pending_completion = (
+                session.note_id,
+                commit,
+                subject,
+                result_label,
+            )
+            try:
+                self.state_store.clear()
+            except OSError as error:
+                self._log("state_clear_failed", error=str(error), level="warn")
+            self.message = (
+                f"✓ {result_label} {commit[:12]}\n{subject}\n"
+                f"Move “{session.project_name}” from In Progress to Done?\n"
+                "Enter = move to Done (closes its tmux session) · "
+                f"{self._side_push_hint()}"
+                "←/Backspace = keep in progress · Esc = keep & close"
+            )
+            self._present()
+        self._log(
+            "accept_pending_completion",
+            commit=commit,
+            note_id=session.note_id,
+        )
+
+    def _handle_pending_completion_key(self, code: int) -> RouteDecision:
+        """Resolve the move-to-Done confirmation shown after a scoped commit.
+
+        Called with the lock held. Enter completes the linked feature on
+        a worker; Left/Backspace keeps it in progress and stays open; Esc keeps
+        it in progress and closes the overlay.
+        """
+        pending = self.pending_completion
+        if pending is None:  # pragma: no cover - guarded by caller
+            return False, None, None
+        note_id, commit, subject, result_label = pending
+        if code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER):
+            if self.job_coordinator is not None:
+                session = self.sessions[self.session_index]
+                return self._queue_note_completion(
+                    [note_id], session.task_description or session.project_name,
+                )
+            self.pending_completion = None
+            self.accepting = True
+            self.message = "Moving the feature to Done…"
+            self._present()
+            self._submit(
+                lambda: self._complete_pending_note(
+                    note_id,
+                    commit,
+                    subject,
+                    result_label=result_label,
+                ),
+                name="phrase-automation-review-complete-note",
+            )
+            self._log("pending_completion_confirmed", note_id=note_id)
+            return False, None, None
+        if code in (ecodes.KEY_LEFT, ecodes.KEY_BACKSPACE, ecodes.KEY_ESC):
+            self.pending_completion = None
+            self.message = (
+                f"✓ {result_label} {commit[:12]}\n{subject}\n"
+                "Feature kept in In Progress; its session stays live. "
+                "Esc closes; Alt+↑/↓ reviews another session."
+            )
+            self._present()
+            self._log("pending_completion_declined", note_id=note_id)
+            if code == ecodes.KEY_ESC:
+                return self.close()
+            return False, None, None
+        return False, None, None
+
+    def _queue_note_completion(self, note_ids: list[str], display: str) -> RouteDecision:
+        """Release review input and enqueue confirmed notes in the shared panel.
+
+        Called with the controller lock held. Enqueue/panel I/O runs on a
+        worker. Jobs capture only their note ids and never repaint or reset a
+        later review. Duplicate confirmations share the existing in-flight job.
+        """
+        coordinator = self.job_coordinator
+        assert coordinator is not None
+        pending = [note_id for note_id in dict.fromkeys(note_ids) if note_id not in self._completion_jobs]
+        self._completion_jobs.update(pending)
+        self.pending_completion = None
+        self.pending_vibe_complete = None
+        self.accepting = False
+        self.close()
+
+        def enqueue() -> None:
+            for note_id in pending:
+                def work(progress, target=note_id) -> None:
+                    try:
+                        progress(10, "Backing up notes and moving task to Done…")
+                        if not self.complete_note(target):
+                            raise RuntimeError("Task is no longer in In Progress")
+                        progress(100, "Moved to Done")
+                        self._log("completion_job_done", note_id=target)
+                    finally:
+                        with self._lock:
+                            self._completion_jobs.discard(target)
+
+                try:
+                    coordinator.enqueue(kind=KIND_TASK_COMPLETE, label=display, work=work)
+                except Exception as error:
+                    with self._lock:
+                        self._completion_jobs.discard(note_id)
+                    self._log("completion_enqueue_failed", note_id=note_id, error=str(error), level="warn")
+
+        self._submit(enqueue, name="phrase-automation-review-queue-completion")
+        self._log("completion_jobs_requested", count=len(pending))
+        return False, None, None
+
+    def _complete_pending_note(
+        self,
+        note_id: str,
+        commit: str,
+        subject: str,
+        *,
+        result_label: str,
+    ) -> None:
+        """Worker: move the confirmed feature to Done and report the outcome."""
+        note_completed = False
+        note_error = ""
+        try:
+            note_completed = bool(self.complete_note(note_id))
+        except Exception as error:
+            note_error = str(error)
+            self._log("note_completion_failed", error=note_error, level="warn")
+        self._apply_accept_success(
+            commit,
+            subject,
+            linked_note=True,
+            note_completed=note_completed,
+            note_error=note_error,
+            result_label=result_label,
+        )
+
+    def _apply_accept_success(
+        self,
+        commit: str,
+        subject: str,
+        *,
+        linked_note: bool,
+        note_completed: bool,
+        note_error: str,
+        result_label: str = "Committed",
+    ) -> None:
+        """Render the commit result and accurately report linked-note movement."""
+        if note_error:
+            note_result = f"Commit succeeded, but moving the linked feature to Done failed: {note_error}"
+        elif note_completed:
+            note_result = "Feature moved to done."
+        elif linked_note:
+            note_result = "Linked feature was already absent from In Progress."
+        else:
+            note_result = "No Phrase Automation feature was linked to this session."
+        with self._lock:
+            self.accepting = False
+            self.workspace = None
+            self.reviewed_files.clear()
+            self.visited_pages.clear()
+            self._review_notice = ""
+            try:
+                self.state_store.clear()
+            except OSError as error:
+                self._log("state_clear_failed", error=str(error), level="warn")
+            self.message = (
+                f"✓ {result_label} {commit[:12]}\n{subject}\n{note_result} "
+                "Esc closes; Alt+↑/↓ reviews another session."
+            )
+            self._present()
+        self._log("accept_complete", commit=commit, subject=subject)
+
+    def _apply_accept_error(self, error: Exception) -> None:
+        with self._lock:
+            self.accepting = False
+            self.message = f"Acceptance failed; changes remain for retry.\n{error}"
+            self._present()
+        self._log("accept_failed", error=str(error), level="warn")
+
+    def _open_cursor(self) -> None:
+        line = self._selected_line()
+        target = self._worktree_path() / self._file().path
+        target_line = line.new_line or line.old_line or 1
+        position = self._position()
+        self.active = False
+        self._present(visible=False)
+
+        def work() -> None:
+            try:
+                if position is not None:
+                    self.state_store.save(position)
+                self.cursor_launcher(target, target_line)
+            except Exception as error:
+                self._log("cursor_failed", error=str(error), level="warn")
+
+        self._submit(work, name="phrase-automation-review-cursor")
+        self._log("cursor_open", path=str(target), line=target_line)
+
+    def _jump_hunk(self, offset: int) -> None:
+        hunks = [i for i, line in enumerate(self._file().lines) if line.kind == "hunk"]
+        if not hunks:
+            return
+        if offset > 0:
+            self.line_index = next((i for i in hunks if i > self.line_index), hunks[-1])
+        else:
+            self.line_index = next((i for i in reversed(hunks) if i < self.line_index), hunks[0])
+
+    def _jump_page(self, offset: int) -> None:
+        """Move to the first row of the previous or next fixed diff page."""
+        lines = self._file().lines
+        if not lines:
+            return
+        page_size = self._visible_diff_rows()
+        page_count = max((len(lines) + page_size - 1) // page_size, 1)
+        current_page = min(self.line_index // page_size, page_count - 1)
+        target_page = min(max(current_page + offset, 0), page_count - 1)
+        self.line_index = min(target_page * page_size, len(lines) - 1)
+
+    def _switch_file(self, offset: int) -> None:
+        """Cycle files without marking the current file reviewed."""
+        if self.workspace is None or len(self.workspace.files) < 2:
+            return
+        self.file_index = (self.file_index + offset) % len(self.workspace.files)
+        self.line_index = 0
+        self.confirm_accept = False
+        self._log(
+            "file_switched",
+            file_index=self.file_index,
+            file_count=len(self.workspace.files),
+        )
+
+    def _page_count(self, file: DiffFile) -> int:
+        """Return the number of fixed pages needed for ``file``."""
+        page_size = self._visible_diff_rows()
+        return max((len(file.lines) + page_size - 1) // page_size, 1)
+
+    def _mark_current_page_visited(self) -> None:
+        """Record the selected page as displayed without external I/O."""
+        if self.workspace is None or not self.workspace.files:
+            return
+        file = self._file()
+        _start, _end, page, _page_count = self._page_metrics(file)
+        self.visited_pages.setdefault(file.path, set()).add(page)
+
+    def _current_file_pages_complete(self) -> bool:
+        """Return whether every page of the selected file has been displayed."""
+        if self.workspace is None or not self.workspace.files:
+            return False
+        file = self._file()
+        expected = set(range(self._page_count(file)))
+        return expected.issubset(self.visited_pages.get(file.path, set()))
+
+    def _show_next_unvisited_page(self) -> None:
+        """Open the first unseen page and explain why review cannot advance."""
+        file = self._file()
+        visited = self.visited_pages.get(file.path, set())
+        unseen = next(
+            (page for page in range(self._page_count(file)) if page not in visited),
+            None,
+        )
+        if unseen is None:
+            return
+        self.line_index = min(
+            unseen * self._visible_diff_rows(),
+            max(len(file.lines) - 1, 0),
+        )
+        self._mark_current_page_visited()
+        seen = len(self.visited_pages.get(file.path, set()))
+        total = self._page_count(file)
+        self._review_notice = f"⚠ Visit every page before review ({seen}/{total} seen)."
+        self._present()
+        self._log(
+            "file_review_blocked_unseen_pages",
+            path=file.path,
+            seen=seen,
+            pages=total,
+        )
+
+    def _position(self) -> ReviewPosition | None:
+        """Capture current state in memory without touching the filesystem."""
+        if not self.sessions or self.workspace is None or not self.workspace.files:
+            return None
+        return ReviewPosition(
+            session_token=self.sessions[self.session_index].token,
+            worktree_path=str(self._worktree_path()),
+            file_path=self._file().path,
+            line_index=self.line_index,
+            reviewed_files=tuple(sorted(self.reviewed_files)),
+            visited_pages=tuple(
+                (path, tuple(sorted(pages)))
+                for path, pages in sorted(self.visited_pages.items())
+            ),
+        )
+
+    def _save_position_worker(self, position: ReviewPosition) -> None:
+        """Persist one captured position on a background worker."""
+        try:
+            self.state_store.save(position)
+        except OSError as error:
+            self._log("state_save_failed", error=str(error), level="warn")
+
+    def _worktree_path(self) -> Path:
+        if self.workspace and self.workspace.worktrees:
+            return self.workspace.worktrees[self.worktree_index].path
+        if self.workspace:
+            return self.workspace.root
+        return Path(self.sessions[self.session_index].project_path).resolve()
+
+    def _worktree_branch(self) -> str:
+        if self.workspace and self.workspace.worktrees:
+            return self.workspace.worktrees[self.worktree_index].branch
+        return self.workspace.branch if self.workspace else "loading"
+
+    def _file(self) -> DiffFile:
+        assert self.workspace is not None and self.workspace.files
+        return self.workspace.files[self.file_index]
+
+    def _selected_line(self) -> DiffLine:
+        lines = self._file().lines
+        if not lines:
+            return DiffLine("context", "", 1, 1)
+        return lines[min(self.line_index, len(lines) - 1)]
+
+    def _page_metrics(self, file: DiffFile | None = None) -> tuple[int, int, int, int]:
+        """Return ``(start, end, page, count)`` for the selected fixed page."""
+        selected = file or self._file()
+        page_size = self._visible_diff_rows()
+        line_count = len(selected.lines)
+        page_count = self._page_count(selected)
+        page = min(self.line_index // page_size, page_count - 1)
+        start = page * page_size
+        end = min(start + page_size, line_count)
+        return start, end, page, page_count
+
+    def _render_fixed_page(self, file: DiffFile) -> list[str]:
+        """Render one complete diff page and pad its final page to full height."""
+        page_size = self._visible_diff_rows()
+        if file.binary and file.status != "deleted":
+            rows = ["▶ binary file changed"]
+        else:
+            start, end, _page, _page_count = self._page_metrics(file)
+            rows = [
+                self._render_diff_line(
+                    file.lines[index], selected=index == self.line_index
+                )
+                for index in range(start, end)
+            ]
+        rows.extend("" for _ in range(max(page_size - len(rows), 0)))
+        return rows
+
+    @staticmethod
+    def _short_review_path(path: str, *, width: int = 28) -> str:
+        """Leading-truncate a review-map path while preserving its basename."""
+        if len(path) <= width:
+            return path
+        tail = path[-(width - 1) :]
+        return f"…{tail}"
+
+    @staticmethod
+    def _visited_page_summary(visited: set[int], page_count: int) -> str:
+        """Return compact exact page coverage for one review-map file row."""
+        if page_count <= 12:
+            return "".join("●" if page in visited else "○" for page in range(page_count))
+        ordered = sorted(page + 1 for page in visited if 0 <= page < page_count)
+        ranges: list[str] = []
+        start = previous = None
+        for page in ordered:
+            if start is None:
+                start = previous = page
+                continue
+            if page == previous + 1:
+                previous = page
+                continue
+            ranges.append(str(start) if start == previous else f"{start}-{previous}")
+            start = previous = page
+        if start is not None:
+            ranges.append(str(start) if start == previous else f"{start}-{previous}")
+        return f"seen {','.join(ranges) or 'none'}"
+
+    def _review_map_lines(self) -> list[str]:
+        """Build independently colored file/page coverage cells for this page."""
+        assert self.workspace is not None
+        files = self.workspace.files
+        page_size = self._visible_diff_rows()
+        lines = [format_review_map_text("REVIEW MAP · ● seen ○ unseen ✓ reviewed")]
+        if not files:
+            return lines
+        slots = max(page_size - 3, 1)
+        start = min(
+            max(self.file_index - slots // 2, 0),
+            max(len(files) - slots, 0),
+        )
+        end = min(start + slots, len(files))
+        if start:
+            lines.append(format_review_map_text(f"↑ {start} files"))
+        for index in range(start, end):
+            file = files[index]
+            visited = self.visited_pages.get(file.path, set())
+            page_count = self._page_count(file)
+            pointer = "▶" if index == self.file_index else " "
+            reviewed = "✓" if file.path in self.reviewed_files else "·"
+            coverage = self._visited_page_summary(visited, page_count)
+            row = (
+                f"{pointer}{reviewed} {index + 1:02}/{len(files):02} "
+                f"{self._short_review_path(file.path)} · {coverage} "
+                f"{len(visited)}/{page_count}"
+            )
+            if len(row) > REVIEW_MAP_COLUMN_CHARS:
+                row = row[: REVIEW_MAP_COLUMN_CHARS - 1] + "…"
+            lines.append(format_review_map_text(row, reviewed=file.path in self.reviewed_files))
+        if end < len(files):
+            lines.append(format_review_map_text(f"↓ {len(files) - end} files"))
+        lines.extend("" for _ in range(max(page_size - len(lines), 0)))
+        return lines[:page_size]
+
+    @staticmethod
+    def _fit_diff_column(row: str) -> str:
+        """Fit one marked diff row beside the review map without wrapping."""
+        markers = {
+            REVIEW_ADDED_ROW_MARKER,
+            REVIEW_REMOVED_ROW_MARKER,
+            REVIEW_CONTEXT_ROW_MARKER,
+            REVIEW_HUNK_ROW_MARKER,
+        }
+        marker = row[:1] if row[:1] in markers else ""
+        body = row[1:] if marker else row
+        if len(body) > REVIEW_DIFF_COLUMN_CHARS:
+            body = body[: REVIEW_DIFF_COLUMN_CHARS - 1] + "…"
+        return marker + body.ljust(REVIEW_DIFF_COLUMN_CHARS)
+
+    def _render_page_with_map(self, file: DiffFile) -> list[str]:
+        """Render the fixed diff page and page-coverage map as two columns."""
+        left = self._render_fixed_page(file)
+        right = self._review_map_lines()
+        return [
+            f"{self._fit_diff_column(diff_row)} │ {map_row}"
+            for diff_row, map_row in zip(left, right)
+        ]
+
+    def _file_page_header(self, file: DiffFile) -> str:
+        """Return the file/page/line status row shared by review variants."""
+        _start, _end, page, page_count = self._page_metrics(file)
+        line_count = len(file.lines)
+        line = min(self.line_index + 1, line_count) if line_count else 0
+        reviewed = " · reviewed ✓" if file.path in self.reviewed_files else ""
+        status = " · DELETED" if file.status == "deleted" else ""
+        return (
+            f"file {self.file_index + 1}/{len(self.workspace.files)} · "  # type: ignore[union-attr]
+            f"page {page + 1}/{page_count} · line {line}/{line_count} · {file.path} "
+            f"· +{file.additions} -{file.deletions}{status}{reviewed}"
+        )
+
+    def _review_worktree_indicator(self) -> list[str]:
+        """Name every checkout in the review scope and mark the active one."""
+        assert self.workspace is not None
+        worktrees = self.workspace.worktrees
+        if not worktrees:
+            label = self.workspace.root.name or self.workspace.branch
+            return [f"Review worktree: {label}"]
+
+        labels = [item.path.name or item.branch or str(item.path) for item in worktrees]
+        if len(set(labels)) != len(labels):
+            labels = [f"{item.path.parent.name}/{item.path.name}" for item in worktrees]
+        labels = [self._short_review_path(label, width=32) for label in labels]
+        selected = min(max(self.worktree_index, 0), len(worktrees) - 1)
+        entries = [
+            f"▶ {label}" if index == selected else label
+            for index, label in enumerate(labels)
+        ]
+        prefix = f"Review worktrees {selected + 1}/{len(worktrees)}: "
+        rows: list[str] = []
+        current = prefix
+        for entry in entries:
+            separator = "" if current == prefix else " · "
+            if (
+                current != prefix
+                and len(current) + len(separator) + len(entry)
+                > REVIEW_WORKTREE_INDICATOR_WIDTH
+            ):
+                rows.append(current)
+                current = f"  {entry}"
+            else:
+                current += separator + entry
+        rows.append(current)
+        return rows
+
+    def _render(self) -> str:
+        """Build the visible review text and its active keyboard controls.
+
+        Parameters: self - the review controller and its current screen state.
+        Returns: the plain-text review overlay contents.
+        """
+        print(f"self={object.__repr__(self)}")
+        if self._push_review:
+            result = self._render_unpushed_review()
+            print(result)
+            return result
+        # F4 vibe confirm is a single green card for the focused console only.
+        if self._vibe_confirm_ui:
+            body = (self.message or "").strip()
+            if body:
+                print(body)
+                return body
+            result = "Completion result unavailable."
+            print(result)
+            return result
+        if not self.sessions:
+            result = f"🔎 worktree review\n{self.message}\nEsc-close"
+            print(result)
+            return result
+        session = self.sessions[self.session_index]
+        lines = [
+            f"🔎 review session {self.session_index + 1}/{len(self.sessions)} · "
+            f"{session.project_name} · {session.kind} #{session.instance_number}",
+        ]
+        if session.task_description:
+            lines.append(session.task_description)
+        if self._side_push_hint():
+            lines.append(self._side_push_hint().removesuffix(" · "))
+        if self.message:
+            lines.extend(self.message.splitlines())
+        if self.loading or self.workspace is None:
+            lines.append("Alt+↑/↓ sessions · Esc-close")
+            result = "\n".join(lines)
+            print(result)
+            return result
+        lines.extend(self._review_worktree_indicator())
+        lines.append(f"{self._worktree_branch()} · {self._worktree_path()}")
+        if not self.workspace.files:
+            lines.extend(["Working tree is clean.", "Alt+↑/↓ sessions · Ctrl+Alt+↑/↓ worktrees · Esc-close"])
+            if self._completion_review and session.note_id:
+                lines.append(
+                    "No remaining task diff · Ctrl+Enter finish task without review; "
+                    "Enter confirms moving it to Done"
+                )
+            result = "\n".join(lines)
+            print(result)
+            return result
+        file = self._file()
+        lines.append(self._file_page_header(file))
+        lines.extend(self._render_page_with_map(file))
+        if self._review_notice:
+            lines.append(self._review_notice)
+        if self.confirm_accept:
+            if self._completion_review:
+                lines.append(
+                    "✓ review complete · Enter finish reviewed task; next confirm chooses whether to move the linked feature to Done · ← cancels"
+                )
+            else:
+                lines.append(
+                    "✓ review complete · Enter commit all changes and move the linked feature to Done · ← cancels"
+                )
+        else:
+            lines.extend(
+                [
+                    "↑/↓ or wheel lines (hold) · Ctrl+↑/↓ ×10 · Ctrl+Shift+↑/↓ top/bottom · PgUp/PgDn pages",
+                    "Shift+PgUp/PgDn hunks · Alt+←/→ files · → review/next · Ctrl+Shift+E Cursor · Alt+↑/↓ sessions · Ctrl+Alt+↑/↓ worktrees · Esc-close",
+                ]
+            )
+            if self._completion_review and session.note_id:
+                lines.append("Ctrl+Enter skip review and finish task")
+        result = "\n".join(lines)
+        print(result)
+        return result
+
+    def _render_unpushed_review(self) -> str:
+        """Render the committed project diff and its push-specific controls."""
+        candidate = self._push_candidate
+        if candidate is None:
+            return "🔎 push review\nNo project selected.\nEsc-close"
+        branch = f" · {candidate.branch_name}" if candidate.branch_name else ""
+        lines = [
+            f"🔎 push review · {candidate.project_name}{branch} · {candidate.identity}",
+            f"push target: {candidate.display_target}",
+            f"{candidate.count} unpushed commit(s)",
+        ]
+        if candidate.commits:
+            subjects = "; ".join(
+                f"{item.sha} {item.subject}" for item in candidate.commits
+            )
+            lines.append(f"commits: {subjects}")
+        if self.message:
+            lines.extend(self.message.splitlines())
+        if self.loading or self.workspace is None:
+            lines.append(
+                "Enter push this branch · ← menu · Esc-close"
+            )
+            return "\n".join(lines)
+        lines.append(f"{self._worktree_branch()} · {self._worktree_path()}")
+        if not self.workspace.files:
+            lines.extend(
+                [
+                    "No code changes found in the reviewed commits.",
+                    "Enter push this branch · ← menu · Esc-close",
+                ]
+            )
+            return "\n".join(lines)
+        file = self._file()
+        lines.append(self._file_page_header(file))
+        lines.extend(self._render_page_with_map(file))
+        if self._review_notice:
+            lines.append(self._review_notice)
+        if self.confirm_accept:
+            lines.append(
+                "✓ all files reviewed · Enter push this branch · ← menu"
+            )
+        else:
+            lines.extend(
+                [
+                    "↑/↓ lines (hold) · Ctrl+↑/↓ ×10 · PgUp/PgDn pages · Shift+PgUp/PgDn hunks · Alt+←/→ files",
+                    "← menu · → review/next file · Enter locked until reviewed",
+                ]
+            )
+        return "\n".join(lines)
+
+    def _present(
+        self,
+        *,
+        visible: bool = True,
+        reopen: bool = False,
+        vibe_confirm: bool = False,
+        after: Callable[[], object] | None = None,
+    ) -> None:
+        """Queue the latest overlay state without flushing from the hotkey thread.
+
+        Args:
+            visible: ``False`` tears the overlay down instead of rendering.
+            reopen: ``True`` for the first presentation of a fresh review
+                session, forcing ``show()`` again. The overlay window is shared
+                with the other hotkey modes (notes, command mode, the § capture
+                list), so any of them may have hidden it since the last review
+                closed; without this a stale "already presented" flag would send
+                updates into a hidden window and nothing would appear.
+            vibe_confirm: When ``True``, use the green vibe confirm chrome and
+                centre on the focused kitty window when geometry is known.
+            after: Optional callback run after a hidden review has been removed;
+                push-review callers use it to restore the underlying menu in a
+                deterministic order.
+        """
+        self._presentation_generation += 1
+        generation = self._presentation_generation
+        use_vibe = bool(vibe_confirm or self._vibe_confirm_ui)
+        center = self._vibe_confirm_center if use_vibe else None
+        color = (
+            WINDOW_NOTE_ACTION_SPECS[self._window_action].color
+            if use_vibe
+            else CODE_REVIEW_OVERLAY_COLOR
+        )
+
+        def work() -> None:
+            with self._presentation_lock:
+                with self._lock:
+                    if generation != self._presentation_generation:
+                        return
+                    # Render the latest accepted frame on this worker rather
+                    # than rebuilding a full page on the grabbed-input thread.
+                    text = self._render() if visible else ""
+                if not visible:
+                    self._overlay_presented = False
+                    self.overlay.hide()
+                    # The overlay is shared with notes and command modes. Drop
+                    # review-owned purple/green chrome only after hiding so a
+                    # later presenter starts from its normal default theme
+                    # without flashing the review window during close.
+                    self.overlay.set_color(None)
+                    if after is not None:
+                        after()
+                    return
+                if reopen:
+                    self._overlay_presented = False
+                # Re-running show() on every keystroke blanks the window before
+                # the fresh text lands, which reads as hard flashing while
+                # browsing. Only open the window on the first presentation and
+                # let subsequent updates swap the text in place.
+                if not self._overlay_presented:
+                    if center is not None and hasattr(self.overlay, "set_center_at"):
+                        self.overlay.set_center_at(center[0], center[1])
+                    self.overlay.set_color(color)
+                    self.overlay.show("", centered=True)
+                    self._overlay_presented = True
+                elif use_vibe:
+                    # Keep green chrome for accept/result frames of the same confirm.
+                    self.overlay.set_color(color)
+                    if center is not None and hasattr(self.overlay, "set_center_at"):
+                        self.overlay.set_center_at(center[0], center[1])
+                self.overlay.update(text)
+
+        if self.submit is not None:
+            self._submit(work, name="phrase-automation-review-overlay")
+            return
+        barrier = bool(not visible or reopen or after is not None)
+        self._queue_presentation(work, barrier=barrier)
+
+    def _queue_presentation(
+        self,
+        work: Callable[[], None],
+        *,
+        barrier: bool,
+    ) -> None:
+        """Queue one frame, replacing only the latest non-barrier repaint.
+
+        Args:
+            work: Deferred render/transport closure for the requested state.
+            barrier: Whether ordering must be preserved for show/hide/callback
+                behavior. Plain navigation updates are latest-wins.
+        """
+        with self._presentation_condition:
+            if (
+                not barrier
+                and self._presentation_queue
+                and not self._presentation_queue[-1][1]
+            ):
+                self._presentation_queue[-1] = (work, False)
+            else:
+                self._presentation_queue.append((work, barrier))
+            self._presentation_condition.notify()
+
+    def _presentation_loop(self) -> None:
+        """Drain coalesced overlay frames on the controller's sole UI worker."""
+        while True:
+            with self._presentation_condition:
+                while not self._presentation_queue:
+                    self._presentation_condition.wait()
+                work, _barrier = self._presentation_queue.popleft()
+            try:
+                work()
+            except Exception as error:  # overlay boundary must not kill input
+                self._log("presentation_failed", error=str(error), level="warn")
+
+    @staticmethod
+    def _render_diff_line(line: DiffLine, *, selected: bool) -> str:
+        marker = {
+            "added": REVIEW_ADDED_ROW_MARKER,
+            "removed": REVIEW_REMOVED_ROW_MARKER,
+            "deleted": REVIEW_REMOVED_ROW_MARKER,
+            "context": REVIEW_CONTEXT_ROW_MARKER,
+            "hunk": REVIEW_HUNK_ROW_MARKER,
+        }.get(line.kind, REVIEW_CONTEXT_ROW_MARKER)
+        caret = "▶ " if selected else "  "
+        if line.kind == "deleted":
+            return f"{marker}{caret}{line.text}"
+        if line.kind == "hunk":
+            return f"{marker}{caret}         {line.text}"
+        if line.kind == "removed":
+            numbers = f"{line.old_line or '':>4}{'':>4}│"
+        else:
+            numbers = f"{line.old_line or '':>4}{line.new_line or '':>4} │"
+        prefix = {"added": "+", "removed": "-", "context": " "}.get(line.kind, " ")
+        return f"{marker}{caret}{numbers} {prefix}{line.text}"
+
+    def _submit(self, work: Callable[[], None], *, name: str) -> None:
+        if self.submit is not None:
+            self.submit(work)
+            return
+        threading.Thread(target=work, name=name, daemon=True).start()
+
+    def _log(self, event: str, *, level: str = "info", **fields) -> None:
+        if self.logger is None:
+            return
+        getattr(self.logger, level)(f"code_review/controller.py:{event}", **fields)
+
+
+def _vibe_and_skipped(
+    sessions: list[ReviewSession],
+    vibe_project_names: set[str],
+) -> bool:
+    """Return whether every session is vibe-mode (so the review is empty)."""
+    if not sessions or not vibe_project_names:
+        return False
+    vibe, _normal = _classify_vibe(sessions, vibe_project_names)
+    return bool(vibe) and not _normal
+
+
+def _display_title_for_confirm(
+    title: str,
+    sessions: list[ReviewSession],
+) -> str:
+    """Return a short human label for the green vibe confirm body.
+
+    Prefers the AI summary segment of an ACC title; falls back to the session
+    task description or project name.
+
+    Args:
+        title: Compact focused kitty window title.
+        sessions: Matched review sessions (may be empty).
+
+    Returns:
+        Display string for “Send … to done”.
+    """
+    from .sessions import _acc_title_summary
+
+    compact = " ".join((title or "").split())
+    summary = _acc_title_summary(compact.casefold())
+    # _acc_title_summary returns casefolded text; re-derive from original case.
+    if compact:
+        parts = compact.rsplit(" - ", 2)
+        if len(parts) == 3:
+            ai, project, worktree = (part.strip() for part in parts)
+            if (
+                ai
+                and project
+                and worktree
+                and " " not in project
+                and (" " not in worktree or worktree == "no worktree")
+            ):
+                return ai[:120]
+        if summary and summary == compact.casefold():
+            return compact[:120]
+        if summary:
+            # Map casefolded summary length back onto original compact prefix.
+            return compact[: len(summary)][:120] if len(summary) <= len(compact) else compact[:120]
+    if sessions and sessions[0].task_description:
+        return " ".join(sessions[0].task_description.split())[:120]
+    if sessions and sessions[0].project_name:
+        return sessions[0].project_name
+    return compact[:120] or "feature"

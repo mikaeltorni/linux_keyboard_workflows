@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">Anthropic-style burst mark</title>
+  <desc id="desc">An original radiating burst of tapered spokes for Claude Code agents.</desc>
+  <g fill="currentColor">
+    <path d="M32 4 L35.4 26 L32 32 L28.6 26 Z"/>
+    <path d="M32 4 L35.4 26 L32 32 L28.6 26 Z" transform="rotate(45 32 32)"/>
+    <path d="M32 4 L35.4 26 L32 32 L28.6 26 Z" transform="rotate(90 32 32)"/>
+    <path d="M32 4 L35.4 26 L32 32 L28.6 26 Z" transform="rotate(135 32 32)"/>
+    <path d="M32 4 L35.4 26 L32 32 L28.6 26 Z" transform="rotate(180 32 32)"/>
+    <path d="M32 4 L35.4 26 L32 32 L28.6 26 Z" transform="rotate(225 32 32)"/>
+    <path d="M32 4 L35.4 26 L32 32 L28.6 26 Z" transform="rotate(270 32 32)"/>
+    <path d="M32 4 L35.4 26 L32 32 L28.6 26 Z" transform="rotate(315 32 32)"/>
+  </g>
+</svg>

@@ -1,0 +1,447 @@
+{
+  "section_keycodes": [
+    "KEY_GRAVE"
+  ],
+  "section_chars": [
+    "`",
+    "§",
+    "±",
+    "~"
+  ],
+  "default_sound": "sounds/command.mp3",
+  "command_variable_prefix": "§",
+  "bindings": [
+    {
+      "sequence": "d",
+      "description": "Show loaded devbuild commit, branch, and worktree",
+      "action": "devbuild_status"
+    },
+    {
+      "_comment": "AI command generation: §ac opens a darkened-green overlay; type a natural-language prompt and Enter generates shell commands via OpenRouter qwen Flash and pastes them into the focused terminal. Requires the api_commands optional feature and OPENROUTER_API_KEY.",
+      "sequence": "ac",
+      "description": "Generate a terminal command via AI (§ac)",
+      "action": "api_command",
+      "overlay_color": "rgba(22, 138, 90, 0.92)",
+      "sound": "sounds/command.mp3"
+    },
+    {
+      "sequence": "cm",
+      "description": "Open installation scripts project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/installation_scripts",
+      "project_name": "installation_scripts",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "cif",
+      "description": "Open Linux installation scripts functions project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_installation_scripts_functions",
+      "project_name": "linux_installation_scripts_functions",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "cis",
+      "description": "Open Linux installations setup project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_installations_setup",
+      "project_name": "linux_installations_setup",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "ccs",
+      "description": "Open Linux configuration setup project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_configuration_setup",
+      "project_name": "linux_configuration_setup",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "cat",
+      "description": "Open automatic window tiling project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_automatic_window_tiling",
+      "project_name": "linux_automatic_window_tiling",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "chw",
+      "description": "Open Linux hotkey window tools project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_hotkey_window_tools",
+      "project_name": "linux_hotkey_window_tools",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "cwmh",
+      "description": "Open Linux monitor window hotkeys project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_monitor_window_hotkeys",
+      "project_name": "linux_monitor_window_hotkeys",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "chs",
+      "description": "Open Linux hotkey setup project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_hotkey_setup",
+      "project_name": "linux_hotkey_setup",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "cws",
+      "description": "Open Linux workspaces setup project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_workspaces_setup",
+      "project_name": "linux_workspaces_setup",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "ctws",
+      "description": "Open Linux task workspaces project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_task_workspaces",
+      "project_name": "linux_task_workspaces",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "cps",
+      "description": "Open Linux programming setup project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_programming_setup",
+      "project_name": "linux_programming_setup",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "clsb",
+      "description": "Open Claude Code Status Bar project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/claude_code_status_bar",
+      "project_name": "claude_code_status_bar",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "casb",
+      "description": "Open Agentic Coding CLI Status Bar project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_taskbar_agentic_coding_cli_status_bar",
+      "project_name": "linux_taskbar_agentic_coding_cli_status_bar",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "ccc",
+      "description": "Open Linux Codex Claude Code setup project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_codex_claude_code_setup",
+      "project_name": "linux_codex_claude_code_setup",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "ckt",
+      "description": "Open Linux kitty terminal description project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_kitty_terminal_description",
+      "project_name": "linux_kitty_terminal_description",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "cta",
+      "description": "Open Linux Codex Claude Code TTS announcements project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_codex_claude_code_tts_announcements",
+      "project_name": "linux_codex_claude_code_tts_announcements",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "cwi",
+      "description": "Open Linux window selection indicator project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_window_selection_indicator",
+      "project_name": "linux_window_selection_indicator",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "cla",
+      "description": "Open LM Studio local agents project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_lmstudio_local_agents",
+      "project_name": "linux_lmstudio_local_agents",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "cac",
+      "description": "Open Agent Command Center project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/agent_command_center",
+      "project_name": "agent_command_center",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "csm",
+      "description": "Open system status monitor project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_taskbar_monitor",
+      "project_name": "linux_taskbar_monitor",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "cpa",
+      "description": "Open Linux Keyboard Workflows project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_keyboard_workflows",
+      "project_name": "linux_keyboard_workflows",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "gcl",
+      "description": "Clone clipboard repository into ~/projects",
+      "action": "launch_command",
+      "feature": "kitty_overlays",
+      "command": "kitty --detach --session none --title 'Git clone' --directory \"$PWD\" bash -c 'python3 -m src.kitty_clipboard_clone; cd \"$HOME/projects\" 2>/dev/null || cd \"$HOME\"; exec bash'"
+    },
+    {
+      "sequence": "ki",
+      "description": "Open a kitty terminal running a command",
+      "action": "command_overlay",
+      "script": "scripts/kitty_single_launcher.py",
+      "overlay_color": "rgba(255, 111, 60, 0.88)",
+      "sound": "sounds/kitten.mp3",
+      "base_dir": "$HOME/projects"
+    },
+    {
+      "sequence": "scp",
+      "description": "Save a command for the focused project",
+      "action": "save_project_command",
+      "overlay_color": "rgba(42, 73, 118, 0.93)"
+    },
+    {
+      "sequence": "scg",
+      "description": "Save a command globally",
+      "action": "save_global_command",
+      "overlay_color": "rgba(42, 73, 118, 0.93)"
+    },
+    {
+      "sequence": "km",
+      "description": "Open kitty terminals per subfolder running a command",
+      "action": "command_overlay",
+      "script": "scripts/kitty_multi_launcher.py",
+      "overlay_color": "rgba(0, 184, 169, 0.88)",
+      "sound": "sounds/kitten.mp3",
+      "base_dir": "$HOME/projects",
+      "skip_clean_git_for_commands": [
+        "cac",
+        "ccc",
+        "clac",
+        "qac",
+        "ocac",
+        "oac",
+        "nac"
+      ]
+    },
+    {
+      "sequence": "ks",
+      "description": "Open split kitty terminals per project with cca/ca",
+      "action": "command_overlay",
+      "script": "scripts/kitty_split_launcher.py",
+      "overlay_color": "rgba(138, 75, 255, 0.9)",
+      "sound": "sounds/kitten.mp3",
+      "base_dir": "$HOME/projects"
+    },
+    {
+      "sequence": "wao",
+      "description": "Open Work Assistant OS project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/assistant",
+      "project_name": "assistant"
+    },
+    {
+      "sequence": "tn",
+      "description": "Format clipboard text as an identifier",
+      "action": "transform_clipboard_name"
+    },
+    {
+      "sequence": "tw",
+      "description": "Show ACC linked worktrees for the current sessions",
+      "action": "show_worktrees",
+      "command": "acc-session-worktrees"
+    },
+    {
+      "sequence": "pam",
+      "description": "Attach to Phrase Automation tmux session",
+      "action": "type_command",
+      "command": "tmux attach -t phrase_automation",
+      "append_enter": true
+    },
+    {
+      "sequence": "par",
+      "description": "Restart Phrase Automation service",
+      "action": "type_command",
+      "command": "systemctl --user restart phrase-automation-tmux.service",
+      "append_enter": true
+    },
+    {
+      "_comment": "Fast 7z archive of the current directory via the installed 'pa fast-archive' CLI. Types only layout-safe characters (letters/space/hyphen) because the keystroke emitter has no AltGr/level-3 support, so $, {, } would mistype on Finnish/Swedish/etc. layouts. The Python subcommand (src/fast_archive.py) writes <timestamp>-<folder>.7z into the PARENT directory (sortable, never self-embedding) and appends -copy instead of overwriting. Requires 7z on PATH.",
+      "sequence": "za",
+      "description": "Fast 7z-archive the current directory (timestamped, to parent)",
+      "action": "type_command",
+      "command": "pa fast-archive",
+      "append_enter": true
+    },
+    {
+      "_comment": "Integrity-test the archives produced for the current directory via 'pa fast-archive-test'. Types only layout-safe characters. The Python subcommand tests every <timestamp>-<folder>.7z (and -copy variant) in the parent directory. Requires 7z on PATH.",
+      "sequence": "zt",
+      "description": "7z-test the archives for the current directory",
+      "action": "type_command",
+      "command": "pa fast-archive-test",
+      "append_enter": true
+    },
+    {
+      "_comment": "Like §za but excludes the .worktrees directory (and everything under it) from the archive. Types only layout-safe characters. The Python subcommand (src/fast_archive.py) uses the same timestamped parent-directory path as pa fast-archive, with 7z -x and -xr excludes for .worktrees. §za still includes every folder. Requires 7z on PATH.",
+      "sequence": "zw",
+      "description": "Fast 7z-archive the current directory excluding .worktrees",
+      "action": "type_command",
+      "command": "pa fast-archive-noworktrees",
+      "append_enter": true
+    },
+    {
+      "sequence": "zp",
+      "description": "Zip partial backup of the current directory and workspaces",
+      "action": "type_command",
+      "command": "pa fast-archive-partial",
+      "append_enter": true
+    },
+    {
+      "sequence": "psp",
+      "description": "Open GPT project system prompts",
+      "action": "change_directory",
+      "path": "/home/mk/projects/gpt_projects_system_prompts",
+      "project_name": "gpt_projects_system_prompts"
+    },
+    {
+      "sequence": "pp",
+      "description": "Open programming prompts project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/programming_prompts",
+      "project_name": "programming_prompts",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "cx",
+      "description": "Open local Codex source fork",
+      "action": "change_directory",
+      "path": "/home/mk/projects/codex",
+      "project_name": "codex",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "culk",
+      "description": "Open Linux LUKS configuration project",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_luks_configuration",
+      "project_name": "linux_luks_configuration",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "kwad",
+      "description": "Open webar-demo directory",
+      "action": "change_directory",
+      "path": "/home/mk/projects/webar-demo",
+      "project_name": "webar-demo"
+    },
+    {
+      "sequence": "pcg",
+      "description": "Open prompt_challenge_generator directory",
+      "action": "change_directory",
+      "path": "/home/mk/projects/prompt_challenge_generator",
+      "project_name": "prompt_challenge_generator"
+    },
+    {
+      "sequence": "lpcs",
+      "description": "Open luna_prompts_contest_solutions directory",
+      "action": "change_directory",
+      "path": "/home/mk/projects/luna_prompts_contest_solutions",
+      "project_name": "luna_prompts_contest_solutions"
+    },
+    {
+      "sequence": "pefsd",
+      "description": "Open prompt_engineering_for_software_development directory",
+      "action": "change_directory",
+      "path": "/home/mk/projects/prompt_engineering_for_software_development",
+      "project_name": "prompt_engineering_for_software_development"
+    },
+    {
+      "sequence": "aa3a",
+      "description": "Open ARC-AGI-3-Agents directory",
+      "action": "change_directory",
+      "path": "/home/mk/projects/ARC-AGI-3-Agents",
+      "project_name": "ARC-AGI-3-Agents"
+    },
+    {
+      "sequence": "co",
+      "description": "Open coding_tools directory",
+      "action": "change_directory",
+      "path": "/home/mk/projects/coding_tools",
+      "project_name": "coding_tools"
+    },
+    {
+      "sequence": "scr",
+      "description": "Open scripts directory",
+      "action": "change_directory",
+      "path": "/home/mk/projects/scripts",
+      "project_name": "scripts"
+    },
+    {
+      "sequence": "fl",
+      "description": "Open FluxImageGenerationAgentSystem directory",
+      "action": "change_directory",
+      "path": "/home/mk/projects/FluxImageGenerationAgentSystem",
+      "project_name": "FluxImageGenerationAgentSystem"
+    },
+    {
+      "sequence": "wcat",
+      "description": "Open chess_llm_analysis_tools directory",
+      "action": "change_directory",
+      "path": "/home/mk/projects/chess_llm_analysis_tools",
+      "project_name": "chess_llm_analysis_tools"
+    },
+    {
+      "sequence": "wp",
+      "description": "Open mk directory",
+      "action": "change_directory",
+      "path": "/home/mk",
+      "project_name": "mk"
+    },
+    {
+      "sequence": "ocx",
+      "description": "Open codex directory",
+      "action": "change_directory",
+      "path": "/home/mk/projects/codex",
+      "project_name": "codex"
+    },
+    {
+      "sequence": "ctwc",
+      "description": "Open linux_taskbar_window_count directory",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_taskbar_window_count",
+      "project_name": "linux_taskbar_window_count",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "bmj",
+      "description": "Open MENOJALKA directory",
+      "action": "change_directory",
+      "path": "/home/mk/projects/MENOJALKA",
+      "project_name": "MENOJALKA"
+    },
+    {
+      "sequence": "rm",
+      "description": "Open dummy_vibe_random_code directory",
+      "action": "change_directory",
+      "path": "/home/mk/projects/dummy_vibe_random_code",
+      "project_name": "dummy_vibe_random_code"
+    }
+  ],
+  "excluded_project_paths": [
+    "pxpipe"
+  ]
+}

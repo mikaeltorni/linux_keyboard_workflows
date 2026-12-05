@@ -1,0 +1,779 @@
+"""Push flow for repositories with unpushed commits, driven from the notes overlay.
+
+The methods here cover one user gesture end to end: gathering the projects that
+have unpushed commits, preparing and immediately queueing
+the push jobs on the background job coordinator, and reporting the result. They
+live on :class:`NotesPushMixin`, which
+:class:`~src.hotkey.notes_mode.NotesModeController` inherits; they are written
+against the controller's own attributes, so the mixin is a readability seam
+rather than a standalone component.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+from ..agent_monitor.published_status import read_published_snapshot, snapshot_is_fresh
+from ..notes.job_queue import KIND_REPO_PUSH, KIND_REPO_SCAN
+from ..notes.project_unpushed import (
+    UnpushedPushCandidate,
+    build_local_branch_push_plan,
+    build_session_review_candidates,
+    format_public_push_preview,
+    format_push_result_body,
+    primary_review_checkout,
+    push_session_review_candidate,
+    push_unpushed_repos,
+    scan_unpushed_repos,
+)
+from ..notes.vibe_auto_push import read_projects_safe
+from ..overlay.notes_display import format_visibility_indicator
+from .notes_mode_constants import (
+    NOTES_OVERLAY_COLOR,
+    PUSH_RESULT_OVERLAY_COLOR,
+    RouteDecision,
+)
+
+
+class NotesPushMixin:
+    """Unpushed-commit push flow mixed into the notes controller."""
+
+    _acc_review_scan_pending = False
+
+    def open_acc_session_review(self, outline_id: str) -> None:
+        """Schedule committed-change review for one tracked ACC terminal.
+
+        Parameters: self - notes controller; outline_id - frame identity from ACC.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} outline_id={outline_id}")
+        if (not self._acc_review_scan_pending and not self.active
+                and self.review_controller is not None and not self.review_controller.active):
+            self._acc_review_scan_pending = True
+            self._unpushed_push_thread_runner(lambda: self._load_acc_session_review(outline_id))
+        print(None)
+
+    def _load_acc_session_review(self, outline_id: str) -> None:
+        """Resolve the ACC frame and prepare its eligible committed diffs.
+
+        Parameters: self - notes controller; outline_id - frame identity from ACC.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} outline_id={outline_id}")
+        try:
+            snapshot = read_published_snapshot()
+            matches = [
+                row for row in snapshot.get("entries", ())
+                if isinstance(row, dict) and row.get("tmux_name")
+                and outline_id == (row.get("note_id") or row["tmux_name"])
+            ] if snapshot_is_fresh(snapshot) else []
+            if len(matches) == 1:
+                row = matches[0]
+                tracked = row.get("review_worktrees")
+                paths = tuple(tracked) if isinstance(tracked, list) and tracked else (
+                    row.get("worktree_path") or row.get("project_path"),
+                )
+                candidates = build_session_review_candidates(paths, runner=self._unpushed_push_runner)
+                eligible = tuple(item for item in candidates if not self._acc_candidate_is_vibe(item))
+                if eligible:
+                    self._open_next_acc_review(eligible)
+                else:
+                    self._notify_unpushed_push("No outgoing commits with a push target outside vibe mode.")
+        finally:
+            self._acc_review_scan_pending = False
+        print(None)
+
+    def _acc_candidate_is_vibe(self, candidate: UnpushedPushCandidate) -> bool:
+        """Read the repository's current vibe preference without touching Notes data.
+
+        Parameters: self - notes controller; candidate - selected repository branch.
+        Returns: whether all project tags for that repository enable vibe mode.
+        """
+        print(f"self={object.__repr__(self)} candidate={candidate}")
+        repo = primary_review_checkout(candidate.repo_path, runner=self._unpushed_push_runner)
+        matches = [
+            project for project in read_projects_safe(self.store)
+            if project.path and str(Path(project.path).expanduser().resolve()) == repo
+        ]
+        result = bool(matches) and all(project.vibe for project in matches)
+        print(result)
+        return result
+
+    def _open_next_acc_review(self, candidates: tuple[UnpushedPushCandidate, ...]) -> None:
+        """Reuse the purple review overlay for the next eligible session branch.
+
+        Parameters: self - notes controller; candidates - remaining session review queue.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} candidates={candidates}")
+        if candidates and not self.active and not self.review_controller.active:
+            self.review_controller.open_for_unpushed_project(
+                candidates[0],
+                on_push=lambda item: self._after_acc_review(item, candidates[1:]),
+                on_reviewed=lambda _item: None,
+                on_close=lambda: None,
+            )
+        print(None)
+
+    def _after_acc_review(self, candidate: UnpushedPushCandidate, remaining) -> None:
+        """Queue this approved branch and open the next diff in the same terminal.
+
+        Parameters: self - notes controller; candidate - user-reviewed target; remaining - next targets.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} candidate={candidate} remaining={remaining}")
+        self._unpushed_push_thread_runner(lambda: self._push_acc_reviewed_candidate(candidate))
+        self._open_next_acc_review(remaining)
+        print(None)
+
+    def _push_acc_reviewed_candidate(self, candidate: UnpushedPushCandidate) -> None:
+        """Recheck vibe mode and publish one explicitly approved session branch.
+
+        Parameters: self - notes controller; candidate - approved commit and destination.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} candidate={candidate}")
+        if self._acc_candidate_is_vibe(candidate):
+            results = [(candidate.push_key, False, "Vibe mode was enabled during review.")]
+        else:
+            results = push_session_review_candidate(candidate, runner=self._unpushed_push_runner)
+        self._finish_unpushed_pushes((candidate,), results)
+        print(None)
+
+    def _open_unpushed_overview(self) -> RouteDecision:
+        """Open a read-only overview and scan repositories off the evdev thread."""
+        self.mode = "unpushed_overview"
+        self._unpushed_overview_page = 0
+        projects = tuple((project.name, project.path) for project in self._projects)
+        scan_state, generation = self._claim_unpushed_overview_scan()
+        self.log_entry(
+            "notes_mode.py:unpushed_overview_open",
+            projects=len(projects),
+            cached=scan_state == "ready",
+            reused_scan=scan_state == "loading",
+        )
+        self.overlay.set_color(NOTES_OVERLAY_COLOR)
+        if scan_state == "ready":
+            self.overlay.update(self._render_unpushed_overview())
+        else:
+            self.overlay.update("↑ unpushed repositories · scanning… · Esc back")
+            if scan_state == "started":
+                assert generation is not None
+                self._schedule_unpushed_overview_scan(projects, generation)
+            else:
+                # A very fast worker can finish between the state check and
+                # painting "scanning". Repaint its result instead of leaving
+                # the completed recap covered by stale progress text.
+                with self._unpushed_overview_lock:
+                    ready = self._unpushed_overview_ready
+                if ready:
+                    self.overlay.update(self._render_unpushed_overview())
+        return False, None, None
+
+    def _prefetch_unpushed_overview(self) -> None:
+        """Warm the recap snapshot after browse opens without blocking input."""
+        projects = tuple((project.name, project.path) for project in self._projects)
+        scan_state, generation = self._claim_unpushed_overview_scan()
+        if scan_state != "started":
+            return
+        self.log_entry(
+            "notes_mode.py:unpushed_overview_prefetch_started",
+            projects=len(projects),
+        )
+        assert generation is not None
+        self._schedule_unpushed_overview_scan(projects, generation)
+
+    def _claim_unpushed_overview_scan(self) -> tuple[str, int | None]:
+        """Atomically reuse a pending recap or claim one new background scan."""
+        with self._unpushed_overview_lock:
+            if self._unpushed_overview_ready:
+                return "ready", None
+            if self._unpushed_overview_loading:
+                return "loading", None
+            self._unpushed_overview_rows = ()
+            self._unpushed_overview_loading = True
+            self._unpushed_overview_ready = False
+            self._unpushed_overview_generation += 1
+            return "started", self._unpushed_overview_generation
+
+    def _schedule_unpushed_overview_scan(
+        self,
+        projects: tuple[tuple[str, str | None], ...],
+        generation: int,
+    ) -> None:
+        """Run a claimed recap scan and publish only its current result."""
+
+        def scan() -> None:
+            rows = scan_unpushed_repos(
+                projects, runner=self._unpushed_push_runner, logger=self.logger
+            )
+            with self._unpushed_overview_lock:
+                current = (
+                    self.active
+                    and generation == self._unpushed_overview_generation
+                )
+                if current:
+                    self._unpushed_overview_rows = rows
+                    self._unpushed_overview_loading = False
+                    self._unpushed_overview_ready = True
+                    show_result = self.mode == "unpushed_overview"
+                else:
+                    show_result = False
+            if not current:
+                return
+            if show_result:
+                self.overlay.update(self._render_unpushed_overview())
+            self.log_entry(
+                "notes_mode.py:unpushed_overview_ready", repositories=len(rows)
+            )
+
+        self._unpushed_push_thread_runner(scan)
+
+    def _render_unpushed_overview(self) -> str:
+        """Render a bounded page so numerous repositories remain readable."""
+        rows = self._unpushed_overview_rows
+        page_size = 5
+        pages = max(1, (len(rows) + page_size - 1) // page_size)
+        self._unpushed_overview_page = min(self._unpushed_overview_page, pages - 1)
+        lines = [
+            f"↑ unpushed repositories · {len(rows)} repo(s) · "
+            f"page {self._unpushed_overview_page + 1}/{pages}"
+        ]
+        if self._unpushed_overview_loading:
+            return "↑ unpushed repositories · scanning… · Esc back"
+        if not rows:
+            lines.append("No local-only project commits found.")
+        start = self._unpushed_overview_page * page_size
+        for row in rows[start:start + page_size]:
+            lines.append(
+                f"• {row.name} — {row.identity}"
+                f"{format_visibility_indicator(row.visibility)} "
+                f"· local-only {row.ahead} · ↓{row.behind}"
+            )
+            lines.append(
+                f"  {row.branch} → {row.upstream} · "
+                f"{'modified' if row.dirty else 'clean'}"
+            )
+            lines.append(f"  last: {row.latest}")
+            lines.append(f"  {row.path}")
+        lines.append("←/→ page · Esc back · local tracking refs (no fetch)")
+        return "\n".join(lines)
+
+    def _start_unpushed_push(self, *, private_only: bool = False) -> RouteDecision:
+        """Schedule an unpushed-commit plan off the grabbed input thread.
+
+        Collecting visibility (``gh``) and running ``git push`` must never run
+        on the grabbed hotkey/evdev thread. This method only arms a worker via
+        :attr:`_unpushed_push_thread_runner` and returns immediately.
+
+        Prefers :attr:`job_coordinator` so the scan shows as a ``Repo scan``
+        job in the bottom-right panel (and queues behind running work) instead
+        of racing an unrelated background thread.
+
+        Args:
+            private_only: When ``True`` (Ctrl+Alt+P), retain only candidates
+                whose visibility is verified private.
+
+        Returns:
+            A swallow decision; the worker queues eligible current branches.
+        """
+        self.log_entry(
+            "notes_mode.py__start_unpushed_push",
+            via_coordinator=self.job_coordinator is not None,
+            private_only=private_only,
+        )
+        if self.job_coordinator is not None:
+            def work(progress) -> None:
+                """Run the scan/plan step on the queue worker.
+
+                Args:
+                    progress: ``(percent, message)`` sink from the job queue.
+                """
+                self._unpushed_push_prepare_worker(
+                    progress=progress, private_only=private_only
+                )
+
+            self.job_coordinator.enqueue(
+                kind=KIND_REPO_SCAN,
+                label="Unpushed commits (private)" if private_only
+                else "Unpushed commits",
+                work=work,
+            )
+            return False, None, None
+        self._unpushed_push_thread_runner(
+            lambda: self._unpushed_push_prepare_worker(private_only=private_only)
+        )
+        return False, None, None
+    def _project_unpushed_rows_for_push(
+        self,
+    ) -> list[tuple[str, str | None]]:
+        """Return ``(name, path)`` rows for visible project repos.
+
+        Returns:
+            Rows consumed by :func:`build_local_branch_push_plan`.
+        """
+        rows: list[tuple[str, str | None]] = []
+        for project in self._projects:
+            if project.hidden:
+                continue
+            rows.append((project.name, project.path))
+        return rows
+    def _unpushed_push_prepare_worker(
+        self,
+        progress: Callable[[int, str], None] | None = None,
+        *,
+        private_only: bool = False,
+    ) -> None:
+        """Scan and immediately push eligible primary checkouts' current branches.
+
+        Runs as a ``Repo scan`` job or a background worker. The hotkey itself
+        authorizes these pushes; no picker, diff review, or confirmation is
+        required. Ctrl+Alt+P keeps only verified-private repositories.
+
+        Args:
+            progress: Optional queue progress sink.
+            private_only: Whether to exclude public and unknown repositories.
+        """
+        if progress is not None:
+            progress(10, "Scanning repos…")
+        plan = build_local_branch_push_plan(
+            self._project_unpushed_rows_for_push(),
+            runner=self._unpushed_push_runner,
+            logger=self.logger,
+            current_branch_only=True,
+        )
+        for candidate in plan.candidates:
+            self._project_visibility_cache.put(
+                candidate.repo_path, candidate.visibility
+            )
+        candidates = tuple(
+            candidate for candidate in plan.candidates
+            if not private_only or candidate.visibility == "private"
+        )
+        self.log_entry(
+            "notes_mode.py__unpushed_push_plan",
+            gate=plan.gate,
+            branches=len(candidates),
+            visibilities=[candidate.visibility for candidate in candidates],
+            private_only=private_only,
+        )
+        if not candidates:
+            if progress is not None:
+                progress(100, "Nothing to push")
+            self._notify_unpushed_push(
+                "No private unpushed project commits to push." if private_only
+                else "No unpushed project commits to push."
+            )
+            return
+        for candidate in candidates:
+            # Already on the scan worker: enqueue a per-project job, or push
+            # inline here if no coordinator is installed. Never on evdev.
+            self._execute_unpushed_push(candidate)
+        if progress is not None:
+            progress(100, f"{len(candidates)} branch(es) scheduled")
+
+    def _enter_unpushed_push_menu(
+        self,
+        candidates: Sequence[UnpushedPushCandidate],
+        *,
+        private_only: bool = False,
+    ) -> RouteDecision:
+        """Open the single-candidate picker before any push."""
+        self._pending_unpushed_push = None
+        self._unpushed_push_candidates = tuple(candidates)
+        self._unpushed_push_cursor = 0
+        self._unpushed_push_reviewed_path = None
+        self._unpushed_push_reviewed_paths.clear()
+        self._unpushed_private_only_push_menu = private_only
+        self.mode = "unpushed_push"
+        self.log_entry(
+            "notes_mode.py__enter_unpushed_push_menu",
+            branches=len(self._unpushed_push_candidates),
+        )
+        self.overlay.set_color(NOTES_OVERLAY_COLOR)
+        self.overlay.update(self._render_unpushed_push_menu())
+        return False, None, None
+
+    def _current_unpushed_push_candidate(self) -> UnpushedPushCandidate | None:
+        """Return the highlighted candidate, or ``None`` for an empty menu."""
+        candidates = self._unpushed_push_candidates
+        if not candidates:
+            return None
+        self._unpushed_push_cursor %= len(candidates)
+        return candidates[self._unpushed_push_cursor]
+
+    def _open_unpushed_push_review(self) -> RouteDecision:
+        """Open the shared code reviewer for the highlighted push candidate."""
+        candidate = self._current_unpushed_push_candidate()
+        reviewer = self.review_controller
+        if candidate is None or reviewer is None:
+            self.log_entry(
+                "notes_mode.py:unpushed_push_review_unavailable",
+                candidate=candidate is not None,
+                reviewer=reviewer is not None,
+            )
+            return False, None, None
+        self.log_entry(
+            "notes_mode.py__open_unpushed_push_review",
+            project=candidate.project_name,
+            path=candidate.repo_path,
+            branch=candidate.branch_name or "",
+        )
+        return reviewer.open_for_unpushed_project(
+            candidate,
+            on_push=self._push_reviewed_candidate,
+            on_reviewed=self._mark_unpushed_push_reviewed,
+            on_close=self._return_from_unpushed_push_review,
+        )
+
+    def _mark_unpushed_push_reviewed(
+        self, candidate: UnpushedPushCandidate
+    ) -> None:
+        """Record a candidate only after its reviewer reaches the final file."""
+        self._unpushed_push_reviewed_path = candidate.push_key
+        self._unpushed_push_reviewed_paths.add(candidate.push_key)
+        self.log_entry(
+            "notes_mode.py__unpushed_push_review_completed",
+            project=candidate.project_name,
+            path=candidate.repo_path,
+            branch=candidate.branch_name or "",
+        )
+
+    def _return_from_unpushed_push_review(self) -> None:
+        """Restore the candidate menu after the shared reviewer closes."""
+        if not self.active:
+            return
+        self.mode = "unpushed_push"
+        self.overlay.set_color(NOTES_OVERLAY_COLOR)
+        self.overlay.show("", centered=True)
+        self.overlay.update(self._render_unpushed_push_menu())
+        self.log_entry(
+            "notes_mode.py__return_from_unpushed_push_review",
+            reviewed_path=self._unpushed_push_reviewed_path or "",
+        )
+
+    def _leave_unpushed_push_menu(self) -> RouteDecision:
+        """Leave the candidate picker without scheduling any push."""
+        self._pending_unpushed_push = None
+        self._unpushed_push_candidates = ()
+        self._unpushed_push_cursor = 0
+        self._unpushed_push_reviewed_path = None
+        self._unpushed_push_reviewed_paths.clear()
+        self._unpushed_private_only_push_menu = False
+        self.mode = "view"
+        self.overlay.set_color(NOTES_OVERLAY_COLOR)
+        self.overlay.update(self._render_view())
+        self.log_entry("notes_mode.py__leave_unpushed_push_menu")
+        return False, None, None
+
+    def _push_reviewed_candidate(self, candidate: UnpushedPushCandidate) -> None:
+        """Queue the one candidate reviewed in the shared code screen."""
+        if self._candidate_requires_push_review(candidate) and (
+            candidate.push_key not in self._unpushed_push_reviewed_paths
+        ):
+            self.log_entry(
+                "notes_mode.py:unpushed_push_candidate_blocked_unreviewed",
+                project=candidate.project_name,
+                path=candidate.repo_path,
+                branch=candidate.branch_name or "",
+            )
+            return
+        self._queue_approved_unpushed_push(candidate)
+
+    def _candidate_requires_push_review(
+        self, candidate: UnpushedPushCandidate
+    ) -> bool:
+        """Require review unless every linked project for this repo is Vibe."""
+        projects = tuple(
+            item
+            for item in self._projects
+            if item.name == candidate.project_name
+            or (item.path and item.path == candidate.repo_path)
+        )
+        return not projects or any(not item.vibe for item in projects)
+
+    def _queue_approved_unpushed_push(
+        self, candidate: UnpushedPushCandidate
+    ) -> None:
+        """Return to the notes list and queue exactly one approved branch."""
+        self._pending_unpushed_push = None
+        self._unpushed_push_candidates = ()
+        self._unpushed_push_cursor = 0
+        self._unpushed_push_reviewed_path = None
+        self._unpushed_push_reviewed_paths.clear()
+        self._unpushed_private_only_push_menu = False
+        self.mode = "view"
+        self.overlay.set_color(NOTES_OVERLAY_COLOR)
+        self.overlay.show("", centered=True)
+        self.overlay.update(self._render_view())
+        self.log_entry(
+            "notes_mode.py__queue_approved_unpushed_push",
+            branch=candidate.branch_name or "",
+        )
+        if self.job_coordinator is not None:
+            self._execute_unpushed_push(candidate)
+            return
+        self._unpushed_push_thread_runner(
+            lambda: self._execute_unpushed_push(candidate)
+        )
+
+    def _execute_unpushed_push(
+        self, candidate: UnpushedPushCandidate
+    ) -> None:
+        """Push one hotkey or manual-review candidate (worker only).
+
+        Prefers :attr:`job_coordinator` so the target shows as a
+        ``Git push`` job in the bottom-right panel. Without a coordinator the
+        push runs inline on the calling worker.
+
+        Args:
+            candidate: One branch authorized by a hotkey or manual review.
+        """
+        if self.job_coordinator is not None:
+            self._enqueue_unpushed_push_job(candidate)
+            return
+        results = push_unpushed_repos(
+            (candidate,),
+            runner=self._unpushed_push_runner,
+            logger=self.logger,
+        )
+        self._finish_unpushed_pushes((candidate,), results)
+
+    def _enqueue_unpushed_push_job(
+        self, candidate: UnpushedPushCandidate
+    ) -> None:
+        """Queue one branch's ``Git push`` job on the shared queue.
+
+        The final job reports the result popup after the push completes.
+
+        Args:
+            candidate: One branch authorized by a hotkey or manual review.
+        """
+        coordinator = self.job_coordinator
+        if coordinator is None:  # pragma: no cover - guarded by the caller
+            return
+        self.log_entry(
+            "notes_mode.py__enqueue_unpushed_push_job",
+            branch=candidate.branch_name or "",
+        )
+
+        def work(progress) -> None:
+            """Run the selected branch push on the job worker."""
+            progress(10, f"Pushing {candidate.job_label}…")
+            pushed = push_unpushed_repos(
+                (candidate,),
+                runner=self._unpushed_push_runner,
+                logger=self.logger,
+            )
+            ok = all(state for _path, state, _detail in pushed)
+            progress(100, "Pushed" if ok else "Push failed")
+            self._finish_unpushed_pushes((candidate,), pushed)
+            if not ok:
+                # Surface the failure on the job row (queue marks it red).
+                raise RuntimeError(f"Push failed: {candidate.job_label}")
+
+        coordinator.enqueue(
+            kind=KIND_REPO_PUSH,
+            label=candidate.job_label,
+            work=work,
+        )
+    def _finish_unpushed_pushes(
+        self,
+        candidates: tuple[UnpushedPushCandidate, ...] | list[UnpushedPushCandidate],
+        results: Sequence[tuple[str, bool, str]],
+    ) -> None:
+        """Report push results: cache refresh, logging, and the result popup.
+
+        Args:
+            candidates: Branches that were attempted (drives the result body).
+            results: ``(candidate_key, ok, detail)`` rows from the push helper.
+        """
+        ok_count = sum(1 for _path, ok, _detail in results if ok)
+        fail_count = len(results) - ok_count
+        successful = {key for key, ok, _detail in results if ok}
+        successful_paths = {
+            candidate.repo_path
+            for candidate in candidates
+            if candidate.push_key in successful
+        }
+        for path in successful_paths:
+            self._project_unpushed_cache.invalidate(path, recompute=True)
+        self.log_entry(
+            "notes_mode.py__unpushed_push_results",
+            ok=ok_count,
+            failed=fail_count,
+            total=len(results),
+        )
+        body = format_push_result_body(candidates, results)
+        # Prefer the dismissible green result popup (lists what was pushed).
+        # Fall back to a short corner toast when notes mode is closed or no
+        # confirm overlay is wired.
+        if self.active and self.mode == "view":
+            self._show_push_result_popup(body)
+            try:
+                self.overlay.update(self._render_view())
+            except Exception as error:  # pragma: no cover - defensive UI boundary
+                self.logger.warn(
+                    "notes_mode.py:unpushed_push_redraw", error=str(error)
+                )
+            return
+        if fail_count == 0:
+            self._notify_unpushed_push(
+                f"Pushed unpushed branches ({ok_count} target(s))."
+            )
+        else:
+            self._notify_unpushed_push(
+                f"Push finished: {ok_count} ok, {fail_count} failed."
+            )
+    def _show_push_result_popup(self, body: str) -> None:
+        """Arm the green post-push result popup (dismissed by any key).
+
+        Args:
+            body: Multi-line summary from :func:`format_push_result_body`.
+        """
+        self._pending_push_result = body
+        self.log_entry(
+            "notes_mode.py__show_push_result",
+            lines=body.count("\n") + 1,
+        )
+        if self.confirm_overlay is not None:
+            self._show_confirmation_popup(body, color=PUSH_RESULT_OVERLAY_COLOR)
+    def _unpushed_push_confirmation_line(self) -> str:
+        """Return the inline fallback body for a pending unpushed-push confirm."""
+        pending = self._pending_unpushed_push
+        if pending is None:
+            return "⚠ push unpushed commits? enter-confirm  esc-cancel"
+        preview = pending.get("preview")
+        if isinstance(preview, str) and preview.strip():
+            return preview
+        return "⚠ push unpushed commits? enter-confirm  esc-cancel"
+    def _show_unpushed_push_confirm_popup(self) -> None:
+        """Render the public unpushed-push preview in the centered popup.
+
+        Lists each repository identity and the commit subjects that would be
+        pushed. No-op when no popup overlay is wired (inline footer is used).
+        """
+        if self.confirm_overlay is None or self._pending_unpushed_push is None:
+            return
+        body = self._unpushed_push_confirmation_line()
+        self._show_confirmation_popup(body)
+    def _notify_unpushed_push(self, message: str) -> None:
+        """Best-effort user feedback for unpushed-push outcomes.
+
+        Args:
+            message: Short status line (no secrets).
+        """
+        self.log_entry("notes_mode.py__unpushed_push_notify", message=message)
+        notifier = self.workflow_notifier
+        if notifier is None or not hasattr(notifier, "present_corner_toast"):
+            return
+        try:
+            notifier.present_corner_toast(
+                f"↑ {message}", corner="top-center"
+            )
+        except Exception as error:  # pragma: no cover - defensive UI boundary
+            self.logger.warn(
+                "notes_mode.py:unpushed_push_notify", error=str(error)
+            )
+    def _footer_primary_unpushed_cache(self):
+        """Prime and return the footer's background primary commit cache.
+
+        Parameters: self - notes controller.
+        Returns: primary pending-commit cache.
+        """
+        cache = getattr(self, "_project_primary_unpushed_cache", None)
+        if cache is None:
+            from ..notes.project_unpushed import ProjectUnpushedCache, compute_primary_local_only_count
+            cache = ProjectUnpushedCache(
+                logger=self.logger, on_update=self._on_browse_git_cache_update,
+                count_function=compute_primary_local_only_count,
+                metric_name="primary_local_only",
+            )
+            self._project_primary_unpushed_cache = cache
+        cache.prime([project.path for project in self._projects if not project.hidden])
+        return cache
+
+    def _public_unpushed_total(self) -> int:
+        """Sum primary pending commits in visible public repositories.
+
+        Parameters: self - notes controller.
+        Returns: public primary pending commit count.
+        """
+        cache = self._footer_primary_unpushed_cache()
+        total = 0
+        seen_paths: set[str] = set()
+        for project in self._projects:
+            if project.hidden or not project.path:
+                continue
+            try:
+                key = str(
+                    Path(project.path).expanduser().resolve(strict=False)
+                )
+            except OSError:
+                continue
+            if key in seen_paths:
+                continue
+            seen_paths.add(key)
+            unpushed = cache.peek(project.path)
+            if not isinstance(unpushed, int) or unpushed <= 0:
+                continue
+            if self._project_visibility_cache.get(project.path) != "public":
+                continue
+            total += unpushed
+        return total
+
+    def _local_unpushed_commit_total(self) -> int:
+        """Sum primary pending commits across visible repositories.
+
+        Parameters: self - notes controller.
+        Returns: primary pending commit count.
+        """
+        cache = self._footer_primary_unpushed_cache()
+        total = 0
+        seen_paths: set[str] = set()
+        for project in self._projects:
+            if project.hidden or not project.path:
+                continue
+            try:
+                key = str(
+                    Path(project.path).expanduser().resolve(strict=False)
+                )
+            except OSError:
+                continue
+            if key in seen_paths:
+                continue
+            seen_paths.add(key)
+            count = cache.peek(project.path)
+            if isinstance(count, int) and count > 0:
+                total += count
+        return total
+
+    def _off_main_commit_total(self) -> int:
+        """Return unique local commits outside main/master across visible repos.
+
+        The commit-count cache is primed in the background with the other
+        footer Git data. This render-thread read is peek-only, and duplicate
+        project tags for one checkout contribute only once.
+        """
+        cache = getattr(self, "_project_off_main_cache", None)
+        if cache is None:
+            return 0
+        total = 0
+        seen_paths: set[str] = set()
+        for project in self._projects:
+            if project.hidden or not project.path:
+                continue
+            try:
+                key = str(
+                    Path(project.path).expanduser().resolve(strict=False)
+                )
+            except OSError:
+                continue
+            if key in seen_paths:
+                continue
+            seen_paths.add(key)
+            count = cache.peek(project.path)
+            if isinstance(count, int) and count > 0:
+                total += count
+        return total

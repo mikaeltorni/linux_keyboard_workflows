@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="${PHRASE_AUTOMATION_PROJECT_DIR:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
+LOG_DIR="${PROJECT_DIR}/.log"
+LOG_FILE="${LOG_DIR}/install_tmux_autostart.log"
+source "${SCRIPT_DIR}/logging.sh"
+SERVICE_NAME="phrase-automation-tmux.service"
+SERVICE_DIR="${HOME}/.config/systemd/user"
+SERVICE_PATH="${SERVICE_DIR}/${SERVICE_NAME}"
+TMUX_SESSION="${PHRASE_AUTOMATION_TMUX_SESSION:-phrase_automation}"
+
+# Print the primary checkout that owns the shared Git directory. Linked
+# worktrees are intentionally temporary runtime selections; persisting one in
+# a user service would make the next boot run stale code or fail after cleanup.
+# Args: none. Output: absolute persistent checkout path.
+resolve_service_project_dir() {
+  local common_git_dir
+  local primary_checkout
+
+  if common_git_dir="$(
+    git -C "$PROJECT_DIR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null
+  )"; then
+    primary_checkout="$(dirname "$common_git_dir")"
+    if [ -f "${primary_checkout}/src/phrase_automation_tmux_supervisor.sh" ]; then
+      printf '%s\n' "$primary_checkout"
+      return 0
+    fi
+  fi
+
+  printf '%s\n' "$PROJECT_DIR"
+}
+
+SERVICE_PROJECT_DIR="$(resolve_service_project_dir)"
+
+# Write the user systemd unit that supervises the tmux session.
+write_service_file() {
+  mkdir -p "$SERVICE_DIR"
+  cat >"$SERVICE_PATH" <<EOF
+[Unit]
+Description=Linux Keyboard Workflows tmux session
+After=graphical-session.target
+Wants=graphical-session.target
+
+[Service]
+Type=simple
+Environment=PHRASE_AUTOMATION_PROJECT_DIR=${SERVICE_PROJECT_DIR}
+Environment=PHRASE_AUTOMATION_TMUX_SESSION=${TMUX_SESSION}
+ExecStart=/usr/bin/env bash ${SERVICE_PROJECT_DIR}/src/phrase_automation_tmux_supervisor.sh
+ExecStop=-/usr/bin/tmux kill-session -t ${TMUX_SESSION}
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+EOF
+}
+
+# Make runtime scripts executable after cloning or checkout updates.
+make_runtime_scripts_executable() {
+  chmod +x \
+    "${SERVICE_PROJECT_DIR}/src/phrase_automation_tmux_runner.sh" \
+    "${SERVICE_PROJECT_DIR}/src/phrase_automation_tmux_supervisor.sh"
+}
+
+# Install the framework-owned background recorder for standalone startup.
+# Parameters: none. Returns: zero on success; nonzero if the framework is missing.
+install_background_recorder() {
+  printf 'parameters=none\n'
+  local directory
+  local status=1
+  for directory in "${ISC_COMPONENT_LIB_DIR:-}" "${ISC_FUNCTIONS_DIR:-}" \
+    "$SERVICE_PROJECT_DIR/.installer-support" \
+    "$SERVICE_PROJECT_DIR/../linux_installation_scripts_functions" \
+    "$HOME/projects/linux_installation_scripts_functions" \
+    "${XDG_CACHE_HOME:-$HOME/.cache}/installation_scripts/components"; do
+    if [ -f "$directory/tmux_background_output.py" ]; then
+      status=0
+      install -D -m 0755 "$directory/tmux_background_output.py" \
+        "$HOME/.local/bin/tmux-background-output" || status="$?"
+      printf '%s\n' "$status"
+      return "$status"
+    fi
+  done
+  printf 'Shared tmux output recorder is missing; install linux_installation_scripts_functions first.\n' >&2
+  printf '1\n'
+  return 1
+}
+
+# Enable the service for the logged-in user and start it now.
+enable_user_service() {
+  systemctl --user daemon-reload
+  systemctl --user enable --now "$SERVICE_NAME"
+}
+
+# Warn when the app cannot create virtual keyboard events as the current user.
+warn_if_uinput_is_unavailable() {
+  if [ -e /dev/uinput ] && [ ! -w /dev/uinput ]; then
+    echo "WARNING: ${USER} cannot write /dev/uinput yet."
+    echo "Run: sudo ${SERVICE_PROJECT_DIR}/src/configure_input_permissions.sh ${USER}"
+    echo "Then restart with: systemctl --user restart ${SERVICE_NAME}"
+  fi
+}
+
+# Best-effort linger enables the user service to survive without a desktop login.
+enable_linger_if_available() {
+  if command -v loginctl >/dev/null 2>&1; then
+    loginctl enable-linger "$USER" >/dev/null 2>&1 || true
+  fi
+}
+
+# Install the tmux-backed autostart service.
+# Parameters: none. Returns: installation status.
+install_autostart() {
+  printf 'parameters=none\n'
+  install_background_recorder || { printf '1\n'; return 1; }
+  if [ "$SERVICE_PROJECT_DIR" != "$PROJECT_DIR" ]; then
+    pa_log "Installing reboot service from primary checkout ${SERVICE_PROJECT_DIR}; source worktree ${PROJECT_DIR} remains a transient runtime selection."
+  else
+    pa_log "Installing reboot service from primary checkout ${SERVICE_PROJECT_DIR}."
+  fi
+  make_runtime_scripts_executable
+  write_service_file
+  enable_user_service
+  enable_linger_if_available
+  warn_if_uinput_is_unavailable
+  systemctl --user status "$SERVICE_NAME" --no-pager || true
+  printf '0\n'
+}
+
+install_autostart

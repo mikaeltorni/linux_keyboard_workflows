@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">NVIDIA-style eye mark</title>
+  <desc id="desc">An original curled eye/spiral mark for NVIDIA-hosted Codex agents.</desc>
+  <g stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M24 20a20 20 0 0 1 0 24c-9 0-16-5-16-12s7-12 16-12z"/>
+    <path d="M24 14c14-4 30 3 32 18-10 12-26 15-38 8"/>
+  </g>
+</svg>
