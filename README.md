@@ -594,6 +594,16 @@ The popup and its text wrapping stay inside the usable bounds of the monitor
 containing the focused console, so a console near a screen edge does not push
 the history off-screen.
 
+### Console keys from the ACC taskbar
+
+Hover a registered agent in the GNOME ACC taskbar to use its console actions
+from the keyboard. The hovered session supplies the target for review, copy,
+transfer, history, account selection, directory binding, and the linked note
+actions. You can press those keys while holding **Super** to read the first
+and latest prompts in the taskbar preview. **F7** still opens the desktop-wide
+STOPPED Codex batch picker. Copy, archive, and delete keep their confirmation
+steps.
+
 ### Window-scoped task actions
 
 Beside **F4**, the focused agent console owns more bare function keys that act
