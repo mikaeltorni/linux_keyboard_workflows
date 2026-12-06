@@ -84,13 +84,14 @@ class BindDirectoryModeController(BaseComponent):
             return None
         return self.enter()
 
-    def enter(self) -> RouteDecision:
-        """Open the bind overlay with the resolved terminal cwd.
+    def enter(self, *, target_path: str | None = None) -> RouteDecision:
+        """Open the bind overlay with the selected terminal directory.
 
-        Returns:
-            A route decision swallowing the trigger key while the overlay opens.
+        Parameters: self - bind-directory controller; target_path - taskbar working directory, if selected.
+        Returns: a route decision swallowing the trigger key while the overlay opens.
         """
-        self.target_path = self.cwd_resolver()
+        print(f"self={object.__repr__(self)} target_path={target_path}")
+        self.target_path = target_path if target_path is not None else self.cwd_resolver()
         self._last_error = ""
         self._existing_sequence_binding = None
         self._existing_path_binding = self._find_existing_binding_by_path(self.target_path)
@@ -104,7 +105,9 @@ class BindDirectoryModeController(BaseComponent):
             "Type shorthand, Enter save, Esc cancel."
         )
         self.log_entry("bind_directory_mode.py_enter", target_path=self.target_path)
-        return False, None, None
+        result = (False, None, None)
+        print(result)
+        return result
 
     def handle(
         self,

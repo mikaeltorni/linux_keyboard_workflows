@@ -723,35 +723,39 @@ class CodeReviewController:
         )
         return False, None, None
 
-    def open_for_title(self, title: str) -> RouteDecision:
+    def open_for_title(self, title: str, *, tmux_name: str = "") -> RouteDecision:
         """Resolve §+0 on a worker and open review or the vibe confirmation.
 
-        Parameters: self - review controller; title - focused Kitty window title.
+        Parameters: self - review controller; title - console title; tmux_name - exact hovered tmux name, if supplied.
         Returns: a decision swallowing the review shortcut.
         """
-        print(f"self={object.__repr__(self)} title={title}")
-        result = self._queue_open(partial(self._prepare_title_review, title))
+        print(f"self={object.__repr__(self)} title={title} tmux_name={tmux_name}")
+        result = self._queue_open(partial(self._prepare_title_review, title, tmux_name=tmux_name))
         print(result)
         return result
 
-    def _prepare_title_review(self, title: str) -> Callable[[int], RouteDecision]:
+    def _prepare_title_review(self, title: str, *, tmux_name: str = "") -> Callable[[int], RouteDecision]:
         """Resolve the title against live sessions and Notes on the review worker.
 
-        Parameters: self - review controller; title - focused Kitty window title.
+        Parameters: self - review controller; title - console title; tmux_name - exact hovered tmux name, if supplied.
         Returns: operation that shows the scoped review or completion confirmation.
         """
-        print(f"self={object.__repr__(self)} title={title}")
+        print(f"self={object.__repr__(self)} title={title} tmux_name={tmux_name}")
         all_sessions = list(self.session_provider())
-        sessions = match_sessions_for_title(all_sessions, title)
         compact = " ".join(title.split())
         empty_message = (
             "No live agent session matches the focused kitty window\n"
             f"“{compact[:80]}”."
         )
         vibe_names = self._read_vibe_project_names()
-        title_note_ids = self._note_ids_for_title(compact)
-        if title_note_ids:
-            sessions = self._sessions_for_title_notes(all_sessions, title_note_ids)
+        if tmux_name:
+            sessions = self._sessions_for_tmux(all_sessions, tmux_name)
+            title_note_ids = [session.note_id for session in sessions if session.note_id]
+        else:
+            title_note_ids = self._note_ids_for_title(compact)
+            sessions = self._sessions_for_title_notes(all_sessions, title_note_ids) if title_note_ids else (
+                match_sessions_for_title(all_sessions, title)
+            )
         self._log("focused_target_resolved", title=compact,
                   tokens=[s.token for s in sessions], note_ids=[s.note_id for s in sessions])
         vibe_sessions: list[ReviewSession] = []
@@ -781,7 +785,7 @@ class CodeReviewController:
                 sessions=sessions if sessions else vibe_sessions,
                 title=compact,
                 note_ids=title_note_ids,
-                center=self._read_focused_window_center(),
+                center=None if tmux_name else self._read_focused_window_center(),
                 vibe_names=vibe_names,
             )
         else:
@@ -789,6 +793,18 @@ class CodeReviewController:
                 self._open_scoped, sessions=sessions, origin="kitty_title",
                 empty_message=empty_message, vibe_names=vibe_names,
             )
+        print(result)
+        return result
+
+    def _sessions_for_tmux(self, sessions: list[ReviewSession], tmux_name: str) -> list[ReviewSession]:
+        """Resolve only a uniquely owned tmux session for taskbar review.
+
+        Parameters: self - review controller; sessions - live review sessions; tmux_name - exact tmux name.
+        Returns: one session, or an empty list when missing or ambiguous.
+        """
+        print(f"self={object.__repr__(self)} sessions={sessions} tmux_name={tmux_name}")
+        matches = [session for session in sessions if session.tmux_name == tmux_name]
+        result = matches if len(matches) == 1 else []
         print(result)
         return result
 
@@ -817,7 +833,7 @@ class CodeReviewController:
             return linked[:1]
         return []
 
-    def open_for_title_action(self, title: str, action: str) -> RouteDecision | None:
+    def open_for_title_action(self, title: str, action: str, *, tmux_name: str = "") -> RouteDecision | None:
         """Confirm a window-scoped store action on the focused console's note.
 
         Entered with a §-prefixed key while a kitty terminal is focused
@@ -827,41 +843,46 @@ class CodeReviewController:
         the action only runs on Enter. The linked ACC tmux session and its Kitty
         window are torn down with the note, exactly as completion does.
 
-        Args:
-            title: The focused kitty OS window title.
-            action: A key of :data:`WINDOW_NOTE_ACTION_SPECS`.
-
-        Returns:
-            A route decision swallowing the trigger key, or ``None`` when the
+        Parameters: self - review controller; title - console title; action - window note operation;
+            tmux_name - exact hovered tmux name, if supplied.
+        Returns: a route decision swallowing the trigger key, or ``None`` when the
             action is unknown, its store callback is not configured, or the
             focused window resolves to no in-progress note — the caller then
             falls back to that key's normal handling (so § + Home keeps opening
             the paginated browse list outside an agent console).
         """
+        print(f"self={object.__repr__(self)} title={title} action={action} tmux_name={tmux_name}")
         if action not in WINDOW_NOTE_ACTION_SPECS:
             self._log("window_action_unknown", action=action, level="warn")
+            print(None)
             return None
         # An unconfigured action must give the key back rather than run a
         # different one: no destination is better than the wrong destination.
         if self._window_action_callable(action) is None:
             self._log("window_action_unconfigured", action=action, level="warn")
+            print(None)
             return None
         compact = " ".join(title.split())
-        note_ids = self._note_ids_for_title(compact)
+        if tmux_name:
+            sessions = self._sessions_for_tmux(list(self.session_provider()), tmux_name)
+            note_ids = [session.note_id for session in sessions if session.note_id]
+        else:
+            note_ids = self._note_ids_for_title(compact)
+            sessions = self._sessions_for_title_notes(list(self.session_provider()), note_ids) if note_ids else []
         if not note_ids:
             self._log("window_action_unresolved", action=action, title=compact)
+            print(None)
             return None
-        sessions = self._sessions_for_title_notes(
-            list(self.session_provider()), note_ids
-        )
-        return self._vibe_confirm_matched_sessions(
+        result = self._vibe_confirm_matched_sessions(
             None,
             sessions=sessions,
             title=compact,
             note_ids=note_ids,
             action=action,
-            center=self._read_focused_window_center(),
+            center=None if tmux_name else self._read_focused_window_center(),
         )
+        print(result)
+        return result
 
     def _note_ids_for_title(self, title: str) -> list[str]:
         """Resolve in-progress note ids for the focused kitty window title.

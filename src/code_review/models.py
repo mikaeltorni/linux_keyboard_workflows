@@ -64,6 +64,7 @@ class ReviewSession:
     instance_number: int
     task_description: str
     source_project_path: str = ""
+    tmux_name: str = ""
 
 
 @dataclass(frozen=True)
