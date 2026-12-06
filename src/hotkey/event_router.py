@@ -341,6 +341,9 @@ class EventRouter(BaseComponent):
         self._codex_tmux_provider = codex_tmux_provider or focused_codex_tmux_name
         self._confirm_overlay = confirm_overlay
         self._pending_focused_prompt_copy_title: str | None = None
+        self._pending_prompt_copy_session_id = ""
+        self._acc_hover_target: dict[str, str] = {}
+        self._acc_hover_expiry = 0.0
         self._prompt_history_lock = threading.Lock()
         self._prompt_history_pending = False
         self._prompt_history_active = False
@@ -451,6 +454,7 @@ class EventRouter(BaseComponent):
         self._close_focused_prompt_history()
         self._reset()
         self._modifiers.reset_after_input_loss()
+        self._acc_hover_expiry = 0.0
 
     def run_due_schedules(self) -> int:
         """Run expired note schedules outside the keyboard event loop."""
@@ -462,6 +466,16 @@ class EventRouter(BaseComponent):
         """Wire the notes controller to wake the hotkey thread after VS Code closes."""
         if self._notes is not None:
             self._notes.set_external_edit_wakeup(wakeup)
+
+    def set_acc_hover_target(self, target: dict[str, str]) -> None:
+        """Remember the latest live taskbar target for console shortcut routing.
+
+        Parameters: self - key router; target - exact hovered session or an empty mapping.
+        Returns: None.
+        """
+        # This is called by the evdev loop for recurring hover messages.
+        self._acc_hover_target = target
+        self._acc_hover_expiry = time.monotonic() + 1.5
 
     def open_acc_session_review(self, outline_id: str) -> None:
         """Route one ACC frame request to the review entrypoint.
@@ -1196,7 +1210,7 @@ class EventRouter(BaseComponent):
         return decision
 
     def _maybe_open_review_for_kitty_title(
-        self, keycode: int
+        self, keycode: int, target: dict[str, str] | None = None,
     ) -> tuple[bool, HotkeyBinding | None, list[int] | None] | None:
         """Open title-scoped review or vibe-complete on the bare F4 key.
 
@@ -1214,6 +1228,7 @@ class EventRouter(BaseComponent):
 
         Args:
             keycode: The pressed evdev key code.
+            target: Optional hovered ACC session metadata.
 
         Returns:
             A decision swallowing the key when title handling ran, else
@@ -1226,7 +1241,7 @@ class EventRouter(BaseComponent):
         ):
             return None
         try:
-            title = self._kitty_title_provider()
+            title = (target["title"] or target["session_id"]) if target else self._kitty_title_provider()
         except Exception as error:  # pragma: no cover - defensive probe guard
             self.log_entry(
                 "event_router.py__maybe_open_review_for_kitty_title",
@@ -1239,7 +1254,10 @@ class EventRouter(BaseComponent):
         )
         if not title:
             return None
-        decision = self._review.open_for_title(title)
+        if target:
+            decision = self._review.open_for_title(title, tmux_name=target["tmux_name"])
+        else:
+            decision = self._review.open_for_title(title)
         self._context.active = False
         self._context.buffer = ""
         self._context.captured_keycodes = []
@@ -1248,10 +1266,16 @@ class EventRouter(BaseComponent):
     def _handle_focused_prompt_copy_confirmation(
         self, event: InputEvent
     ) -> tuple[bool, HotkeyBinding | None, list[int] | None] | None:
-        """Resolve or cancel the focused-agent prompt-copy confirmation."""
+        """Resolve or cancel the selected-agent prompt-copy confirmation.
+
+        Parameters: self - key router; event - incoming keyboard event.
+        Returns: the input decision, or None without a pending confirmation.
+        """
         title = self._pending_focused_prompt_copy_title
         if title is None:
             return None
+        if event.value == 0 and self._modifiers.is_forwarded_down(event.code):
+            return self._forward(event)
         if event.code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER) and event.value == 1:
             self._pending_focused_prompt_copy_title = None
             self._hide_focused_prompt_copy_popup()
@@ -1259,10 +1283,16 @@ class EventRouter(BaseComponent):
                 "event_router.py__confirm_focused_prompt_copy",
                 title=title,
             )
-            self._focused_prompt_copy_launcher.confirm(title)
+            session_id = self._pending_prompt_copy_session_id
+            self._pending_prompt_copy_session_id = ""
+            if session_id:
+                self._focused_prompt_copy_launcher.confirm(title, session_id=session_id)
+            else:
+                self._focused_prompt_copy_launcher.confirm(title)
             return False, None, None
         if event.code == ecodes.KEY_ESC and event.value == 1:
             self._pending_focused_prompt_copy_title = None
+            self._pending_prompt_copy_session_id = ""
             self._hide_focused_prompt_copy_popup()
             self.log_entry("event_router.py__cancel_focused_prompt_copy")
             return False, None, None
@@ -1273,24 +1303,32 @@ class EventRouter(BaseComponent):
         overlay = self._confirm_overlay or self.overlay
         overlay.hide()
 
-    def _arm_focused_prompt_copy(self, title: str) -> None:
-        """Show the Enter-confirm prompt for the exact focused Kitty title."""
+    def _arm_focused_prompt_copy(self, title: str, *, session_id: str = "") -> None:
+        """Show the Enter-confirm prompt for the selected console.
+
+        Parameters: self - key router; title - console title; session_id - hovered ACC id when available.
+        Returns: None.
+        """
         if not title:
             return
         self._pending_focused_prompt_copy_title = title
+        self._pending_prompt_copy_session_id = session_id
         overlay = self._confirm_overlay or self.overlay
         overlay.set_color("rgba(24, 78, 119, 0.95)")
         overlay.show("", centered=True)
         overlay.update(
-            "📋 copy the focused agent prompt to clipboard?  "
+            f"📋 copy the {'hovered' if session_id else 'focused'} agent prompt to clipboard?  "
             "enter-confirm  esc-cancel"
         )
         self.log_entry("event_router.py__arm_focused_prompt_copy")
 
     def _maybe_launch_focused_prompt_copy(
-        self, keycode: int
+        self, keycode: int, target: dict[str, str] | None = None
     ) -> tuple[bool, HotkeyBinding | None, list[int] | None] | None:
-        """Start the non-destructive focused-agent prompt-copy flow for F5."""
+        """Start the non-destructive prompt-copy flow for F5.
+        Parameters: self - key router; keycode - pressed key; target - optional hovered session.
+        Returns: the key decision, or None when this action does not apply.
+        """
         if (
             self._context.buffer
             or keycode != FOCUSED_PROMPT_COPY_KEYCODE
@@ -1300,7 +1338,10 @@ class EventRouter(BaseComponent):
         ):
             return None
         self.log_entry("event_router.py__maybe_launch_focused_prompt_copy")
-        self._focused_prompt_copy_launcher.launch()
+        if target:
+            self._focused_prompt_copy_launcher.launch(session_id=target["session_id"], title=target["title"])
+        else:
+            self._focused_prompt_copy_launcher.launch()
         self._context.active = False
         self._context.buffer = ""
         self._context.captured_keycodes = []
@@ -1308,13 +1349,16 @@ class EventRouter(BaseComponent):
         return False, None, None
 
     def _maybe_launch_focused_transfer(
-        self, keycode: int
+        self, keycode: int, target: dict[str, str] | None = None
     ) -> tuple[bool, HotkeyBinding | None, list[int] | None] | None:
         """Launch ACC's focused-session transfer menu for bare ``F6``.
 
         The callback's contract is non-blocking: the default implementation
         defers the X11 title probe and ACC process spawn to a daemon worker, so
         this method only resets capture state and returns control to evdev.
+
+        Parameters: self - key router; keycode - pressed key; target - optional hovered session.
+        Returns: the key decision, or None when this action does not apply.
         """
         if (
             self._context.buffer
@@ -1325,7 +1369,10 @@ class EventRouter(BaseComponent):
         ):
             return None
         self.log_entry("event_router.py__maybe_launch_focused_transfer")
-        self._focused_transfer_launcher()
+        if target:
+            self._focused_transfer_launcher(session_id=target["session_id"])
+        else:
+            self._focused_transfer_launcher()
         self._context.active = False
         self._context.buffer = ""
         self._context.captured_keycodes = []
@@ -1353,9 +1400,12 @@ class EventRouter(BaseComponent):
         return False, None, None
 
     def _maybe_launch_focused_prompt_history(
-        self, keycode: int
+        self, keycode: int, target: dict[str, str] | None = None
     ) -> tuple[bool, HotkeyBinding | None, list[int] | None] | None:
-        """Fetch history on a worker for bare F8, then show Phrase's overlay."""
+        """Fetch the selected session's history and show Phrase's overlay.
+        Parameters: self - key router; keycode - pressed key; target - optional hovered session.
+        Returns: the key decision, or None when this action does not apply.
+        """
         if (
             self._context.buffer
             or keycode != FOCUSED_PROMPT_HISTORY_KEYCODE
@@ -1368,7 +1418,10 @@ class EventRouter(BaseComponent):
         with self._prompt_history_lock:
             self._prompt_history_pending = True
         self.overlay.hide()
-        self._focused_prompt_history_launcher()
+        if target:
+            self._focused_prompt_history_launcher(session_id=target["session_id"])
+        else:
+            self._focused_prompt_history_launcher()
         self._context.active = False
         self._context.buffer = ""
         self._context.captured_keycodes = []
@@ -1643,7 +1696,7 @@ class EventRouter(BaseComponent):
         return result
 
     def _maybe_run_window_note_action(
-        self, keycode: int
+        self, keycode: int, target: dict[str, str] | None = None
     ) -> tuple[bool, HotkeyBinding | None, list[int] | None] | None:
         """Confirm a window-scoped note action for its bound key.
 
@@ -1661,6 +1714,7 @@ class EventRouter(BaseComponent):
 
         Args:
             keycode: The pressed evdev key code.
+            target: Optional hovered ACC session metadata.
 
         Returns:
             A decision swallowing the key when a confirm opened, else ``None``.
@@ -1671,7 +1725,7 @@ class EventRouter(BaseComponent):
         if action is None:
             return None
         try:
-            title = self._kitty_title_provider()
+            title = (target["title"] or target["session_id"]) if target else self._kitty_title_provider()
         except Exception as error:  # pragma: no cover - defensive probe guard
             self.log_entry(
                 "event_router.py__maybe_run_window_note_action",
@@ -1686,7 +1740,10 @@ class EventRouter(BaseComponent):
         )
         if not title:
             return None
-        decision = self._review.open_for_title_action(title, action)
+        if target:
+            decision = self._review.open_for_title_action(title, action, tmux_name=target["tmux_name"])
+        else:
+            decision = self._review.open_for_title_action(title, action)
         if decision is None:
             return None
         self._context.active = False
@@ -1695,7 +1752,7 @@ class EventRouter(BaseComponent):
         return decision
 
     def _maybe_open_codex_instance(
-        self, keycode: int
+        self, keycode: int, target: dict[str, str] | None = None
     ) -> tuple[bool, HotkeyBinding | None, list[int] | None] | None:
         """Open the Codex login picker on the bare F9 function key.
 
@@ -1705,6 +1762,7 @@ class EventRouter(BaseComponent):
 
         Args:
             keycode: The pressed evdev key code.
+            target: Optional hovered ACC session metadata.
 
         Returns:
             A decision swallowing the key when the picker opened, else ``None``.
@@ -1714,7 +1772,7 @@ class EventRouter(BaseComponent):
         if keycode != FOCUSED_CODEX_INSTANCE_KEYCODE:
             return None
         try:
-            tmux_name = self._codex_tmux_provider() or ""
+            tmux_name = target["tmux_name"] if target else (self._codex_tmux_provider() or "")
         except Exception as error:  # pragma: no cover - defensive probe guard
             self.logger.warn(
                 "event_router.py__maybe_open_codex_instance",
@@ -1848,7 +1906,7 @@ class EventRouter(BaseComponent):
         )
 
     def _maybe_open_bind_directory(
-        self, keycode: int
+        self, keycode: int, target: dict[str, str] | None = None
     ) -> tuple[bool, HotkeyBinding | None, list[int] | None] | None:
         """Open bind-directory mode on the bare F10 function key.
 
@@ -1857,13 +1915,18 @@ class EventRouter(BaseComponent):
 
         Args:
             keycode: The pressed evdev key code.
+            target: Optional hovered ACC session metadata.
 
         Returns:
             A decision swallowing the key when bind mode opened, else ``None``.
         """
         if self._bind_directory is None or self._context.buffer:
             return None
-        decision = self._bind_directory.open_for_trigger(keycode)
+        if target:
+            path = target["worktree"]
+            decision = self._bind_directory.enter(target_path=path) if Path(path).is_absolute() else None
+        else:
+            decision = self._bind_directory.open_for_trigger(keycode)
         if decision is None:
             return None
         self._context.active = False
@@ -2038,14 +2101,14 @@ class EventRouter(BaseComponent):
     def _maybe_handle_console_function_key(
         self, event: InputEvent
     ) -> tuple[bool, HotkeyBinding | None, list[int] | None] | None:
-        """Dispatch a bare console function key (F4–F12) with no modifier held.
+        """Dispatch the console action for the hovered or focused agent.
 
         The keys that act directly on the focused console used to require the
         § prefix; they are now plain function keys resolved through
         :func:`~.notes_keymap.console_function_key_action`, one distinct key
         per action. This runs only while no § capture is active (a mid-sequence
-        F-key keeps its old flush behavior) and forwards the key when any
-        modifier is held, so chords like Ctrl+F4 reach the app untouched.
+        F-key keeps its old flush behavior) and leaves Ctrl/Alt/Shift chords
+        to the app. Super is accepted while a taskbar tile is hovered.
 
         Args:
             event: The evdev key event being routed.
@@ -2062,11 +2125,12 @@ class EventRouter(BaseComponent):
         action = notes_keymap.console_function_key_action(event.code)
         if action is None:
             return None
+        target = self._acc_hover_target if time.monotonic() < self._acc_hover_expiry else {}
         if (
             self._modifiers.ctrl_pressed
             or self._modifiers.alt_pressed
             or self._modifiers.shift_down
-            or self._modifiers.meta_pressed
+            or (self._modifiers.meta_pressed and not target)
         ):
             return None
         self.log_entry(
@@ -2075,33 +2139,33 @@ class EventRouter(BaseComponent):
             keycode=event.code,
         )
         if action == "review_title":
-            decision = self._maybe_open_review_for_kitty_title(event.code)
+            decision = self._maybe_open_review_for_kitty_title(event.code, target)
             # Without a focused kitty console there is nothing to review; let
             # the app see the key instead of swallowing it.
-            result = decision if decision is not None else self._forward(event)
+            result = self._forward(event) if decision is None and not target else decision
         elif action == "prompt_copy":
-            result = self._maybe_launch_focused_prompt_copy(event.code)
+            result = self._maybe_launch_focused_prompt_copy(event.code, target)
         elif action == "transfer":
-            result = self._maybe_launch_focused_transfer(event.code)
+            result = self._maybe_launch_focused_transfer(event.code, target)
         elif action == "stopped_batch_transfer":
             result = self._maybe_launch_stopped_batch_transfer(event.code)
         elif action == "prompt_history":
-            result = self._maybe_launch_focused_prompt_history(event.code)
+            result = self._maybe_launch_focused_prompt_history(event.code, target)
         elif action == "codex_instance":
-            result = self._maybe_open_codex_instance(event.code)
+            result = self._maybe_open_codex_instance(event.code, target)
         elif action == "bind_directory":
-            result = self._maybe_open_bind_directory(event.code)
+            result = self._maybe_open_bind_directory(event.code, target)
         else:
             # Window-scoped note actions (F11 archive, F12 delete): fall through
             # to forwarding when the focused window resolves to no note.
-            decision = self._maybe_run_window_note_action(event.code)
-            result = decision if decision is not None else self._forward(event)
+            decision = self._maybe_run_window_note_action(event.code, target)
+            result = self._forward(event) if decision is None and not target else decision
         self.log_verbose(
             "event_router.py_console_function_key_result",
             action=action,
             result=result,
         )
-        return result
+        return (False, None, None) if result is None and target else result
 
     def _displayed_suggestions(self) -> list[HotkeyBinding]:
         """Return the suggestions as rendered: recency-sorted.
@@ -2454,6 +2518,7 @@ class EventRouter(BaseComponent):
         self.log_entry("event_router.py__reset")
         if self._pending_focused_prompt_copy_title is not None:
             self._pending_focused_prompt_copy_title = None
+            self._pending_prompt_copy_session_id = ""
             self._hide_focused_prompt_copy_popup()
         self._section_help_active = False
         self._section_help_page = 0

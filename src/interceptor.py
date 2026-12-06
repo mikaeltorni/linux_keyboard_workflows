@@ -2,6 +2,7 @@
 
 import fcntl
 import hashlib
+import json
 import os
 import select
 from select import select as media_select
@@ -60,29 +61,37 @@ def _open_terminal_review_socket(runtime: str) -> socket.socket | None:
     return listener
 
 
-def _read_terminal_review_request(listener: socket.socket) -> str | None:
-    """Read one bounded review request from a process owned by this user.
+def _read_terminal_review_request(listener: socket.socket) -> str | dict[str, str] | None:
+    """Read a review or taskbar-hover message from a process owned by this user.
 
     Parameters: listener - nonblocking Unix datagram endpoint.
-    Returns: the requested ACC outline identity, or None for invalid input.
+    Returns: a review identity, a hover target (empty when cleared), or None.
     """
-    print(f"listener={listener}")
-    identity = None
+    # This runs on the input thread, including for recurring hover updates.
+    message = None
     credentials = struct.Struct("iII")
     try:
-        payload, ancillary, flags, _ = listener.recvmsg(1024, socket.CMSG_SPACE(credentials.size))
+        payload, ancillary, flags, _ = listener.recvmsg(4096, socket.CMSG_SPACE(credentials.size))
         if not flags & (socket.MSG_TRUNC | socket.MSG_CTRUNC):
             for level, kind, value in ancillary:
                 if level == socket.SOL_SOCKET and kind == socket.SCM_CREDENTIALS:
                     _pid, uid, _gid = credentials.unpack(value)
                     if uid == os.getuid():
                         text = payload.decode()
-                        if text and text.isprintable():
-                            identity = text
-    except (OSError, UnicodeError, struct.error):
+                        if text.startswith("hover\n"):
+                            target = json.loads(text[6:])
+                            if target is None:
+                                message = {}
+                            elif isinstance(target, dict) and all(
+                                isinstance(target.get(key), str)
+                                for key in ("session_id", "tmux_name", "title", "kind", "worktree")
+                            ) and target["session_id"] and target["tmux_name"]:
+                                message = target
+                        elif text and text.isprintable():
+                            message = text
+    except (OSError, ValueError, struct.error):
         pass
-    print(identity)
-    return identity
+    return message
 
 
 def _open_relay_uinput(capabilities, name: str) -> UInput:
@@ -570,7 +579,7 @@ class HotkeyInterceptor(BaseComponent):
                 last_progress[0] = time.monotonic()
                 watched_fds = list(fd_to_device) + [self._wakeup_read]
                 if review_listener is not None:
-                    watched_fds.append(review_listener.fileno())
+                    watched_fds.insert(0, review_listener.fileno())
                 try:
                     ready_fds, _, _ = select.select(
                         watched_fds,
@@ -606,9 +615,14 @@ class HotkeyInterceptor(BaseComponent):
                     continue
                 for fd in ready_fds:
                     if review_listener is not None and fd == review_listener.fileno():
-                        outline_id = _read_terminal_review_request(review_listener)
-                        if outline_id is not None:
-                            self.sequence_tracker.open_acc_session_review(outline_id)
+                        for _ in range(16):
+                            message = _read_terminal_review_request(review_listener)
+                            if message is None:
+                                break
+                            if isinstance(message, dict):
+                                self.sequence_tracker.set_acc_hover_target(message)
+                            else:
+                                self.sequence_tracker.open_acc_session_review(message)
                         continue
                     if fd == self._wakeup_read:
                         try:

@@ -1974,3 +1974,28 @@ def test_done_confirmation_backspace_keeps_review_open(tmp_path):
     assert completed == []
     assert "kept in In Progress" in overlay.last_text()
     print(None)
+
+
+def test_taskbar_review_and_note_confirmation_select_the_exact_tmux_session(tmp_path):
+    """Distinguish two same-title review sessions and decline a missing hover target.
+    Parameters: tmp_path - isolated review checkout.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    from dataclasses import replace
+
+    controller, _overlay, archived = _archive_controller(tmp_path)
+    seed = controller.session_provider()[0]
+    focused = replace(seed, tmux_name="acc-focused")
+    hovered = replace(seed, tmux_name="acc-hovered", note_id="hovered-note")
+    controller.session_provider = lambda: [focused, hovered]
+    title = "first - Demo - feature/review"
+
+    assert controller.open_for_title(title, tmux_name="acc-hovered") == (False, None, None)
+    assert controller.sessions == [hovered]
+    controller.close()
+    assert controller.open_for_title_action(title, "archive", tmux_name="missing") is None
+    assert controller.open_for_title_action(title, "archive", tmux_name="acc-hovered") == (False, None, None)
+    assert controller.pending_vibe_complete == ("hovered-note",)
+    assert archived == []
+    print(None)

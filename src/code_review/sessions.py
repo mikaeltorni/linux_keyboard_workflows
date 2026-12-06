@@ -141,6 +141,7 @@ def _review_session_from_launch(
         instance = 1
     result = ReviewSession(
         token=str(agent.get("token") or "").strip(),
+        tmux_name=str(registry_session.get("tmux_name") or "").strip(),
         note_id=note_id,
         project_path=review_path,
         source_project_path=project_path,

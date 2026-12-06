@@ -217,6 +217,15 @@ class HotkeySequenceTracker(BaseComponent):
         """Wire the notes controller to wake the hotkey thread after VS Code closes."""
         self._router.attach_external_edit_wakeup(wakeup)
 
+    def set_acc_hover_target(self, target: dict[str, str]) -> None:
+        """Pass the taskbar's current hover identity to the key router.
+
+        Parameters: self - sequence tracker; target - hovered session or an empty mapping.
+        Returns: None.
+        """
+        # This is called by the evdev loop for recurring hover messages.
+        self._router.set_acc_hover_target(target)
+
     def open_acc_session_review(self, outline_id: str) -> None:
         """Route one ACC frame request to the review entrypoint.
 

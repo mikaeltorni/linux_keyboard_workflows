@@ -246,3 +246,19 @@ Rules when you add, change, or remove a key binding:
   and `tests/test_notes_mode.py` (the key reaches the help screen and is
   documented) — the suite already asserts that documented keys stay in sync
   with the bindings.
+
+## ACC taskbar target for console keys
+
+Keep hover targeting in the shared console function-key dispatcher in
+`src/hotkey/event_router.py`. `console_function_key_action` is the source of
+truth for Phrase Automation's console keys. When a registered ACC taskbar tile
+is hovered, the same handler uses its session ID, tmux name, or working
+directory. Preserve that identity through confirmation and worker dispatch.
+The Shell owns F2/F3 and sends hover state over the existing local input
+socket. Treat a cleared or expired hover as ordinary focused-console use.
+Keep the evdev path free of blocking I/O and continue forwarding releases for
+modifiers the desktop has already received.
+
+When modifying a console key, run the router checks for both focused and
+hovered use and the sibling taskbar repository's hover check. Cover bare keys
+and Super held over a registered tile. F7 stays desktop-wide.
