@@ -226,3 +226,32 @@ def test_stack_unavailable_review_still_requires_explicit_skip(tmp_path, monkeyp
     controller.handle_key(ecodes.KEY_ENTER)
     assert completed == ["note-1"]
     print(None)
+
+
+def test_stack_scope_resolves_renamed_checkout_by_manifest_origin(tmp_path, monkeypatch):
+    """Recognize the same repository under its installed directory name.
+
+    Parameters: tmp_path - isolated hub and checkouts; monkeypatch - environment isolation.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    from src.notes.stack_review_policy import stack_review_projects, stack_review_required
+    from tests.test_acc_terminal_review import _git
+
+    hub = tmp_path / "mt_stack_public"
+    hub.mkdir()
+    (hub / "repositories.json").write_text(
+        '[{"name":"new-name","branch":"main","source":"https://github.com/acme/new-name"}]'
+    )
+    installed = tmp_path / "old-name"
+    other = tmp_path / "unrelated"
+    for path, origin in ((installed, "git@github.com:acme/new-name.git"),
+                         (other, "git@github.com:someone-else/new-name.git")):
+        path.mkdir()
+        _git(path, "init", "-b", "main")
+        _git(path, "remote", "add", "origin", origin)
+    monkeypatch.setenv("MT_STACK_PROJECTS_DIR", str(tmp_path))
+    assert stack_review_required(installed)
+    assert stack_review_projects()[installed] == "main"
+    assert not stack_review_required(other)
+    print(None)
