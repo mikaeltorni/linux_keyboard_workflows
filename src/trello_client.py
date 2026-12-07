@@ -9,9 +9,10 @@ Mirrors the conventions established by :mod:`src.openrouter_client`:
   repository ``.env`` file, and are never written to a log line.
 
 Trello authenticates with a *pair*: a public API key identifying the Power-Up
-and a private token granting access to one member's data. Both travel as query
-string parameters on every request. See ``docs/trello-setup.md`` for how to
-mint them.
+and a private token granting access to one member's data. Both travel in the
+``Authorization`` header on every request — never in the URL query string, which
+leaks into proxy and access logs, shell history, and error messages. See
+``docs/trello-setup.md`` for how to mint them.
 """
 
 from __future__ import annotations
@@ -105,6 +106,15 @@ def redact(text: str, creds: TrelloCredentials) -> str:
     return cleaned
 
 
+def _authorization_header(creds: TrelloCredentials) -> str:
+    """Build the Authorization header carrying the key/token pair.
+
+    Credentials must not appear in the request URL: query strings leak into
+    proxy and access logs, shell history, and URLError messages.
+    """
+    return f'Trello key="{creds.key}", token="{creds.token}"'
+
+
 def _classify_http_error(code: int) -> str:
     if code in (401, 403):
         return STATUS_UNAUTHORIZED
@@ -153,16 +163,19 @@ class TrelloClient:
                 f"set {TRELLO_API_KEY_ENV} and {TRELLO_API_TOKEN_ENV} (see docs/trello-setup.md)",
             )
 
+        # Only non-secret parameters belong in the URL; the key/token pair goes
+        # into the Authorization header below, never into the query string.
         query = {k: v for k, v in (params or {}).items() if v is not None}
-        query["key"] = creds.key
-        query["token"] = creds.token
-        url = f"{TRELLO_API_BASE}{path}?{parse.urlencode(query)}"
+        url = f"{TRELLO_API_BASE}{path}"
+        if query:
+            url = f"{url}?{parse.urlencode(query)}"
         timeout = self._timeout if self._timeout is not None else _resolve_timeout()
 
         last = TrelloResult(STATUS_REQUEST_FAILED, None, "no attempt made")
         for attempt in range(_RETRY_ATTEMPTS):
             req = request.Request(url, method=method)
             req.add_header("Accept", "application/json")
+            req.add_header("Authorization", _authorization_header(creds))
             try:
                 with request.urlopen(req, timeout=timeout) as resp:
                     body = resp.read().decode("utf-8", "replace")
