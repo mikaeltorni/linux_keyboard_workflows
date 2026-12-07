@@ -1233,6 +1233,8 @@ color fallback. Paused and completed goals use the regular task timer.
   start a replacement prompt. After the startup windows are open and their
   placement is confirmed, Notes applies the **Super+T** application grid once
   per destination workspace and monitor without switching workspaces.
+  The restored terminals are then minimized on X11. Select a restored window
+  from the taskbar to bring its conversation back into view.
   Marking the task done queues deactivation
   of its linked tmux session.
 - **Ctrl+Shift+R** and **Enter** return a session to its last saved connected
