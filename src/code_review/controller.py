@@ -1562,15 +1562,28 @@ class CodeReviewController:
         return self.active and self._vibe_result_visible
 
     def _queue_initial_load(self) -> None:
-        """Restore persisted state and load its worktree entirely on a worker."""
+        """Load the selected worktree and restore safe navigation state on a worker.
+
+        Parameters: self - review controller with the selected sessions.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         self._completion_without_review = False
         self._generation += 1
         generation = self._generation
         sessions = tuple(self.sessions)
         completion_review = self._completion_review
+        required_close = self._required_close
 
         def work() -> None:
-            restore = self.state_store.load()
+            """Load the intended checkout for this review generation.
+
+            Parameters: none.
+            Returns: None.
+            """
+            print("parameters=none")
+            # Legacy positions do not bind review acknowledgments to a diff.
+            restore = None if required_close else self.state_store.load()
             session_index = 0
             if restore is not None:
                 restored_index = next(
@@ -1604,6 +1617,7 @@ class CodeReviewController:
                 )
             except Exception as error:
                 self._apply_load_error(generation, error)
+                print(None)
                 return
             self._apply_workspace(
                 generation,
@@ -1612,8 +1626,10 @@ class CodeReviewController:
                 restore=restore,
                 session_index=session_index,
             )
+            print(None)
 
         self._submit(work, name="phrase-automation-review-initial-load")
+        print(None)
 
     def _queue_load(self, path: str | Path) -> None:
         self._completion_without_review = False
@@ -1835,38 +1851,36 @@ class CodeReviewController:
         self._queue_load(target.path)
 
     def _advance_or_accept(self) -> None:
-        if self.workspace is None or not self.workspace.files:
+        """Review one fully seen file and advance to the next unchecked file.
+
+        Parameters: self - review controller with the current file selection.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        if self.workspace is None or not self.workspace.files or self.confirm_accept:
+            print(None)
             return
-        if not self.confirm_accept and not self._current_file_pages_complete():
+        if not self._current_file_pages_complete():
             self._show_next_unvisited_page()
+            print(None)
             return
-        if self._push_review:
-            current = self._file()
-            self.reviewed_files.add(current.path)
-            self._log("file_reviewed", path=current.path, push_review=True)
-            if self.file_index < len(self.workspace.files) - 1:
-                self.file_index += 1
-                self.line_index = 0
-                self._mark_current_page_visited()
-            else:
-                self.confirm_accept = True
-                self._notify_unpushed_reviewed()
-            self._present()
-            return
-        if self.confirm_accept:
-            # Right remains review navigation even after the final file.
-            # Only Enter can cross the acceptance boundary.
-            return
+
         current = self._file()
         self.reviewed_files.add(current.path)
-        self._log("file_reviewed", path=current.path, push_review=False)
-        if self.file_index < len(self.workspace.files) - 1:  # type: ignore[union-attr]
-            self.file_index += 1
+        self._log("file_reviewed", path=current.path, push_review=self._push_review)
+        files = self.workspace.files
+        indices = (*range(self.file_index + 1, len(files)), *range(self.file_index))
+        next_file = next((index for index in indices if files[index].path not in self.reviewed_files), None)
+        if next_file is None:
+            self.confirm_accept = True
+            if self._push_review:
+                self._notify_unpushed_reviewed()
+        else:
+            self.file_index = next_file
             self.line_index = 0
             self._mark_current_page_visited()
-        else:
-            self.confirm_accept = True
         self._present()
+        print(None)
 
     def _skip_review(self) -> None:
         """Offer the close confirmation immediately without Git or state-file I/O.

@@ -179,3 +179,38 @@ def test_generic_push_cannot_bypass_stack_review(deliveries):
     assert "review" in result[2].lower()
     assert _git(remote, "rev-parse", "refs/heads/master") == base
     print(None)
+
+
+def test_push_review_cannot_skip_a_file_with_alt_navigation(tmp_path):
+    """Require every file before the reviewed callback can approve a delivery.
+
+    Parameters: tmp_path - isolated review checkout.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    from unittest.mock import Mock
+
+    from evdev import ecodes
+
+    from src.notes.project_unpushed import UnpushedPushCandidate
+    from tests.test_code_review_controller import _controller, _workspace
+
+    controller, overlay, _state, _repository, _cursor, _completed = _controller(tmp_path)
+    controller.repository = Mock()
+    controller.repository.load_unpushed_workspace.return_value = _workspace(tmp_path)
+    reviewed, pushed = Mock(), Mock()
+    candidate = UnpushedPushCandidate(str(tmp_path), "Demo", "demo", 1, "unknown", ())
+    controller.open_for_unpushed_project(
+        candidate, on_reviewed=reviewed, on_push=pushed, on_close=lambda: None,
+    )
+    controller.handle_key(ecodes.KEY_RIGHT, alt_down=True)
+    controller.handle_key(ecodes.KEY_RIGHT)
+    reviewed.assert_not_called()
+    controller.handle_key(ecodes.KEY_ENTER)
+    pushed.assert_not_called()
+    assert "src/a.py" in overlay.last_text()
+    controller.handle_key(ecodes.KEY_RIGHT)
+    reviewed.assert_called_once_with(candidate)
+    controller.handle_key(ecodes.KEY_ENTER)
+    pushed.assert_called_once_with(candidate)
+    print(None)
