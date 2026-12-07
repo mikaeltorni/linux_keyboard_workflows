@@ -8,6 +8,7 @@ transitions. Mixed into :class:`NotesModeController`.
 import re
 import time
 
+from ..notes.stack_review_policy import cached_stack_review_required
 from ..notes.worktree_transfer import (
     completion_collection_for_note,
 )
@@ -813,22 +814,21 @@ class NotesLifecycleMixin:
     def _open_completion_review(
         self, entry: NoteEntry
     ) -> RouteDecision | None:
-        """Open the shared reviewer before non-vibe In Progress completion.
+        """Open the shared reviewer before a review-required In Progress close.
 
-        Args:
-            entry: Selected In Progress note that would otherwise move to Done.
-
-        Returns:
-            The reviewer's swallow decision when review is required and
-            available, otherwise ``None`` so the direct path proceeds.
+        Parameters: self - Notes controller; entry - selected In Progress note.
+        Returns: the review decision, or None when review does not apply.
         """
+        print(f"self={object.__repr__(self)} note_id={entry.id}")
         project = self._project_for_entry(entry, refresh=True)
-        if project is not None and project.vibe:
+        required = project is not None and cached_stack_review_required(project.path)
+        if project is not None and project.vibe and not required:
             self.log_entry(
                 "notes_mode.py__completion_review_skipped_vibe",
                 note_id=entry.id,
                 project=project.name,
             )
+            print(None)
             return None
         reviewer = self.review_controller
         if reviewer is None:
@@ -836,16 +836,22 @@ class NotesLifecycleMixin:
                 "notes_mode.py:completion_review_unavailable",
                 note_id=entry.id,
             )
-            return None
+            result = (False, None, None) if required else None
+            if required:
+                self.overlay.update("Review is unavailable. Reopen review before closing this stack session.")
+            print(result)
+            return result
         self.log_entry(
             "notes_mode.py__completion_review_open",
             note_id=entry.id,
             project=(project.name if project is not None else ""),
         )
-        return reviewer.open_for_note(
+        result = reviewer.open_for_note(
             entry.id,
             on_close=self._return_from_completion_review,
         )
+        print(result)
+        return result
 
     def _return_from_completion_review(self) -> None:
         """Restore and refresh the notes list after the reviewer closes."""

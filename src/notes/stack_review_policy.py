@@ -8,6 +8,8 @@ from pathlib import Path
 
 from .project_unpushed import primary_review_checkout
 
+_cached_stack_paths: frozenset[str] = frozenset()
+
 
 def stack_review_projects() -> dict[Path, str]:
     """Read Mt_stack member roots and any declared default branches.
@@ -16,10 +18,12 @@ def stack_review_projects() -> dict[Path, str]:
     Returns: canonical repository roots mapped to a declared branch or empty text.
     """
     print("parameters=none")
-    projects = Path(os.environ.get("MT_STACK_PROJECTS_DIR", Path.home() / "projects")).expanduser().resolve()
+    global _cached_stack_paths
+    projects = Path(os.environ.get("MT_STACK_PROJECTS_DIR") or Path.home() / "projects").expanduser().resolve()
     hub = projects / "mt_stack"
     manifests = (hub / "repositories.json", hub / "workstation.json")
     members = {}
+    aliases = set()
     for manifest in manifests:
         try:
             rows = json.loads(manifest.read_text())
@@ -31,14 +35,28 @@ def stack_review_projects() -> dict[Path, str]:
         for row in rows:
             name = row.get("name") if isinstance(row, dict) else None
             if isinstance(name, str) and name not in ("", ".", "..") and Path(name).name == name:
+                aliases.add(str(projects / name))
                 path = (projects / name).resolve()
                 branch = row.get("branch")
                 if isinstance(branch, str) and branch:
                     members[path] = branch
                 else:
                     members.setdefault(path, "")
+    _cached_stack_paths = frozenset(aliases | {str(path) for path in members})
     print(members)
     return members
+
+
+def cached_stack_review_required(path: str | None) -> bool:
+    """Check a configured project path without running Git or reading manifests.
+
+    Parameters: path - configured project root, if any.
+    Returns: whether the warmed registry requires review for that path.
+    """
+    print(f"path={path}")
+    result = bool(path and os.path.abspath(os.path.expanduser(path)) in _cached_stack_paths)
+    print(result)
+    return result
 
 
 def stack_review_required(path: str | Path | None) -> bool:

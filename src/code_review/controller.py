@@ -644,11 +644,17 @@ class CodeReviewController:
             for session in list(self.session_provider())
             if session.note_id == note_id
         ]
+        required = any(stack_review_required(session.source_project_path or session.project_path)
+                       for session in sessions)
         result = partial(
             self._open_scoped,
-            sessions=sessions,
+            sessions=[] if required and len(sessions) != 1 else sessions,
             origin="note",
-            empty_message="No live agent session is linked to this task.",
+            empty_message=(
+                "Use F4 on the exact stack session you want to close."
+                if required else "No live agent session is linked to this task."
+            ),
+            required_close=required,
             on_close=on_close,
             vibe_names=self._read_vibe_project_names(),
         )
@@ -857,10 +863,9 @@ class CodeReviewController:
 
         Entered with a §-prefixed key while a kitty terminal is focused
         (§ + Backspace archives, § + Delete deletes for good, § + Home returns
-        the task to the todo list). Unlike § + 0 this never opens a diff review:
-        the note identified by the window title is shown in a confirm card and
-        the action only runs on Enter. The linked ACC tmux session and its Kitty
-        window are torn down with the note, exactly as completion does.
+        the task to the todo list). Stack sessions require review or a deliberate
+        skip before the confirmation. The explicit action also closes the linked
+        ACC tmux session and Kitty window.
 
         Parameters: self - review controller; title - console title; action - window note operation;
             tmux_name - exact hovered tmux name, if supplied.
@@ -892,14 +897,36 @@ class CodeReviewController:
             self._log("window_action_unresolved", action=action, title=compact)
             print(None)
             return None
-        result = self._vibe_confirm_matched_sessions(
-            None,
-            sessions=sessions,
-            title=compact,
-            note_ids=note_ids,
-            action=action,
-            center=None if tmux_name else self._read_focused_window_center(),
-        )
+        result = self._queue_open(partial(
+            self._prepare_window_action, sessions, compact, note_ids, action, tmux_name,
+        ))
+        print(result)
+        return result
+
+    def _prepare_window_action(
+        self, sessions: list[ReviewSession], title: str, note_ids: list[str], action: str, tmux_name: str,
+    ) -> Callable[[int], RouteDecision]:
+        """Determine off-thread whether an exact console action requires review.
+
+        Parameters: self - review controller; sessions - resolved session matches;
+            title - console title; note_ids - linked note identities;
+            action - requested note operation; tmux_name - exact hovered target if supplied.
+        Returns: an operation that opens review or the ordinary confirmation.
+        """
+        print(f"self={object.__repr__(self)} sessions={sessions} title={title} note_ids={note_ids} action={action} tmux_name={tmux_name}")
+        if any(stack_review_required(session.source_project_path or session.project_path)
+               for session in sessions):
+            result = partial(
+                self._open_scoped, sessions=sessions if len(sessions) == 1 else [],
+                origin="kitty_title", empty_message="Select one exact ACC session to review and close.",
+                required_close=True, window_action=action,
+            )
+        else:
+            result = partial(
+                self._vibe_confirm_matched_sessions, sessions=sessions, title=title,
+                note_ids=note_ids, action=action,
+                center=None if tmux_name else self._read_focused_window_center(),
+            )
         print(result)
         return result
 
@@ -1209,6 +1236,7 @@ class CodeReviewController:
         on_close: Callable[[], object] | None = None,
         vibe_names: set[str] | None = None,
         required_close: bool = False,
+        window_action: str = WINDOW_ACTION_COMPLETE,
     ) -> RouteDecision:
         """Open the overlay restricted to explicitly targeted sessions.
 
@@ -1220,10 +1248,10 @@ class CodeReviewController:
             sessions - exact sessions to review;
             origin - shortcut label; empty_message - display text for no matches;
             on_close - optional view restoration; vibe_names - refreshed vibe projects;
-            required_close - protect an exact Mt_stack session from bypass by vibe mode.
+            required_close - enforce review for a stack session; window_action - confirmed note operation.
         Returns: a decision swallowing the review shortcut.
         """
-        print(f"self={object.__repr__(self)} generation={generation} sessions={sessions} origin={origin} empty_message={empty_message} on_close={on_close} vibe_names={vibe_names} required_close={required_close}")
+        print(f"self={object.__repr__(self)} generation={generation} sessions={sessions} origin={origin} empty_message={empty_message} on_close={on_close} vibe_names={vibe_names} required_close={required_close} window_action={window_action}")
         result = (False, None, None)
         with self._lock:
             if generation != self._generation:
@@ -1239,6 +1267,7 @@ class CodeReviewController:
             self._push_on_close = None
             self._push_review_notified = False
             self._required_close = required_close
+            self._window_action = window_action
             self._close_push_candidate = None
             self.sessions = list(sessions)
             self._included_vibe = bool(
@@ -1947,6 +1976,7 @@ class CodeReviewController:
         reviewed_snapshot = self.workspace.snapshot if self.workspace is not None else ""
         completion_review = self._completion_review
         required_close = self._required_close
+        offer_push = required_close and self._window_action == WINDOW_ACTION_COMPLETE
         generation = self._generation
         self.accepting = True
         self.confirm_accept = False
@@ -2020,7 +2050,7 @@ class CodeReviewController:
                     subject,
                     result_label=result_label,
                     generation=generation,
-                    push_candidate=self._approved_close_delivery(root, refreshed.files) if required_close else None,
+                    push_candidate=self._approved_close_delivery(root, refreshed.files) if offer_push else None,
                 )
                 print(None)
                 return
@@ -2431,7 +2461,10 @@ class CodeReviewController:
         push_hint = self._side_push_hint()
         if self._close_push_candidate is not None and self.job_coordinator is not None:
             push_hint = f"P = push or queue {self._close_push_candidate.display_target} · R = review earlier · "
-        if session.note_id:
+        if self._window_action != WINDOW_ACTION_COMPLETE:
+            spec = WINDOW_NOTE_ACTION_SPECS[self._window_action]
+            result = f"{spec.prompt.format(display=name)}\nEnter = confirm and close session · Esc = cancel"
+        elif session.note_id:
             result = (
                 f"Move “{name}” from In Progress to Done?\n"
                 "Enter = move to Done (closes its tmux session) · "
@@ -2460,6 +2493,20 @@ class CodeReviewController:
             return False, None, None
         note_id, commit, subject, result_label = pending
         if code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER):
+            if self._window_action != WINDOW_ACTION_COMPLETE:
+                session = self.sessions[self.session_index]
+                action = self._window_action
+                self.pending_completion = None
+                self._vibe_confirm_ui = True
+                self.accepting = True
+                self.message = WINDOW_NOTE_ACTION_SPECS[action].progress.format(display=session.task_description)
+                self._present(vibe_confirm=True)
+                self._submit(
+                    partial(self._run_window_action, [note_id], session.task_description, action),
+                    name="phrase-automation-reviewed-window-action",
+                )
+                print(False, None, None)
+                return False, None, None
             if not note_id:
                 tmux_name = self.sessions[self.session_index].tmux_name
                 result = self.close()
