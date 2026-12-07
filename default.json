@@ -439,6 +439,13 @@
       "action": "change_directory",
       "path": "/home/mk/projects/dummy_vibe_random_code",
       "project_name": "dummy_vibe_random_code"
+    },
+    {
+      "sequence": "linuxdiscordrichpresence",
+      "description": "Open linux_discord_rich_presence directory",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_discord_rich_presence",
+      "project_name": "linux_discord_rich_presence"
     }
   ],
   "excluded_project_paths": [
