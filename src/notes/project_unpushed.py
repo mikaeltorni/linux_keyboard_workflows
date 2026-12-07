@@ -969,6 +969,9 @@ class UnpushedPushCandidate:
     require_current_branch: bool = False
     review_head: str = ""
     review_remote_fingerprint: str = ""
+    delivery_repo: str = ""
+    delivery_head: str = ""
+    delivery_worktree_head: str = ""
 
     @property
     def push_key(self) -> str:
@@ -1222,6 +1225,9 @@ def build_session_review_candidates(paths, *, runner=subprocess.run) -> tuple[Un
     Returns: ordered branch targets whose outgoing range and destination can be pinned.
     """
     print(f"paths={paths} runner={runner}")
+    from .default_branch_review import build_default_review
+    from .stack_review_policy import stack_review_required
+
     results = {}
     for raw_path in paths:
         path = _resolve_repo_dir(raw_path)
@@ -1230,7 +1236,14 @@ def build_session_review_candidates(paths, *, runner=subprocess.run) -> tuple[Un
         git = lambda *args: _run_git(runner, path, list(args), timeout=_GIT_TIMEOUT_SECONDS)
         head = git("rev-parse", "--verify", "HEAD^{commit}")
         primary = primary_review_checkout(path, runner=runner)
-        if not primary or not head or not git("rev-list", "--max-count=1", head, "--not", "--remotes"):
+        if not primary or not head:
+            continue
+        if stack_review_required(primary):
+            candidate = build_default_review(path, primary, runner=runner)
+            if candidate is not None:
+                results[path, candidate.branch_name] = candidate
+            continue
+        if not git("rev-list", "--max-count=1", head, "--not", "--remotes"):
             continue
         if path != primary:
             # Delivery may already have merged the task without removing its live checkout.
@@ -1306,6 +1319,12 @@ def push_session_review_candidate(
     Returns: one push result containing target identity, success and detail.
     """
     print(f"candidate={candidate} runner={runner}")
+    if candidate.delivery_repo:
+        from .default_branch_review import push_default_review
+
+        result = push_default_review(candidate, runner=runner)
+        print(result)
+        return result
     detail = _session_push_rejection(candidate, runner=runner)
     ok = False
     if not detail:

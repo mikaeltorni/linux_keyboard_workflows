@@ -143,3 +143,33 @@ def test_review_pins_commit_and_pushes_from_open_linked_checkout(tmp_path):
     delivered, = build_session_review_candidates((linked, source))
     assert (delivered.repo_path, delivered.branch_name) == (str(source), "main")
     print(None)
+
+
+def test_acc_review_prefers_current_worktree_over_transcript_history(monkeypatch):
+    """Use only the current checkout when ACC publishes several historical paths.
+
+    Parameters: monkeypatch - pytest isolation for ACC and Git reads.
+    Returns: None.
+    """
+    print(f"monkeypatch={monkeypatch}")
+    from src.hotkey import notes_mode_push as module
+
+    checkout = "/tmp/review-current"
+    candidate = SimpleNamespace(repo_path=checkout, delivery_repo="/tmp/launch")
+    monkeypatch.setattr(module, "read_published_snapshot", lambda: {
+        "entries": [{"tmux_name": "acc-current", "project_path": "/tmp/launch",
+                     "worktree_path": checkout, "review_worktrees": ["/tmp/historical", checkout]}],
+    })
+    monkeypatch.setattr(module, "snapshot_is_fresh", lambda _: True)
+    build_plan = Mock(return_value=(candidate,))
+    monkeypatch.setattr(module, "build_session_review_candidates", build_plan)
+    controller = NotesPushMixin()
+    controller.active = False
+    controller.review_controller = Mock(active=False)
+    controller._unpushed_push_thread_runner = lambda work: work()
+    controller._unpushed_push_runner = Mock()
+    controller._acc_candidate_is_vibe = Mock(return_value=True)
+    controller.open_acc_session_review("acc-current")
+    assert build_plan.call_args.args[0] == (checkout,)
+    assert controller.review_controller.open_for_unpushed_project.call_args.args == (candidate,)
+    print(None)
