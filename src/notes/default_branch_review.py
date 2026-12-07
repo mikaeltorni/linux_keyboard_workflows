@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import subprocess
 from dataclasses import dataclass
 from functools import partial
@@ -174,35 +175,111 @@ def build_default_review(path: str, primary: str, *, runner) -> UnpushedPushCand
     return result
 
 
+def approval_prefix(default: DefaultBranch) -> str:
+    """Namespace approvals by the exact remote and branch destination.
+
+    Parameters: default - pinned default branch.
+    Returns: Git ref prefix for reviewed integration commits.
+    """
+    print(f"default={default}")
+    key = hashlib.sha256(f"{default.fingerprint}:{default.ref}".encode()).hexdigest()
+    result = f"refs/acc/review/{key}/"
+    print(result)
+    return result
+
+
+def reviewed_default_branch(candidate: UnpushedPushCandidate, *, runner) -> DefaultBranch | None:
+    """Verify the reviewed range still identifies an exact default-branch update.
+
+    Parameters: candidate - immutable review candidate; runner - Git subprocess runner.
+    Returns: matching default branch or None if identity, range, or ancestry changed.
+    """
+    print(f"candidate={candidate} runner={runner}")
+    default = read_default_branch(candidate.delivery_repo, runner=runner) if candidate.delivery_repo else None
+    result = None
+    if default and (default.remote, default.ref, default.fingerprint) == (
+        candidate.push_remote, candidate.push_ref, candidate.review_remote_fingerprint,
+    ) and candidate.delivery_head == candidate.review_head and (
+        candidate.review_base, candidate.delivery_head
+    ) in default_deliveries(default, runner=runner):
+        result = default
+    print(result)
+    return result
+
+
+def record_default_review(candidate: UnpushedPushCandidate, *, runner=subprocess.run) -> bool:
+    """Persist explicit approval of one immutable default-branch delivery.
+
+    Parameters: candidate - fully reviewed worktree diff; runner - Git subprocess runner.
+    Returns: whether the exact delivery is approved in local Git state.
+    """
+    print(f"candidate={candidate} runner={runner}")
+    default = reviewed_default_branch(candidate, runner=runner)
+    succeeded = False
+    if default:
+        ref = f"{approval_prefix(default)}{candidate.delivery_head}"
+        _run_git(runner, default.path, ["update-ref", ref, candidate.delivery_head])
+        succeeded = _run_git(runner, default.path, ["rev-parse", "--verify", ref]) == candidate.delivery_head
+    print(succeeded)
+    return succeeded
+
+
+def missing_default_reviews(default: DefaultBranch, through: str, *, runner) -> tuple[str, ...] | None:
+    """Find unreviewed updates in the prefix ending at the requested delivery.
+
+    Parameters: default - pinned default branch; through - requested delivery commit;
+        runner - Git subprocess runner.
+    Returns: unreviewed commit ids in oldest-first order, or None if the range cannot be verified.
+    """
+    print(f"default={default} through={through} runner={runner}")
+    prefix = approval_prefix(default)
+    refs = _run_git(runner, default.path, [
+        "for-each-ref", "--format=%(refname) %(objectname)", prefix,
+    ])
+    approved = {
+        oid for line in refs.splitlines() for ref, _, oid in (line.partition(" "),)
+        if ref == f"{prefix}{oid}"
+    }
+    missing = []
+    for _, commit in default_deliveries(default, runner=runner):
+        if commit not in approved:
+            missing.append(commit)
+        if commit == through:
+            result = tuple(missing)
+            print(result)
+            return result
+    print(None)
+    return None
+
+
 def push_default_review(candidate: UnpushedPushCandidate, *, runner) -> list[tuple[str, bool, str]]:
-    """Publish a reviewed integration commit immediately after its reviewed parent.
+    """Publish an explicitly approved delivery when every predecessor was reviewed.
 
     Parameters: candidate - reviewed worktree and pinned delivery; runner - Git subprocess runner.
     Returns: one push result with target identity, success and detail.
     """
     print(f"candidate={candidate} runner={runner}")
-    default = read_default_branch(candidate.delivery_repo, runner=runner)
     succeeded = False
     detail = "The default branch or its destination changed. Open REVIEW again."
-    if default and (default.remote, default.ref, default.fingerprint) == (
-        candidate.push_remote, candidate.push_ref, candidate.review_remote_fingerprint,
-    ):
+    default = reviewed_default_branch(candidate, runner=runner)
+    if not candidate.delivery_head:
         detail = "Merge this worktree into the default branch before pushing."
-        if candidate.delivery_head:
-            detail = "Review earlier default-branch deliveries before pushing this one."
-            if (candidate.review_base, candidate.delivery_head) in default_deliveries(default, runner=runner):
-                if candidate.review_base == default.published:
-                    try:
-                        completed = runner([
-                            "git", "-c", "push.followTags=false", "push",
-                            f"--force-with-lease={default.ref}:{default.published}",
-                            "--", default.remote, f"{candidate.delivery_head}:{default.ref}",
-                        ], cwd=default.path, capture_output=True, check=False,
-                           text=True, timeout=_PUSH_TIMEOUT_SECONDS)
-                        succeeded = completed.returncode == 0
-                        detail = "ok" if succeeded else "Git push failed. Refresh the default branch and retry."
-                    except (OSError, subprocess.SubprocessError) as error:
-                        detail = f"Git push failed ({type(error).__name__})"
+    elif default is not None and record_default_review(candidate, runner=runner):
+        detail = "Review earlier default-branch deliveries before pushing this one."
+        if missing_default_reviews(default, candidate.delivery_head, runner=runner) == ():
+            # The ancestry proof above and the exact lease together ensure this
+            # updates only the reviewed fast-forward from the expected remote tip.
+            try:
+                completed = runner([
+                    "git", "-c", "push.followTags=false", "push",
+                    f"--force-with-lease={default.ref}:{default.published}",
+                    "--", default.remote, f"{candidate.delivery_head}:{default.ref}",
+                ], cwd=default.path, capture_output=True, check=False,
+                   text=True, timeout=_PUSH_TIMEOUT_SECONDS)
+                succeeded = completed.returncode == 0
+                detail = "ok" if succeeded else "Git push failed. Refresh the default branch and retry."
+            except (OSError, subprocess.SubprocessError) as error:
+                detail = f"Git push failed ({type(error).__name__})"
     result = [(candidate.push_key, succeeded, detail)]
     print(result)
     return result

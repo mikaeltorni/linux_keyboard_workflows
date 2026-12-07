@@ -15,6 +15,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from ..agent_monitor.published_status import read_published_snapshot, snapshot_is_fresh
+from ..notes.default_branch_review import record_default_review
 from ..notes.job_queue import KIND_REPO_PUSH, KIND_REPO_SCAN
 from ..notes.project_unpushed import (
     UnpushedPushCandidate,
@@ -117,8 +118,21 @@ class NotesPushMixin:
             self.review_controller.open_for_unpushed_project(
                 candidates[0],
                 on_push=lambda item: self._after_acc_review(item, candidates[1:]),
-                on_reviewed=lambda _item: None,
+                on_reviewed=self._record_acc_review,
                 on_close=lambda: None,
+            )
+        print(None)
+
+    def _record_acc_review(self, candidate: UnpushedPushCandidate) -> None:
+        """Save completion of an exact delivery without requesting a push.
+
+        Parameters: self - Notes controller; candidate - completed committed review.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} candidate={candidate}")
+        if getattr(candidate, "delivery_head", ""):
+            self._unpushed_push_thread_runner(
+                lambda: record_default_review(candidate, runner=self._unpushed_push_runner)
             )
         print(None)
 

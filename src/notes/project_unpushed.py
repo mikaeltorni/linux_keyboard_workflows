@@ -1436,21 +1436,21 @@ def push_unpushed_repos(
 ) -> list[tuple[str, bool, str]]:
     """Run ``git push`` for approved candidates from primary checkouts only.
 
-    Args:
-        candidates: Approved candidates; linked worktree paths are rejected.
-        runner: Subprocess runner (injectable for tests).
-        timeout: Per-repo push timeout in seconds.
-        logger: Optional centralized logger.
-
-    Returns:
-        List of ``(candidate_key, ok, detail)`` for each attempt. The key
-        distinguishes branches in the same checkout. Never raises for ordinary
-        push failures.
+    Parameters: candidates - approved candidates from primary checkouts;
+        runner - injectable subprocess runner; timeout - per-repository timeout;
+        logger - optional centralized logger.
+    Returns: push result rows with key, success and detail.
     """
+    print(f"candidates={candidates} runner={runner} timeout={timeout} logger={logger}")
+    from .stack_review_policy import stack_review_required
+
     log = logger or DebugLogger()
     results: list[tuple[str, bool, str]] = []
     for item in candidates:
         path = item.repo_path
+        if stack_review_required(path):
+            results.append((item.push_key, False, "Use the session REVIEW to push this Mt_stack repository."))
+            continue
         if item.behind > 0:
             detail = (
                 f"{item.branch_name} is {item.behind} commit(s) behind its push target; "
@@ -1600,6 +1600,7 @@ def push_unpushed_repos(
             returncode=result.returncode,
         )
         results.append((item.push_key, ok, detail))
+    print([(key, ok) for key, ok, _ in results])
     return results
 
 

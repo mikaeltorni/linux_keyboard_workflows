@@ -18,6 +18,7 @@ from typing import Callable
 
 from evdev import ecodes
 
+from ..notes.default_branch_review import record_default_review
 from ..notes.project_unpushed import (
     UnpushedPushCandidate, build_session_review_candidates, build_unpushed_push_plan,
     compute_unpushed_count, push_session_review_candidate, push_unpushed_repos,
@@ -2032,6 +2033,8 @@ class CodeReviewController:
                     head_ref=candidate.review_head,
                 )
                 if committed.files == reviewed_files:
+                    if candidate.delivery_head:
+                        record_default_review(candidate)
                     result = candidate
         except (OSError, RuntimeError) as error:
             self._log("close_push_candidate_unavailable", error=str(error), level="warn")
