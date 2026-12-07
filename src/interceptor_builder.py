@@ -1086,19 +1086,21 @@ class HotkeyInterceptorBuilder(BaseComponent):
         )
 
     def _apply_review_note_action(
-        self, note_id: str, operation: Callable[[str], NoteEntry | None],
+        self, note_id: str, operation: Callable[[str], NoteEntry | None], *, session_id: str = "",
     ) -> NoteEntry | None:
         """Capture a confirmed task's session before moving its note, then clean up.
 
         Parameters: self - builder with the monitor's cached identity provider;
-            note_id - confirmed stable note id; operation - backup and store mutation.
+            note_id - confirmed stable note id; operation - backup and store mutation;
+            session_id - exact session selected during review, if available.
         Returns: affected note, or None when the operation did not change a note.
         """
-        print(f"self={object.__repr__(self)} note_id={note_id} operation={operation}")
+        print(f"self={object.__repr__(self)} note_id={note_id} operation={operation} session_id={session_id}")
         # The move removes this note from monitor snapshots; capture ownership
         # first, including recovered sessions without a launch-env note link.
         provider = getattr(self, "_review_note_session_provider", None)
-        session_id = provider(note_id) if provider is not None else None
+        if not session_id and provider is not None:
+            session_id = provider(note_id)
         moved = operation(note_id)
         if moved is not None:
             try:
@@ -1152,51 +1154,67 @@ class HotkeyInterceptorBuilder(BaseComponent):
             logger=self.logger,
         )
 
-        def complete_note(note_id: str):
+        def complete_note(note_id: str, *, session_id: str = ""):
             """Complete the confirmed note and show its Done notification.
 
-            Parameters: note_id - stable id of the confirmed in-progress note.
+            Parameters: note_id - stable id of the confirmed in-progress note; session_id - exact session, if known.
             Returns: moved note, or None if it is no longer in progress.
             """
-            print(f"note_id={note_id}")
-            moved = self._apply_review_note_action(note_id, completion.complete)
+            print(f"note_id={note_id} session_id={session_id}")
+            moved = self._apply_review_note_action(note_id, completion.complete, session_id=session_id)
             if moved is not None and workflow_notifier is not None:
                 workflow_notifier.show_done(moved, notes_store)
             print(moved)
             return moved
 
-        def archive_note(note_id: str):
+        def archive_note(note_id: str, *, session_id: str = ""):
             """Archive the confirmed note with scoped session cleanup.
 
-            Parameters: note_id - stable id of the confirmed in-progress note.
+            Parameters: note_id - stable id of the confirmed in-progress note; session_id - exact session, if known.
             Returns: moved or removed note, or None if no mutation occurred.
             """
-            print(f"note_id={note_id}")
-            moved = self._apply_review_note_action(note_id, completion.archive)
+            print(f"note_id={note_id} session_id={session_id}")
+            moved = self._apply_review_note_action(note_id, completion.archive, session_id=session_id)
             print(moved)
             return moved
 
-        def delete_note(note_id: str):
+        def delete_note(note_id: str, *, session_id: str = ""):
             """Remove the confirmed note with scoped session cleanup.
 
-            Parameters: note_id - stable id of the confirmed in-progress note.
+            Parameters: note_id - stable id of the confirmed in-progress note; session_id - exact session, if known.
             Returns: moved or removed note, or None if no mutation occurred.
             """
-            print(f"note_id={note_id}")
-            moved = self._apply_review_note_action(note_id, completion.delete)
+            print(f"note_id={note_id} session_id={session_id}")
+            moved = self._apply_review_note_action(note_id, completion.delete, session_id=session_id)
             print(moved)
             return moved
 
-        def todo_note(note_id: str):
+        def todo_note(note_id: str, *, session_id: str = ""):
             """Return the confirmed note to Todo with scoped session cleanup.
 
-            Parameters: note_id - stable id of the confirmed in-progress note.
+            Parameters: note_id - stable id of the confirmed in-progress note; session_id - exact session, if known.
             Returns: moved or removed note, or None if no mutation occurred.
             """
-            print(f"note_id={note_id}")
-            moved = self._apply_review_note_action(note_id, completion.move_to_todo)
+            print(f"note_id={note_id} session_id={session_id}")
+            moved = self._apply_review_note_action(note_id, completion.move_to_todo, session_id=session_id)
             print(moved)
             return moved
+
+        def apply_reviewed_note(action: str, note_id: str, tmux_name: str) -> NoteEntry | None:
+            """Apply one confirmed task action to its exact reviewed session.
+
+            Parameters: action - requested note operation; note_id - confirmed note;
+                tmux_name - reviewed ACC terminal identity.
+            Returns: affected note, or None when no mutation occurred.
+            """
+            print(f"action={action} note_id={note_id} tmux_name={tmux_name}")
+            operations = {
+                "complete": complete_note, "archive": archive_note,
+                "delete": delete_note, "todo": todo_note,
+            }
+            result = operations[action](note_id, session_id=tmux_name)
+            print(result)
+            return result
 
         self.log_entry(
             "interceptor_builder.py__build_code_review_controller",
@@ -1276,6 +1294,7 @@ class HotkeyInterceptorBuilder(BaseComponent):
             focused_window_center_provider=xprop_active_kitty_window_center,
             logger=self.logger,
         )
+        controller.apply_reviewed_note = apply_reviewed_note
         print(controller)
         return controller
 

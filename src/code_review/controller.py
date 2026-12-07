@@ -250,6 +250,7 @@ class CodeReviewController:
     """Drive session/worktree/file review and asynchronous acceptance."""
 
     _required_close = False
+    apply_reviewed_note: Callable[[str, str, str], object] | None = None
     _close_push_candidate: UnpushedPushCandidate | None = None
     _close_push_reviewed = False
 
@@ -1143,21 +1144,21 @@ class CodeReviewController:
         return False, None, None
 
     def _run_window_action(
-        self, note_ids: list[str], display: str, action: str
+        self, note_ids: list[str], display: str, action: str, *, tmux_name: str = ""
     ) -> None:
         """Worker: run one confirmed window-scoped action and show the result.
 
-        Args:
-            note_ids: Confirmed in-progress note ids.
-            display: Human-facing task title shown in the confirm card.
-            action: Key of :data:`WINDOW_NOTE_ACTION_SPECS`.
+        Parameters: self - review controller; note_ids - confirmed note ids;
+            display - confirmation label; action - requested note operation;
+            tmux_name - exact reviewed session, if supplied.
+        Returns: None.
         """
-        run = self._window_action_callable(action)
+        print(f"self={object.__repr__(self)} note_ids={note_ids} display={display} action={action} tmux_name={tmux_name}")
         moved: list[str] = []
         errors: list[str] = []
         for note_id in note_ids:
             try:
-                if run is not None and run(note_id):
+                if self._apply_confirmed_note(action, note_id, tmux_name):
                     moved.append(note_id)
                 else:
                     errors.append(f"{note_id}: already absent from In Progress")
@@ -1171,6 +1172,23 @@ class CodeReviewController:
                     level="warn",
                 )
         self._apply_vibe_complete_result(display, moved, errors, action=action)
+        print(None)
+
+    def _apply_confirmed_note(self, action: str, note_id: str, tmux_name: str) -> object:
+        """Apply a note action and retain the selected tmux identity when known.
+
+        Parameters: self - review controller; action - note operation;
+            note_id - confirmed note; tmux_name - captured reviewed terminal.
+        Returns: the operation's result, or None without a configured callback.
+        """
+        print(f"self={object.__repr__(self)} action={action} note_id={note_id} tmux_name={tmux_name}")
+        if tmux_name and self.apply_reviewed_note is not None:
+            result = self.apply_reviewed_note(action, note_id, tmux_name)
+        else:
+            run = self._window_action_callable(action)
+            result = run(note_id) if run is not None else None
+        print(result)
+        return result
 
     def _apply_vibe_complete_result(
         self,
@@ -2521,8 +2539,9 @@ class CodeReviewController:
             return False, None, None
         note_id, commit, subject, result_label = pending
         if code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER):
+            session = self.sessions[self.session_index]
+            tmux_name = session.tmux_name if self._required_close else ""
             if self._window_action != WINDOW_ACTION_COMPLETE:
-                session = self.sessions[self.session_index]
                 action = self._window_action
                 self.pending_completion = None
                 self._vibe_confirm_ui = True
@@ -2530,7 +2549,10 @@ class CodeReviewController:
                 self.message = WINDOW_NOTE_ACTION_SPECS[action].progress.format(display=session.task_description)
                 self._present(vibe_confirm=True)
                 self._submit(
-                    partial(self._run_window_action, [note_id], session.task_description, action),
+                    partial(
+                        self._run_window_action, [note_id], session.task_description, action,
+                        tmux_name=tmux_name,
+                    ),
                     name="phrase-automation-reviewed-window-action",
                 )
                 print(False, None, None)
@@ -2543,9 +2565,8 @@ class CodeReviewController:
                 print(result)
                 return result
             if self.job_coordinator is not None:
-                session = self.sessions[self.session_index]
                 result = self._queue_note_completion(
-                    [note_id], session.task_description or session.project_name,
+                    [note_id], session.task_description or session.project_name, tmux_name=tmux_name,
                 )
                 print(result)
                 return result
@@ -2559,6 +2580,7 @@ class CodeReviewController:
                     commit,
                     subject,
                     result_label=result_label,
+                    tmux_name=tmux_name,
                 ),
                 name="phrase-automation-review-complete-note",
             )
@@ -2584,13 +2606,18 @@ class CodeReviewController:
         print(False, None, None)
         return False, None, None
 
-    def _queue_note_completion(self, note_ids: list[str], display: str) -> RouteDecision:
+    def _queue_note_completion(self, note_ids: list[str], display: str, *, tmux_name: str = "") -> RouteDecision:
         """Release review input and enqueue confirmed notes in the shared panel.
 
         Called with the controller lock held. Enqueue/panel I/O runs on a
         worker. Jobs capture only their note ids and never repaint or reset a
         later review. Duplicate confirmations share the existing in-flight job.
+
+        Parameters: self - review controller; note_ids - confirmed notes;
+            display - job label; tmux_name - captured reviewed terminal, if known.
+        Returns: key routing decision after scheduling completion.
         """
+        print(f"self={object.__repr__(self)} note_ids={note_ids} display={display} tmux_name={tmux_name}")
         coordinator = self.job_coordinator
         assert coordinator is not None
         pending = [note_id for note_id in dict.fromkeys(note_ids) if note_id not in self._completion_jobs]
@@ -2601,17 +2628,30 @@ class CodeReviewController:
         self.close()
 
         def enqueue() -> None:
+            """Enqueue each confirmed note without waiting on the input thread.
+
+            Parameters: none.
+            Returns: None.
+            """
+            print("parameters=none")
             for note_id in pending:
                 def work(progress, target=note_id) -> None:
+                    """Complete one note and close its chosen session.
+
+                    Parameters: progress - progress callback; target - confirmed note.
+                    Returns: None.
+                    """
+                    print(f"progress={progress} target={target}")
                     try:
                         progress(10, "Backing up notes and moving task to Done…")
-                        if not self.complete_note(target):
+                        if not self._apply_confirmed_note(WINDOW_ACTION_COMPLETE, target, tmux_name):
                             raise RuntimeError("Task is no longer in In Progress")
                         progress(100, "Moved to Done")
                         self._log("completion_job_done", note_id=target)
                     finally:
                         with self._lock:
                             self._completion_jobs.discard(target)
+                    print(None)
 
                 try:
                     coordinator.enqueue(kind=KIND_TASK_COMPLETE, label=display, work=work)
@@ -2619,9 +2659,11 @@ class CodeReviewController:
                     with self._lock:
                         self._completion_jobs.discard(note_id)
                     self._log("completion_enqueue_failed", note_id=note_id, error=str(error), level="warn")
+            print(None)
 
         self._submit(enqueue, name="phrase-automation-review-queue-completion")
         self._log("completion_jobs_requested", count=len(pending))
+        print(False, None, None)
         return False, None, None
 
     def _complete_pending_note(
@@ -2631,12 +2673,19 @@ class CodeReviewController:
         subject: str,
         *,
         result_label: str,
+        tmux_name: str = "",
     ) -> None:
-        """Worker: move the confirmed feature to Done and report the outcome."""
+        """Move the confirmed feature to Done and report the outcome.
+
+        Parameters: self - review controller; note_id - confirmed note; commit - reviewed revision;
+            subject - summary; result_label - acceptance label; tmux_name - captured terminal.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} note_id={note_id} commit={commit} subject={subject} result_label={result_label} tmux_name={tmux_name}")
         note_completed = False
         note_error = ""
         try:
-            note_completed = bool(self.complete_note(note_id))
+            note_completed = bool(self._apply_confirmed_note(WINDOW_ACTION_COMPLETE, note_id, tmux_name))
         except Exception as error:
             note_error = str(error)
             self._log("note_completion_failed", error=note_error, level="warn")
@@ -2648,6 +2697,7 @@ class CodeReviewController:
             note_error=note_error,
             result_label=result_label,
         )
+        print(None)
 
     def _apply_accept_success(
         self,

@@ -222,3 +222,42 @@ def test_cleanup_failure_preserves_successful_move(review_context, monkeypatch):
     assert [entry.text for entry in stores["in_progress_notes"].read_entries_sorted()] == ["Keep sibling"]
     assert events == []
     print(None)
+
+
+@pytest.mark.parametrize("operation", ["complete", "archive", "delete", "todo"])
+def test_stack_confirmation_keeps_exact_tmux_identity(review_context, tmp_path, monkeypatch, operation):
+    """Retain the session selected in review even if Notes has a different cached owner.
+
+    Parameters: review_context - isolated runtime; tmp_path - isolated repository paths;
+        monkeypatch - environment isolation; operation - confirmed note action.
+    Returns: None.
+    """
+    print(f"review_context={review_context} tmp_path={tmp_path} monkeypatch={monkeypatch} operation={operation}")
+    from src.code_review.models import ReviewSession
+    from tests.test_code_review_controller import _Repository, _workspace
+
+    builder, controller, stores, selected, events, jobs = review_context
+    hub = tmp_path / "mt_stack"
+    hub.mkdir()
+    (hub / "workstation.json").write_text('[{"name":"Demo"}]')
+    monkeypatch.setenv("MT_STACK_PROJECTS_DIR", str(tmp_path))
+    builder._review_note_session_provider = lambda _: "sibling-session"
+    controller.repository = _Repository(_workspace(tmp_path))
+    controller.session_provider = lambda: [
+        ReviewSession("selected-session", selected.id, str(tmp_path), "Demo", "codex", 1,
+                      "Selected task", source_project_path=str(tmp_path / "Demo"), tmux_name="acc-selected")
+    ]
+    if operation == "complete":
+        controller.open_for_title("Selected task", tmux_name="acc-selected")
+    else:
+        controller.open_for_title_action("Selected task", operation, tmux_name="acc-selected")
+    controller.handle_key(ecodes.KEY_ENTER, ctrl_down=True)
+    assert events == []
+    controller.handle_key(ecodes.KEY_ENTER)
+    if operation == "complete":
+        jobs.enqueue.call_args.kwargs["work"](lambda *_: None)
+    else:
+        controller.close()
+    assert [entry.text for entry in stores["in_progress_notes"].read_entries_sorted()] == ["Keep sibling"]
+    assert events == [("resolve", "acc-selected"), ("kill", "acc-selected"), ("close", 111)]
+    print(None)
