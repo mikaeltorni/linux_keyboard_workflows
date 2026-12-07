@@ -13,6 +13,7 @@ from .acc_projects import project_rows
 from .job_queue import KIND_REPO_PUSH
 from .notes_store import _project_from_value
 from .project_unpushed import build_local_branch_push_plan, parse_github_slug, push_unpushed_repos
+from .stack_review_policy import stack_review_required
 
 POLL_SECONDS = 60.0
 PUBLIC_PUSH_CONFIG = "phraseautomation.autoPushPublic"
@@ -250,7 +251,7 @@ class VibeAutoPush:
         print(None)
 
     def eligible_rows(self):
-        """Find paths whose associated project tags all enable vibe mode.
+        """Find vibe-mode paths that permit an automatic push.
 
         Parameters: self - service instance.
         Returns: name and path pairs eligible for a scan.
@@ -261,7 +262,11 @@ class VibeAutoPush:
             if project.path:
                 path = str(Path(project.path).expanduser().resolve(strict=False))
                 grouped.setdefault(path, []).append(project)
-        result = [(items[0].name, path) for path, items in grouped.items() if all(item.vibe for item in items)]
+        result = [
+            (items[0].name, path)
+            for path, items in grouped.items()
+            if all(item.vibe for item in items) and not stack_review_required(path)
+        ]
         print(result)
         return result
 

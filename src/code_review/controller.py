@@ -24,6 +24,7 @@ from ..notes.project_unpushed import (
 )
 from ..notes.job_panel import JobCoordinator
 from ..notes.job_queue import KIND_TASK_COMPLETE, KIND_REPO_PUSH
+from ..notes.stack_review_policy import stack_review_required
 from ..notes.xrandr_current import cached_monitor_geometry, xrandr_current_argv
 from ..overlay.notes_display import (
     REVIEW_ADDED_ROW_MARKER,
@@ -243,6 +244,8 @@ def _classify_vibe(
 
 class CodeReviewController:
     """Drive session/worktree/file review and asynchronous acceptance."""
+
+    _required_close = False
 
     def __init__(
         self,
@@ -573,6 +576,7 @@ class CodeReviewController:
             self.confirm_accept = False
             self._confirm_completion = False
             self._completion_review = False
+            self._required_close = False
             self._completion_on_close = None
             self.pending_completion = None
             self.reviewed_files.clear()
@@ -700,6 +704,7 @@ class CodeReviewController:
             self.confirm_accept = False
             self._confirm_completion = False
             self._completion_review = False
+            self._required_close = False
             self._completion_on_close = None
             self.pending_completion = None
             self.pending_vibe_complete = None
@@ -758,6 +763,15 @@ class CodeReviewController:
             )
         self._log("focused_target_resolved", title=compact,
                   tokens=[s.token for s in sessions], note_ids=[s.note_id for s in sessions])
+        if any(stack_review_required(session.source_project_path or session.project_path)
+               for session in sessions):
+            result = partial(
+                self._open_scoped, sessions=sessions if len(sessions) == 1 else [],
+                origin="kitty_title", empty_message="Select one exact ACC session to review and close.",
+                vibe_names=vibe_names, required_close=True,
+            )
+            print(result)
+            return result
         vibe_sessions: list[ReviewSession] = []
         normal_sessions: list[ReviewSession] = []
         if sessions:
@@ -1008,6 +1022,7 @@ class CodeReviewController:
             self.confirm_accept = False
             self._confirm_completion = False
             self._completion_review = False
+            self._required_close = False
             self._completion_on_close = None
             self.pending_completion = None
             self.workspace = None
@@ -1188,6 +1203,7 @@ class CodeReviewController:
         empty_message: str,
         on_close: Callable[[], object] | None = None,
         vibe_names: set[str] | None = None,
+        required_close: bool = False,
     ) -> RouteDecision:
         """Open the overlay restricted to explicitly targeted sessions.
 
@@ -1198,10 +1214,11 @@ class CodeReviewController:
         Parameters: self - review controller; generation - current request id;
             sessions - exact sessions to review;
             origin - shortcut label; empty_message - display text for no matches;
-            on_close - optional view restoration; vibe_names - refreshed vibe projects.
+            on_close - optional view restoration; vibe_names - refreshed vibe projects;
+            required_close - protect an exact Mt_stack session from bypass by vibe mode.
         Returns: a decision swallowing the review shortcut.
         """
-        print(f"self={object.__repr__(self)} generation={generation} sessions={sessions} origin={origin} empty_message={empty_message} on_close={on_close} vibe_names={vibe_names}")
+        print(f"self={object.__repr__(self)} generation={generation} sessions={sessions} origin={origin} empty_message={empty_message} on_close={on_close} vibe_names={vibe_names} required_close={required_close}")
         result = (False, None, None)
         with self._lock:
             if generation != self._generation:
@@ -1216,6 +1233,7 @@ class CodeReviewController:
             self._push_on_reviewed = None
             self._push_on_close = None
             self._push_review_notified = False
+            self._required_close = required_close
             self.sessions = list(sessions)
             self._included_vibe = bool(
                 self.sessions
@@ -1279,6 +1297,7 @@ class CodeReviewController:
             self._push_on_close = None
             self._push_review_notified = False
             self._completion_review = False
+            self._required_close = False
             self._completion_on_close = None
             self._present(visible=False, after=on_close)
         if position is not None:
@@ -1389,6 +1408,15 @@ class CodeReviewController:
                     return result
                 print(False, None, None)
                 return False, None, None
+            if (
+                ctrl_down and not alt_down and not shift_down
+                and code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER)
+                and self._required_close and self.sessions
+                and self.pending_completion is None and not self.accepting
+            ):
+                self._skip_review()
+                print(False, None, None)
+                return False, None, None
             if self.loading:
                 if code in (ecodes.KEY_ESC, ecodes.KEY_BACKSPACE):
                     result = self.close()
@@ -1448,7 +1476,7 @@ class CodeReviewController:
                 if (
                     self.workspace is not None
                     and self._completion_review
-                    and self.sessions[self.session_index].note_id
+                    and (self.sessions[self.session_index].note_id or self._required_close)
                     and code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER)
                 ):
                     self._log("empty_completion_requested", note_id=self.sessions[self.session_index].note_id)
@@ -1833,17 +1861,17 @@ class CodeReviewController:
         self._present()
 
     def _skip_review(self) -> None:
-        """Offer Done confirmation immediately without Git or state-file I/O.
+        """Offer the close confirmation immediately without Git or state-file I/O.
 
-        Parameters: self - the scoped review controller with a linked task.
+        Parameters: self - the scoped review controller with a selected session.
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
         session = self.sessions[self.session_index]
-        assert self.workspace is not None
-        self.sessions[self.session_index] = replace(
-            session, project_path=str(self.workspace.root),
-        )
+        if self.workspace is not None:
+            self.sessions[self.session_index] = replace(
+                session, project_path=str(self.workspace.root),
+            )
         self._generation += 1
         self._completion_without_review = True
         self.pending_completion = (
@@ -1852,22 +1880,29 @@ class CodeReviewController:
         self.workspace = None
         self.confirm_accept = False
         self.accepting = False
+        self.loading = False
         self.message = (
             "Review skipped; nothing committed or pushed.\n"
             "Existing checkout changes are left in place.\n"
-            f"Move “{session.task_description or session.project_name}” to Done?\n"
-            "Enter = move to Done (closes its tmux session) · "
-            "←/Backspace = keep in progress · Esc = keep & close"
+            f"{self._close_confirmation_text(session)}"
         )
         self._present()
         self._log("review_skipped", note_id=session.note_id, git_work=False)
         print(None)
 
     def _accept(self) -> None:
+        """Verify and accept the current review on a background worker.
+
+        Parameters: self - review controller with the selected workspace.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         session = self.sessions[self.session_index]
         root = self._worktree_path()
         reviewed_snapshot = self.workspace.snapshot if self.workspace is not None else ""
         completion_review = self._completion_review
+        required_close = self._required_close
+        generation = self._generation
         self.accepting = True
         self.confirm_accept = False
         self.message = (
@@ -1878,6 +1913,12 @@ class CodeReviewController:
         self._present()
 
         def work() -> None:
+            """Recheck the reviewed content and report acceptance.
+
+            Parameters: none.
+            Returns: None.
+            """
+            print("parameters=none")
             note_completed = False
             note_error = ""
             result_label = "Committed"
@@ -1893,6 +1934,7 @@ class CodeReviewController:
                         refreshed,
                         "Worktree changed during review; the diff was refreshed. Review it again before accepting.",
                     )
+                    print(None)
                     return
                 dirty = self.repository.load_workspace(root)
                 if completion_review and not dirty.files:
@@ -1915,13 +1957,16 @@ class CodeReviewController:
                     )
                 except Exception as reload_error:
                     self._apply_accept_error(reload_error)
+                    print(None)
                     return
                 self._apply_review_refresh(root, refreshed, str(error))
+                print(None)
                 return
             except Exception as error:  # Git/Qwen boundary; changes remain retryable
                 self._apply_accept_error(error)
+                print(None)
                 return
-            if session.note_id and self._confirm_completion:
+            if (session.note_id or required_close) and self._confirm_completion:
                 # Scoped entry (F4 / notes-menu Right): completing the feature
                 # also closes its tmux session, so ask before moving it to Done.
                 self._apply_accept_pending(
@@ -1929,7 +1974,9 @@ class CodeReviewController:
                     commit,
                     subject,
                     result_label=result_label,
+                    generation=generation,
                 )
+                print(None)
                 return
             if session.note_id:
                 if self.job_coordinator is not None:
@@ -1937,6 +1984,7 @@ class CodeReviewController:
                         self._queue_note_completion(
                             [session.note_id], session.task_description or session.project_name,
                         )
+                    print(None)
                     return
                 try:
                     note_completed = bool(self.complete_note(session.note_id))
@@ -1950,9 +1998,11 @@ class CodeReviewController:
                 note_completed=note_completed,
                 note_error=note_error,
             )
+            print(None)
 
         self._submit(work, name="phrase-automation-review-accept")
         self._log("accept_started", worktree=str(root), note_id=session.note_id)
+        print(None)
 
     def _side_push_hint(self) -> str:
         """Return the separate push control when a target and job panel exist."""
@@ -1964,14 +2014,17 @@ class CodeReviewController:
         return "P = push committed changes · " if target and self.job_coordinator else ""
 
     def _window_action_allows_push(self) -> bool:
-        """Whether ``P`` (side push) applies to the confirm currently shown.
+        """Check whether the current menu permits a side push.
 
-        Pushing commits belongs to finishing a task. Archiving takes the task
-        out of play instead, so the control is hidden and inert there.
+        Parameters: self - review controller with the current menu state.
+        Returns: whether the menu's P action is available.
         """
-        if not self._vibe_confirm_ui:
-            return True
-        return WINDOW_NOTE_ACTION_SPECS[self._window_action].allows_push
+        print(f"self={object.__repr__(self)}")
+        result = not self._required_close and (
+            not self._vibe_confirm_ui or WINDOW_NOTE_ACTION_SPECS[self._window_action].allows_push
+        )
+        print(result)
+        return result
 
     def _start_side_push(self) -> RouteDecision:
         """Prepare one session checkout's push off-thread; never complete its note.
@@ -2146,14 +2199,19 @@ class CodeReviewController:
         subject: str,
         *,
         result_label: str = "Committed",
+        generation: int | None = None,
     ) -> None:
-        """Show the commit result and ask whether to move the feature to Done.
+        """Display the close confirmation for an accepted review.
 
-        Confirming also deactivates the linked tmux session, so the prompt is
-        explicit about the consequence. Declining keeps the note in progress.
+        Parameters: self - review controller; session - reviewed target;
+            commit - accepted revision; subject - commit subject; result_label - acceptance label;
+            generation - review request that produced the result, if tracked.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)} session={session} commit={commit} subject={subject} result_label={result_label} generation={generation}")
         with self._lock:
-            if not self.active:
+            if not self.active or (generation is not None and generation != self._generation):
+                print(None)
                 return
             self.accepting = False
             # Preserve a manually selected sibling checkout after clearing the
@@ -2180,10 +2238,7 @@ class CodeReviewController:
                 self._log("state_clear_failed", error=str(error), level="warn")
             self.message = (
                 f"✓ {result_label} {commit[:12]}\n{subject}\n"
-                f"Move “{session.project_name}” from In Progress to Done?\n"
-                "Enter = move to Done (closes its tmux session) · "
-                f"{self._side_push_hint()}"
-                "←/Backspace = keep in progress · Esc = keep & close"
+                f"{self._close_confirmation_text(session)}"
             )
             self._present()
         self._log(
@@ -2191,6 +2246,40 @@ class CodeReviewController:
             commit=commit,
             note_id=session.note_id,
         )
+        print(None)
+
+    def close_session(self, tmux_name: str) -> bool:
+        """Deactivate one explicitly confirmed ACC session.
+
+        Parameters: self - review controller; tmux_name - exact ACC tmux session.
+        Returns: whether the session was deactivated.
+        """
+        print(f"self={object.__repr__(self)} tmux_name={tmux_name}")
+        from ..notes.workspace_runtime import deactivate_session_by_id
+
+        result = deactivate_session_by_id(tmux_name, logger=self.logger)
+        print(result)
+        return result
+
+    def _close_confirmation_text(self, session: ReviewSession) -> str:
+        """Describe closing the selected session or completing its linked task.
+
+        Parameters: self - active review controller; session - selected session.
+        Returns: confirmation and cancellation controls.
+        """
+        print(f"self={object.__repr__(self)} session={session}")
+        name = session.task_description or session.project_name
+        if session.note_id:
+            result = (
+                f"Move “{name}” from In Progress to Done?\n"
+                "Enter = move to Done (closes its tmux session) · "
+                f"{self._side_push_hint()}"
+                "←/Backspace = keep in progress · Esc = keep & close"
+            )
+        else:
+            result = f"Close “{name}”?\nEnter = close session · Esc = cancel"
+        print(result)
+        return result
 
     def _handle_pending_completion_key(self, code: int) -> RouteDecision:
         """Resolve the move-to-Done confirmation shown after a scoped commit.
@@ -2198,17 +2287,31 @@ class CodeReviewController:
         Called with the lock held. Enter completes the linked feature on
         a worker; Left/Backspace keeps it in progress and stays open; Esc keeps
         it in progress and closes the overlay.
+
+        Parameters: self - review controller; code - pressed evdev key.
+        Returns: key routing decision after confirmation or cancellation.
         """
+        print(f"self={object.__repr__(self)} code={code}")
         pending = self.pending_completion
         if pending is None:  # pragma: no cover - guarded by caller
+            print(False, None, None)
             return False, None, None
         note_id, commit, subject, result_label = pending
         if code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER):
+            if not note_id:
+                tmux_name = self.sessions[self.session_index].tmux_name
+                result = self.close()
+                if tmux_name.startswith("acc-"):
+                    self._submit(partial(self.close_session, tmux_name), name="review-close-session")
+                print(result)
+                return result
             if self.job_coordinator is not None:
                 session = self.sessions[self.session_index]
-                return self._queue_note_completion(
+                result = self._queue_note_completion(
                     [note_id], session.task_description or session.project_name,
                 )
+                print(result)
+                return result
             self.pending_completion = None
             self.accepting = True
             self.message = "Moving the feature to Done…"
@@ -2223,6 +2326,7 @@ class CodeReviewController:
                 name="phrase-automation-review-complete-note",
             )
             self._log("pending_completion_confirmed", note_id=note_id)
+            print(False, None, None)
             return False, None, None
         if code in (ecodes.KEY_LEFT, ecodes.KEY_BACKSPACE, ecodes.KEY_ESC):
             self.pending_completion = None
@@ -2234,8 +2338,12 @@ class CodeReviewController:
             self._present()
             self._log("pending_completion_declined", note_id=note_id)
             if code == ecodes.KEY_ESC:
-                return self.close()
+                result = self.close()
+                print(result)
+                return result
+            print(False, None, None)
             return False, None, None
+        print(False, None, None)
         return False, None, None
 
     def _queue_note_completion(self, note_ids: list[str], display: str) -> RouteDecision:
@@ -2689,7 +2797,10 @@ class CodeReviewController:
         if self.message:
             lines.extend(self.message.splitlines())
         if self.loading or self.workspace is None:
-            lines.append("Alt+↑/↓ sessions · Esc-close")
+            if self._required_close and self.pending_completion is None:
+                lines.append("Ctrl+Enter skip review · Esc-close")
+            else:
+                lines.append("Alt+↑/↓ sessions · Esc-close")
             result = "\n".join(lines)
             print(result)
             return result
@@ -2697,8 +2808,10 @@ class CodeReviewController:
         lines.append(f"{self._worktree_branch()} · {self._worktree_path()}")
         if not self.workspace.files:
             lines.extend(["Working tree is clean.", "Alt+↑/↓ sessions · Ctrl+Alt+↑/↓ worktrees · Esc-close"])
-            if self._completion_review and session.note_id:
+            if self._completion_review and (session.note_id or self._required_close):
                 lines.append(
+                    "No remaining task diff · Enter continue · Ctrl+Enter skip review"
+                    if self._required_close else
                     "No remaining task diff · Ctrl+Enter finish task without review; "
                     "Enter confirms moving it to Done"
                 )
@@ -2713,6 +2826,8 @@ class CodeReviewController:
         if self.confirm_accept:
             if self._completion_review:
                 lines.append(
+                    "✓ review complete · Enter continue to close confirmation · ← cancels"
+                    if self._required_close else
                     "✓ review complete · Enter finish reviewed task; next confirm chooses whether to move the linked feature to Done · ← cancels"
                 )
             else:
@@ -2726,7 +2841,7 @@ class CodeReviewController:
                     "Shift+PgUp/PgDn hunks · Alt+←/→ files · → review/next · Ctrl+Shift+E Cursor · Alt+↑/↓ sessions · Ctrl+Alt+↑/↓ worktrees · Esc-close",
                 ]
             )
-            if self._completion_review and session.note_id:
+            if self._completion_review and (session.note_id or self._required_close):
                 lines.append("Ctrl+Enter skip review and finish task")
         result = "\n".join(lines)
         print(result)
