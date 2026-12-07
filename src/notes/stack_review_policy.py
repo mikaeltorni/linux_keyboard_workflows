@@ -1,0 +1,43 @@
+"""Resolve required-review membership from the local Mt_stack manifests."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+from .project_unpushed import primary_review_checkout
+
+
+def stack_review_required(path: str | Path | None) -> bool:
+    """Check whether the primary checkout belongs to the local Mt_stack installation.
+
+    Parameters: path - primary or linked checkout path, or None when unknown.
+    Returns: whether the hub or either manifest owns the checked-out project.
+    """
+    print(f"path={path}")
+    if not path:
+        print(False)
+        return False
+    projects = Path(os.environ.get("MT_STACK_PROJECTS_DIR", Path.home() / "projects")).expanduser().resolve()
+    hub = projects / "mt_stack"
+    manifests = (hub / "repositories.json", hub / "workstation.json")
+    members = set()
+    for manifest in manifests:
+        try:
+            rows = json.loads(manifest.read_text())
+        except (OSError, ValueError):
+            continue
+        if not isinstance(rows, list):
+            continue
+        members.add(hub.resolve())
+        for row in rows:
+            name = row.get("name") if isinstance(row, dict) else None
+            if isinstance(name, str) and name not in ("", ".", "..") and Path(name).name == name:
+                members.add((projects / name).resolve())
+
+    checkout = Path(path).expanduser().resolve()
+    primary = primary_review_checkout(str(checkout)) if members and checkout not in members else ""
+    result = checkout in members or bool(primary and Path(primary).resolve() in members)
+    print(result)
+    return result
