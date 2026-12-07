@@ -137,7 +137,7 @@ class GitReviewRepository:
         return result
 
     def load_completion_workspace(
-        self, path: str | os.PathLike[str]
+        self, path: str | os.PathLike[str], *, base_ref: str | None = None,
     ) -> ReviewWorkspace:
         """Load committed and dirty task changes for non-vibe completion.
 
@@ -148,13 +148,11 @@ class GitReviewRepository:
         staged, and unstaged changes into one final-state diff; untracked files
         use the same safe synthetic representation as ordinary worktree review.
 
-        Args:
-            path: Exact task checkout selected by its live review session.
-
-        Returns:
-            A workspace containing the complete visible task diff.
+        Parameters: self - review repository; path - exact task checkout;
+            base_ref - exact integration baseline when selected, otherwise inferred.
+        Returns: the complete visible task diff and worktree snapshot.
         """
-        print(f"self={self}, path={path}")
+        print(f"self={self}, path={path} base_ref={base_ref}")
         try:
             root = Path(self._git(path, "rev-parse", "--show-toplevel").strip()).resolve()
         except GitReviewError as error:
@@ -169,7 +167,7 @@ class GitReviewRepository:
         if not branch:
             branch = f"detached@{self._git(root, 'rev-parse', '--short', 'HEAD').strip()}"
         worktrees = tuple(self.list_worktrees(root))
-        base = self._completion_base(root, branch, worktrees)
+        base = base_ref or self._completion_base(root, branch, worktrees)
         patch = self._git(
             root,
             "diff",

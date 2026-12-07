@@ -390,3 +390,107 @@ def test_terminal_review_keys_queue_and_publish_after_preceding_review(deliverie
     assert _git(remote, "rev-parse", "refs/heads/master") == later_merge
     assert "Published queued review" in notes._notify_unpushed_push.call_args.args[0]
     print(None)
+
+
+def test_single_worktree_can_review_consecutive_deliveries_together(deliveries):
+    """Offer one push for disjoint changes delivered by the same task branch.
+
+    Parameters: deliveries - isolated origin, default branch and worktrees.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    from unittest.mock import Mock
+
+    from evdev import ecodes
+
+    from src.code_review.models import ReviewSession
+    from tests.test_code_review_controller import _controller
+
+    primary, remote, earlier, _later, base, earlier_merge, _later_merge = deliveries
+    _git(primary, "reset", "--hard", earlier_merge)
+    (earlier / "guide.txt").write_text("guide\n")
+    _git(earlier, "add", "guide.txt")
+    _git(earlier, "commit", "-m", "docs: add guide")
+    _git(primary, "merge", "--no-ff", "earlier")
+    tip = _git(primary, "rev-parse", "HEAD")
+    candidate, = build_session_review_candidates((earlier,))
+    assert candidate.review_base == base
+    assert candidate.delivery_head == tip
+    controller, overlay, _state, _repository, _cursor, _completed = _controller(earlier)
+    controller.repository = GitReviewRepository()
+    controller.session_provider = lambda: [
+        ReviewSession("earlier", "note-1", str(earlier), "Managed", "codex", 1, "Earlier task",
+                      source_project_path=str(primary), tmux_name="acc-earlier")
+    ]
+    controller.job_coordinator = Mock()
+    controller.open_for_title("Earlier task", tmux_name="acc-earlier")
+    assert [file.path for file in controller.workspace.files] == ["earlier.txt", "guide.txt"]
+    controller.handle_key(ecodes.KEY_RIGHT)
+    controller.handle_key(ecodes.KEY_RIGHT)
+    controller.handle_key(ecodes.KEY_ENTER)
+    assert "P =" in overlay.last_text()
+    controller.handle_key(ecodes.KEY_P)
+    controller.job_coordinator.enqueue.call_args.kwargs["work"](lambda *_: None)
+    assert _git(remote, "rev-parse", "refs/heads/master") == tip
+    print(None)
+
+
+def test_close_review_on_primary_shows_only_current_delivery(deliveries):
+    """Keep earlier integrations out of the selected default checkout review.
+
+    Parameters: deliveries - isolated origin, default branch and worktrees.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    from src.code_review.models import ReviewSession
+    from tests.test_code_review_controller import _controller
+
+    primary, _remote, _earlier, _later, _base, _earlier_merge, _later_merge = deliveries
+    controller, _overlay, _state, _repository, _cursor, _completed = _controller(primary)
+    controller.repository = GitReviewRepository()
+    controller.session_provider = lambda: [
+        ReviewSession("primary", "", str(primary), "Managed", "codex", 1, "Later task",
+                      source_project_path=str(primary), tmux_name="acc-later")
+    ]
+    controller.open_for_title("Later task", tmux_name="acc-later")
+    assert [file.path for file in controller.workspace.files] == ["later.txt"]
+    print(None)
+
+
+def test_overlapping_deliveries_offer_committed_review_before_push(deliveries):
+    """Offer the exact committed patch when the aggregate cannot authorize it.
+
+    Parameters: deliveries - isolated origin, default branch and worktrees.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    from unittest.mock import Mock
+
+    from evdev import ecodes
+
+    from src.code_review.models import ReviewSession
+    from tests.test_code_review_controller import _controller
+
+    primary, remote, earlier, _later, base, earlier_merge, _later_merge = deliveries
+    _git(primary, "reset", "--hard", earlier_merge)
+    (earlier / "earlier.txt").write_text("revised\n")
+    _git(earlier, "commit", "-am", "revise earlier")
+    _git(primary, "merge", "--no-ff", "earlier")
+    tip = _git(primary, "rev-parse", "HEAD")
+    controller, overlay, _state, _repository, _cursor, _completed = _controller(earlier)
+    controller.repository = GitReviewRepository()
+    controller.session_provider = lambda: [
+        ReviewSession("earlier", "note-1", str(earlier), "Managed", "codex", 1, "Earlier task",
+                      source_project_path=str(primary), tmux_name="acc-earlier")
+    ]
+    controller.job_coordinator = Mock()
+    controller.open_for_title("Earlier task", tmux_name="acc-earlier")
+    controller.handle_key(ecodes.KEY_RIGHT)
+    controller.handle_key(ecodes.KEY_ENTER)
+    assert "P = review push" in overlay.last_text()
+    controller.handle_key(ecodes.KEY_P)
+    assert controller._push_candidate.delivery_head == tip
+    controller.handle_key(ecodes.KEY_P)
+    assert _git(remote, "rev-parse", "refs/heads/master") == base
+    controller.job_coordinator.enqueue.assert_not_called()
+    print(None)
