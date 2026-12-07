@@ -139,3 +139,43 @@ def test_f4_offers_push_after_reviewing_the_only_delivery(deliveries):
     assert _git(remote, "rev-parse", "refs/heads/master") == earlier_merge
     assert completed == []
     print(None)
+
+
+def test_later_push_requires_earlier_review_of_exact_delivery(deliveries):
+    """Allow a reviewed prefix to advance without separately pushing each merge.
+
+    Parameters: deliveries - isolated origin, default branch and worktrees.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    from src.notes.default_branch_review import record_default_review
+
+    _primary, remote, earlier, later, base, _earlier_merge, later_merge = deliveries
+    earlier_review, = build_session_review_candidates((earlier,))
+    later_review, = build_session_review_candidates((later,))
+    assert not push_session_review_candidate(later_review)[0][1]
+    assert _git(remote, "rev-parse", "refs/heads/master") == base
+
+    assert record_default_review(earlier_review)
+    assert _git(remote, "rev-parse", "refs/heads/master") == base
+    assert push_session_review_candidate(later_review) == [(later_review.push_key, True, "ok")]
+    assert _git(remote, "rev-parse", "refs/heads/master") == later_merge
+    print(None)
+
+
+def test_generic_push_cannot_bypass_stack_review(deliveries):
+    """Block the broad Notes push command when it would bypass review.
+
+    Parameters: deliveries - isolated origin, default branch and worktrees.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    from src.notes.project_unpushed import UnpushedPushCandidate, push_unpushed_repos
+
+    primary, remote, _earlier, _later, base, _earlier_merge, _later_merge = deliveries
+    candidate = UnpushedPushCandidate(str(primary), "Managed", "managed", 2, "private", ())
+    result, = push_unpushed_repos((candidate,))
+    assert not result[1]
+    assert "review" in result[2].lower()
+    assert _git(remote, "rev-parse", "refs/heads/master") == base
+    print(None)
