@@ -82,3 +82,66 @@ def test_vibe_worker_excludes_stack_repositories(tmp_path, monkeypatch):
 
     assert plan.call_args.args[0] == [("Other", str(other.path))]
     print(None)
+
+
+def test_notes_done_requires_review_for_stack_vibe_project(tmp_path, monkeypatch):
+    """Treat the Notes Done action as an ordinary stack session close.
+
+    Parameters: tmp_path - isolated Notes and projects; monkeypatch - environment isolation.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    from src.notes.stack_review_policy import stack_review_projects
+    from tests.test_notes_mode import _controller as notes_controller, _event
+
+    hub = tmp_path / "mt_stack"
+    hub.mkdir()
+    (hub / "workstation.json").write_text('[{"name":"Demo"}]')
+    monkeypatch.setenv("MT_STACK_PROJECTS_DIR", str(tmp_path))
+    stack_review_projects()
+    reviewer = Mock()
+    notes, _overlay, store = notes_controller(tmp_path, in_progress=["working"], review_controller=reviewer)
+    project = store.add_project("Demo", (40, 80, 120))
+    (tmp_path / "Demo").mkdir()
+    store.set_project_path(project.id, str(tmp_path / "Demo"))
+    store.set_project_vibe(project.id, True)
+    notes.in_progress_store.set_project_at(0, project.id)
+    notes.enter_view(from_top=True, paginated=False)
+    notes.handle(_event(ecodes.KEY_RIGHT), shift_down=set())
+    reviewer.open_for_note.assert_called_once()
+    assert notes.in_progress_store.read_newest_first() == ["working"]
+    assert notes.done_store.read_newest_first() == []
+    print(None)
+
+
+@pytest.mark.parametrize("operation", ["archive", "delete", "todo"])
+def test_console_note_actions_gate_stack_session_close(tmp_path, monkeypatch, operation):
+    """Require review or Ctrl+Enter before other console actions close a session.
+
+    Parameters: tmp_path - isolated project root; monkeypatch - environment isolation;
+        operation - note action that also closes the session.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch} operation={operation}")
+    hub = tmp_path / "mt_stack"
+    hub.mkdir()
+    (hub / "workstation.json").write_text('[{"name":"Demo"}]')
+    monkeypatch.setenv("MT_STACK_PROJECTS_DIR", str(tmp_path))
+    controller, overlay, _state, repository, _cursor, completed = _controller(tmp_path)
+    selected, *others = controller.session_provider()
+    selected = replace(selected, source_project_path=str(tmp_path / "Demo"), tmux_name="acc-selected")
+    controller.session_provider = lambda: [selected, *others]
+    mutation = Mock(return_value=True)
+    setattr(controller, f"{operation}_note", mutation)
+    controller.open_for_title_action("first", operation, tmux_name="acc-selected")
+    assert "Ctrl+Enter skip review" in overlay.last_text()
+    controller.handle_key(ecodes.KEY_ENTER)
+    mutation.assert_not_called()
+    controller.handle_key(ecodes.KEY_ENTER, ctrl_down=True)
+    mutation.assert_not_called()
+    assert "Review skipped" in overlay.last_text()
+    controller.handle_key(ecodes.KEY_ENTER)
+    mutation.assert_called_once_with("note-1")
+    assert not repository.commits
+    assert completed == []
+    print(None)

@@ -334,6 +334,7 @@ class VibeAutoPush:
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
+        stack_review_projects()
         self.thread = threading.Thread(target=self.run, name="vibe-auto-push", daemon=True)
         self.thread.start()
         print(None)
