@@ -115,7 +115,7 @@ The shared helper preserves the previous app output before re-executing the
 app window. Leave agent conversation panes and other tmux windows running.
 
 Do NOT set `PHRASE_AUTOMATION_ACTIVE_WORKTREE` as part of an interceptor
-reload. Do NOT use `systemctl --user restart phrase-automation-tmux.service`
+reload. Do NOT use `systemctl --user restart Linux Keyboard Workflows-tmux.service`
 for a routine code reload — it kills and recreates the whole tmux session
 (and any attached panes) and is heavier than needed. Reserve a full service
 restart for changes to the systemd unit or supervisor/runner scripts
@@ -251,7 +251,7 @@ Rules when you add, change, or remove a key binding:
 
 Keep hover targeting in the shared console function-key dispatcher in
 `src/hotkey/event_router.py`. `console_function_key_action` is the source of
-truth for Phrase Automation's console keys. When a registered ACC taskbar tile
+truth for Linux Keyboard Workflows's console keys. When a registered ACC taskbar tile
 is hovered, the same handler uses its session ID, tmux name, or working
 directory. Preserve that identity through confirmation and worker dispatch.
 The Shell owns F2/F3 and sends hover state over the existing local input
