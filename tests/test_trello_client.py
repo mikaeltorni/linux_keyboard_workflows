@@ -196,6 +196,49 @@ def test_failure_detail_never_leaks_credentials():
     assert "kkkkkkkk" not in detail and "tttttttt" not in detail
 
 
+# --- credential transport ---------------------------------------------------
+
+
+def test_credentials_travel_in_authorization_header_not_the_url():
+    captured = {}
+
+    def side_effect(req, timeout=None):  # noqa: ARG001
+        captured["url"] = req.full_url
+        captured["authorization"] = req.get_header("Authorization")
+        return _json_response({"id": "1", "username": "mk"})
+
+    with patch("src.trello_client.request.urlopen", side_effect=side_effect):
+        result = _client().verify()
+    assert result.status == STATUS_OK
+    assert captured["authorization"] == 'Trello key="kkkkkkkk", token="tttttttt"'
+    assert "kkkkkkkk" not in captured["url"]
+    assert "tttttttt" not in captured["url"]
+    assert "key=" not in captured["url"]
+    assert "token=" not in captured["url"]
+    # Non-secret parameters still ride in the query string.
+    assert "fields=" in captured["url"]
+
+
+def test_write_requests_keep_credentials_out_of_the_url():
+    captured = {}
+
+    def side_effect(req, timeout=None):  # noqa: ARG001
+        captured["method"] = req.get_method()
+        captured["url"] = req.full_url
+        captured["authorization"] = req.get_header("Authorization")
+        return _json_response({"id": "c1"})
+
+    with patch("src.trello_client.request.urlopen", side_effect=side_effect):
+        result = _client().create_card(list_id="list-1", name="Ship it")
+    assert result.status == STATUS_OK
+    assert captured["method"] == "POST"
+    assert "kkkkkkkk" not in captured["url"] and "tttttttt" not in captured["url"]
+    assert "kkkkkkkk" in captured["authorization"]
+    assert "tttttttt" in captured["authorization"]
+    # The card payload itself is still a query parameter, just not a secret one.
+    assert "idList=list-1" in captured["url"]
+
+
 # --- write endpoints --------------------------------------------------------
 
 
