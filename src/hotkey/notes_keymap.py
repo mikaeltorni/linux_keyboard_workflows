@@ -314,6 +314,8 @@ UNPUSHED_OVERVIEW_KEYCODE = ecodes.KEY_U
 # Plain P in the review/completion side menu pushes this session's checkout.
 # P is unused in that menu and unshifted on Nordic layouts; browse P is unchanged.
 REVIEW_PUSH_KEYCODE = ecodes.KEY_P
+# R opens the previous unreviewed delivery from the stack review.
+REVIEW_EARLIER_KEYCODE = ecodes.KEY_R
 
 # Unmodified O on the browse list merges the repository's primary branch
 # (the same "master"/main the In Progress ↓N behind-badge uses) into the

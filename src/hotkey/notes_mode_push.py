@@ -16,6 +16,7 @@ from pathlib import Path
 
 from ..agent_monitor.published_status import read_published_snapshot, snapshot_is_fresh
 from ..notes.default_branch_review import record_default_review
+from ..notes.default_review_queue import advance_review_push_queue, request_review_push
 from ..notes.job_queue import KIND_REPO_PUSH, KIND_REPO_SCAN
 from ..notes.project_unpushed import (
     UnpushedPushCandidate,
@@ -124,16 +125,27 @@ class NotesPushMixin:
         print(None)
 
     def _record_acc_review(self, candidate: UnpushedPushCandidate) -> None:
-        """Save completion of an exact delivery without requesting a push.
+        """Save completion and wake any previously requested push.
 
         Parameters: self - Notes controller; candidate - completed committed review.
         Returns: None.
         """
         print(f"self={object.__repr__(self)} candidate={candidate}")
+
+        def work() -> None:
+            """Record the exact approval and recheck queued requests.
+
+            Parameters: none.
+            Returns: None.
+            """
+            print("parameters=none")
+            if record_default_review(candidate, runner=self._unpushed_push_runner):
+                if advance_review_push_queue(candidate.delivery_repo, runner=self._unpushed_push_runner):
+                    self._notify_unpushed_push(f"Published queued review to {candidate.display_target}")
+            print(None)
+
         if getattr(candidate, "delivery_head", ""):
-            self._unpushed_push_thread_runner(
-                lambda: record_default_review(candidate, runner=self._unpushed_push_runner)
-            )
+            self._unpushed_push_thread_runner(work)
         print(None)
 
     def _after_acc_review(self, candidate: UnpushedPushCandidate, remaining) -> None:
@@ -154,7 +166,15 @@ class NotesPushMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)} candidate={candidate}")
-        if not getattr(candidate, "delivery_repo", "") and self._acc_candidate_is_vibe(candidate):
+        if getattr(candidate, "delivery_repo", ""):
+            try:
+                detail = request_review_push(candidate, runner=self._unpushed_push_runner)
+            except RuntimeError as error:
+                detail = str(error)
+            self._notify_unpushed_push(detail)
+            print(None)
+            return
+        if self._acc_candidate_is_vibe(candidate):
             results = [(candidate.push_key, False, "Vibe mode was enabled during review.")]
         else:
             results = push_session_review_candidate(candidate, runner=self._unpushed_push_runner)

@@ -1,0 +1,228 @@
+"""Persist approved push requests in Git and advance reviewed deliveries in order."""
+
+from __future__ import annotations
+
+import subprocess
+from functools import partial
+from pathlib import Path
+
+from .default_branch_review import (
+    DefaultBranch,
+    approval_prefix,
+    build_delivery_candidate,
+    default_deliveries,
+    is_ancestor,
+    missing_default_reviews,
+    publish_reviewed_prefix,
+    read_default_branch,
+    record_default_review,
+)
+from .project_unpushed import UnpushedPushCandidate, _run_git
+
+REQUESTS_REF = "refs/acc/push/"
+
+
+def request_review_push(candidate: UnpushedPushCandidate, *, runner=subprocess.run) -> str:
+    """Persist an explicit push request and attempt it if the reviewed history is ready.
+
+    Parameters: candidate - exact reviewed range; runner - Git subprocess runner.
+    Returns: a status message, or raises when the request could not be saved.
+    """
+    print(f"candidate={candidate} runner={runner}")
+    default = read_default_branch(candidate.delivery_repo, runner=runner)
+    if not default or (default.remote, default.ref, default.fingerprint) != (
+        candidate.push_remote, candidate.push_ref, candidate.review_remote_fingerprint,
+    ):
+        raise RuntimeError("The default push destination changed. Open REVIEW again.")
+    if candidate.delivery_head:
+        if not record_default_review(candidate, runner=runner):
+            if is_ancestor(default.path, candidate.delivery_head, default.published, runner=runner):
+                result = "Already published"
+                print(result)
+                return result
+            raise RuntimeError("The reviewed delivery changed. Open REVIEW again.")
+        suffix = f"merged/{candidate.delivery_head}"
+    else:
+        if not candidate.review_base or not candidate.review_head or not is_ancestor(
+            default.path, candidate.review_base, candidate.review_head, runner=runner,
+        ):
+            raise RuntimeError("This worktree has no verifiable committed review.")
+        suffix = f"worktree/{candidate.review_base}/{candidate.review_head}"
+    ref = f"{request_prefix(default)}{suffix}"
+    _run_git(runner, default.path, ["update-ref", ref, candidate.review_head])
+    if _run_git(runner, default.path, ["rev-parse", "--verify", ref]) != candidate.review_head:
+        raise RuntimeError("Git could not save the push request.")
+    published = advance_review_push_queue(default.path, runner=runner)
+    if candidate.delivery_head and (
+        published == candidate.delivery_head or (published and is_ancestor(
+            default.path, candidate.delivery_head, published, runner=runner,
+        ))
+    ):
+        result = f"Pushed to {candidate.display_target}"
+    elif candidate.delivery_head:
+        result = f"Queued for {candidate.display_target} · waiting for reviewed history or remote"
+    else:
+        result = f"Queued for {candidate.display_target} · waiting for the reviewed worktree to merge"
+    print(result)
+    return result
+
+
+def request_prefix(default: DefaultBranch) -> str:
+    """Match queue state to the exact reviewed destination.
+
+    Parameters: default - pinned default branch.
+    Returns: Git namespace for that remote and branch's requests.
+    """
+    print(f"default={default}")
+    result = approval_prefix(default).replace("refs/acc/review/", REQUESTS_REF, 1)
+    print(result)
+    return result
+
+
+def queued_deliveries(
+    default: DefaultBranch, deliveries: tuple[tuple[str, str], ...], *, runner,
+) -> dict[str, list[tuple[str, str]]]:
+    """Resolve pending refs to unchanged integration patches.
+
+    Parameters: default - pinned default branch; deliveries - ordered parent and tip pairs;
+        runner - Git subprocess runner.
+    Returns: integration tip to pending ref and object-id pairs.
+    """
+    print(f"default={default} deliveries={deliveries} runner={runner}")
+    git = partial(_run_git, runner, default.path)
+    prefix = request_prefix(default)
+    refs = git(["for-each-ref", "--format=%(refname) %(objectname)", prefix])
+    mapped: dict[str, list[tuple[str, str]]] = {}
+    for line in refs.splitlines():
+        ref, _, request_head = line.partition(" ")
+        parts = ref.removeprefix(prefix).split("/")
+        if not request_head or parts[-1] != request_head:
+            continue
+        if is_ancestor(default.path, request_head, default.published, runner=runner):
+            git(["update-ref", "-d", ref, request_head])
+            continue
+        if len(parts) == 2 and parts[0] == "merged":
+            mapped.setdefault(request_head, []).append((ref, request_head))
+        if len(parts) == 3 and parts[0] == "worktree":
+            for parent, commit in deliveries:
+                if not is_ancestor(default.path, request_head, commit, runner=runner):
+                    continue
+                missing = missing_default_reviews(default, commit, runner=runner)
+                if missing is not None and commit in missing and unchanged_delivery(
+                    default.path, parts[1], request_head, parent, commit, runner=runner,
+                ):
+                    candidate = build_delivery_candidate(
+                        default, default.path, default.branch, parent, commit, True, runner=runner,
+                    )
+                    if candidate and record_default_review(candidate, runner=runner):
+                        missing = tuple(item for item in missing if item != commit)
+                if missing is not None and commit not in missing:
+                    mapped.setdefault(commit, []).append((ref, request_head))
+                break
+    print(mapped)
+    return mapped
+
+
+def unchanged_delivery(
+    path: str, task_base: str, task_tip: str, parent: str, tip: str, *, runner,
+) -> bool:
+    """Compare the reviewed patch to what actually landed on the default branch.
+
+    Parameters: path - primary checkout; task_base - review base; task_tip - reviewed tip;
+        parent - integration parent; tip - integration tip; runner - Git subprocess runner.
+    Returns: whether both ranges produce the same nonempty binary-aware patch.
+    """
+    print(f"path={path} task_base={task_base} task_tip={task_tip} parent={parent} tip={tip} runner={runner}")
+    command = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--binary", "--full-index"]
+    task_patch = _run_git(runner, path, [*command, task_base, task_tip])
+    result = bool(task_patch) and task_patch == _run_git(runner, path, [*command, parent, tip])
+    print(result)
+    return result
+
+
+def advance_review_push_queue(primary: str, *, runner=subprocess.run) -> str:
+    """Publish the furthest requested delivery that has a complete reviewed prefix.
+
+    Parameters: primary - primary Git checkout; runner - Git subprocess runner.
+    Returns: published integration commit, or an empty string while waiting.
+    """
+    print(f"primary={primary} runner={runner}")
+    git = partial(_run_git, runner, primary)
+    pending = git(["for-each-ref", "--count=1", "--format=%(refname)", REQUESTS_REF])
+    default = read_default_branch(primary, runner=runner) if pending else None
+    if default is None:
+        print("")
+        return ""
+    deliveries = default_deliveries(default, runner=runner)
+    queued = queued_deliveries(default, deliveries, runner=runner)
+    tip = ""
+    for _, commit in deliveries:
+        if commit not in queued:
+            continue
+        if missing_default_reviews(default, commit, runner=runner) == ():
+            tip = commit
+        else:
+            break
+    if tip and publish_reviewed_prefix(default, tip, runner=runner)[0]:
+        for commit, refs in queued.items():
+            if is_ancestor(default.path, commit, tip, runner=runner):
+                for ref, request_head in refs:
+                    git(["update-ref", "-d", ref, request_head])
+        print(tip)
+        return tip
+    print("")
+    return ""
+
+
+def earlier_delivery_review(
+    candidate: UnpushedPushCandidate, *, runner=subprocess.run,
+) -> UnpushedPushCandidate | None:
+    """Open the closest earlier unreviewed delivery in its worktree when available.
+
+    Parameters: candidate - current reviewed or in-progress delivery; runner - Git runner.
+    Returns: the preceding unreviewed range, or None when no such range exists.
+    """
+    print(f"candidate={candidate} runner={runner}")
+    default = read_default_branch(candidate.delivery_repo, runner=runner)
+    if not default or (default.remote, default.ref, default.fingerprint) != (
+        candidate.push_remote, candidate.push_ref, candidate.review_remote_fingerprint,
+    ):
+        print(None)
+        return None
+    deliveries = default_deliveries(default, runner=runner)
+    if candidate.delivery_head:
+        deliveries = tuple((parent, commit) for parent, commit in deliveries
+                           if commit != candidate.delivery_head
+                           and is_ancestor(default.path, commit, candidate.delivery_head, runner=runner))
+    missing = missing_default_reviews(default, deliveries[-1][1], runner=runner) if deliveries else ()
+    if not missing:
+        print(None)
+        return None
+    tip = missing[-1]
+    parent = next(before for before, after in deliveries if after == tip)
+    path, branch = delivery_checkout(default, tip, runner=runner)
+    result = build_delivery_candidate(default, path, branch, parent, tip, True, runner=runner)
+    print(result)
+    return result
+
+
+def delivery_checkout(default: DefaultBranch, tip: str, *, runner) -> tuple[str, str]:
+    """Resolve a live linked worktree by the exact commit a merge integrated.
+
+    Parameters: default - pinned default branch; tip - integration commit; runner - Git runner.
+    Returns: checkout path and branch label, falling back to the primary checkout.
+    """
+    print(f"default={default} tip={tip} runner={runner}")
+    git = partial(_run_git, runner, default.path)
+    parents = git(["show", "-s", "--format=%P", tip]).split()
+    heads = {tip, *parents[1:]}
+    for record in git(["worktree", "list", "--porcelain", "-z"]).split("\0\0"):
+        fields = dict(line.split(" ", 1) for line in record.strip("\0").split("\0") if " " in line)
+        path, branch = fields.get("worktree"), fields.get("branch")
+        if path and path != default.path and Path(path).is_dir() and fields.get("HEAD") in heads and branch:
+            result = (path, branch.removeprefix("refs/heads/"))
+            print(result)
+            return result
+    result = (default.path, default.branch)
+    print(result)
+    return result

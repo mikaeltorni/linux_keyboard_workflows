@@ -214,3 +214,179 @@ def test_push_review_cannot_skip_a_file_with_alt_navigation(tmp_path):
     controller.handle_key(ecodes.KEY_ENTER)
     pushed.assert_called_once_with(candidate)
     print(None)
+
+
+def test_queued_later_push_resumes_after_an_earlier_review(deliveries):
+    """Persist the user's request and publish the reviewed prefix on a later scan.
+
+    Parameters: deliveries - isolated origin, default branch and worktrees.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    from src.notes.default_branch_review import record_default_review
+    from src.notes.default_review_queue import advance_review_push_queue, request_review_push
+
+    primary, remote, earlier, later, base, _earlier_merge, later_merge = deliveries
+    earlier_review, = build_session_review_candidates((earlier,))
+    later_review, = build_session_review_candidates((later,))
+    assert request_review_push(later_review).startswith("Queued")
+    assert not advance_review_push_queue(str(primary))
+    assert _git(remote, "rev-parse", "refs/heads/master") == base
+    assert record_default_review(earlier_review)
+    assert advance_review_push_queue(str(primary)) == later_merge
+    assert _git(remote, "rev-parse", "refs/heads/master") == later_merge
+    assert not advance_review_push_queue(str(primary))
+    print(None)
+
+
+@pytest.mark.parametrize("remove_worktree", [False, True])
+def test_review_earlier_hotkey_loads_only_the_preceding_delivery(deliveries, remove_worktree):
+    """Open the preceding diff even after its worktree has been removed.
+
+    Parameters: deliveries - isolated origin and worktrees; remove_worktree - remove the earlier checkout first.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries} remove_worktree={remove_worktree}")
+    from unittest.mock import Mock
+
+    from evdev import ecodes
+
+    from tests.test_code_review_controller import _controller
+
+    primary, _remote, earlier, later, _base, earlier_merge, _later_merge = deliveries
+    if remove_worktree:
+        _git(primary, "worktree", "remove", str(earlier))
+    candidate, = build_session_review_candidates((later,))
+    controller, overlay, _state, _repository, _cursor, _completed = _controller(later)
+    controller.repository = GitReviewRepository()
+    pushed, reviewed = Mock(), Mock()
+    controller.open_for_unpushed_project(
+        candidate, on_reviewed=reviewed, on_push=pushed, on_close=lambda: None,
+    )
+    controller.handle_key(ecodes.KEY_RIGHT)
+    assert "R = review earlier" in overlay.last_text()
+    controller.handle_key(ecodes.KEY_ENTER, ctrl_down=True)
+    pushed.assert_not_called()
+    controller.handle_key(ecodes.KEY_R)
+    assert controller._push_candidate.delivery_head == earlier_merge
+    assert controller.workspace.root == (primary if remove_worktree else earlier)
+    assert [file.path for file in controller.workspace.files] == ["earlier.txt"]
+    controller.handle_key(ecodes.KEY_RIGHT)
+    controller.handle_key(ecodes.KEY_P)
+    assert pushed.call_args.args[0].delivery_head == earlier_merge
+    print(None)
+
+
+def test_queue_resumes_when_an_unchanged_worktree_is_merged(deliveries):
+    """Keep an unmerged request pending and publish its identical integration later.
+
+    Parameters: deliveries - isolated origin, default branch and worktrees.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    from src.notes.default_review_queue import advance_review_push_queue, request_review_push
+
+    primary, remote, earlier, _later, base, earlier_merge, _later_merge = deliveries
+    _git(primary, "reset", "--hard", base)
+    candidate, = build_session_review_candidates((earlier,))
+    assert not candidate.delivery_head
+    assert "waiting for the reviewed worktree to merge" in request_review_push(candidate)
+    assert _git(remote, "rev-parse", "refs/heads/master") == base
+    _git(primary, "merge", "--no-ff", "earlier")
+    merged = _git(primary, "rev-parse", "HEAD")
+    assert _git(primary, "rev-parse", f"{earlier_merge}^2") == candidate.review_head
+    assert advance_review_push_queue(str(primary)) == merged
+    assert _git(remote, "rev-parse", "refs/heads/master") == merged
+    print(None)
+
+
+def test_failed_transport_retains_push_request(deliveries):
+    """Retry an authorized push after a transient process failure.
+
+    Parameters: deliveries - isolated origin, default branch and worktrees.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    import subprocess
+
+    from src.notes.default_review_queue import advance_review_push_queue, request_review_push
+
+    primary, remote, earlier, _later, base, earlier_merge, _later_merge = deliveries
+    candidate, = build_session_review_candidates((earlier,))
+    unavailable = lambda command, **kwargs: (
+        subprocess.CompletedProcess(command, 1, "", "offline")
+        if "push" in command else subprocess.run(command, **kwargs)
+    )
+    assert request_review_push(candidate, runner=unavailable).startswith("Queued")
+    assert _git(remote, "rev-parse", "refs/heads/master") == base
+    assert advance_review_push_queue(str(primary)) == earlier_merge
+    assert _git(remote, "rev-parse", "refs/heads/master") == earlier_merge
+    print(None)
+
+
+def test_stack_destination_survives_nondefault_primary_checkout(deliveries):
+    """Use the declared default line when another branch is checked out.
+
+    Parameters: deliveries - isolated origin, default branch and worktrees.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    primary, remote, earlier, _later, base, earlier_merge, _later_merge = deliveries
+    _git(primary, "switch", "-c", "operator")
+    _git(primary, "update-ref", "refs/remotes/origin/operator", base)
+    _git(primary, "remote", "set-head", "origin", "operator")
+    candidate, = build_session_review_candidates((earlier,))
+    assert (candidate.push_ref, candidate.delivery_head) == ("refs/heads/master", earlier_merge)
+    assert push_session_review_candidate(candidate)[0][1]
+    assert _git(remote, "rev-parse", "refs/heads/master") == earlier_merge
+    assert _git(primary, "branch", "--show-current") == "operator"
+    print(None)
+
+
+def test_terminal_review_keys_queue_and_publish_after_preceding_review(deliveries, monkeypatch):
+    """Drive exact selection, push request and earlier approval through one overlay.
+
+    Parameters: deliveries - isolated origin and worktrees; monkeypatch - ACC status isolation.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries} monkeypatch={monkeypatch}")
+    import subprocess
+    from unittest.mock import Mock
+
+    from evdev import ecodes
+
+    from src.hotkey import notes_mode_push
+    from tests.test_code_review_controller import _controller
+
+    primary, remote, earlier, later, base, _earlier_merge, later_merge = deliveries
+    monkeypatch.setattr(notes_mode_push, "read_published_snapshot", lambda: {
+        "entries": [{"tmux_name": "acc-later", "worktree_path": str(later),
+                     "project_path": str(primary), "review_worktrees": [str(earlier), str(later)]}],
+    })
+    monkeypatch.setattr(notes_mode_push, "snapshot_is_fresh", lambda _: True)
+    controller, overlay, _state, _repository, _cursor, _completed = _controller(later)
+    controller.repository = GitReviewRepository()
+    notes = notes_mode_push.NotesPushMixin()
+    notes.active = False
+    notes.review_controller = controller
+    notes._unpushed_push_runner = subprocess.run
+    notes._unpushed_push_thread_runner = lambda work: work()
+    notes._notify_unpushed_push = Mock()
+
+    notes.open_acc_session_review("acc-later")
+    assert [file.path for file in controller.workspace.files] == ["later.txt"]
+    controller.handle_key(ecodes.KEY_RIGHT)
+    controller.handle_key(ecodes.KEY_P)
+    assert notes._notify_unpushed_push.call_args.args[0].startswith("Queued")
+    assert _git(remote, "rev-parse", "refs/heads/master") == base
+
+    notes.open_acc_session_review("acc-later")
+    controller.handle_key(ecodes.KEY_UP, ctrl_down=True, alt_down=True)
+    assert controller.workspace.root == earlier
+    assert [file.path for file in controller.workspace.files] == ["earlier.txt"]
+    assert _git(remote, "rev-parse", "refs/heads/master") == base
+    controller.handle_key(ecodes.KEY_RIGHT)
+    assert "reviewed" in overlay.last_text()
+    assert _git(remote, "rev-parse", "refs/heads/master") == later_merge
+    assert "Published queued review" in notes._notify_unpushed_push.call_args.args[0]
+    print(None)

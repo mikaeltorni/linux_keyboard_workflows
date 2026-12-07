@@ -687,6 +687,8 @@ HOTKEYS: tuple[Hotkey, ...] = (
     Hotkey('GIT', '  Enter (no Git history)', 'confirm Done without Git review; Esc cancels'),
     Hotkey('GIT', '← / Backspace / Esc (Done)', 'keep task in progress; Esc closes review'),
     Hotkey('GIT', '  Ctrl+Enter (F4 review)', 'skip review, then confirm Done; leaves Git changes in place'),
+    Hotkey('GIT', 'P / Enter (stack push review)', 'push the reviewed default-branch history or queue it until earlier reviews are ready'),
+    Hotkey('GIT', f'{key_label(notes_keymap.REVIEW_EARLIER_KEYCODE)} / Ctrl+Alt+↑ (stack review)', 'review the preceding unreviewed delivery', bindings=(('REVIEW_EARLIER_KEYCODE', notes_keymap.REVIEW_EARLIER_KEYCODE),)),
     Hotkey('GIT', 'Ctrl+Alt+P', 'instantly push each verified-private project’s current branch'),
     Hotkey('GIT', f'{key_label(notes_keymap.WORKTREE_MERGE_KEYCODE)}', 'merge primary/master into the highlighted in-progress worktree', bindings=(('WORKTREE_MERGE_KEYCODE', notes_keymap.WORKTREE_MERGE_KEYCODE),)),
     Hotkey('GIT', 'Shift+O', 'merge primary/master into every in-progress worktree'),
