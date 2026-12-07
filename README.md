@@ -1919,7 +1919,10 @@ check rather than routine maintenance.
 
 ### Configuration
 
-Hotkeys are defined in `default.json` at the repository root. To retire a
+Hotkeys are defined in `default.json` at the repository root. Shipped project
+shortcuts use `~/projects`, so the shell resolves them under your own home
+directory. A custom projects layout can use its own paths in the bindings.
+To retire a
 repository from directory shortcuts, add `"excluded_project_paths": ["pxpipe"]`
 at the top level. Relative paths resolve against the projects root; absolute
 paths are also accepted. The list must contain nonblank strings. Exclusions
