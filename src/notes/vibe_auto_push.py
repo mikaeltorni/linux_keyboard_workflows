@@ -13,7 +13,8 @@ from .acc_projects import project_rows
 from .job_queue import KIND_REPO_PUSH
 from .notes_store import _project_from_value
 from .project_unpushed import build_local_branch_push_plan, parse_github_slug, push_unpushed_repos
-from .stack_review_policy import stack_review_required
+from .default_review_queue import advance_review_push_queue
+from .stack_review_policy import stack_review_projects, stack_review_required
 
 POLL_SECONDS = 60.0
 PUBLIC_PUSH_CONFIG = "phraseautomation.autoPushPublic"
@@ -338,7 +339,7 @@ class VibeAutoPush:
         print(None)
 
     def run(self):
-        """Poll at one-minute intervals until stopped.
+        """Poll authorized push requests and vibe projects until stopped.
 
         Parameters: self - service instance.
         Returns: None.
@@ -346,6 +347,9 @@ class VibeAutoPush:
         print(f"self={object.__repr__(self)}")
         while not self.stop_event.wait(POLL_SECONDS):
             try:
+                for path in stack_review_projects():
+                    if (path / ".git").exists():
+                        advance_review_push_queue(str(path))
                 self.poll()
             except Exception as error:
                 print(f"vibe auto push poll failed: {error}")

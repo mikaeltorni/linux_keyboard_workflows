@@ -19,9 +19,12 @@ from typing import Callable
 from evdev import ecodes
 
 from ..notes.default_branch_review import record_default_review
+from ..notes.default_review_queue import (
+    advance_review_push_queue, earlier_delivery_review, request_review_push,
+)
 from ..notes.project_unpushed import (
     UnpushedPushCandidate, build_session_review_candidates, build_unpushed_push_plan,
-    compute_unpushed_count, push_session_review_candidate, push_unpushed_repos,
+    compute_unpushed_count, push_unpushed_repos,
 )
 from ..notes.job_panel import JobCoordinator
 from ..notes.job_queue import KIND_TASK_COMPLETE, KIND_REPO_PUSH
@@ -1379,12 +1382,25 @@ class CodeReviewController:
             f"alt_down={alt_down} shift_down={shift_down}"
         )
         # hotkey.__init__ imports this controller; resolve the catalog lazily.
-        from ..hotkey.notes_keymap import REVIEW_PUSH_KEYCODE
+        from ..hotkey.notes_keymap import REVIEW_EARLIER_KEYCODE, REVIEW_PUSH_KEYCODE
 
         with self._lock:
             if not self.active:
                 print(False, None, None)
                 return False, None, None
+            ordered_candidate = (
+                self._push_candidate if self._push_review else self._close_push_candidate
+            )
+            if ordered_candidate and ordered_candidate.delivery_repo and not self.loading:
+                earlier = (
+                    code == REVIEW_EARLIER_KEYCODE and not (ctrl_down or alt_down or shift_down)
+                ) or (
+                    code == ecodes.KEY_UP and ctrl_down and alt_down and not shift_down
+                )
+                if earlier:
+                    self._open_earlier_delivery(ordered_candidate)
+                    print(False, None, None)
+                    return False, None, None
             if self._push_review:
                 if alt_down and code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER):
                     print(False, None, None)
@@ -1395,7 +1411,14 @@ class CodeReviewController:
                     result = self.close()
                     print(result)
                     return result
-                if code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER) and not alt_down:
+                enter = code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER)
+                ordered = bool(ordered_candidate and ordered_candidate.delivery_repo)
+                if enter and ordered and (ctrl_down or alt_down or shift_down):
+                    print(False, None, None)
+                    return False, None, None
+                if (enter and not alt_down) or (
+                    ordered and code == REVIEW_PUSH_KEYCODE and not (ctrl_down or alt_down or shift_down)
+                ):
                     if self._push_review_ready():
                         self._request_unpushed_push()
                     else:
@@ -2048,7 +2071,7 @@ class CodeReviewController:
                 )
                 if committed.files == reviewed_files:
                     if candidate.delivery_head:
-                        record_default_review(candidate)
+                        self._record_delivery_review(candidate)
                     result = candidate
         except (OSError, RuntimeError) as error:
             self._log("close_push_candidate_unavailable", error=str(error), level="warn")
@@ -2159,11 +2182,11 @@ class CodeReviewController:
             """
             print(f"progress={progress}")
             progress(10, f"Pushing {candidate.identity}…")
-            results = (
-                push_session_review_candidate(candidate)
-                if candidate.delivery_repo else
-                push_unpushed_repos((candidate,), logger=self.logger)
-            )
+            if candidate.delivery_repo:
+                progress(100, request_review_push(candidate))
+                print(None)
+                return
+            results = push_unpushed_repos((candidate,), logger=self.logger)
             if not results or not all(ok for _path, ok, _detail in results):
                 detail = next((detail for _path, ok, detail in results if not ok), "No push result")
                 raise RuntimeError(detail)
@@ -2186,6 +2209,68 @@ class CodeReviewController:
             print(None)
 
         self._submit(enqueue, name="phrase-automation-side-push-enqueue")
+        print(None)
+
+    def _open_earlier_delivery(self, candidate: UnpushedPushCandidate) -> None:
+        """Resolve the previous unreviewed delivery off the input thread.
+
+        Parameters: self - review controller; candidate - the current stack delivery.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} candidate={candidate}")
+        self._generation += 1
+        generation = self._generation
+        self.loading = True
+        self.message = "Finding earlier unreviewed delivery…"
+        self._present()
+        on_push = self._push_on_project or self._queue_side_push
+        on_reviewed = self._push_on_reviewed or self._record_delivery_review
+        on_close = self._push_on_close or (lambda: None)
+
+        def prepare() -> None:
+            """Load the selected predecessor if the originating review is still active.
+
+            Parameters: none.
+            Returns: None.
+            """
+            print("parameters=none")
+            previous = earlier_delivery_review(candidate)
+            with self._lock:
+                if self.active and generation == self._generation:
+                    self.loading = False
+                    if previous is None:
+                        self.message = "No earlier unreviewed delivery on the default branch."
+                        self._present()
+                    else:
+                        self.open_for_unpushed_project(
+                            previous, on_push=on_push, on_reviewed=on_reviewed, on_close=on_close,
+                        )
+            print(None)
+
+        self._submit(prepare, name="phrase-automation-earlier-delivery")
+        print(None)
+
+    def _record_delivery_review(self, candidate: UnpushedPushCandidate) -> None:
+        """Record completed review and wake any already-authorized push.
+
+        Parameters: self - review controller; candidate - reviewed delivery.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} candidate={candidate}")
+
+        def work() -> None:
+            """Persist approval and recheck blocked requests.
+
+            Parameters: none.
+            Returns: None.
+            """
+            print("parameters=none")
+            if record_default_review(candidate):
+                advance_review_push_queue(candidate.delivery_repo)
+            print(None)
+
+        if candidate.delivery_head:
+            self._submit(work, name="phrase-automation-save-delivery-review")
         print(None)
 
     def _request_unpushed_push(self) -> None:
@@ -2345,7 +2430,7 @@ class CodeReviewController:
         name = session.task_description or session.project_name
         push_hint = self._side_push_hint()
         if self._close_push_candidate is not None and self.job_coordinator is not None:
-            push_hint = f"P = push {self._close_push_candidate.display_target} · "
+            push_hint = f"P = push or queue {self._close_push_candidate.display_target} · R = review earlier · "
         if session.note_id:
             result = (
                 f"Move “{name}” from In Progress to Done?\n"
@@ -2926,10 +3011,17 @@ class CodeReviewController:
         return result
 
     def _render_unpushed_review(self) -> str:
-        """Render the committed project diff and its push-specific controls."""
+        """Render the committed project diff and its push controls.
+
+        Parameters: self - review controller with the selected committed range.
+        Returns: visible review, progress, and keyboard instructions.
+        """
+        print(f"self={object.__repr__(self)}")
         candidate = self._push_candidate
         if candidate is None:
-            return "🔎 push review\nNo project selected.\nEsc-close"
+            result = "🔎 push review\nNo project selected.\nEsc-close"
+            print(result)
+            return result
         branch = f" · {candidate.branch_name}" if candidate.branch_name else ""
         lines = [
             f"🔎 push review · {candidate.project_name}{branch} · {candidate.identity}",
@@ -2944,36 +3036,32 @@ class CodeReviewController:
         if self.message:
             lines.extend(self.message.splitlines())
         if self.loading or self.workspace is None:
-            lines.append(
-                "Enter push this branch · ← menu · Esc-close"
-            )
-            return "\n".join(lines)
-        lines.append(f"{self._worktree_branch()} · {self._worktree_path()}")
-        if not self.workspace.files:
-            lines.extend(
-                [
-                    "No code changes found in the reviewed commits.",
-                    "Enter push this branch · ← menu · Esc-close",
-                ]
-            )
-            return "\n".join(lines)
-        file = self._file()
-        lines.append(self._file_page_header(file))
-        lines.extend(self._render_page_with_map(file))
-        if self._review_notice:
-            lines.append(self._review_notice)
-        if self.confirm_accept:
-            lines.append(
-                "✓ all files reviewed · Enter push this branch · ← menu"
-            )
+            lines.append("Esc-close")
         else:
-            lines.extend(
-                [
+            lines.append(f"{self._worktree_branch()} · {self._worktree_path()}")
+            ready = not self.workspace.files or self.confirm_accept
+            if not self.workspace.files:
+                lines.append("No code changes found in the reviewed commits.")
+            else:
+                file = self._file()
+                lines.append(self._file_page_header(file))
+                lines.extend(self._render_page_with_map(file))
+            if self._review_notice:
+                lines.append(self._review_notice)
+            if ready:
+                lines.append(
+                    "✓ reviewed · P / Enter = push or queue · R = review earlier · Esc-close"
+                    if candidate.delivery_repo else
+                    "✓ all files reviewed · Enter push this branch · ← menu"
+                )
+            else:
+                lines.extend([
                     "↑/↓ lines (hold) · Ctrl+↑/↓ ×10 · PgUp/PgDn pages · Shift+PgUp/PgDn hunks · Alt+←/→ files",
                     "← menu · → review/next file · Enter locked until reviewed",
-                ]
-            )
-        return "\n".join(lines)
+                ])
+        result = "\n".join(lines)
+        print(result)
+        return result
 
     def _present(
         self,
