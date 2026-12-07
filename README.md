@@ -518,6 +518,42 @@ Focused **F4** matches the task's note identity or exact AI title before project
 name hints. It never expands a focused match to every session sharing a folder;
 ambiguous matches stay unselected so completion cannot affect another task.
 
+#### Mt_stack session review and ordered pushes
+
+Linux Keyboard Workflows reads `repositories.json` and `workstation.json`
+from local `mt_stack` and `mt_stack_public` checkouts. It looks under
+`~/projects` by default and honors `MT_STACK_PROJECTS_DIR` when the projects
+live elsewhere. The review rule applies to the hub and its listed checkouts,
+including linked worktrees and projects with vibe mode enabled.
+
+- **F4** reviews the selected ACC session before closing it. The Notes **Right**
+  action and focused **F11**, **F12**, and **§ then Home** actions also require
+  review before they close a stack session. Use **Right** after inspecting all
+  pages of each file, then **Enter** to continue to the confirmation.
+- **Ctrl+Enter** skips the close review. **Enter** confirms the original close
+  action and **Esc** cancels. An unavailable stack diff also requires this
+  explicit bypass. Bypassing the review leaves Git changes in place and grants
+  no publishing approval.
+- **F3** or the terminal's **REVIEW** badge opens the current worktree's committed
+  diff in the same reviewer. If a reviewed worktree has outgoing changes,
+  **P** appears in the F4 close confirmation as well. If the integrated patch
+  differs from the close review, **P** opens the exact committed patch first.
+- **P** or **Enter** in the committed review requests a push to the repository's
+  default branch, typically `master` or `main`. If an earlier integration
+  still needs review, or if the reviewed worktree has yet to merge, the request
+  waits in Git state and is retried in the background. Only a fully reviewed
+  prefix can advance the remote. The request keeps the approved commit and
+  destination across app restarts.
+- **R** or **Ctrl+Alt+↑** opens the closest earlier unreviewed delivery. When its
+  worktree has been removed the same committed range opens from the primary
+  checkout. Reviewing the earlier delivery can release a queued push without
+  another push request.
+
+For example, review and queue a newer worktree with **F3**, **Right** through
+each file, then **P**. Reopen its review and press **R** to inspect the preceding
+delivery. The queue checks the original default-branch target again when the
+earlier review completes. A later unreviewed merge stays local.
+
 Use **F5**, then **Enter**, to copy the focused ACC terminal's **F6 handoff
 prompt** for pasting into Cursor. The shared ACC transfer builder captures the
 current transcript and includes its local file path and worktree instructions.
