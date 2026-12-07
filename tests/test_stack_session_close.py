@@ -145,3 +145,84 @@ def test_console_note_actions_gate_stack_session_close(tmp_path, monkeypatch, op
     assert not repository.commits
     assert completed == []
     print(None)
+
+
+def test_public_stack_checkout_covers_renamed_members(tmp_path, monkeypatch):
+    """Include project roots from the canonical public hub checkout.
+
+    Parameters: tmp_path - isolated projects; monkeypatch - environment isolation.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    from src.notes.stack_review_policy import stack_review_projects, stack_review_required
+
+    public_hub = tmp_path / "mt_stack_public"
+    public_hub.mkdir()
+    (public_hub / "repositories.json").write_text(
+        '[{"name":"linux_agent_command_center","branch":"master"}]'
+    )
+    old_hub = tmp_path / "mt_stack"
+    old_hub.mkdir()
+    (old_hub / "workstation.json").write_text('[{"name":"agent_command_center"}]')
+    monkeypatch.setenv("MT_STACK_PROJECTS_DIR", str(tmp_path))
+    assert stack_review_required(tmp_path / "linux_agent_command_center")
+    assert stack_review_projects()[tmp_path / "linux_agent_command_center"] == "master"
+    assert stack_review_required(public_hub)
+    assert stack_review_required(old_hub)
+    print(None)
+
+
+def test_f4_follows_current_stack_worktree_after_cross_project_launch(tmp_path, monkeypatch):
+    """Apply the stack close gate after a session switches from another project.
+
+    Parameters: tmp_path - isolated workspace; monkeypatch - environment isolation.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    hub = tmp_path / "mt_stack"
+    hub.mkdir()
+    (hub / "workstation.json").write_text('[{"name":"Demo"}]')
+    project = tmp_path / "Demo"
+    project.mkdir()
+    monkeypatch.setenv("MT_STACK_PROJECTS_DIR", str(tmp_path))
+    controller, overlay, _state, repository, _cursor, completed = _controller(project)
+    controller._vibe_project_provider = lambda: {"demo"}
+    selected, *others = controller.session_provider()
+    selected = replace(selected, source_project_path=str(tmp_path / "unrelated"), tmux_name="acc-selected")
+    controller.session_provider = lambda: [selected, *others]
+    controller.open_for_title("Demo", tmux_name="acc-selected")
+    assert "Ctrl+Enter skip review" in overlay.last_text()
+    assert repository.completion_loads == [project]
+    controller.handle_key(ecodes.KEY_ENTER)
+    assert completed == []
+    print(None)
+
+
+def test_stack_unavailable_review_still_requires_explicit_skip(tmp_path, monkeypatch):
+    """Require the bypass chord if the selected checkout cannot load a diff.
+
+    Parameters: tmp_path - isolated projects; monkeypatch - environment isolation.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    from src.code_review.repository import CompletionReviewUnavailableError
+
+    hub = tmp_path / "mt_stack"
+    hub.mkdir()
+    (hub / "workstation.json").write_text('[{"name":"Demo"}]')
+    monkeypatch.setenv("MT_STACK_PROJECTS_DIR", str(tmp_path))
+    controller, overlay, _state, _repository, _cursor, completed = _controller(tmp_path)
+    controller._vibe_project_provider = lambda: {"demo"}
+    selected, *others = controller.session_provider()
+    selected = replace(selected, source_project_path=str(tmp_path / "Demo"), tmux_name="acc-selected")
+    controller.session_provider = lambda: [selected, *others]
+    controller.repository = Mock()
+    controller.repository.load_completion_workspace.side_effect = CompletionReviewUnavailableError("No history")
+    controller.open_for_title("Demo", tmux_name="acc-selected")
+    assert "Ctrl+Enter skip review" in overlay.last_text()
+    controller.handle_key(ecodes.KEY_ENTER)
+    assert completed == []
+    controller.handle_key(ecodes.KEY_ENTER, ctrl_down=True)
+    controller.handle_key(ecodes.KEY_ENTER)
+    assert completed == ["note-1"]
+    print(None)
