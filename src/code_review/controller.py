@@ -246,6 +246,21 @@ def _classify_vibe(
     return vibe, normal
 
 
+def _session_requires_stack_review(session: ReviewSession) -> bool:
+    """Identify a stack session by its current checkout or tracked project root.
+
+    Parameters: session - selected tracked review session.
+    Returns: whether the stack close policy applies.
+    """
+    print(f"session={session}")
+    result = stack_review_required(session.project_path) or (
+        session.source_project_path != session.project_path
+        and stack_review_required(session.source_project_path)
+    )
+    print(result)
+    return result
+
+
 class CodeReviewController:
     """Drive session/worktree/file review and asynchronous acceptance."""
 
@@ -646,8 +661,7 @@ class CodeReviewController:
             for session in list(self.session_provider())
             if session.note_id == note_id
         ]
-        required = any(stack_review_required(session.source_project_path or session.project_path)
-                       for session in sessions)
+        required = any(_session_requires_stack_review(session) for session in sessions)
         result = partial(
             self._open_scoped,
             sessions=[] if required and len(sessions) != 1 else sessions,
@@ -776,8 +790,7 @@ class CodeReviewController:
             )
         self._log("focused_target_resolved", title=compact,
                   tokens=[s.token for s in sessions], note_ids=[s.note_id for s in sessions])
-        if any(stack_review_required(session.source_project_path or session.project_path)
-               for session in sessions):
+        if any(_session_requires_stack_review(session) for session in sessions):
             result = partial(
                 self._open_scoped, sessions=sessions if len(sessions) == 1 else [],
                 origin="kitty_title", empty_message="Select one exact ACC session to review and close.",
@@ -916,8 +929,7 @@ class CodeReviewController:
         Returns: an operation that opens review or the ordinary confirmation.
         """
         print(f"self={object.__repr__(self)} sessions={sessions} title={title} note_ids={note_ids} action={action} tmux_name={tmux_name}")
-        if any(stack_review_required(session.source_project_path or session.project_path)
-               for session in sessions):
+        if any(_session_requires_stack_review(session) for session in sessions):
             result = partial(
                 self._open_scoped, sessions=sessions if len(sessions) == 1 else [],
                 origin="kitty_title", empty_message="Select one exact ACC session to review and close.",
@@ -1895,9 +1907,16 @@ class CodeReviewController:
         return (WorktreeInfo(workspace.root, workspace.branch),)
 
     def _apply_load_error(self, generation: int, error: Exception) -> None:
-        """Report load failures; only absent repositories/history allow Done alone."""
+        """Report a load failure and retain the explicit skip gate for stack sessions.
+
+        Parameters: self - review controller; generation - request being loaded;
+            error - exception from the review worker.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} generation={generation} error={error}")
         with self._lock:
             if generation != self._generation or not self.active:
+                print(None)
                 return
             self.loading = False
             self.workspace = None
@@ -1905,7 +1924,7 @@ class CodeReviewController:
             if isinstance(error, CompletionReviewUnavailableError):
                 self._completion_without_review = True
                 session = self.sessions[self.session_index] if self.sessions else None
-                if self._completion_review and session is not None and session.note_id:
+                if self._completion_review and not self._required_close and session is not None and session.note_id:
                     self.pending_completion = (
                         session.note_id, "", "No Git review performed", "Not reviewed",
                     )
@@ -1918,6 +1937,7 @@ class CodeReviewController:
                               reason=str(error))
             self._present()
         self._log("load_failed", error=str(error), level="warn")
+        print(None)
 
     def _switch_session(self, offset: int) -> None:
         if len(self.sessions) < 2:

@@ -12,7 +12,7 @@ _cached_stack_paths: frozenset[str] = frozenset()
 
 
 def stack_review_projects() -> dict[Path, str]:
-    """Read Mt_stack member roots and any declared default branches.
+    """Read Mt_stack member roots and any declared default branches from local hub checkouts.
 
     Parameters: none.
     Returns: canonical repository roots mapped to a declared branch or empty text.
@@ -20,8 +20,9 @@ def stack_review_projects() -> dict[Path, str]:
     print("parameters=none")
     global _cached_stack_paths
     projects = Path(os.environ.get("MT_STACK_PROJECTS_DIR") or Path.home() / "projects").expanduser().resolve()
-    hub = projects / "mt_stack"
-    manifests = (hub / "repositories.json", hub / "workstation.json")
+    # The public checkout may sit beside the older private archive.
+    hubs = (projects / "mt_stack", projects / "mt_stack_public")
+    manifests = tuple(hub / name for hub in hubs for name in ("workstation.json", "repositories.json"))
     members = {}
     aliases = set()
     for manifest in manifests:
@@ -31,7 +32,7 @@ def stack_review_projects() -> dict[Path, str]:
             continue
         if not isinstance(rows, list):
             continue
-        members[hub.resolve()] = "master"
+        members[manifest.parent.resolve()] = "master"
         for row in rows:
             name = row.get("name") if isinstance(row, dict) else None
             if isinstance(name, str) and name not in ("", ".", "..") and Path(name).name == name:
