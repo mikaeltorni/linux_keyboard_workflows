@@ -1,0 +1,141 @@
+"""Review and publish exact deliveries using isolated Git repositories."""
+
+from pathlib import Path
+
+import pytest
+
+from src.code_review.repository import GitReviewRepository
+from src.notes.project_unpushed import build_session_review_candidates, push_session_review_candidate
+from tests.test_acc_terminal_review import _git
+
+
+@pytest.fixture
+def deliveries(tmp_path, monkeypatch):
+    """Create one stack repository with two independent worktree deliveries.
+
+    Parameters: tmp_path - isolated workspace; monkeypatch - environment isolation.
+    Returns: the primary, remote and two linked worktrees and the merge tips.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    monkeypatch.setenv("MT_STACK_PROJECTS_DIR", str(tmp_path))
+    hub = tmp_path / "mt_stack"
+    hub.mkdir()
+    (hub / "workstation.json").write_text('[{"name":"managed"}]')
+    primary, remote, earlier, later = (
+        tmp_path / name for name in ("managed", "remote", "earlier", "later")
+    )
+    primary.mkdir()
+    remote.mkdir()
+    _git(primary, "init", "-b", "master")
+    _git(remote, "init", "--bare", "-b", "master")
+    _git(primary, "config", "user.name", "Test")
+    _git(primary, "config", "user.email", "test@example.com")
+    _git(primary, "commit", "--allow-empty", "-m", "base")
+    _git(primary, "remote", "add", "origin", str(remote))
+    _git(primary, "push", "-u", "origin", "master")
+    _git(primary, "remote", "set-head", "origin", "master")
+    base = _git(primary, "rev-parse", "HEAD")
+    for linked in (earlier, later):
+        _git(primary, "worktree", "add", "-b", linked.name, str(linked))
+        (linked / f"{linked.name}.txt").write_text(f"{linked.name} change\n")
+        _git(linked, "add", ".")
+        _git(linked, "commit", "-m", f"{linked.name} change")
+    _git(primary, "merge", "--no-ff", "earlier")
+    earlier_merge = _git(primary, "rev-parse", "HEAD")
+    _git(primary, "merge", "--no-ff", "later")
+    later_merge = _git(primary, "rev-parse", "HEAD")
+    result = primary, remote, earlier, later, base, earlier_merge, later_merge
+    print(result)
+    return result
+
+
+def test_selected_worktree_publishes_its_merged_tip_only(deliveries):
+    """Keep the later delivery out of the selected review and initial push.
+
+    Parameters: deliveries - isolated origin, default branch and worktrees.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    primary, remote, earlier, _later, _base, earlier_merge, _later_merge = deliveries
+    (earlier / "scratch.txt").write_text("dirty scratch\n")
+    candidate, = build_session_review_candidates((earlier,))
+    assert Path(candidate.repo_path) == earlier
+    assert (candidate.push_ref, candidate.delivery_head) == ("refs/heads/master", earlier_merge)
+    workspace = GitReviewRepository().load_unpushed_workspace(
+        candidate.repo_path, branch=candidate.branch_name,
+        base_ref=candidate.review_base, head_ref=candidate.review_head,
+    )
+    assert [file.path for file in workspace.files] == ["earlier.txt"]
+    assert push_session_review_candidate(candidate) == [(candidate.push_key, True, "ok")]
+    assert _git(remote, "rev-parse", "refs/heads/master") == earlier_merge
+    assert _git(remote, "for-each-ref", "--format=%(refname)") == "refs/heads/master"
+    assert _git(primary, "status", "--porcelain") == ""
+    print(None)
+
+
+def test_unmerged_worktree_does_not_create_remote_feature_branch(deliveries):
+    """Review an unmerged worktree with its default-branch target unavailable.
+
+    Parameters: deliveries - isolated origin, default branch and worktrees.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    primary, remote, _earlier, _later, base, _earlier_merge, _later_merge = deliveries
+    pending = primary.parent / "pending"
+    _git(primary, "worktree", "add", "-b", "pending", str(pending))
+    (pending / "pending.txt").write_text("pending\n")
+    _git(pending, "add", ".")
+    _git(pending, "commit", "-m", "pending work")
+    candidate, = build_session_review_candidates((pending,))
+    assert Path(candidate.repo_path) == pending
+    assert candidate.push_ref == "refs/heads/master"
+    assert not candidate.delivery_head
+    workspace = GitReviewRepository().load_unpushed_workspace(
+        pending, branch=candidate.branch_name, base_ref=candidate.review_base,
+        head_ref=candidate.review_head,
+    )
+    assert [file.path for file in workspace.files] == ["pending.txt"]
+    assert not push_session_review_candidate(candidate)[0][1]
+    assert _git(remote, "rev-parse", "refs/heads/master") == base
+    assert _git(remote, "for-each-ref", "--format=%(refname)") == "refs/heads/master"
+    print(None)
+
+
+def test_f4_offers_push_after_reviewing_the_only_delivery(deliveries):
+    """Offer the existing P action after the exact task diff has been reviewed.
+
+    Parameters: deliveries - isolated origin, default branch and worktrees.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    from unittest.mock import Mock
+
+    from evdev import ecodes
+
+    from tests.test_code_review_controller import _controller
+
+    primary, remote, earlier, _later, base, earlier_merge, _later_merge = deliveries
+    # Return the default branch to the first delivery in this isolated repository.
+    _git(primary, "reset", "--hard", earlier_merge)
+    controller, overlay, _state, _repository, _cursor, completed = _controller(earlier)
+    controller.repository = GitReviewRepository()
+    from src.code_review.models import ReviewSession
+
+    selected = ReviewSession(
+        "earlier", "note-1", str(earlier), "Managed", "codex", 1, "Earlier task",
+        source_project_path=str(primary), tmux_name="acc-earlier",
+    )
+    controller.session_provider = lambda: [selected]
+    controller.job_coordinator = Mock()
+    controller.open_for_title("Earlier task", tmux_name="acc-earlier")
+    controller.handle_key(ecodes.KEY_P)
+    controller.job_coordinator.enqueue.assert_not_called()
+    controller.handle_key(ecodes.KEY_RIGHT)
+    controller.handle_key(ecodes.KEY_ENTER)
+    assert "P =" in overlay.last_text()
+    assert _git(remote, "rev-parse", "refs/heads/master") == base
+    controller.handle_key(ecodes.KEY_P)
+    controller.job_coordinator.enqueue.call_args.kwargs["work"](lambda *_: None)
+    assert _git(remote, "rev-parse", "refs/heads/master") == earlier_merge
+    assert completed == []
+    print(None)

@@ -70,12 +70,18 @@ class NotesPushMixin:
             ] if snapshot_is_fresh(snapshot) else []
             if len(matches) == 1:
                 row = matches[0]
-                tracked = row.get("review_worktrees")
-                paths = tuple(tracked) if isinstance(tracked, list) and tracked else (
-                    row.get("worktree_path") or row.get("project_path"),
-                )
+                current = row.get("worktree_path")
+                if current:
+                    paths = (current,)
+                else:
+                    # Older publishers sent only project_path and a history list.
+                    tracked = row.get("review_worktrees")
+                    paths = tuple(tracked) if isinstance(tracked, list) and tracked else (row.get("project_path"),)
                 candidates = build_session_review_candidates(paths, runner=self._unpushed_push_runner)
-                eligible = tuple(item for item in candidates if not self._acc_candidate_is_vibe(item))
+                eligible = tuple(
+                    item for item in candidates
+                    if getattr(item, "delivery_repo", "") or not self._acc_candidate_is_vibe(item)
+                )
                 if eligible:
                     self._open_next_acc_review(eligible)
                 else:
@@ -134,7 +140,7 @@ class NotesPushMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)} candidate={candidate}")
-        if self._acc_candidate_is_vibe(candidate):
+        if not getattr(candidate, "delivery_repo", "") and self._acc_candidate_is_vibe(candidate):
             results = [(candidate.push_key, False, "Vibe mode was enabled during review.")]
         else:
             results = push_session_review_candidate(candidate, runner=self._unpushed_push_runner)

@@ -19,8 +19,8 @@ from typing import Callable
 from evdev import ecodes
 
 from ..notes.project_unpushed import (
-    UnpushedPushCandidate, build_unpushed_push_plan,
-    compute_unpushed_count, push_unpushed_repos,
+    UnpushedPushCandidate, build_session_review_candidates, build_unpushed_push_plan,
+    compute_unpushed_count, push_session_review_candidate, push_unpushed_repos,
 )
 from ..notes.job_panel import JobCoordinator
 from ..notes.job_queue import KIND_TASK_COMPLETE, KIND_REPO_PUSH
@@ -246,6 +246,7 @@ class CodeReviewController:
     """Drive session/worktree/file review and asynchronous acceptance."""
 
     _required_close = False
+    _close_push_candidate: UnpushedPushCandidate | None = None
 
     def __init__(
         self,
@@ -1234,6 +1235,7 @@ class CodeReviewController:
             self._push_on_close = None
             self._push_review_notified = False
             self._required_close = required_close
+            self._close_push_candidate = None
             self.sessions = list(sessions)
             self._included_vibe = bool(
                 self.sessions
@@ -1298,6 +1300,7 @@ class CodeReviewController:
             self._push_review_notified = False
             self._completion_review = False
             self._required_close = False
+            self._close_push_candidate = None
             self._completion_on_close = None
             self._present(visible=False, after=on_close)
         if position is not None:
@@ -1402,6 +1405,10 @@ class CodeReviewController:
                 print(True, None, None)
                 return True, None, None
             if not self._push_review and code == REVIEW_PUSH_KEYCODE and not (ctrl_down or alt_down or shift_down):
+                if self._required_close and self._close_push_candidate is not None:
+                    self._queue_side_push(self._close_push_candidate)
+                    print(False, None, None)
+                    return False, None, None
                 if not self.loading and not self.accepting:
                     result = self._start_side_push()
                     print(result)
@@ -1975,6 +1982,7 @@ class CodeReviewController:
                     subject,
                     result_label=result_label,
                     generation=generation,
+                    push_candidate=self._approved_close_delivery(root, refreshed.files) if required_close else None,
                 )
                 print(None)
                 return
@@ -2003,6 +2011,32 @@ class CodeReviewController:
         self._submit(work, name="phrase-automation-review-accept")
         self._log("accept_started", worktree=str(root), note_id=session.note_id)
         print(None)
+
+    def _approved_close_delivery(
+        self, root: Path, reviewed_files: tuple[DiffFile, ...],
+    ) -> UnpushedPushCandidate | None:
+        """Match a reviewed close diff to an immutable default-branch delivery.
+
+        Parameters: self - review controller; root - selected checkout;
+            reviewed_files - exact diff files accepted in the close review.
+        Returns: the equivalent pinned push candidate, or None if different or unavailable.
+        """
+        print(f"self={object.__repr__(self)} root={root} reviewed_files={len(reviewed_files)}")
+        result = None
+        try:
+            candidates = build_session_review_candidates((root,))
+            if candidates and candidates[0].delivery_repo:
+                candidate = candidates[0]
+                committed = self.repository.load_unpushed_workspace(
+                    root, branch=candidate.branch_name, base_ref=candidate.review_base,
+                    head_ref=candidate.review_head,
+                )
+                if committed.files == reviewed_files:
+                    result = candidate
+        except (OSError, RuntimeError) as error:
+            self._log("close_push_candidate_unavailable", error=str(error), level="warn")
+        print(result)
+        return result
 
     def _side_push_hint(self) -> str:
         """Return the separate push control when a target and job panel exist."""
@@ -2091,31 +2125,51 @@ class CodeReviewController:
     def _queue_side_push(self, candidate: UnpushedPushCandidate) -> None:
         """Queue an explicitly approved checkout on the shared corner job panel.
 
-        Args:
-            candidate: The single prepared/reviewed session checkout. Completion
-                is independent; job results never reopen or replace a menu.
+        Parameters: self - review controller; candidate - explicitly approved checkout or delivery.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)} candidate={candidate}")
         coordinator = self.job_coordinator
         if coordinator is None:
+            print(None)
             return
 
         def work(progress) -> None:
+            """Publish the explicitly approved target.
+
+            Parameters: progress - progress reporting callback.
+            Returns: None.
+            """
+            print(f"progress={progress}")
             progress(10, f"Pushing {candidate.identity}…")
-            results = push_unpushed_repos((candidate,), logger=self.logger)
+            results = (
+                push_session_review_candidate(candidate)
+                if candidate.delivery_repo else
+                push_unpushed_repos((candidate,), logger=self.logger)
+            )
             if not results or not all(ok for _path, ok, _detail in results):
                 detail = next((detail for _path, ok, detail in results if not ok), "No push result")
                 raise RuntimeError(detail)
             progress(100, "Pushed; task remains in progress")
             self._log("side_push_done", path=candidate.repo_path)
+            print(None)
 
         def enqueue() -> None:
+            """Post the approved push to the background job coordinator.
+
+            Parameters: none.
+            Returns: None.
+            """
+            print("parameters=none")
             try:
                 coordinator.enqueue(kind=KIND_REPO_PUSH, label=candidate.identity, work=work)
                 self._log("side_push_queued", path=candidate.repo_path)
             except Exception as error:
                 self._log("side_push_enqueue_failed", error=str(error), level="warn")
+            print(None)
 
         self._submit(enqueue, name="phrase-automation-side-push-enqueue")
+        print(None)
 
     def _request_unpushed_push(self) -> None:
         """Close a push review and queue only its selected candidate."""
@@ -2200,20 +2254,23 @@ class CodeReviewController:
         *,
         result_label: str = "Committed",
         generation: int | None = None,
+        push_candidate: UnpushedPushCandidate | None = None,
     ) -> None:
         """Display the close confirmation for an accepted review.
 
         Parameters: self - review controller; session - reviewed target;
             commit - accepted revision; subject - commit subject; result_label - acceptance label;
-            generation - review request that produced the result, if tracked.
+            generation - review request that produced the result, if tracked;
+            push_candidate - matching immutable delivery when available.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} session={session} commit={commit} subject={subject} result_label={result_label} generation={generation}")
+        print(f"self={object.__repr__(self)} session={session} commit={commit} subject={subject} result_label={result_label} generation={generation} push_candidate={push_candidate}")
         with self._lock:
             if not self.active or (generation is not None and generation != self._generation):
                 print(None)
                 return
             self.accepting = False
+            self._close_push_candidate = push_candidate
             # Preserve a manually selected sibling checkout after clearing the
             # diff below, so P cannot accidentally push the original session.
             if self.workspace is not None:
@@ -2269,15 +2326,18 @@ class CodeReviewController:
         """
         print(f"self={object.__repr__(self)} session={session}")
         name = session.task_description or session.project_name
+        push_hint = self._side_push_hint()
+        if self._close_push_candidate is not None and self.job_coordinator is not None:
+            push_hint = f"P = push {self._close_push_candidate.display_target} · "
         if session.note_id:
             result = (
                 f"Move “{name}” from In Progress to Done?\n"
                 "Enter = move to Done (closes its tmux session) · "
-                f"{self._side_push_hint()}"
+                f"{push_hint}"
                 "←/Backspace = keep in progress · Esc = keep & close"
             )
         else:
-            result = f"Close “{name}”?\nEnter = close session · Esc = cancel"
+            result = f"Close “{name}”?\nEnter = close session · {push_hint}Esc = cancel"
         print(result)
         return result
 
@@ -2330,6 +2390,7 @@ class CodeReviewController:
             return False, None, None
         if code in (ecodes.KEY_LEFT, ecodes.KEY_BACKSPACE, ecodes.KEY_ESC):
             self.pending_completion = None
+            self._close_push_candidate = None
             self.message = (
                 f"✓ {result_label} {commit[:12]}\n{subject}\n"
                 "Feature kept in In Progress; its session stays live. "
