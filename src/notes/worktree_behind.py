@@ -3,7 +3,7 @@
 Notes keeps its existing prime/peek/put API and badge rendering. Git probes and
 cache maintenance live in Agent Command Center, which must be installed first.
 The loader prefers its installed module and supports a source checkout through
-AGENT_COMMAND_CENTER_DIR (default: ~/projects/agent_command_center).
+AGENT_COMMAND_CENTER_DIR (default: ~/projects/linux_agent_command_center).
 """
 
 from __future__ import annotations
@@ -16,16 +16,26 @@ from pathlib import Path
 from types import ModuleType
 
 from ..debug_logger import get_logger, log_call
+from ..repository_paths import ACC_OWNER, checkout_candidates
 
 logger = get_logger(__name__, "phrase_automation.log")
 
 
 def _acc_module_paths() -> tuple[Path, ...]:
-    """Return installed and explicitly configured/default ACC source paths."""
-    source = Path(os.environ.get("AGENT_COMMAND_CENTER_DIR") or
-                  Path.home() / "projects" / "agent_command_center").expanduser()
-    return (Path.home() / ".local/bin/worktree_behind.py",
-            source / "scripts/worktree_behind.py")
+    """Return installed, explicit or automatic ACC module paths.
+
+    Parameters: none.
+    Returns: candidate installed and source files in lookup order.
+    """
+    print("parameters=none", file=sys.stderr)
+    override = os.environ.get("AGENT_COMMAND_CENTER_DIR")
+    sources = (Path(override).expanduser(),) if override else checkout_candidates(
+        Path.home() / "projects" / ACC_OWNER,
+    )
+    result = (Path.home() / ".local/bin/worktree_behind.py",
+              *(source / "scripts/worktree_behind.py" for source in sources))
+    print(result, file=sys.stderr)
+    return result
 
 
 @log_call(logger)
@@ -64,7 +74,7 @@ def _load_acc_module(paths: Iterable[Path]) -> ModuleType:
             sys.path.pop(0)
         logger.info("Using ACC worktree lag module path=%s", path)
         return module
-    raise ImportError("Install Agent Command Center before Phrase Automation "
+    raise ImportError("Install Linux Agent Command Center before Linux Keyboard Workflows "
                       "(or set AGENT_COMMAND_CENTER_DIR to its checkout).")
 
 

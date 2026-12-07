@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import sys
 
+from ..repository_paths import ACC_OWNER, checkout_candidates
+
 
 @lru_cache(maxsize=1)
 def backend():
@@ -17,7 +19,14 @@ def backend():
     configured = os.environ.get("ACC_PROJECTS_BACKEND")
     candidates = [Path(configured)] if configured else [Path.home() / ".local/bin/acc_project_registry.py"]
     if not configured:
-        candidates.extend(parent / "agent_command_center/scripts/acc_project_registry.py" for parent in Path(__file__).resolve().parents)
+        override = os.environ.get("AGENT_COMMAND_CENTER_DIR")
+        if override:
+            candidates.append(Path(override).expanduser() / "scripts/acc_project_registry.py")
+        candidates.extend(
+            checkout / "scripts/acc_project_registry.py"
+            for parent in Path(__file__).resolve().parents
+            for checkout in checkout_candidates(parent / ACC_OWNER)
+        )
     for path in candidates:
         if path.is_file():
             spec = importlib.util.spec_from_file_location("phrase_acc_project_registry", path)

@@ -269,7 +269,7 @@ def test_behind_implementation_is_owned_by_acc():
 def test_acc_loader_reports_missing_dependency(tmp_path):
     from src.notes.worktree_behind import _load_acc_module
     import pytest
-    with pytest.raises(ImportError, match="Install Agent Command Center"):
+    with pytest.raises(ImportError, match="Install Linux Agent Command Center"):
         _load_acc_module([tmp_path / "missing.py"])
 
 

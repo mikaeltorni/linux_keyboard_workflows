@@ -114,10 +114,10 @@
     },
     {
       "sequence": "clsb",
-      "description": "Open Claude Code Status Bar project",
+      "description": "Open Linux Coding Agents Status Bar project",
       "action": "change_directory",
-      "path": "~/projects/claude_code_status_bar",
-      "project_name": "claude_code_status_bar",
+      "path": "~/projects/linux_coding_agents_status_bar",
+      "project_name": "linux_coding_agents_status_bar",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
     {
@@ -170,10 +170,10 @@
     },
     {
       "sequence": "cac",
-      "description": "Open Agent Command Center project",
+      "description": "Open Linux Agent Command Center project",
       "action": "change_directory",
-      "path": "~/projects/agent_command_center",
-      "project_name": "agent_command_center",
+      "path": "~/projects/linux_agent_command_center",
+      "project_name": "linux_agent_command_center",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
     {

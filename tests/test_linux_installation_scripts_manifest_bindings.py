@@ -34,7 +34,9 @@ def _clone_repos() -> list[str]:
     text = MANIFEST.read_text(encoding="utf-8")
     block = text.split("declare -ar CLONE_REPOS=(")[1].split(")")[0]
     repos = re.findall(r'"([^"]+)"', block)
-    return repos + ["installation_scripts"]
+    renamed = {"agent_command_center": "linux_agent_command_center",
+               "claude_code_status_bar": "linux_coding_agents_status_bar"}
+    return [renamed.get(repo, repo) for repo in repos] + ["installation_scripts"]
 
 
 def _linux_bindings() -> dict[str, dict]:
@@ -77,9 +79,9 @@ def test_linux_task_workspaces_binding() -> None:
 
 
 def test_claude_code_status_bar_binding() -> None:
-    binding = _linux_bindings()["claude_code_status_bar"]
+    binding = _linux_bindings()["linux_coding_agents_status_bar"]
     assert binding["sequence"] == "clsb"
-    assert binding["path"] == "~/projects/claude_code_status_bar"
+    assert binding["path"] == "~/projects/linux_coding_agents_status_bar"
 
 
 def test_linux_lmstudio_local_agents_binding() -> None:

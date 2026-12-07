@@ -586,7 +586,11 @@ configure_name_transformer() {
 # agent_command_center) can hand over its key without leaking unrelated secrets.
 # Idempotent: re-running never blanks an existing key, and a missing source
 # leaves any already-present key untouched.
-PA_OPENROUTER_SOURCE_ENV="${PA_OPENROUTER_SOURCE_ENV:-$TARGET_HOME/projects/agent_command_center/.env}"
+acc_checkout="${AGENT_COMMAND_CENTER_DIR:-$TARGET_HOME/projects/linux_agent_command_center}"
+if [[ -z "${AGENT_COMMAND_CENTER_DIR:-}" && ! -d "$acc_checkout" && -d "$TARGET_HOME/projects/agent_command_center" ]]; then
+  acc_checkout="$TARGET_HOME/projects/agent_command_center"
+fi
+PA_OPENROUTER_SOURCE_ENV="${PA_OPENROUTER_SOURCE_ENV:-$acc_checkout/.env}"
 configure_api_commands() {
   msg "Enabling AI terminal-command generation (§ac)..."
   install_overlay_packages "api commands"

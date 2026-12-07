@@ -11,6 +11,7 @@ from ..base_component import BaseComponent
 from ..feature_flags import FeatureFlags
 from ..hotkey_binding import HotkeyBinding
 from ..project_binding_generator import ProjectBindingGenerator
+from ..repository_paths import checkout_candidates
 
 @dataclass
 class HotkeyConfig:
@@ -325,13 +326,10 @@ class HotkeyConfigLoader(BaseComponent):
     def _build_binding(self, entry: dict[str, Any]) -> HotkeyBinding | None:
         """Create a HotkeyBinding from a dictionary, skipping invalid entries.
 
-        Args:
-            entry: A single binding dictionary parsed from the configuration.
-
-        Returns:
-            The constructed :class:`HotkeyBinding`, or ``None`` when the entry is
-            missing required fields for its action.
+        Parameters: self - loader; entry - one dictionary parsed from the configuration.
+        Returns: the binding, or None when a required field is missing.
         """
+        print(f"self={object.__repr__(self)}, entry_sequence={entry.get('sequence')}")
         self.log_entry(
             "hotkey_config_loader.py__build_binding",
             entry_sequence=entry.get("sequence"),
@@ -341,6 +339,13 @@ class HotkeyConfigLoader(BaseComponent):
         action = entry.get("action")
         description = entry.get("description", "")
         path = entry.get("path")
+        if action == "change_directory" and isinstance(path, str) and path.startswith("~/projects/"):
+            canonical = Path(path[2:])
+            candidates = checkout_candidates(canonical)
+            if len(candidates) > 1 and not (Path.home() / canonical).exists():
+                former = candidates[1]
+                if (Path.home() / former).is_dir():
+                    path = f"~/{former}"
         command = entry.get("command")
         append_enter = bool(entry.get("append_enter", False))
         project_name = entry.get("project_name")
@@ -352,18 +357,24 @@ class HotkeyConfigLoader(BaseComponent):
         clean_git_commands = entry.get("skip_clean_git_for_commands", [])
 
         if not sequence or not action:
+            print(None)
             return None
         if action == "change_directory" and not path:
+            print(None)
             return None
         if action == "type_command" and not command:
+            print(None)
             return None
         if action == "launch_command" and not command:
+            print(None)
             return None
         if action == "toggle_speech_to_text":
+            print(None)
             return None
         if action == "command_overlay" and not script:
+            print(None)
             return None
-        return HotkeyBinding(
+        result = HotkeyBinding(
             sequence=sequence,
             action=action,
             description=description,
@@ -382,3 +393,5 @@ class HotkeyConfigLoader(BaseComponent):
                 if isinstance(command, str) and command
             ) if isinstance(clean_git_commands, list) else (),
         )
+        print(result)
+        return result

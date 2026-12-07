@@ -116,10 +116,10 @@ class TestHotkeyConfigLoader:
         expected_bindings = {
             "clsb": {
                 "sequence": "clsb",
-                "description": "Open Claude Code Status Bar project",
+                "description": "Open Linux Coding Agents Status Bar project",
                 "action": "change_directory",
-                "path": "~/projects/claude_code_status_bar",
-                "project_name": "claude_code_status_bar",
+                "path": "~/projects/linux_coding_agents_status_bar",
+                "project_name": "linux_coding_agents_status_bar",
                 "group": "LINUX_INSTALLATION_SCRIPTS",
             },
             "ctwc": {
@@ -170,10 +170,10 @@ class TestHotkeyConfigLoader:
         static_descriptions = {
             "ac": "Generate a terminal command via AI (§ac)",
             "d": "Show loaded devbuild commit, branch, and worktree",
-            "cac": "Open Agent Command Center project",
+            "cac": "Open Linux Agent Command Center project",
             "casb": "Open Agentic Coding CLI Status Bar project",
             "cat": "Open automatic window tiling project",
-            "clsb": "Open Claude Code Status Bar project",
+            "clsb": "Open Linux Coding Agents Status Bar project",
             "ccc": "Open Linux Codex Claude Code setup project",
             "ccs": "Open Linux configuration setup project",
             "chs": "Open Linux hotkey setup project",
