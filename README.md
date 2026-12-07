@@ -524,7 +524,9 @@ Linux Keyboard Workflows reads `repositories.json` and `workstation.json`
 from local `mt_stack` and `mt_stack_public` checkouts. It looks under
 `~/projects` by default and honors `MT_STACK_PROJECTS_DIR` when the projects
 live elsewhere. The review rule applies to the hub and its listed checkouts,
-including linked worktrees and projects with vibe mode enabled.
+including linked worktrees and projects with vibe mode enabled. When a checkout
+still uses an older directory name, its GitHub origin can identify the listed
+repository.
 
 - **F4** reviews the selected ACC session before closing it. The Notes **Right**
   action and focused **F11**, **F12**, and **§ then Home** actions also require
