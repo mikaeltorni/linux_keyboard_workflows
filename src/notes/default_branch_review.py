@@ -142,9 +142,9 @@ def build_default_review(path: str, primary: str, *, runner) -> UnpushedPushCand
             print(None)
             return None
     elif is_ancestor(path, task_head, default.head, runner=runner):
-        for parent, commit in deliveries:
+        for index, (_, commit) in enumerate(deliveries):
             if is_ancestor(path, task_head, commit, runner=runner):
-                delivery = (parent, commit)
+                delivery = group_worktree_deliveries(path, task_head, deliveries, index, runner=runner)
                 break
         if not delivery or is_ancestor(path, task_head, default.published, runner=runner):
             print(None)
@@ -156,7 +156,9 @@ def build_default_review(path: str, primary: str, *, runner) -> UnpushedPushCand
             task_base = git(["merge-base", base, task_head])
             task_paths = git(["diff", "--name-only", "-z", "--no-renames", task_base, task_head]).split("\0")
             integrated_paths = git(["diff", "--name-only", "-z", "--no-renames", base, head]).split("\0")
-            if not task_base or not set(integrated_paths).issubset(task_paths):
+            parents = git(["show", "-s", "--format=%P", head]).split()
+            own_delivery = head == task_head or parents[1:] == [task_head]
+            if not own_delivery or not task_base or not set(integrated_paths).issubset(task_paths):
                 base, head, delivery = task_base, task_head, None
     else:
         base, head = git(["merge-base", default.head, task_head]), task_head
@@ -165,6 +167,40 @@ def build_default_review(path: str, primary: str, *, runner) -> UnpushedPushCand
         return None
 
     result = build_delivery_candidate(default, path, task_branch, base, head, bool(delivery), runner=runner)
+    print(result)
+    return result
+
+
+def group_worktree_deliveries(
+    path: str, task_head: str, deliveries: tuple[tuple[str, str], ...], index: int, *, runner,
+) -> tuple[str, str]:
+    """Group adjacent merges of the same worktree when their changed files are disjoint.
+
+    Parameters: path - selected checkout; task_head - selected revision;
+        deliveries - oldest-first default branch history; index - selected delivery; runner - Git runner.
+    Returns: the exact parent and tip included in the worktree review.
+    """
+    print(f"path={path} task_head={task_head} deliveries={deliveries} index={index} runner={runner}")
+    git = partial(_run_git, runner, path)
+    task_history = set(git(["rev-list", "--first-parent", task_head]).splitlines())
+    base, tip = deliveries[index]
+    current_parents = git(["show", "-s", "--format=%P", tip]).split()
+    if current_parents[1:] != [task_head]:
+        result = (base, tip)
+        print(result)
+        return result
+
+    seen = set(git(["diff", "--name-only", "-z", "--no-renames", base, tip]).split("\0")) - {""}
+    for previous_parent, previous_tip in reversed(deliveries[:index]):
+        parents = git(["show", "-s", "--format=%P", previous_tip]).split()
+        if len(parents) != 2 or parents[1] not in task_history or previous_tip in task_history:
+            break
+        paths = set(git(["diff", "--name-only", "-z", "--no-renames", previous_parent, previous_tip]).split("\0")) - {""}
+        if not paths or seen.intersection(paths):
+            break
+        base = previous_parent
+        seen.update(paths)
+    result = (base, tip)
     print(result)
     return result
 
@@ -223,10 +259,33 @@ def reviewed_default_branch(candidate: UnpushedPushCandidate, *, runner) -> Defa
     result = None
     if default and (default.remote, default.ref, default.fingerprint) == (
         candidate.push_remote, candidate.push_ref, candidate.review_remote_fingerprint,
-    ) and candidate.delivery_head == candidate.review_head and (
-        candidate.review_base, candidate.delivery_head
-    ) in default_deliveries(default, runner=runner):
+    ) and candidate.delivery_head == candidate.review_head and any(
+        tip == candidate.delivery_head for _, tip in default_deliveries(default, runner=runner)
+    ) and delivery_review_commits(default, candidate, runner=runner):
         result = default
+    print(result)
+    return result
+
+
+def delivery_review_commits(
+    default: DefaultBranch, candidate: UnpushedPushCandidate, *, runner,
+) -> tuple[str, ...]:
+    """Verify all first-parent updates inside an approved review range.
+
+    Parameters: default - pinned default branch; candidate - reviewed immutable range; runner - Git runner.
+    Returns: covered integration tips, or an empty tuple if the base and head do not line up.
+    """
+    print(f"default={default} candidate={candidate} runner={runner}")
+    git = partial(_run_git, runner, default.path)
+    result = ()
+    if candidate.review_base and candidate.delivery_head:
+        history = tuple(git([
+            "rev-list", "--first-parent", "--reverse", f"{candidate.review_base}..{candidate.delivery_head}",
+        ]).splitlines())
+        if history and history[-1] == candidate.delivery_head and (
+            git(["rev-parse", f"{history[0]}^1"]) == candidate.review_base
+        ):
+            result = history
     print(result)
     return result
 
@@ -241,9 +300,14 @@ def record_default_review(candidate: UnpushedPushCandidate, *, runner=subprocess
     default = reviewed_default_branch(candidate, runner=runner)
     succeeded = False
     if default:
-        ref = f"{approval_prefix(default)}{candidate.delivery_head}"
-        _run_git(runner, default.path, ["update-ref", ref, candidate.delivery_head])
-        succeeded = _run_git(runner, default.path, ["rev-parse", "--verify", ref]) == candidate.delivery_head
+        commits = delivery_review_commits(default, candidate, runner=runner)
+        succeeded = bool(commits)
+        prefix = approval_prefix(default)
+        for commit in commits:
+            ref = f"{prefix}{commit}"
+            _run_git(runner, default.path, ["update-ref", ref, commit])
+            if _run_git(runner, default.path, ["rev-parse", "--verify", ref]) != commit:
+                succeeded = False
     print(succeeded)
     return succeeded
 

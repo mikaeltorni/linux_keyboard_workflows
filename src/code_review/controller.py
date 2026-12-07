@@ -251,6 +251,7 @@ class CodeReviewController:
 
     _required_close = False
     _close_push_candidate: UnpushedPushCandidate | None = None
+    _close_push_reviewed = False
 
     def __init__(
         self,
@@ -1459,7 +1460,14 @@ class CodeReviewController:
                 return True, None, None
             if not self._push_review and code == REVIEW_PUSH_KEYCODE and not (ctrl_down or alt_down or shift_down):
                 if self._required_close and self._close_push_candidate is not None:
-                    self._queue_side_push(self._close_push_candidate)
+                    if self._close_push_reviewed:
+                        self._queue_side_push(self._close_push_candidate)
+                    else:
+                        self.open_for_unpushed_project(
+                            self._close_push_candidate, on_push=self._queue_side_push,
+                            on_reviewed=self._record_delivery_review,
+                            on_close=self._completion_on_close or (lambda: None),
+                        )
                     print(False, None, None)
                     return False, None, None
                 if not self.loading and not self.accepting:
@@ -1613,6 +1621,28 @@ class CodeReviewController:
         """Return whether the visible result card must leave input untouched."""
         return self.active and self._vibe_result_visible
 
+    def _load_selected_review(
+        self, root: Path, completion: bool, required_close: bool,
+    ) -> ReviewWorkspace:
+        """Load the selected worktree without sweeping older default-branch deliveries into it.
+
+        Parameters: self - review controller; root - selected checkout;
+            completion - include task history; required_close - enforce the stack scope.
+        Returns: the worktree review and snapshot.
+        """
+        print(f"self={object.__repr__(self)} root={root} completion={completion} required_close={required_close}")
+        options = {}
+        if required_close and (root / ".git").is_dir():
+            candidates = build_session_review_candidates((root,))
+            if candidates and candidates[0].delivery_head and candidates[0].delivery_repo == str(root):
+                options["base_ref"] = candidates[0].review_base
+        result = (
+            self.repository.load_completion_workspace(root, **options)
+            if completion else self.repository.load_workspace(root)
+        )
+        print(result)
+        return result
+
     def _queue_initial_load(self) -> None:
         """Load the selected worktree and restore safe navigation state on a worker.
 
@@ -1662,11 +1692,7 @@ class CodeReviewController:
                 if not completion_review or restored_path in task_paths:
                     requested = restored_path
             try:
-                workspace = (
-                    self.repository.load_completion_workspace(requested)
-                    if completion_review
-                    else self.repository.load_workspace(requested)
-                )
+                workspace = self._load_selected_review(requested, completion_review, required_close)
             except Exception as error:
                 self._apply_load_error(generation, error)
                 print(None)
@@ -1974,6 +2000,7 @@ class CodeReviewController:
         session = self.sessions[self.session_index]
         root = self._worktree_path()
         reviewed_snapshot = self.workspace.snapshot if self.workspace is not None else ""
+        reviewed_files = self.workspace.files if self.workspace is not None else ()
         completion_review = self._completion_review
         required_close = self._required_close
         offer_push = required_close and self._window_action == WINDOW_ACTION_COMPLETE
@@ -1998,12 +2025,10 @@ class CodeReviewController:
             note_error = ""
             result_label = "Committed"
             try:
-                refreshed = (
-                    self.repository.load_completion_workspace(root)
-                    if completion_review
-                    else self.repository.load_workspace(root)
-                )
-                if reviewed_snapshot and refreshed.snapshot != reviewed_snapshot:
+                refreshed = self._load_selected_review(root, completion_review, required_close)
+                if reviewed_snapshot and (
+                    refreshed.snapshot != reviewed_snapshot or (required_close and refreshed.files != reviewed_files)
+                ):
                     self._apply_review_refresh(
                         root,
                         refreshed,
@@ -2025,11 +2050,7 @@ class CodeReviewController:
                     )
             except WorktreeChangedError as error:
                 try:
-                    refreshed = (
-                        self.repository.load_completion_workspace(root)
-                        if completion_review
-                        else self.repository.load_workspace(root)
-                    )
+                    refreshed = self._load_selected_review(root, completion_review, required_close)
                 except Exception as reload_error:
                     self._apply_accept_error(reload_error)
                     print(None)
@@ -2044,13 +2065,17 @@ class CodeReviewController:
             if (session.note_id or required_close) and self._confirm_completion:
                 # Scoped entry (F4 / notes-menu Right): completing the feature
                 # also closes its tmux session, so ask before moving it to Done.
+                push_candidate, push_reviewed = (
+                    self._approved_close_delivery(root, refreshed.files) if offer_push else (None, False)
+                )
                 self._apply_accept_pending(
                     session,
                     commit,
                     subject,
                     result_label=result_label,
                     generation=generation,
-                    push_candidate=self._approved_close_delivery(root, refreshed.files) if offer_push else None,
+                    push_candidate=push_candidate,
+                    push_reviewed=push_reviewed,
                 )
                 print(None)
                 return
@@ -2082,15 +2107,15 @@ class CodeReviewController:
 
     def _approved_close_delivery(
         self, root: Path, reviewed_files: tuple[DiffFile, ...],
-    ) -> UnpushedPushCandidate | None:
+    ) -> tuple[UnpushedPushCandidate | None, bool]:
         """Match a reviewed close diff to an immutable default-branch delivery.
 
         Parameters: self - review controller; root - selected checkout;
             reviewed_files - exact diff files accepted in the close review.
-        Returns: the equivalent pinned push candidate, or None if different or unavailable.
+        Returns: the pinned push candidate, if available, and whether its complete diff was reviewed.
         """
         print(f"self={object.__repr__(self)} root={root} reviewed_files={len(reviewed_files)}")
-        result = None
+        result = (None, False)
         try:
             candidates = build_session_review_candidates((root,))
             if candidates and candidates[0].delivery_repo:
@@ -2099,10 +2124,10 @@ class CodeReviewController:
                     root, branch=candidate.branch_name, base_ref=candidate.review_base,
                     head_ref=candidate.review_head,
                 )
-                if committed.files == reviewed_files:
-                    if candidate.delivery_head:
-                        self._record_delivery_review(candidate)
-                    result = candidate
+                approved = all(file in reviewed_files for file in committed.files)
+                if approved and candidate.delivery_head:
+                    self._record_delivery_review(candidate)
+                result = (candidate, approved)
         except (OSError, RuntimeError) as error:
             self._log("close_push_candidate_unavailable", error=str(error), level="warn")
         print(result)
@@ -2387,22 +2412,24 @@ class CodeReviewController:
         result_label: str = "Committed",
         generation: int | None = None,
         push_candidate: UnpushedPushCandidate | None = None,
+        push_reviewed: bool = False,
     ) -> None:
         """Display the close confirmation for an accepted review.
 
         Parameters: self - review controller; session - reviewed target;
             commit - accepted revision; subject - commit subject; result_label - acceptance label;
             generation - review request that produced the result, if tracked;
-            push_candidate - matching immutable delivery when available.
+            push_candidate - pinned delivery when available; push_reviewed - whether the delivery diff was reviewed.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} session={session} commit={commit} subject={subject} result_label={result_label} generation={generation} push_candidate={push_candidate}")
+        print(f"self={object.__repr__(self)} session={session} commit={commit} subject={subject} result_label={result_label} generation={generation} push_candidate={push_candidate} push_reviewed={push_reviewed}")
         with self._lock:
             if not self.active or (generation is not None and generation != self._generation):
                 print(None)
                 return
             self.accepting = False
             self._close_push_candidate = push_candidate
+            self._close_push_reviewed = push_reviewed
             # Preserve a manually selected sibling checkout after clearing the
             # diff below, so P cannot accidentally push the original session.
             if self.workspace is not None:
@@ -2460,7 +2487,8 @@ class CodeReviewController:
         name = session.task_description or session.project_name
         push_hint = self._side_push_hint()
         if self._close_push_candidate is not None and self.job_coordinator is not None:
-            push_hint = f"P = push or queue {self._close_push_candidate.display_target} · R = review earlier · "
+            push_action = "push or queue" if self._close_push_reviewed else "review push to"
+            push_hint = f"P = {push_action} {self._close_push_candidate.display_target} · R = review earlier · "
         if self._window_action != WINDOW_ACTION_COMPLETE:
             spec = WINDOW_NOTE_ACTION_SPECS[self._window_action]
             result = f"{spec.prompt.format(display=name)}\nEnter = confirm and close session · Esc = cancel"
