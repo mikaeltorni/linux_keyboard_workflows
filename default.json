@@ -28,7 +28,7 @@
       "sequence": "cm",
       "description": "Open installation scripts project",
       "action": "change_directory",
-      "path": "/home/mk/projects/installation_scripts",
+      "path": "~/projects/installation_scripts",
       "project_name": "installation_scripts",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -36,7 +36,7 @@
       "sequence": "cif",
       "description": "Open Linux installation scripts functions project",
       "action": "change_directory",
-      "path": "/home/mk/projects/linux_installation_scripts_functions",
+      "path": "~/projects/linux_installation_scripts_functions",
       "project_name": "linux_installation_scripts_functions",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -44,7 +44,7 @@
       "sequence": "cis",
       "description": "Open Linux installations setup project",
       "action": "change_directory",
-      "path": "/home/mk/projects/linux_installations_setup",
+      "path": "~/projects/linux_installations_setup",
       "project_name": "linux_installations_setup",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -52,7 +52,7 @@
       "sequence": "ccs",
       "description": "Open Linux configuration setup project",
       "action": "change_directory",
-      "path": "/home/mk/projects/linux_configuration_setup",
+      "path": "~/projects/linux_configuration_setup",
       "project_name": "linux_configuration_setup",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -60,7 +60,7 @@
       "sequence": "cat",
       "description": "Open automatic window tiling project",
       "action": "change_directory",
-      "path": "/home/mk/projects/linux_automatic_window_tiling",
+      "path": "~/projects/linux_automatic_window_tiling",
       "project_name": "linux_automatic_window_tiling",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -68,7 +68,7 @@
       "sequence": "chw",
       "description": "Open Linux hotkey window tools project",
       "action": "change_directory",
-      "path": "/home/mk/projects/linux_hotkey_window_tools",
+      "path": "~/projects/linux_hotkey_window_tools",
       "project_name": "linux_hotkey_window_tools",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -76,7 +76,7 @@
       "sequence": "cwmh",
       "description": "Open Linux monitor window hotkeys project",
       "action": "change_directory",
-      "path": "/home/mk/projects/linux_monitor_window_hotkeys",
+      "path": "~/projects/linux_monitor_window_hotkeys",
       "project_name": "linux_monitor_window_hotkeys",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -84,7 +84,7 @@
       "sequence": "chs",
       "description": "Open Linux hotkey setup project",
       "action": "change_directory",
-      "path": "/home/mk/projects/linux_hotkey_setup",
+      "path": "~/projects/linux_hotkey_setup",
       "project_name": "linux_hotkey_setup",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -92,7 +92,7 @@
       "sequence": "cws",
       "description": "Open Linux workspaces setup project",
       "action": "change_directory",
-      "path": "/home/mk/projects/linux_workspaces_setup",
+      "path": "~/projects/linux_workspaces_setup",
       "project_name": "linux_workspaces_setup",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -100,7 +100,7 @@
       "sequence": "ctws",
       "description": "Open Linux task workspaces project",
       "action": "change_directory",
-      "path": "/home/mk/projects/linux_task_workspaces",
+      "path": "~/projects/linux_task_workspaces",
       "project_name": "linux_task_workspaces",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -108,7 +108,7 @@
       "sequence": "cps",
       "description": "Open Linux programming setup project",
       "action": "change_directory",
-      "path": "/home/mk/projects/linux_programming_setup",
+      "path": "~/projects/linux_programming_setup",
       "project_name": "linux_programming_setup",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -116,7 +116,7 @@
       "sequence": "clsb",
       "description": "Open Claude Code Status Bar project",
       "action": "change_directory",
-      "path": "/home/mk/projects/claude_code_status_bar",
+      "path": "~/projects/claude_code_status_bar",
       "project_name": "claude_code_status_bar",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -124,7 +124,7 @@
       "sequence": "casb",
       "description": "Open Agentic Coding CLI Status Bar project",
       "action": "change_directory",
-      "path": "/home/mk/projects/linux_taskbar_agentic_coding_cli_status_bar",
+      "path": "~/projects/linux_taskbar_agentic_coding_cli_status_bar",
       "project_name": "linux_taskbar_agentic_coding_cli_status_bar",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -132,7 +132,7 @@
       "sequence": "ccc",
       "description": "Open Linux Codex Claude Code setup project",
       "action": "change_directory",
-      "path": "/home/mk/projects/linux_codex_claude_code_setup",
+      "path": "~/projects/linux_codex_claude_code_setup",
       "project_name": "linux_codex_claude_code_setup",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -140,7 +140,7 @@
       "sequence": "ckt",
       "description": "Open Linux kitty terminal description project",
       "action": "change_directory",
-      "path": "/home/mk/projects/linux_kitty_terminal_description",
+      "path": "~/projects/linux_kitty_terminal_description",
       "project_name": "linux_kitty_terminal_description",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -148,7 +148,7 @@
       "sequence": "cta",
       "description": "Open Linux Codex Claude Code TTS announcements project",
       "action": "change_directory",
-      "path": "/home/mk/projects/linux_codex_claude_code_tts_announcements",
+      "path": "~/projects/linux_codex_claude_code_tts_announcements",
       "project_name": "linux_codex_claude_code_tts_announcements",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -156,7 +156,7 @@
       "sequence": "cwi",
       "description": "Open Linux window selection indicator project",
       "action": "change_directory",
-      "path": "/home/mk/projects/linux_window_selection_indicator",
+      "path": "~/projects/linux_window_selection_indicator",
       "project_name": "linux_window_selection_indicator",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -164,7 +164,7 @@
       "sequence": "cla",
       "description": "Open LM Studio local agents project",
       "action": "change_directory",
-      "path": "/home/mk/projects/linux_lmstudio_local_agents",
+      "path": "~/projects/linux_lmstudio_local_agents",
       "project_name": "linux_lmstudio_local_agents",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -172,7 +172,7 @@
       "sequence": "cac",
       "description": "Open Agent Command Center project",
       "action": "change_directory",
-      "path": "/home/mk/projects/agent_command_center",
+      "path": "~/projects/agent_command_center",
       "project_name": "agent_command_center",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -180,7 +180,7 @@
       "sequence": "csm",
       "description": "Open system status monitor project",
       "action": "change_directory",
-      "path": "/home/mk/projects/linux_taskbar_monitor",
+      "path": "~/projects/linux_taskbar_monitor",
       "project_name": "linux_taskbar_monitor",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -188,7 +188,7 @@
       "sequence": "cpa",
       "description": "Open Linux Keyboard Workflows project",
       "action": "change_directory",
-      "path": "/home/mk/projects/linux_keyboard_workflows",
+      "path": "~/projects/linux_keyboard_workflows",
       "project_name": "linux_keyboard_workflows",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -251,7 +251,7 @@
       "sequence": "wao",
       "description": "Open Work Assistant OS project",
       "action": "change_directory",
-      "path": "/home/mk/projects/assistant",
+      "path": "~/projects/assistant",
       "project_name": "assistant"
     },
     {
@@ -314,14 +314,14 @@
       "sequence": "psp",
       "description": "Open GPT project system prompts",
       "action": "change_directory",
-      "path": "/home/mk/projects/gpt_projects_system_prompts",
+      "path": "~/projects/gpt_projects_system_prompts",
       "project_name": "gpt_projects_system_prompts"
     },
     {
       "sequence": "pp",
       "description": "Open programming prompts project",
       "action": "change_directory",
-      "path": "/home/mk/projects/programming_prompts",
+      "path": "~/projects/programming_prompts",
       "project_name": "programming_prompts",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -329,7 +329,7 @@
       "sequence": "cx",
       "description": "Open local Codex source fork",
       "action": "change_directory",
-      "path": "/home/mk/projects/codex",
+      "path": "~/projects/codex",
       "project_name": "codex",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -337,7 +337,7 @@
       "sequence": "culk",
       "description": "Open Linux LUKS configuration project",
       "action": "change_directory",
-      "path": "/home/mk/projects/linux_luks_configuration",
+      "path": "~/projects/linux_luks_configuration",
       "project_name": "linux_luks_configuration",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -345,84 +345,84 @@
       "sequence": "kwad",
       "description": "Open webar-demo directory",
       "action": "change_directory",
-      "path": "/home/mk/projects/webar-demo",
+      "path": "~/projects/webar-demo",
       "project_name": "webar-demo"
     },
     {
       "sequence": "pcg",
       "description": "Open prompt_challenge_generator directory",
       "action": "change_directory",
-      "path": "/home/mk/projects/prompt_challenge_generator",
+      "path": "~/projects/prompt_challenge_generator",
       "project_name": "prompt_challenge_generator"
     },
     {
       "sequence": "lpcs",
       "description": "Open luna_prompts_contest_solutions directory",
       "action": "change_directory",
-      "path": "/home/mk/projects/luna_prompts_contest_solutions",
+      "path": "~/projects/luna_prompts_contest_solutions",
       "project_name": "luna_prompts_contest_solutions"
     },
     {
       "sequence": "pefsd",
       "description": "Open prompt_engineering_for_software_development directory",
       "action": "change_directory",
-      "path": "/home/mk/projects/prompt_engineering_for_software_development",
+      "path": "~/projects/prompt_engineering_for_software_development",
       "project_name": "prompt_engineering_for_software_development"
     },
     {
       "sequence": "aa3a",
       "description": "Open ARC-AGI-3-Agents directory",
       "action": "change_directory",
-      "path": "/home/mk/projects/ARC-AGI-3-Agents",
+      "path": "~/projects/ARC-AGI-3-Agents",
       "project_name": "ARC-AGI-3-Agents"
     },
     {
       "sequence": "co",
       "description": "Open coding_tools directory",
       "action": "change_directory",
-      "path": "/home/mk/projects/coding_tools",
+      "path": "~/projects/coding_tools",
       "project_name": "coding_tools"
     },
     {
       "sequence": "scr",
       "description": "Open scripts directory",
       "action": "change_directory",
-      "path": "/home/mk/projects/scripts",
+      "path": "~/projects/scripts",
       "project_name": "scripts"
     },
     {
       "sequence": "fl",
       "description": "Open FluxImageGenerationAgentSystem directory",
       "action": "change_directory",
-      "path": "/home/mk/projects/FluxImageGenerationAgentSystem",
+      "path": "~/projects/FluxImageGenerationAgentSystem",
       "project_name": "FluxImageGenerationAgentSystem"
     },
     {
       "sequence": "wcat",
       "description": "Open chess_llm_analysis_tools directory",
       "action": "change_directory",
-      "path": "/home/mk/projects/chess_llm_analysis_tools",
+      "path": "~/projects/chess_llm_analysis_tools",
       "project_name": "chess_llm_analysis_tools"
     },
     {
       "sequence": "wp",
       "description": "Open mk directory",
       "action": "change_directory",
-      "path": "/home/mk",
+      "path": "~",
       "project_name": "mk"
     },
     {
       "sequence": "ocx",
       "description": "Open codex directory",
       "action": "change_directory",
-      "path": "/home/mk/projects/codex",
+      "path": "~/projects/codex",
       "project_name": "codex"
     },
     {
       "sequence": "ctwc",
       "description": "Open linux_taskbar_window_count directory",
       "action": "change_directory",
-      "path": "/home/mk/projects/linux_taskbar_window_count",
+      "path": "~/projects/linux_taskbar_window_count",
       "project_name": "linux_taskbar_window_count",
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
@@ -430,21 +430,21 @@
       "sequence": "bmj",
       "description": "Open MENOJALKA directory",
       "action": "change_directory",
-      "path": "/home/mk/projects/MENOJALKA",
+      "path": "~/projects/MENOJALKA",
       "project_name": "MENOJALKA"
     },
     {
       "sequence": "rm",
       "description": "Open dummy_vibe_random_code directory",
       "action": "change_directory",
-      "path": "/home/mk/projects/dummy_vibe_random_code",
+      "path": "~/projects/dummy_vibe_random_code",
       "project_name": "dummy_vibe_random_code"
     },
     {
       "sequence": "linuxdiscordrichpresence",
       "description": "Open linux_discord_rich_presence directory",
       "action": "change_directory",
-      "path": "/home/mk/projects/linux_discord_rich_presence",
+      "path": "~/projects/linux_discord_rich_presence",
       "project_name": "linux_discord_rich_presence"
     }
   ],

@@ -51,26 +51,26 @@ def _linux_bindings() -> dict[str, dict]:
 def test_linux_luks_configuration_binding() -> None:
     binding = _linux_bindings()["linux_luks_configuration"]
     assert binding["sequence"] == "culk"
-    assert binding["path"] == "/home/mk/projects/linux_luks_configuration"
+    assert binding["path"] == "~/projects/linux_luks_configuration"
 
 
 def test_local_codex_fork_binding() -> None:
     binding = _linux_bindings()["codex"]
     assert binding["sequence"] == "cx"
-    assert binding["path"] == "/home/mk/projects/codex"
+    assert binding["path"] == "~/projects/codex"
 
 
 def test_linux_taskbar_window_count_binding() -> None:
     binding = _linux_bindings()["linux_taskbar_window_count"]
     assert binding["sequence"] == "ctwc"
-    assert binding["path"] == "/home/mk/projects/linux_taskbar_window_count"
+    assert binding["path"] == "~/projects/linux_taskbar_window_count"
 
 
 def test_linux_task_workspaces_binding() -> None:
     """The new local workspace repository has a unique Nordic-friendly sequence."""
     binding = _linux_bindings()["linux_task_workspaces"]
     assert binding["sequence"] == "ctws"
-    assert binding["path"] == "/home/mk/projects/linux_task_workspaces"
+    assert binding["path"] == "~/projects/linux_task_workspaces"
     others = {b["sequence"] for name, b in _linux_bindings().items()
               if name != "linux_task_workspaces"}
     assert not SequenceGenerator().has_prefix_conflict("ctws", others)
@@ -79,13 +79,13 @@ def test_linux_task_workspaces_binding() -> None:
 def test_claude_code_status_bar_binding() -> None:
     binding = _linux_bindings()["claude_code_status_bar"]
     assert binding["sequence"] == "clsb"
-    assert binding["path"] == "/home/mk/projects/claude_code_status_bar"
+    assert binding["path"] == "~/projects/claude_code_status_bar"
 
 
 def test_linux_lmstudio_local_agents_binding() -> None:
     binding = _linux_bindings()["linux_lmstudio_local_agents"]
     assert binding["sequence"] == "cla"
-    assert binding["path"] == "/home/mk/projects/linux_lmstudio_local_agents"
+    assert binding["path"] == "~/projects/linux_lmstudio_local_agents"
 
 
 def test_all_manifest_repos_are_bound_with_c_sequences() -> None:
@@ -94,7 +94,7 @@ def test_all_manifest_repos_are_bound_with_c_sequences() -> None:
     assert set(bindings) == set(repos)
     for repo in repos:
         binding = bindings[repo]
-        assert binding["path"] == f"/home/mk/projects/{repo}"
+        assert binding["path"] == f"~/projects/{repo}"
         if repo != "programming_prompts":
             assert binding["sequence"].startswith("c"), repo
     sequences = {binding["sequence"] for binding in bindings.values()}

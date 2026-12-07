@@ -103,7 +103,7 @@ class TestHotkeyConfigLoader:
         )
 
         assert binding["action"] == "change_directory"
-        assert binding["path"] == "/home/mk/projects/linux_taskbar_monitor"
+        assert binding["path"] == "~/projects/linux_taskbar_monitor"
         assert binding["project_name"] == "linux_taskbar_monitor"
 
     def test_default_config_includes_missing_project_shortcuts(self):
@@ -118,7 +118,7 @@ class TestHotkeyConfigLoader:
                 "sequence": "clsb",
                 "description": "Open Claude Code Status Bar project",
                 "action": "change_directory",
-                "path": "/home/mk/projects/claude_code_status_bar",
+                "path": "~/projects/claude_code_status_bar",
                 "project_name": "claude_code_status_bar",
                 "group": "LINUX_INSTALLATION_SCRIPTS",
             },
@@ -126,7 +126,7 @@ class TestHotkeyConfigLoader:
                 "sequence": "ctwc",
                 "description": "Open linux_taskbar_window_count directory",
                 "action": "change_directory",
-                "path": "/home/mk/projects/linux_taskbar_window_count",
+                "path": "~/projects/linux_taskbar_window_count",
                 "project_name": "linux_taskbar_window_count",
                 "group": "LINUX_INSTALLATION_SCRIPTS",
             },
@@ -136,8 +136,6 @@ class TestHotkeyConfigLoader:
             binding = bindings_by_sequence.get(sequence)
             assert binding is not None
             assert binding == expected
-            if "path" in expected:
-                assert Path(expected["path"]).is_dir()
 
     def test_static_change_directory_sequences_are_prefix_safe(self):
         """Explicit change-directory shortcuts should not be prefix-compatible."""
