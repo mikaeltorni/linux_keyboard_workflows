@@ -70,7 +70,7 @@ pa help
 
 The installer requires ACC’s worktree lag API before changing installed state.
 It looks first in `~/.local/bin` and then under `AGENT_COMMAND_CENTER_DIR/scripts`.
-The default source checkout is `~/projects/agent_command_center`. For local
+The default source checkout is `~/projects/linux_agent_command_center`. For local
 development, run `uv sync` in this checkout.
 
 ## Run
@@ -252,7 +252,7 @@ Press the section/backtick key (`§`/`\``) followed by a sequence to type comman
 - `§par` — Restart the Linux Keyboard Workflows service.
 - `§csm` — Open the system status monitor project.
 - `§ccc` — Open the Linux Codex Claude Code setup project.
-- `§cl` — Open the Claude Code Status Bar project.
+- `§clsb` — Open the Linux Coding Agents Status Bar project.
 - `§ctwc` — Open the Linux Taskbar Window Count project.
 - `§cx` — Open the local Codex source fork.
 - `§gcl` — Clone the Git repository URL on the clipboard into `~/projects` in a new Kitty terminal on the current workspace.
@@ -262,7 +262,7 @@ Press the section/backtick key (`§`/`\``) followed by a sequence to type comman
   currently loaded by Linux Keyboard Workflows plus its branch and worktree in a
   dark, bottom-centred overlay. The status stays visible until the next `§`
   command begins or the app reloads.
-- `§cac` — Type `cd /home/mk/projects/agent_command_center` into the focused
+- `§cac` — Type `cd ~/projects/linux_agent_command_center` into the focused
   window without executing it. Directory shortcuts stay silent after typing
   their path.
 - `§w*` — Open project directories under `~/projects`; generated descriptions use `Open <name> project`.
@@ -311,7 +311,7 @@ Cancelling clears the latch, so the shutdown can be armed again afterwards.
 
 Detection reuses the same per-pane write fingerprinting the monitor already performs, so scrollback growth and CLI status chrome (elapsed-work counters, usage notices) do **not** count as output. Further safeguards: the countdown restarts from the moment you arm (already-quiet panes never trip an instant shutdown) and the command fires at most once per countdown.
 
-Timing and the commands are optional overrides in `~/.config/phrase-automation/auto-shutdown.json` (path override: `PHRASE_AUTOMATION_AUTOSHUTDOWN_CONFIG`). No config file is needed — the hotkey works out of the box:
+Timing and the commands are optional overrides in `~/.config/Linux Keyboard Workflows/auto-shutdown.json` (path override: `PHRASE_AUTOMATION_AUTOSHUTDOWN_CONFIG`). No config file is needed — the hotkey works out of the box:
 
 ```json
 {
@@ -353,7 +353,7 @@ Bindings with `"action": "api_command"` open a second, darkened-green overlay af
 
 The OpenRouter call runs on a background worker thread; the hotkey interceptor never blocks, so keyboard and pointer input stay live while the model responds. The result is applied on the interceptor loop, keeping all synthetic keystrokes input-safe.
 
-This feature is an optional component (`api_commands`). It requires an `OPENROUTER_API_KEY`, read from the environment or the repository-root `.env` (the installer copies it from `agent_command_center/.env`); the Notes project-system-prompt action reuses the same credential. Requests and results are cached for six hours keyed by prompt + model (set `OPENROUTER_API_COMMAND_CACHE_TTL=0` to disable). Model and timeout are tunable with `OPENROUTER_API_COMMAND_MODEL` and `OPENROUTER_API_COMMAND_TIMEOUT`. Generated commands are parsed from fenced `bash` blocks, raw lines, backslash continuations, and trailing comments; empty or unsafe responses produce no paste.
+This feature is an optional component (`api_commands`). It requires an `OPENROUTER_API_KEY`, read from the environment or the repository-root `.env` (the installer copies it from `linux_agent_command_center/.env`); the Notes project-system-prompt action reuses the same credential. Requests and results are cached for six hours keyed by prompt + model (set `OPENROUTER_API_COMMAND_CACHE_TTL=0` to disable). Model and timeout are tunable with `OPENROUTER_API_COMMAND_MODEL` and `OPENROUTER_API_COMMAND_TIMEOUT`. Generated commands are parsed from fenced `bash` blocks, raw lines, backslash continuations, and trailing comments; empty or unsafe responses produce no paste.
 
 ### Agent-callable note creation and editing
 
@@ -676,7 +676,7 @@ new review pass. Untracked symlinks expose only their link target, never the
 contents of an external target file. If the session is linked to a Phrase
 Automation In Progress note, the note is moved to Done only after the commit
 succeeds and after a timestamped, mode-0600 backup is written under
-`${XDG_STATE_HOME:-~/.local/state}/phrase-automation/note-backups/`. Missing
+`${XDG_STATE_HOME:-~/.local/state}/Linux Keyboard Workflows/note-backups/`. Missing
 credentials, network/model errors, invalid subjects, hooks, or Git errors fail
 closed and leave the worktree available for retry.
 
@@ -1772,7 +1772,7 @@ close only the registered tmux session and its Kitty window. Missing or changed
 ownership and already-completed notes fail without closing another session.
 The command prints `{"moved": true, "note_id": "..."}` on success, exits 1 when
 completion fails, and keeps diagnostic prints on stderr. Backups live under
-`${XDG_STATE_HOME:-~/.local/state}/phrase-automation/note-backups/`.
+`${XDG_STATE_HOME:-~/.local/state}/Linux Keyboard Workflows/note-backups/`.
 
 In the ACC taskbar, Ctrl+left-click an instance bar or its details-menu row to
 show the task and a right-click confirmation above the bar. Right-click the
@@ -1797,11 +1797,11 @@ Enabling does not immediately push a backlog: the next normal notes commit or
 sync push opportunity uses the updated setting.
 
 `PHRASE_AUTOMATION_NOTES_GIT_CONFIG` selects the settings file, defaulting to
-`~/.config/phrase-automation/notes-git.conf`. There is no separate environment
+`~/.config/Linux Keyboard Workflows/notes-git.conf`. There is no separate environment
 variable that switches auto-push on or off. For an explicit profile:
 
 ```bash
-PHRASE_AUTOMATION_NOTES_GIT_CONFIG="$HOME/.config/phrase-automation/notes-git.conf" pa ap on
+PHRASE_AUTOMATION_NOTES_GIT_CONFIG="$HOME/.config/Linux Keyboard Workflows/notes-git.conf" pa ap on
 ```
 
 Effective automatic push requires valid Git-backed notes configuration,
@@ -1826,7 +1826,7 @@ Press `§zp` in a terminal or run `pa fast-archive-partial` in the directory
 you want to back up. It uses the same timestamped 7z format and parent
 directory as `§za`. The first run backs up the entire directory. Each
 successfully created archive advances the source directory’s timestamp under
-`${XDG_CACHE_HOME:-~/.cache}/phrase-automation/zip-partial/`.
+`${XDG_CACHE_HOME:-~/.cache}/Linux Keyboard Workflows/zip-partial/`.
 
 Later runs include changed files at the source root and the full contents of
 any changed immediate subfolder. Each folder directly inside `.workspaces`
@@ -1862,7 +1862,7 @@ console entry point from the editable Linux Keyboard Workflows package. If no
 configured directory binding matches, `pa sc` exits with status 1 and explains
 which directory was not found.
 
-Use `pa env` to list every environment variable phrase automation reads,
+Use `pa env` to list every environment variable Linux Keyboard Workflows reads,
 grouped by purpose (paths and state, runtime behavior, launch environment,
 tmux service, installer, OpenRouter, and external tools):
 ```bash
@@ -1959,7 +1959,7 @@ Example hotkey configuration:
     },
     {
       "sequence": "cpa",
-      "description": "Phrase automation project",
+      "description": "Linux Keyboard Workflows project",
       "action": "change_directory",
       "path": "~/projects/linux_keyboard_workflows"
     },
@@ -1970,7 +1970,7 @@ Example hotkey configuration:
     },
     {
       "sequence": "pam",
-      "description": "Phrase automation monitor",
+      "description": "Linux Keyboard Workflows monitor",
       "action": "type_command",
       "command": "tmux attach -t phrase_automation",
       "append_enter": true
@@ -1979,7 +1979,7 @@ Example hotkey configuration:
       "sequence": "par",
       "description": "Restart Linux Keyboard Workflows service",
       "action": "type_command",
-      "command": "systemctl --user restart phrase-automation-tmux.service",
+      "command": "systemctl --user restart Linux Keyboard Workflows-tmux.service",
       "append_enter": true
     }
   ]
@@ -1999,16 +1999,16 @@ tmux attach -t phrase_automation
 # Press Ctrl-b, then d.
 
 # Restart the app and update from git when the checkout is clean.
-systemctl --user restart phrase-automation-tmux.service
+systemctl --user restart Linux Keyboard Workflows-tmux.service
 
 # Check whether the supervisor is active.
-systemctl --user status phrase-automation-tmux.service
+systemctl --user status Linux Keyboard Workflows-tmux.service
 
 # Stop the app and kill the tmux session.
-systemctl --user stop phrase-automation-tmux.service
+systemctl --user stop Linux Keyboard Workflows-tmux.service
 
 # Start it again.
-systemctl --user start phrase-automation-tmux.service
+systemctl --user start Linux Keyboard Workflows-tmux.service
 ```
 
 The `app` background pane keeps 2,000 lines in tmux and preserves all subsequent
@@ -2037,7 +2037,7 @@ lifecycle operations. Direct edits, migrations, normalization, and repairs of
 note contents still require an explicit user request; see [AGENTS.md](AGENTS.md).
 
 ```sh
-LIVE="$HOME/projects/phrase_automation"
+LIVE="$HOME/projects/linux_keyboard_workflows"
 printf -v APP_COMMAND 'PHRASE_AUTOMATION_PROJECT_DIR=%q exec bash %q' \
   "$LIVE" "$LIVE/src/phrase_automation_tmux_runner.sh"
 ~/.local/bin/tmux-background-output start --target phrase_automation:app \
@@ -2089,7 +2089,7 @@ or none, and **Enter** installs the selection. The core interceptor, `pa`
 command, input-device permission setup, and tmux service are always installed
 for any real install command; the menu controls only optional feature modules.
 The selected optional feature ids are recorded in
-`~/.config/phrase-automation/enabled_features`, and the running service uses
+`~/.config/Linux Keyboard Workflows/enabled_features`, and the running service uses
 that file to hide deselected bindings while keeping core shortcuts available.
 
 Optional components:
@@ -2126,7 +2126,7 @@ the explicit `key_logging` component below.
 > Explicitly enable it with `bash install.sh --select key_logging`, and turn it
 > off immediately after debugging with
 > `bash install.sh --uninstall key_logging`. Both commands restart
-> `phrase-automation-tmux.service` so the setting takes effect. Disabling future
+> `Linux Keyboard Workflows-tmux.service` so the setting takes effect. Disabling future
 > logging does not erase previously recorded content; remove the affected local
 > log files separately if they are no longer needed.
 

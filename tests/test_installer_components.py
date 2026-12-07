@@ -377,7 +377,7 @@ def test_core_setup_checks_acc_before_input_packages_or_services(tmp_path):
     command = ["bash", "-c", script, "_", str(tmp_path)]
     missing = subprocess.run(command, cwd=root, text=True, capture_output=True)
     assert missing.returncode == 1
-    assert "Install Agent Command Center before Phrase Automation" in missing.stderr
+    assert "Install Linux Agent Command Center before Linux Keyboard Workflows" in missing.stderr
     effects = {"migration", "permissions", "service", "flags"}
     assert effects.isdisjoint(missing.stdout.splitlines()), missing.stdout
 
