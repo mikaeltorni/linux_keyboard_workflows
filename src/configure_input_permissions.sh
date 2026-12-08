@@ -3,7 +3,8 @@ set -euo pipefail
 
 TARGET_USER="${1:-${SUDO_USER:-${USER}}}"
 UINPUT_GROUP="uinput"
-RULE_PATH="/etc/udev/rules.d/99-phrase-automation-input.rules"
+# Overridable so tests can redirect the rule file; production leaves it unset.
+RULE_PATH="${RULE_PATH:-/etc/udev/rules.d/99-phrase-automation-input.rules}"
 
 # Ensure the script is running with permission to change device access.
 require_root() {
@@ -68,8 +69,27 @@ apply_current_input_permissions() {
 }
 
 # Configure persistent and immediate permissions for phrase automation input IO.
+# INPUT_PERMISSIONS makes the step optional: unset or "on" (default) installs the
+# udev rule plus the group/setfacl changes; "off" skips all of it with a warning
+# because input interception will not work without them. Any other value is
+# rejected fail-closed: non-zero exit and nothing is changed. require_root still
+# gates first, so non-root invocations are always rejected.
 configure_input_permissions() {
   require_root
+  local setting="${INPUT_PERMISSIONS-on}"
+  setting="${setting,,}"
+  case "$setting" in
+    on)
+      ;;
+    off)
+      echo "WARNING: INPUT_PERMISSIONS=off: skipping udev input permissions for '$TARGET_USER'; input interception (reading /dev/input/event* and /dev/uinput) will NOT work." >&2
+      return 0
+      ;;
+    *)
+      echo "ERROR: INPUT_PERMISSIONS must be \"on\" or \"off\" (got \"$INPUT_PERMISSIONS\"); refusing to change input device permissions." >&2
+      return 1
+      ;;
+  esac
   configure_groups
   write_udev_rule
   reload_udev_rules
