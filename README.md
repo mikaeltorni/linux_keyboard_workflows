@@ -51,11 +51,12 @@ See the [MT Stack linked projects](https://github.com/mikaeltorni/mt_stack#linke
 
 ## Install
 
-Use [Mt_stack’s workstation profile](https://github.com/mikaeltorni/mt_stack#install-the-workstation-profile)
-to select `linux_keyboard_workflows` and resolve its ACC prerequisite. Git read access
-is required for both private repositories.
+Use the [MT Stack workstation profile](https://github.com/mikaeltorni/mt_stack#install-the-workstation-profile)
+to select `linux_keyboard_workflows` and prepare its ACC prerequisite. Both
+repositories can be cloned from GitHub without signing in.
 
-For a direct installation, run `bash install.sh --default` in the ACC checkout.
+For a direct installation, run `bash install.sh --default` in the
+[Linux Agent Command Center checkout](https://github.com/mikaeltorni/linux_agent_command_center).
 Then run these commands from the Linux Keyboard Workflows checkout.
 
 ```bash
