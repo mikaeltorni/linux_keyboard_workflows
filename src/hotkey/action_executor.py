@@ -286,16 +286,17 @@ class HotkeyActionExecutor(BaseComponent):
     def _execute_change_directory(self, binding: HotkeyBinding, ui: UInput) -> None:
         """Type a change-directory command for the requested path.
 
-        Args:
-            binding: The hotkey binding carrying the target ``path``.
-            ui: The uinput device used for synthetic keystrokes.
+        Parameters: self - action executor; binding - directory binding; ui - synthetic input device.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)}, binding={binding}, ui={ui}")
         self.log_entry(
             "hotkey_action_executor.py__execute_change_directory",
             binding_path=binding.path,
         )
         if not binding.path:
             print(f"Skipping binding '{binding.description}': Missing path.")
+            print(None)
             return
         command = f"cd {binding.path}"
         print(f"Typing command for '{binding.description}': {command}")
@@ -306,6 +307,7 @@ class HotkeyActionExecutor(BaseComponent):
             key_delay_seconds=CHANGE_DIRECTORY_KEY_DELAY_SECONDS,
             initial_delay_seconds=CHANGE_DIRECTORY_INITIAL_DELAY_SECONDS,
         )
+        print(None)
 
     def _execute_type_command(self, binding: HotkeyBinding, ui: UInput) -> None:
         """Type a configured terminal command into the active window.
