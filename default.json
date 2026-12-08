@@ -169,14 +169,6 @@
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
     {
-      "sequence": "cac",
-      "description": "Open Linux Agent Command Center project",
-      "action": "change_directory",
-      "path": "~/projects/linux_agent_command_center",
-      "project_name": "linux_agent_command_center",
-      "group": "LINUX_INSTALLATION_SCRIPTS"
-    },
-    {
       "sequence": "csm",
       "description": "Open system status monitor project",
       "action": "change_directory",
@@ -446,6 +438,13 @@
       "action": "change_directory",
       "path": "~/projects/linux_discord_rich_presence",
       "project_name": "linux_discord_rich_presence"
+    },
+    {
+      "sequence": "cac",
+      "description": "Open linux_agent_command_center directory",
+      "action": "change_directory",
+      "path": "/home/mk/projects/linux_agent_command_center",
+      "project_name": "linux_agent_command_center"
     }
   ],
   "excluded_project_paths": [
