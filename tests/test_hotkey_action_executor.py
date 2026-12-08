@@ -530,17 +530,21 @@ class TestHotkeyActionExecutorListCommands:
         assert not mock_emitter.type_text.called
 
 
-def test_cac_path_application_does_not_play_completion_sound(tmp_path):
+def test_cac_path_application_does_not_play_completion_sound(tmp_path, monkeypatch):
     """Apply the configured `cac` path without playing a completion sound.
 
-    Parameters: tmp_path - isolated project root for binding discovery.
+    Parameters: tmp_path - isolated home directory; monkeypatch - environment fixture.
     Returns: None.
     """
-    print(f"tmp_path={tmp_path}")
+    print(f"tmp_path={tmp_path}, monkeypatch={monkeypatch}")
     from src.hotkey.action_executor import HotkeyActionExecutor
     from src.hotkey.config_loader import HotkeyConfigLoader
 
-    config = HotkeyConfigLoader(projects_root=tmp_path).load()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    projects_root = tmp_path / "projects"
+    target = projects_root / "linux_agent_command_center"
+    target.mkdir(parents=True)
+    config = HotkeyConfigLoader(projects_root=projects_root).load()
     binding = next(item for item in config.bindings if item.sequence == "cac")
     sound_player = MagicMock()
     emitter = MagicMock()
@@ -557,7 +561,7 @@ def test_cac_path_application_does_not_play_completion_sound(tmp_path):
 
     emitter.type_text.assert_called_once_with(
         ui,
-        "cd /home/mk/projects/agent_command_center",
+        f"cd {target}",
         append_enter=False,
         key_delay_seconds=0.004,
         initial_delay_seconds=0.02,
