@@ -1,15 +1,12 @@
 # Linux Keyboard Workflows
 
-This repository is part of [Mt_stack](https://github.com/mikaeltorni/mt_stack), a collection of independent Linux setup projects.
+[![Last commit](https://img.shields.io/github/last-commit/mikaeltorni/linux_keyboard_workflows)](https://github.com/mikaeltorni/linux_keyboard_workflows/commits/master)
+[![Commit activity](https://img.shields.io/github/commit-activity/m/mikaeltorni/linux_keyboard_workflows)](https://github.com/mikaeltorni/linux_keyboard_workflows/graphs/commit-activity)
+[![Issues](https://img.shields.io/github/issues/mikaeltorni/linux_keyboard_workflows)](https://github.com/mikaeltorni/linux_keyboard_workflows/issues)
 
-Linux Keyboard Workflows requires Agent Command Center's worktree-lag module. The Mt_stack workstation installer uses an installed module or applies Agent Command Center before continuing with Linux Keyboard Workflows.
+Keyboard-first hotkeys, text expansion, saved commands, notes, and Git worktree review for Linux desktops.
 
-> Part of [installation_scripts](https://github.com/mikaeltorni/installation_scripts) — the master installer that orchestrates a productivity-focused Ubuntu 24.04 desktop setup (workspaces, hotkeys, window tiling, programming tools, and more). Tested on Ubuntu 24.04.4 LTS.
-
-Keyboard-first Linux workflows for hotkeys, text expansion, saved commands,
-notes and tasks, agent sessions, and worktree review. Use `§cpa` to open
-this checkout. The `pa` CLI and existing service and configuration identifiers
-remain compatible.
+[MT Stack](https://github.com/mikaeltorni/mt_stack) can prepare the required Linux Agent Command Center worktree-lag module before applying Linux Keyboard Workflows. The `pa` CLI and existing service and configuration identifiers remain compatible. Use `§cpa` to open this checkout.
 
 The default `§ctws` directory sequence opens the local
 `~/projects/linux_task_workspaces` Rust workspace-manager repository.
@@ -39,8 +36,7 @@ commands and status consumed by Notes.
   Overlay section). When the service is not installed the **R** affordance is
   hidden and every other feature is unaffected.
 
-See the full cross-repository map in
-[installation_scripts/DEPENDENCIES.md](https://github.com/mikaeltorni/installation_scripts/blob/master/DEPENDENCIES.md).
+See the [MT Stack linked projects](https://github.com/mikaeltorni/mt_stack#linked-public-projects) for the other workstation components.
 
 ## Requirements
 
@@ -2102,19 +2098,13 @@ Git updates during tmux startup are best-effort. If the configured remote host i
 
 - Add text output for specific prompt files.
 
-## Setup-chain membership
+## MT Stack membership
 
-This repository is cloned and run by the master installer
-(`installation_scripts/install.sh`). Membership and order live in
-`installation_scripts/scripts/repository_manifest.sh`; the dependency map is
-[`installation_scripts/DEPENDENCIES.md`](https://github.com/mikaeltorni/installation_scripts/blob/master/DEPENDENCIES.md).
+[MT Stack](https://github.com/mikaeltorni/mt_stack) lists this repository in its [public installer manifest](https://github.com/mikaeltorni/mt_stack/blob/master/repositories.json). You can select it from the hub or run its component installer from this checkout.
 
 ## Component selection
 
-This repository's `install.sh` participates in the shared installer
-component menu (see the [`installation_scripts`](https://github.com/mikaeltorni/installation_scripts)
-master installer). Run standalone, it offers an interactive submenu on a
-terminal; the master installer drives it non-interactively.
+Run this repository's `install.sh` directly for an interactive component menu. MT Stack also passes component selections to the same installer.
 
 ```bash
 bash install.sh                 # interactive component selection (TTY), else defaults
