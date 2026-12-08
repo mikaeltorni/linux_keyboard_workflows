@@ -11,6 +11,8 @@ Keyboard-first hotkeys, text expansion, saved commands, notes, and Git worktree 
 The default `§ctws` directory sequence opens the local
 `~/projects/linux_task_workspaces` Rust workspace-manager repository.
 
+[Install](#install) · [Hotkeys](#hotkeys) · [Installer lifecycle](#installer-lifecycle) · [MIT License](LICENSE.md)
+
 ## Repository dependencies
 
 Linux Keyboard Workflows runs from its own checkout and requires **Agent Command
@@ -51,6 +53,14 @@ See the [MT Stack linked projects](https://github.com/mikaeltorni/mt_stack#linke
 
 ## Install
 
+Clone the repository and inspect its installer components and defaults:
+
+```bash
+git clone --depth 1 https://github.com/mikaeltorni/linux_keyboard_workflows.git
+cd linux_keyboard_workflows
+bash install.sh --list-components
+```
+
 Use the [MT Stack workstation profile](https://github.com/mikaeltorni/mt_stack#install-the-workstation-profile)
 to select `linux_keyboard_workflows` and prepare its ACC prerequisite. Both
 repositories can be cloned from GitHub without signing in.
@@ -60,7 +70,6 @@ For a direct installation, run `bash install.sh --default` in the
 Then run these commands from the Linux Keyboard Workflows checkout.
 
 ```bash
-bash install.sh --list-components
 bash install.sh --default
 pa help
 ```
@@ -1361,7 +1370,7 @@ color fallback. Paused and completed goals use the regular task timer.
   note so it fires the minute *after* its coding agent's usage limit next
   resets — ideal for queueing work to start the instant a fresh window opens.
   The reset instant is read from the optional
-  [`agentic-cli-status`](../linux_taskbar_agentic_coding_cli_status_bar) taskbar
+  [`agentic-cli-status`](https://github.com/mikaeltorni/linux_taskbar_agentic_coding_cli_status_bar) taskbar
   poller, which already tracks every CLI's rate-limit windows; **R** reuses that
   data rather than probing any CLI itself. The note's launcher decides which
   window is used — `ca`→Codex, `cca`→Claude Code, `ga`→Grok, `oa`→OpenRouter —
