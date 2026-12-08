@@ -262,9 +262,9 @@ Press the section/backtick key (`§`/`\``) followed by a sequence to type comman
   currently loaded by Linux Keyboard Workflows plus its branch and worktree in a
   dark, bottom-centred overlay. The status stays visible until the next `§`
   command begins or the app reloads.
-- `§cac` — Type `cd ~/projects/linux_agent_command_center` into the focused
-  window without executing it. Directory shortcuts stay silent after typing
-  their path.
+- `§cac` — Type a `cd` command for `~/projects/linux_agent_command_center` into
+  the focused window without executing it. Directory shortcuts stay silent
+  after typing their path.
 - `§w*` — Open project directories under `~/projects`; generated descriptions use `Open <name> project`.
 Avoid configuring overlapping sequences that are prefixes of one another; each sequence should be unique without needing Enter to disambiguate.
 
@@ -1958,8 +1958,10 @@ check rather than routine maintenance.
 ### Configuration
 
 Hotkeys are defined in `default.json` at the repository root. Shipped project
-shortcuts use `~/projects`, so the shell resolves them under your own home
-directory. A custom projects layout can use its own paths in the bindings.
+shortcuts use `~/projects`. Before typing a directory command, the app expands
+`~` or `~/` to your home directory, so the shortcut can type the full path on
+layouts where typing a literal tilde requires extra modifiers. A custom projects
+layout can use its own paths in the bindings.
 To retire a
 repository from directory shortcuts, add `"excluded_project_paths": ["pxpipe"]`
 at the top level. Relative paths resolve against the projects root; absolute
