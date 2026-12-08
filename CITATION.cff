@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: If you use Linux Keyboard Workflows, please cite this repository.
+title: Linux Keyboard Workflows
+type: software
+authors:
+- given-names: Mikael
+  family-names: Törni
+repository-code: https://github.com/mikaeltorni/linux_keyboard_workflows
+license: MIT
+abstract: Keyboard-first hotkeys, text expansion, saved commands, notes, and Git worktree review for Linux desktops.
+keywords:
+- keyboard-automation
+- text-expansion
+- git-worktree
