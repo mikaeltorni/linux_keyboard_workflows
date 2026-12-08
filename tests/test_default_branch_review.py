@@ -101,28 +101,33 @@ def test_unmerged_worktree_does_not_create_remote_feature_branch(deliveries):
     print(None)
 
 
-def test_f4_offers_push_after_reviewing_the_only_delivery(deliveries):
-    """Offer the existing P action after the exact task diff has been reviewed.
+@pytest.mark.parametrize("push_key", ["KEY_ENTER", "KEY_KPENTER", "KEY_P"])
+@pytest.mark.parametrize("blocked", [False, True])
+def test_f4_offers_push_after_reviewing_the_only_delivery(deliveries, push_key, blocked):
+    """Request the reviewed push from the final F4 screen without completing the task.
 
-    Parameters: deliveries - isolated origin, default branch and worktrees.
+    Parameters: deliveries - isolated Git history; push_key - final action key;
+        blocked - whether an earlier delivery still needs review.
     Returns: None.
     """
-    print(f"deliveries={deliveries}")
+    print(f"deliveries={deliveries} push_key={push_key} blocked={blocked}")
     from unittest.mock import Mock
 
     from evdev import ecodes
 
     from tests.test_code_review_controller import _controller
 
-    primary, remote, earlier, _later, base, earlier_merge, _later_merge = deliveries
+    primary, remote, earlier, later, base, earlier_merge, later_merge = deliveries
+    target, tip = (later, later_merge) if blocked else (earlier, earlier_merge)
     # Return the default branch to the first delivery in this isolated repository.
-    _git(primary, "reset", "--hard", earlier_merge)
-    controller, overlay, _state, _repository, _cursor, completed = _controller(earlier)
+    if not blocked:
+        _git(primary, "reset", "--hard", earlier_merge)
+    controller, overlay, _state, _repository, _cursor, completed = _controller(target)
     controller.repository = GitReviewRepository()
     from src.code_review.models import ReviewSession
 
     selected = ReviewSession(
-        "earlier", "note-1", str(earlier), "Managed", "codex", 1, "Earlier task",
+        "earlier", "note-1", str(target), "Managed", "codex", 1, "Earlier task",
         source_project_path=str(primary), tmux_name="acc-earlier",
     )
     controller.session_provider = lambda: [selected]
@@ -132,12 +137,35 @@ def test_f4_offers_push_after_reviewing_the_only_delivery(deliveries):
     controller.job_coordinator.enqueue.assert_not_called()
     controller.handle_key(ecodes.KEY_RIGHT)
     controller.handle_key(ecodes.KEY_ENTER)
-    assert "P =" in overlay.last_text()
+    final_text = overlay.last_text()
     assert _git(remote, "rev-parse", "refs/heads/master") == base
-    controller.handle_key(ecodes.KEY_P)
-    controller.job_coordinator.enqueue.call_args.kwargs["work"](lambda *_: None)
-    assert _git(remote, "rev-parse", "refs/heads/master") == earlier_merge
+    controller.handle_key(ecodes.KEY_ENTER, ctrl_down=True)
+    controller.job_coordinator.enqueue.assert_not_called()
+    controller.handle_key(getattr(ecodes, push_key))
+    request = controller.job_coordinator.enqueue.call_args.kwargs
+    assert request["kind"] == "repo_push"
+    assert "Enter = push or queue" in final_text
+    assert "R = review earlier" in final_text
+    assert "C = move to Done" in final_text
+    progress = Mock()
+    request["work"](progress)
+    assert _git(remote, "rev-parse", "refs/heads/master") == (base if blocked else tip)
     assert completed == []
+    if blocked:
+        assert progress.call_args.args[1].startswith("Queued")
+        controller.handle_key(ecodes.KEY_R)
+        assert [file.path for file in controller.workspace.files] == ["earlier.txt"]
+        controller.handle_key(ecodes.KEY_RIGHT)
+        assert _git(remote, "rev-parse", "refs/heads/master") == tip
+    else:
+        controller.handle_key(ecodes.KEY_R)
+        assert "No earlier unreviewed delivery" in overlay.last_text()
+        assert "C = move to Done" in overlay.last_text()
+        controller.handle_key(ecodes.KEY_C)
+        completion = controller.job_coordinator.enqueue.call_args.kwargs
+        assert completion["kind"] == "task_complete"
+        completion["work"](lambda *_: None)
+        assert completed == ["note-1"]
     print(None)
 
 
@@ -428,7 +456,7 @@ def test_single_worktree_can_review_consecutive_deliveries_together(deliveries):
     controller.handle_key(ecodes.KEY_RIGHT)
     controller.handle_key(ecodes.KEY_RIGHT)
     controller.handle_key(ecodes.KEY_ENTER)
-    assert "P =" in overlay.last_text()
+    assert "Enter = push or queue" in overlay.last_text()
     controller.handle_key(ecodes.KEY_P)
     controller.job_coordinator.enqueue.call_args.kwargs["work"](lambda *_: None)
     assert _git(remote, "rev-parse", "refs/heads/master") == tip
@@ -487,8 +515,8 @@ def test_overlapping_deliveries_offer_committed_review_before_push(deliveries):
     controller.open_for_title("Earlier task", tmux_name="acc-earlier")
     controller.handle_key(ecodes.KEY_RIGHT)
     controller.handle_key(ecodes.KEY_ENTER)
-    assert "P = review push" in overlay.last_text()
-    controller.handle_key(ecodes.KEY_P)
+    assert "Enter = review push" in overlay.last_text()
+    controller.handle_key(ecodes.KEY_ENTER)
     assert controller._push_candidate.delivery_head == tip
     controller.handle_key(ecodes.KEY_P)
     assert _git(remote, "rev-parse", "refs/heads/master") == base
