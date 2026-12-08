@@ -1,4 +1,4 @@
-# Linux Keyboard Workflows
+# Linux Keyboard Workflows — Linux hotkeys and Git worktree review
 
 [![Last commit](https://img.shields.io/github/last-commit/mikaeltorni/linux_keyboard_workflows)](https://github.com/mikaeltorni/linux_keyboard_workflows/commits/master)
 [![Commit activity](https://img.shields.io/github/commit-activity/m/mikaeltorni/linux_keyboard_workflows)](https://github.com/mikaeltorni/linux_keyboard_workflows/graphs/commit-activity)
@@ -2319,6 +2319,33 @@ bash install.sh --select sequence_overlay
 bash install.sh --detect
 bash install.sh --uninstall sequence_overlay
 ```
+
+## Frequently asked questions
+
+### What does Linux Keyboard Workflows do?
+
+It provides keyboard shortcuts for text expansion, saved commands, notes,
+and Git worktree review. See the [hotkey reference](#hotkeys) for bindings.
+
+### What does it require before installation?
+
+It needs Linux, Python 3.13 or newer, and Agent Command Center's worktree-lag
+API. The [installation guide](#install) covers both MT Stack and direct setup.
+
+### Can I inspect the installer without applying changes?
+
+Yes. Run `bash install.sh --list-components` from the checkout to see the
+selectable features and their defaults.
+
+### Which command opens the keyboard workflows tools?
+
+After installation, run `pa help` to see the supported commands.
+Existing `pa` commands keep their name.
+
+### How do I enable or remove an optional feature?
+
+Use the IDs from the installer catalog. The [installer lifecycle guide](#installer-lifecycle)
+shows selection, reconfiguration, and uninstall commands.
 
 ## License
 
