@@ -485,6 +485,7 @@ NAMED_KEYMAP_EXPECTATIONS = [
     ("TRANSFER_COMPACT_TOGGLE_KEYCODE", "KEY_TAB", "Tab (transfer)"),
     ("ACC_COMPLETION_DISMISS_KEYCODE", "KEY_ESC", "Esc (completion alert)"),
     ("REVIEW_PUSH_KEYCODE", "KEY_P", "  P (side menu)"),
+    ("REVIEW_CLOSE_KEYCODE", "KEY_C", "C (final stack review)"),
     ("REVIEW_EARLIER_KEYCODE", "KEY_R", "R / Ctrl+Alt+↑ (stack review)"),
     ("BRAIN_DUMP_KEYCODE", "KEY_LEFT", "Alt+←"),
     ("BRAIN_DUMP_GLOBAL_KEYCODE", "KEY_LEFT", "Alt+Shift+← (global)"),

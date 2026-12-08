@@ -316,6 +316,8 @@ UNPUSHED_OVERVIEW_KEYCODE = ecodes.KEY_U
 REVIEW_PUSH_KEYCODE = ecodes.KEY_P
 # R opens the previous unreviewed delivery from the stack review.
 REVIEW_EARLIER_KEYCODE = ecodes.KEY_R
+# C explicitly closes when Enter defaults to the reviewed push.
+REVIEW_CLOSE_KEYCODE = ecodes.KEY_C
 
 # Unmodified O on the browse list merges the repository's primary branch
 # (the same "master"/main the In Progress ↓N behind-badge uses) into the

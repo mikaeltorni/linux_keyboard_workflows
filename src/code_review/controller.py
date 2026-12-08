@@ -1442,14 +1442,14 @@ class CodeReviewController:
             f"alt_down={alt_down} shift_down={shift_down}"
         )
         # hotkey.__init__ imports this controller; resolve the catalog lazily.
-        from ..hotkey.notes_keymap import REVIEW_EARLIER_KEYCODE, REVIEW_PUSH_KEYCODE
+        from ..hotkey.notes_keymap import REVIEW_CLOSE_KEYCODE, REVIEW_EARLIER_KEYCODE, REVIEW_PUSH_KEYCODE
 
         with self._lock:
             if not self.active:
                 print(False, None, None)
                 return False, None, None
             ordered_candidate = (
-                self._push_candidate if self._push_review else self._close_push_candidate
+                self._push_candidate if self._push_review else self._final_review_push_candidate()
             )
             if ordered_candidate and ordered_candidate.delivery_repo and not self.loading:
                 earlier = (
@@ -1489,15 +1489,9 @@ class CodeReviewController:
                 print(True, None, None)
                 return True, None, None
             if not self._push_review and code == REVIEW_PUSH_KEYCODE and not (ctrl_down or alt_down or shift_down):
-                if self._required_close and self._close_push_candidate is not None:
-                    if self._close_push_reviewed:
-                        self._queue_side_push(self._close_push_candidate)
-                    else:
-                        self.open_for_unpushed_project(
-                            self._close_push_candidate, on_push=self._queue_side_push,
-                            on_reviewed=self._record_delivery_review,
-                            on_close=self._completion_on_close or (lambda: None),
-                        )
+                if ordered_candidate is not None:
+                    if not self.loading and not self.accepting:
+                        self._push_from_close_confirmation(ordered_candidate)
                     print(False, None, None)
                     return False, None, None
                 if not self.loading and not self.accepting:
@@ -1536,6 +1530,14 @@ class CodeReviewController:
                 print(False, None, None)
                 return False, None, None
             if self.pending_completion is not None:
+                plain = not (ctrl_down or alt_down or shift_down)
+                if ordered_candidate is not None and code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER):
+                    if plain:
+                        self._push_from_close_confirmation(ordered_candidate)
+                    print(False, None, None)
+                    return False, None, None
+                if ordered_candidate is not None and plain and code == REVIEW_CLOSE_KEYCODE:
+                    code = ecodes.KEY_ENTER
                 result = self._handle_pending_completion_key(code)
                 print(result)
                 return result
@@ -2314,6 +2316,7 @@ class CodeReviewController:
         self._generation += 1
         generation = self._generation
         self.loading = True
+        previous_message = self.message
         self.message = "Finding earlier unreviewed delivery…"
         self._present()
         on_push = self._push_on_project or self._queue_side_push
@@ -2332,7 +2335,9 @@ class CodeReviewController:
                 if self.active and generation == self._generation:
                     self.loading = False
                     if previous is None:
-                        self.message = "No earlier unreviewed delivery on the default branch."
+                        notice = "No earlier unreviewed delivery on the default branch."
+                        self.message = previous_message.removeprefix(f"{notice}\n")
+                        self.message = f"{notice}\n{self.message}"
                         self._present()
                     else:
                         self.open_for_unpushed_project(
@@ -2515,6 +2520,37 @@ class CodeReviewController:
         print(result)
         return result
 
+    def _final_review_push_candidate(self) -> UnpushedPushCandidate | None:
+        """Get the delivery that the current final close review can submit.
+
+        Parameters: self - active review controller.
+        Returns: the pinned delivery when the push job is available.
+        """
+        print(f"self={object.__repr__(self)}")
+        result = self._close_push_candidate if (
+            self._required_close and self.pending_completion is not None
+            and self.job_coordinator is not None
+        ) else None
+        print(result)
+        return result
+
+    def _push_from_close_confirmation(self, candidate: UnpushedPushCandidate) -> None:
+        """Request the reviewed push, or open the exact committed patch first.
+
+        Parameters: self - active review controller; candidate - pinned delivery.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} candidate={candidate}")
+        if self._close_push_reviewed:
+            self._queue_side_push(candidate)
+        else:
+            self.open_for_unpushed_project(
+                candidate, on_push=self._queue_side_push,
+                on_reviewed=self._record_delivery_review,
+                on_close=self._completion_on_close or (lambda: None),
+            )
+        print(None)
+
     def _close_confirmation_text(self, session: ReviewSession) -> str:
         """Describe closing the selected session or completing its linked task.
 
@@ -2524,12 +2560,18 @@ class CodeReviewController:
         print(f"self={object.__repr__(self)} session={session}")
         name = session.task_description or session.project_name
         push_hint = self._side_push_hint()
-        if self._close_push_candidate is not None and self.job_coordinator is not None:
-            push_action = "push or queue" if self._close_push_reviewed else "review push to"
-            push_hint = f"P = {push_action} {self._close_push_candidate.display_target} · R = review earlier · "
+        candidate = self._final_review_push_candidate()
         if self._window_action != WINDOW_ACTION_COMPLETE:
             spec = WINDOW_NOTE_ACTION_SPECS[self._window_action]
             result = f"{spec.prompt.format(display=name)}\nEnter = confirm and close session · Esc = cancel"
+        elif candidate is not None:
+            push_action = "push or queue" if self._close_push_reviewed else "review push to"
+            close_action = "move to Done and close session" if session.note_id else "close session"
+            result = (
+                f"Enter = {push_action} {candidate.display_target} (P also works)\n"
+                "R = review earlier delivery\n"
+                f"C = {close_action} · Esc = cancel"
+            )
         elif session.note_id:
             result = (
                 f"Move “{name}” from In Progress to Done?\n"
