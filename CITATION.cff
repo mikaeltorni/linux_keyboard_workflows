@@ -7,8 +7,10 @@ authors:
   family-names: Törni
 repository-code: https://github.com/mikaeltorni/linux_keyboard_workflows
 license: MIT
-abstract: Keyboard-first hotkeys, text expansion, saved commands, notes, and Git worktree review for Linux desktops.
+abstract: Linux Keyboard Workflows provides keyboard shortcuts, text expansion, saved
+  commands, notes, agent session controls, and Git worktree review for Linux desktops.
 keywords:
-- keyboard-automation
-- text-expansion
 - git-worktree
+- keyboard-automation
+- session-management
+- text-expansion
