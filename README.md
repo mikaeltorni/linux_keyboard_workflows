@@ -534,9 +534,11 @@ repository.
   explicit bypass. Bypassing the review leaves Git changes in place and grants
   no publishing approval.
 - **F3** or the terminal's **REVIEW** badge opens the current worktree's committed
-  diff in the same reviewer. If a reviewed worktree has outgoing changes,
-  **P** appears in the F4 close confirmation as well. If the integrated patch
-  differs from the close review, **P** opens the exact committed patch first.
+  diff in the same reviewer. When the final F4 screen offers a push,
+  **Enter** is the default and **P** is a shortcut for the same action.
+  **R** reviews the preceding delivery. **C** closes the session and moves
+  its linked task to Done. If the integrated patch differs from the close
+  review, **Enter** or **P** opens that exact committed patch for review first.
 - **P** or **Enter** in the committed review requests a push to the repository's
   default branch, typically `master` or `main`. If an earlier integration
   still needs review, or if the reviewed worktree has yet to merge, the request
