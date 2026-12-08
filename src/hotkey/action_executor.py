@@ -1,6 +1,7 @@
 """Perform configured actions for hotkey bindings."""
 
 import os
+import shlex
 import subprocess
 import threading
 from pathlib import Path
@@ -284,7 +285,7 @@ class HotkeyActionExecutor(BaseComponent):
         print(None)
 
     def _execute_change_directory(self, binding: HotkeyBinding, ui: UInput) -> None:
-        """Type a change-directory command for the requested path.
+        """Type a change-directory command with the current user's home expanded.
 
         Parameters: self - action executor; binding - directory binding; ui - synthetic input device.
         Returns: None.
@@ -298,7 +299,11 @@ class HotkeyActionExecutor(BaseComponent):
             print(f"Skipping binding '{binding.description}': Missing path.")
             print(None)
             return
-        command = f"cd {binding.path}"
+        path = binding.path
+        if path == "~" or path.startswith("~/"):
+            # Nordic layouts cannot reliably emit a literal tilde with Shift.
+            path = shlex.quote(os.path.expanduser(path))
+        command = f"cd {path}"
         print(f"Typing command for '{binding.description}': {command}")
         self.emitter.type_text(
             ui,
