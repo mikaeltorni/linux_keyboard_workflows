@@ -430,8 +430,13 @@ Git scanning, Cursor, OpenRouter,
 staging, and committing all run on background workers; none can block the single
 grabbed-input event loop.
 
-When review is opened for a specific In Progress task, its scope is the live
-session worktree or worktrees linked to that task's note. The diff shows one
+For a tracked ACC session, **F3** reviews committed changes in the linked
+checkouts recorded as edited by that exact session. **F4** and the Notes finish
+action use the same list, including edits in several repositories. With no
+recorded edits, **F3** reports that there is nothing to open and **F4** offers
+to close without a Git review. A branch push review waits if the proposed range
+would include inherited commits outside the task's own history. For other In
+Progress tasks, review uses the worktrees linked to the task's note. The diff shows one
 worktree at a time; switching worktrees stays within that task's set, even when
 the repository has other linked checkouts. The **Review worktrees N/M** header
 lists every worktree in scope and marks the active one with **▶**. Long lists
@@ -465,8 +470,8 @@ are excluded.
 
 **F4** also finds directly launched ACC terminals after their agent turn has
 finished, as long as the exact registered tmux session remains live. The focused
-window selects its own task and checkout, including worktrees in a different
-repository from the launch directory. These sessions need no linked note for
+window selects its own task and its recorded edited worktrees, including those
+in a different repository from the launch directory. These sessions need no linked note for
 review; idle sessions linked to notes still require that note to be In Progress.
 A trailing terminal count such as **·2** does not change the task identity. When
 an older launch omitted its note link, the monitor can recover one current note
