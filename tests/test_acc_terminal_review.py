@@ -142,6 +142,21 @@ def test_review_pins_commit_and_pushes_from_open_linked_checkout(tmp_path):
     _git(source, "merge", "--no-ff", "task")
     delivered, = build_session_review_candidates((linked, source))
     assert (delivered.repo_path, delivered.branch_name) == (str(source), "main")
+
+    second = tmp_path / "second"
+    _git(source, "worktree", "add", "-b", "second", str(second))
+    (second / "second.txt").write_text("only the second task changed this file\n")
+    _git(second, "add", "second.txt")
+    _git(second, "commit", "-m", "add second task file")
+    assert build_session_review_candidates((second,), exact_checkout=True) == ()
+
+    _git(source, "push", "origin", "main")
+    isolated, = build_session_review_candidates((second,), exact_checkout=True)
+    workspace = GitReviewRepository().load_unpushed_workspace(
+        isolated.repo_path, branch=isolated.branch_name,
+        base_ref=isolated.review_base, head_ref=isolated.review_head,
+    )
+    assert [file.path for file in workspace.files] == ["second.txt"]
     print(None)
 
 
