@@ -265,6 +265,7 @@ class CodeReviewController:
     """Drive session/worktree/file review and asynchronous acceptance."""
 
     queued_review_hint = None
+    _push_closes_task = False
     _accepted_worktrees: set[str] | None = None
 
     _required_close = False
@@ -694,30 +695,22 @@ class CodeReviewController:
         on_push: Callable[[UnpushedPushCandidate], object],
         on_reviewed: Callable[[UnpushedPushCandidate], object],
         on_close: Callable[[], object],
+        closes_task: bool = False,
     ) -> RouteDecision:
-        """Open the shared diff reviewer for one committed push candidate.
+        """Open the exact committed patch on the shared review worker.
 
-        The candidate's base-to-branch range is loaded on the review worker.
-        Enter asks the notes push flow to queue this branch. Left/Esc/Backspace
-        closes the diff and invokes ``on_close`` so the caller can restore its
-        candidate menu. Each action can push only this candidate.
-        No Git push runs in this controller or on the grabbed input thread.
-
-        Args:
-            candidate: Repository selected in the push-review menu.
-            on_push: Nonblocking callback for the selected candidate.
-            on_reviewed: Callback recording that every file in this candidate
-                reached the review boundary.
-            on_close: Callback used to restore the caller's menu after exit.
-
-        Returns:
-            A route decision swallowing the opening key.
+        Parameters: self - review controller; candidate - pinned push range;
+            on_push - callback for the approved target; on_reviewed - callback for the reviewed range;
+            on_close - restore the caller on exit; closes_task - submitting also closes the initiating CLI.
+        Returns: the key routing decision after scheduling the review.
         """
+        print(f"self={object.__repr__(self)} candidate={candidate} on_push={on_push} on_reviewed={on_reviewed} on_close={on_close} closes_task={closes_task}")
         with self._lock:
             self._cancel_vibe_result_timer()
             self.preparing_open = False
             self._open_request = None
             self._push_review = True
+            self._push_closes_task = closes_task
             self._push_candidate = candidate
             self._push_on_project = on_push
             self._push_on_reviewed = on_reviewed
@@ -763,6 +756,7 @@ class CodeReviewController:
             branch=candidate.branch_name or "",
             commits=candidate.count,
         )
+        print(False, None, None)
         return False, None, None
 
     def open_for_title(self, title: str, *, tmux_name: str = "") -> RouteDecision:
@@ -1549,7 +1543,7 @@ class CodeReviewController:
                 plain = not (ctrl_down or alt_down or shift_down)
                 if ordered_candidate is not None and code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER):
                     if plain:
-                        self._push_from_close_confirmation(ordered_candidate)
+                        self._push_from_close_confirmation(ordered_candidate, close_after=True)
                     print(False, None, None)
                     return False, None, None
                 if ordered_candidate is not None and plain and code == REVIEW_CLOSE_KEYCODE:
@@ -2332,13 +2326,16 @@ class CodeReviewController:
         self._submit(enqueue, name="phrase-automation-side-push-enqueue")
         print(None)
 
-    def _open_close_side_review(self, candidate: UnpushedPushCandidate) -> None:
+    def _open_close_side_review(
+        self, candidate: UnpushedPushCandidate, *, close_after: bool = False,
+    ) -> None:
         """Review one delivery and resume the original close prompt on exit.
 
-        Parameters: self - review controller; candidate - pinned delivery to review.
+        Parameters: self - review controller; candidate - pinned delivery to review;
+            close_after - complete the original task after approving this patch.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} candidate={candidate}")
+        print(f"self={object.__repr__(self)} candidate={candidate} close_after={close_after}")
         resume = self._push_on_close if self._push_review else None
         pending = self.pending_completion if self._required_close else None
         if pending is not None:
@@ -2384,14 +2381,22 @@ class CodeReviewController:
             Returns: None.
             """
             print(f"reviewed={reviewed}")
-            self._queue_side_push(reviewed)
-            if resume is not None:
-                resume()
+            if close_after and pending is not None:
+                with self._lock:
+                    self._queue_note_completion(
+                        [session.note_id], session.task_description or session.project_name,
+                        tmux_name=session.tmux_name, push_candidate=reviewed,
+                    )
+            else:
+                self._queue_side_push(reviewed)
+                if resume is not None:
+                    resume()
             print(None)
 
         self.open_for_unpushed_project(
             candidate, on_push=push_and_resume,
             on_reviewed=self._record_delivery_review, on_close=resume or (lambda: None),
+            closes_task=close_after and pending is not None,
         )
         print(None)
 
@@ -2710,17 +2715,26 @@ class CodeReviewController:
         print(result)
         return result
 
-    def _push_from_close_confirmation(self, candidate: UnpushedPushCandidate) -> None:
-        """Request the reviewed push, or open the exact committed patch first.
+    def _push_from_close_confirmation(
+        self, candidate: UnpushedPushCandidate, *, close_after: bool = False,
+    ) -> None:
+        """Submit a reviewed delivery or show the exact patch for approval.
 
-        Parameters: self - active review controller; candidate - pinned delivery.
+        Parameters: self - active review controller; candidate - pinned delivery;
+            close_after - complete the original task when the request is saved.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} candidate={candidate}")
-        if self._close_push_reviewed:
-            self._queue_side_push(candidate)
+        print(f"self={object.__repr__(self)} candidate={candidate} close_after={close_after}")
+        if not self._close_push_reviewed:
+            self._open_close_side_review(candidate, close_after=close_after)
+        elif close_after:
+            session = self.sessions[self.session_index]
+            self._queue_note_completion(
+                [session.note_id], session.task_description or session.project_name,
+                tmux_name=session.tmux_name, push_candidate=candidate,
+            )
         else:
-            self._open_close_side_review(candidate)
+            self._queue_side_push(candidate)
         print(None)
 
     def _close_confirmation_text(self, session: ReviewSession) -> str:
@@ -2740,7 +2754,7 @@ class CodeReviewController:
             push_action = "push or queue" if self._close_push_reviewed else "review push to"
             close_action = "move to Done and close session" if session.note_id else "close session"
             result = (
-                f"Enter = {push_action} {candidate.display_target} (P also works)\n"
+                f"Enter = {push_action} {candidate.display_target} and close · P = push only\n"
                 f"C = {close_action} · Esc = cancel"
             )
         elif session.note_id:
@@ -2839,7 +2853,10 @@ class CodeReviewController:
         print(False, None, None)
         return False, None, None
 
-    def _queue_note_completion(self, note_ids: list[str], display: str, *, tmux_name: str = "") -> RouteDecision:
+    def _queue_note_completion(
+        self, note_ids: list[str], display: str, *, tmux_name: str = "",
+        push_candidate: UnpushedPushCandidate | None = None,
+    ) -> RouteDecision:
         """Release review input and enqueue confirmed notes in the shared panel.
 
         Called with the controller lock held. Enqueue/panel I/O runs on a
@@ -2847,18 +2864,20 @@ class CodeReviewController:
         later review. Duplicate confirmations share the existing in-flight job.
 
         Parameters: self - review controller; note_ids - confirmed notes;
-            display - job label; tmux_name - captured reviewed terminal, if known.
+            display - job label; tmux_name - captured reviewed terminal, if known;
+            push_candidate - optional approved delivery to persist before closing.
         Returns: key routing decision after scheduling completion.
         """
-        print(f"self={object.__repr__(self)} note_ids={note_ids} display={display} tmux_name={tmux_name}")
+        print(f"self={object.__repr__(self)} note_ids={note_ids} display={display} tmux_name={tmux_name} push_candidate={push_candidate}")
         coordinator = self.job_coordinator
         assert coordinator is not None
-        pending = [note_id for note_id in dict.fromkeys(note_ids) if note_id not in self._completion_jobs]
-        self._completion_jobs.update(pending)
+        pending = [note_id for note_id in dict.fromkeys(note_ids) if (note_id or tmux_name) not in self._completion_jobs]
+        self._completion_jobs.update(note_id or tmux_name for note_id in pending)
         self.pending_completion = None
         self.pending_vibe_complete = None
         self.accepting = False
-        self.close()
+        if self.active:
+            self.close()
 
         def enqueue() -> None:
             """Enqueue each confirmed note without waiting on the input thread.
@@ -2876,21 +2895,29 @@ class CodeReviewController:
                     """
                     print(f"progress={progress} target={target}")
                     try:
-                        progress(10, "Backing up notes and moving task to Done…")
-                        if not self._apply_confirmed_note(WINDOW_ACTION_COMPLETE, target, tmux_name):
-                            raise RuntimeError("Task is no longer in In Progress")
-                        progress(100, "Moved to Done")
-                        self._log("completion_job_done", note_id=target)
+                        waiting = request_review_push(push_candidate, publish=False) if push_candidate else ""
+                        if target:
+                            progress(10, "Backing up notes and moving task to Done…")
+                            if not self._apply_confirmed_note(WINDOW_ACTION_COMPLETE, target, tmux_name):
+                                raise RuntimeError("Task is no longer in In Progress")
+                        elif not self.close_session(tmux_name):
+                            raise RuntimeError("The reviewed session could not be closed")
+                        self._log("completion_job_done", note_id=target, tmux_name=tmux_name)
+                        if waiting.startswith("Queued") and push_candidate is not None:
+                            primary = push_candidate.delivery_repo
+                            if not advance_review_push_queue(primary):
+                                self.refresh_queued_review_hint(primary, waiting=waiting)
+                        progress(100, "Moved to Done" if target else "Session closed")
                     finally:
                         with self._lock:
-                            self._completion_jobs.discard(target)
+                            self._completion_jobs.discard(target or tmux_name)
                     print(None)
 
                 try:
                     coordinator.enqueue(kind=KIND_TASK_COMPLETE, label=display, work=work)
                 except Exception as error:
                     with self._lock:
-                        self._completion_jobs.discard(note_id)
+                        self._completion_jobs.discard(note_id or tmux_name)
                     self._log("completion_enqueue_failed", note_id=note_id, error=str(error), level="warn")
             print(None)
 
@@ -3407,11 +3434,12 @@ class CodeReviewController:
             if self._review_notice:
                 lines.append(self._review_notice)
             if ready:
-                lines.append(
-                    "✓ reviewed · P / Enter = push or queue · Esc-close"
-                    if candidate.delivery_repo else
-                    "✓ all files reviewed · Enter push this branch · ← menu"
-                )
+                if self._push_closes_task:
+                    lines.append("✓ reviewed · P / Enter = push or queue and close task · Esc = cancel")
+                elif candidate.delivery_repo:
+                    lines.append("✓ reviewed · P / Enter = push or queue · Esc-close")
+                else:
+                    lines.append("✓ all files reviewed · Enter push this branch · ← menu")
             else:
                 lines.extend([
                     "↑/↓ lines (hold) · Ctrl+↑/↓ ×10 · PgUp/PgDn pages · Shift+PgUp/PgDn hunks · Alt+←/→ files",
