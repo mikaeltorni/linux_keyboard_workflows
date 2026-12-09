@@ -559,10 +559,17 @@ repository.
   checkout. Reviewing the earlier delivery can release a queued push without
   another push request.
 
+When a push queues, a corner hint appears for ten seconds. It shows the next
+unreviewed delivery, starting with the oldest blocker. **Esc** dismisses the
+hint without changing the queue or taking over the focused app. **F5** focuses
+the matching ACC terminal when available and opens the exact review. If the
+terminal is gone, F5 still opens the committed diff. Outside an actionable hint,
+F5 keeps its usual behavior.
+
 For example, review and queue a newer worktree with **F3**, **Right** through
-each file, then **P**. Reopen its review and press **R** to inspect the preceding
-delivery. The queue checks the original default-branch target again when the
-earlier review completes. A later unreviewed merge stays local.
+each file, then **P**. Use **F5** on the hint to review the next blocker. A new
+hint appears after each completed review while more blockers remain. Once the
+ordered reviews are complete, the queue pushes the approved delivery automatically.
 
 Use **F5**, then **Enter**, to copy the focused ACC terminal's **F6 handoff
 prompt** for pasting into Cursor. The shared ACC transfer builder captures the
