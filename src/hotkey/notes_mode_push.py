@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from ..agent_monitor.published_status import read_published_snapshot, snapshot_is_fresh
+from ..agent_monitor.published_status import edited_worktrees, read_published_snapshot, snapshot_is_fresh
 from ..notes.default_branch_review import record_default_review
 from ..notes.default_review_queue import advance_review_push_queue, request_review_push
 from ..notes.job_queue import KIND_REPO_PUSH, KIND_REPO_SCAN
@@ -71,15 +71,14 @@ class NotesPushMixin:
                 and outline_id == (row.get("note_id") or row["tmux_name"])
             ] if snapshot_is_fresh(snapshot) else []
             if len(matches) == 1:
-                row = matches[0]
-                current = row.get("worktree_path")
-                if current:
-                    paths = (current,)
-                else:
-                    # Older publishers sent only project_path and a history list.
-                    tracked = row.get("review_worktrees")
-                    paths = tuple(tracked) if isinstance(tracked, list) and tracked else (row.get("project_path"),)
-                candidates = build_session_review_candidates(paths, runner=self._unpushed_push_runner)
+                paths = edited_worktrees(matches[0])
+                if not paths:
+                    self._notify_unpushed_push("No edited worktrees recorded for this session.")
+                    print(None)
+                    return
+                candidates = build_session_review_candidates(
+                    paths, runner=self._unpushed_push_runner, exact_checkout=True,
+                )
                 eligible = tuple(
                     item for item in candidates
                     if getattr(item, "delivery_repo", "") or not self._acc_candidate_is_vibe(item)

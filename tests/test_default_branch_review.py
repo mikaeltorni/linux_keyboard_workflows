@@ -389,7 +389,7 @@ def test_terminal_review_keys_queue_and_publish_after_preceding_review(deliverie
     primary, remote, earlier, later, base, _earlier_merge, later_merge = deliveries
     monkeypatch.setattr(notes_mode_push, "read_published_snapshot", lambda: {
         "entries": [{"tmux_name": "acc-later", "worktree_path": str(later),
-                     "project_path": str(primary), "review_worktrees": [str(earlier), str(later)]}],
+                     "project_path": str(primary), "review_worktrees": [str(later)]}],
     })
     monkeypatch.setattr(notes_mode_push, "snapshot_is_fresh", lambda _: True)
     controller, overlay, _state, _repository, _cursor, _completed = _controller(later)

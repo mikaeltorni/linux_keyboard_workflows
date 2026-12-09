@@ -265,6 +265,7 @@ class CodeReviewController:
     """Drive session/worktree/file review and asynchronous acceptance."""
 
     queued_review_hint = None
+    _accepted_worktrees: set[str] | None = None
 
     _required_close = False
     apply_reviewed_note: Callable[[str, str, str], object] | None = None
@@ -552,7 +553,13 @@ class CodeReviewController:
         print(f"self={object.__repr__(self)} force={force}")
         vibe_names = self._read_vibe_project_names()
         result = partial(
-            self._show_global_review, all_sessions=list(self.session_provider()),
+            self._show_global_review,
+            all_sessions=[
+                replace(session, project_path=path)
+                for session in self.session_provider()
+                for path in (session.review_worktrees if session.review_worktrees is not None
+                             else (session.project_path,))
+            ],
             vibe_names=vibe_names, force=force,
         )
         print(result)
@@ -663,7 +670,8 @@ class CodeReviewController:
             for session in list(self.session_provider())
             if session.note_id == note_id
         ]
-        required = any(_session_requires_stack_review(session) for session in sessions)
+        required = any(session.review_worktrees is not None or _session_requires_stack_review(session)
+                       for session in sessions)
         result = partial(
             self._open_scoped,
             sessions=[] if required and len(sessions) != 1 else sessions,
@@ -792,7 +800,8 @@ class CodeReviewController:
             )
         self._log("focused_target_resolved", title=compact,
                   tokens=[s.token for s in sessions], note_ids=[s.note_id for s in sessions])
-        if any(_session_requires_stack_review(session) for session in sessions):
+        if any(session.review_worktrees is not None or _session_requires_stack_review(session)
+                       for session in sessions):
             result = partial(
                 self._open_scoped, sessions=sessions if len(sessions) == 1 else [],
                 origin="kitty_title", empty_message="Select one exact ACC session to review and close.",
@@ -931,7 +940,8 @@ class CodeReviewController:
         Returns: an operation that opens review or the ordinary confirmation.
         """
         print(f"self={object.__repr__(self)} sessions={sessions} title={title} note_ids={note_ids} action={action} tmux_name={tmux_name}")
-        if any(_session_requires_stack_review(session) for session in sessions):
+        if any(session.review_worktrees is not None or _session_requires_stack_review(session)
+                       for session in sessions):
             result = partial(
                 self._open_scoped, sessions=sessions if len(sessions) == 1 else [],
                 origin="kitty_title", empty_message="Select one exact ACC session to review and close.",
@@ -1302,7 +1312,13 @@ class CodeReviewController:
             self._required_close = required_close
             self._window_action = window_action
             self._close_push_candidate = None
-            self.sessions = list(sessions)
+            self._accepted_worktrees = set()
+            self.workspace = None
+            self.sessions = [
+                replace(session, project_path=session.review_worktrees[0])
+                if session.review_worktrees else session
+                for session in sessions
+            ]
             self._included_vibe = bool(
                 self.sessions
                 and _classify_vibe(self.sessions, self.vibe_project_names)[0]
@@ -1325,9 +1341,17 @@ class CodeReviewController:
             self.message = (
                 "Loading complete task diff…" if self.sessions else empty_message
             )
-            self._present(reopen=True)
-            if self.sessions:
-                self._queue_initial_load()
+            if len(self.sessions) == 1 and self.sessions[0].review_worktrees == ():
+                session = self.sessions[0]
+                self.loading = False
+                self._completion_without_review = True
+                self.pending_completion = (session.note_id, "", "", "No edited worktrees")
+                self.message = f"No edited worktrees recorded for this session.\n{self._close_confirmation_text(session)}"
+                self._present(reopen=True)
+            else:
+                self._present(reopen=True)
+                if self.sessions:
+                    self._queue_initial_load()
             self.preparing_open = False
         self._log("open_scoped", origin=origin, sessions=len(self.sessions))
         print(result)
@@ -1874,13 +1898,20 @@ class CodeReviewController:
     def _task_review_worktrees(
         self, workspace: ReviewWorkspace
     ) -> tuple[WorktreeInfo, ...]:
-        """Return only worktrees represented by this task's review sessions.
+        """Limit completion navigation to checkouts belonging to the selected tasks.
 
-        Completion reviews may have several live sessions attached to one
-        note. The repository reports every linked checkout, so intersect that
-        list with the scoped sessions and retain their order. Session paths
-        that are nested inside a checkout resolve to its registered root.
+        Parameters: self - review controller; workspace - currently loaded checkout and its siblings.
+        Returns: exact task worktrees for the navigation bar.
         """
+        print(f"self={object.__repr__(self)} workspace.root={workspace.root}")
+        if self.sessions and self.sessions[self.session_index].review_worktrees:
+            paths = self.sessions[self.session_index].review_worktrees
+            result = tuple(
+                WorktreeInfo(Path(path), workspace.branch if Path(path) == workspace.root else Path(path).name)
+                for path in paths
+            )
+            print(result)
+            return result
         registered = {
             item.path.resolve(): item
             for item in workspace.worktrees
@@ -1906,9 +1937,9 @@ class CodeReviewController:
                 registered.get(worktree_path)
                 or WorktreeInfo(worktree_path, worktree_path.name or str(worktree_path))
             )
-        if task_worktrees:
-            return tuple(task_worktrees)
-        return (WorktreeInfo(workspace.root, workspace.branch),)
+        result = tuple(task_worktrees) or (WorktreeInfo(workspace.root, workspace.branch),)
+        print(result)
+        return result
 
     def _apply_load_error(self, generation: int, error: Exception) -> None:
         """Report a load failure and retain the explicit skip gate for stack sessions.
@@ -2121,7 +2152,7 @@ class CodeReviewController:
                 )
                 print(None)
                 return
-            if session.note_id:
+            if session.note_id and session.review_worktrees is None:
                 if self.job_coordinator is not None:
                     with self._lock:
                         self._queue_note_completion(
@@ -2137,7 +2168,7 @@ class CodeReviewController:
             self._apply_accept_success(
                 commit,
                 subject,
-                linked_note=bool(session.note_id),
+                linked_note=bool(session.note_id and session.review_worktrees is None),
                 note_completed=note_completed,
                 note_error=note_error,
             )
@@ -2390,14 +2421,6 @@ class CodeReviewController:
         hint = self.queued_review_hint
         if hint is not None:
             candidate = next_queued_review(primary, runner=runner)
-            if candidate is None and published:
-                from ..notes.stack_review_policy import stack_review_projects
-
-                for path in sorted(stack_review_projects()):
-                    if str(path) != primary and (path / ".git").exists():
-                        candidate = next_queued_review(str(path), runner=runner)
-                        if candidate is not None:
-                            break
             if candidate is not None:
                 summary = candidate.commits[0].subject if candidate.commits else candidate.branch_name
                 hint.show(
@@ -2559,6 +2582,32 @@ class CodeReviewController:
             self._present()
         self._log("review_refreshed", worktree=str(root), files=len(workspace.files))
 
+    def _continue_scoped_worktree_review(self, session: ReviewSession) -> bool:
+        """Load the next edited checkout before offering to close a multi-repo session.
+
+        Parameters: self - review controller; session - selected tracked session.
+        Returns: whether another checkout review was opened.
+        """
+        print(f"self={object.__repr__(self)} session={session}")
+        if not session.review_worktrees or self.workspace is None or self._accepted_worktrees is None:
+            print(False)
+            return False
+        self._accepted_worktrees.add(str(self.workspace.root))
+        next_path = next((path for path in session.review_worktrees if path not in self._accepted_worktrees), "")
+        if not next_path:
+            print(False)
+            return False
+        self.sessions[self.session_index] = replace(session, project_path=next_path)
+        self.reviewed_files.clear()
+        self.visited_pages.clear()
+        self.loading = True
+        self.workspace = None
+        self.message = f"Loading next edited worktree: {next_path}"
+        self._present()
+        self._queue_initial_load()
+        print(True)
+        return True
+
     def _apply_accept_pending(
         self,
         session: ReviewSession,
@@ -2584,6 +2633,9 @@ class CodeReviewController:
                 print(None)
                 return
             self.accepting = False
+            if self._continue_scoped_worktree_review(session):
+                print(None)
+                return
             self._close_push_candidate = push_candidate
             self._close_push_reviewed = push_reviewed
             # Preserve a manually selected sibling checkout after clearing the
