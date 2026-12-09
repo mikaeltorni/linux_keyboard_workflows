@@ -18,7 +18,7 @@ def test_acc_review_opens_committed_checkout(monkeypatch):
     checkout = "/tmp/review-project"
     candidate = SimpleNamespace(repo_path=checkout, project_name="review-project")
     monkeypatch.setattr(module, "read_published_snapshot", lambda: {
-        "entries": [{"tmux_name": "acc-current", "project_path": checkout},
+        "entries": [{"tmux_name": "acc-current", "project_path": checkout, "review_worktrees": [checkout]},
                     {"tmux_name": "acc-other", "project_path": "/tmp/unrelated"}],
     }, raising=False)
     monkeypatch.setattr(module, "snapshot_is_fresh", lambda snapshot: True, raising=False)
@@ -145,8 +145,8 @@ def test_review_pins_commit_and_pushes_from_open_linked_checkout(tmp_path):
     print(None)
 
 
-def test_acc_review_prefers_current_worktree_over_transcript_history(monkeypatch):
-    """Use only the current checkout when ACC publishes several historical paths.
+def test_acc_review_prefers_owned_checkouts_over_current_worktree(monkeypatch):
+    """Use all recorded edited worktrees and ignore the current checkout hint.
 
     Parameters: monkeypatch - pytest isolation for ACC and Git reads.
     Returns: None.
@@ -158,7 +158,7 @@ def test_acc_review_prefers_current_worktree_over_transcript_history(monkeypatch
     candidate = SimpleNamespace(repo_path=checkout, delivery_repo="/tmp/launch")
     monkeypatch.setattr(module, "read_published_snapshot", lambda: {
         "entries": [{"tmux_name": "acc-current", "project_path": "/tmp/launch",
-                     "worktree_path": checkout, "review_worktrees": ["/tmp/historical", checkout]}],
+                     "worktree_path": "/tmp/read-only", "review_worktrees": [checkout, "/tmp/second-repo"]}],
     })
     monkeypatch.setattr(module, "snapshot_is_fresh", lambda _: True)
     build_plan = Mock(return_value=(candidate,))
@@ -170,6 +170,34 @@ def test_acc_review_prefers_current_worktree_over_transcript_history(monkeypatch
     controller._unpushed_push_runner = Mock()
     controller._acc_candidate_is_vibe = Mock(return_value=True)
     controller.open_acc_session_review("acc-current")
-    assert build_plan.call_args.args[0] == (checkout,)
+    assert build_plan.call_args.args[0] == (checkout, "/tmp/second-repo")
     assert controller.review_controller.open_for_unpushed_project.call_args.args == (candidate,)
+    print(None)
+
+
+def test_acc_review_ignores_launch_checkout_without_recorded_edits(monkeypatch):
+    """Treat an empty edit list as having no Git review target.
+
+    Parameters: monkeypatch - isolate ACC snapshot and Git reads.
+    Returns: None.
+    """
+    print(f"monkeypatch={monkeypatch}")
+    from src.hotkey import notes_mode_push as module
+
+    monkeypatch.setattr(module, "read_published_snapshot", lambda: {
+        "entries": [{"tmux_name": "acc-idle", "project_path": "/tmp/shared",
+                     "worktree_path": "/tmp/other-agent", "review_worktrees": []}],
+    })
+    monkeypatch.setattr(module, "snapshot_is_fresh", lambda _: True)
+    build_plan = Mock(return_value=())
+    monkeypatch.setattr(module, "build_session_review_candidates", build_plan)
+    controller = NotesPushMixin()
+    controller.active = False
+    controller.review_controller = Mock(active=False)
+    controller._unpushed_push_thread_runner = lambda work: work()
+    controller._unpushed_push_runner = Mock()
+    controller._notify_unpushed_push = Mock()
+    controller.open_acc_session_review("acc-idle")
+    build_plan.assert_not_called()
+    controller.review_controller.open_for_unpushed_project.assert_not_called()
     print(None)

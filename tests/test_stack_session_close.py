@@ -255,3 +255,38 @@ def test_stack_scope_resolves_renamed_checkout_by_manifest_origin(tmp_path, monk
     assert stack_review_projects()[installed] == "main"
     assert not stack_review_required(other)
     print(None)
+
+
+@pytest.mark.parametrize("with_edits", [False, True])
+def test_f4_reviews_only_recorded_worktrees_across_repositories(tmp_path, with_edits):
+    """Close a no-edit session without Git or require each edited checkout first.
+
+    Parameters: tmp_path - isolated review paths; with_edits - whether two checkouts were edited.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} with_edits={with_edits}")
+    from tests.test_code_review_controller import _workspace
+
+    controller, overlay, _state, repository, _cursor, completed = _controller(tmp_path)
+    session = controller.session_provider()[0]
+    paths = (tmp_path / "first", tmp_path / "second")
+    repository.completion_workspaces = {path: _workspace(path) for path in paths}
+    controller.session_provider = lambda: [
+        replace(session, tmux_name="acc-selected",
+                review_worktrees=tuple(map(str, paths)) if with_edits else ())
+    ]
+    controller.open_for_title("Demo", tmux_name="acc-selected")
+    if with_edits:
+        assert repository.completion_loads == [paths[0]]
+        for path in paths:
+            assert controller.workspace.root == path
+            controller.handle_key(ecodes.KEY_RIGHT)
+            controller.handle_key(ecodes.KEY_RIGHT)
+            controller.handle_key(ecodes.KEY_ENTER)
+            assert completed == []
+    else:
+        assert repository.completion_loads == []
+        assert "No edited worktrees" in overlay.last_text()
+    controller.handle_key(ecodes.KEY_ENTER)
+    assert completed == ["note-1"]
+    print(None)

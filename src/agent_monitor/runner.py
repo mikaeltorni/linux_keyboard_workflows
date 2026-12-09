@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -32,7 +34,10 @@ from .model_probe import (
     session_kind_from_tmux_name,
 )
 from .phase_memory import PhaseMemory
-from .published_status import load_published_note_statuses, merge_published_statuses
+from .published_status import (
+    edited_worktrees, load_published_note_statuses, merge_published_statuses,
+    published_snapshot_path, read_published_snapshot, snapshot_is_fresh,
+)
 from .stale_pane import live_text_box_draft_text
 from .status import AgentRunStatus
 from .status_prefix import format_agent_status_prefix
@@ -412,6 +417,12 @@ class AgentMonitorRunner(BaseComponent):
             tmux_titles=tmux_titles,
             note_session_ids=note_session_ids,
         )
+        snapshot = read_published_snapshot(published_snapshot_path(self._state_dir))
+        scopes = self._review_worktree_scopes(snapshot)
+        review_sessions = [
+            replace(session, review_worktrees=scopes.get(session.tmux_name, ()))
+            for session in review_sessions
+        ]
         with self._lock:
             self._review_sessions = review_sessions
         ingest_attention_from_notify_logs(
@@ -471,6 +482,27 @@ class AgentMonitorRunner(BaseComponent):
             self._on_change()
         print(mapped)
         return mapped
+
+    @staticmethod
+    def _review_worktree_scopes(snapshot: dict) -> dict[str, tuple[str, ...]]:
+        """Index current edit scope only by exact tmux session identity.
+
+        Parameters: snapshot - published ACC status.
+        Returns: edited checkout paths for each unique live terminal.
+        """
+        print(f"snapshot={object.__repr__(snapshot)}")
+        scopes = {}
+        duplicates = set()
+        if snapshot_is_fresh(snapshot):
+            for row in snapshot.get("entries", ()):
+                name = row.get("tmux_name") if isinstance(row, dict) else None
+                if isinstance(name, str) and name:
+                    if name in scopes:
+                        duplicates.add(name)
+                    scopes[name] = edited_worktrees(row)
+        result = {name: paths for name, paths in scopes.items() if name not in duplicates}
+        print(result)
+        return result
 
     def _published_with_grace(
         self,

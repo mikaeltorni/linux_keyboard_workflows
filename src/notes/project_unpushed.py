@@ -1217,13 +1217,14 @@ def _review_remote_fingerprint(path: str, remote: str, *, runner) -> str:
     return result
 
 
-def build_session_review_candidates(paths, *, runner=subprocess.run) -> tuple[UnpushedPushCandidate, ...]:
+def build_session_review_candidates(paths, *, runner=subprocess.run, exact_checkout: bool = False) -> tuple[UnpushedPushCandidate, ...]:
     """Build committed review candidates for the selected terminal.
 
-    Parameters: paths - checkout paths from ACC's session; runner - Git subprocess runner.
+    Parameters: paths - checkout paths from ACC's session; runner - Git subprocess runner;
+        exact_checkout - keep results on the provided checkout when it was merged.
     Returns: ordered branch targets whose outgoing range and destination can be pinned.
     """
-    print(f"paths={paths} runner={runner}")
+    print(f"paths={paths} runner={runner} exact_checkout={exact_checkout}")
     from .default_branch_review import build_default_review
     from .stack_review_policy import stack_review_required
 
@@ -1244,7 +1245,7 @@ def build_session_review_candidates(paths, *, runner=subprocess.run) -> tuple[Un
             continue
         if not git("rev-list", "--max-count=1", head, "--not", "--remotes"):
             continue
-        if path != primary:
+        if path != primary and not exact_checkout:
             # Delivery may already have merged the task without removing its live checkout.
             try:
                 merged = runner(

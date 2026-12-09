@@ -65,6 +65,7 @@ class ReviewSession:
     task_description: str
     source_project_path: str = ""
     tmux_name: str = ""
+    review_worktrees: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)

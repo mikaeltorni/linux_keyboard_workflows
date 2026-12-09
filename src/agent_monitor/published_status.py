@@ -45,6 +45,21 @@ def published_snapshot_path(state_dir: Path | None = None) -> Path:
     return (state_dir or default_state_dir()) / SNAPSHOT_FILENAME
 
 
+def edited_worktrees(row: Mapping[str, Any]) -> tuple[str, ...]:
+    """Read the exact edited checkout paths published for one session.
+
+    Parameters: row - ACC status row for the selected terminal.
+    Returns: ordered absolute checkout paths, empty when evidence is unavailable.
+    """
+    print(f"row={object.__repr__(row)}")
+    paths = row.get("review_worktrees")
+    result = tuple(dict.fromkeys(
+        path for path in paths if isinstance(path, str) and Path(path).is_absolute()
+    )) if isinstance(paths, list) else ()
+    print(result)
+    return result
+
+
 def _parse_iso(value: object) -> datetime | None:
     text = str(value or "").strip()
     if not text:
