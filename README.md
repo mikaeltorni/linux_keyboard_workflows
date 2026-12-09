@@ -549,10 +549,11 @@ repository.
   explicit bypass. Bypassing the review leaves Git changes in place and grants
   no publishing approval.
 - **F3** or the terminal's **REVIEW** badge opens the current worktree's committed
-  diff in the same reviewer. When the final F4 screen offers a push,
-  **Enter** is the default and **P** is a shortcut for the same action.
-  **C** closes the initiating session and moves its linked task to Done. If the integrated patch differs from the close
-  review, **Enter** or **P** opens that exact committed patch for review first.
+  diff. On the final F4 or taskbar close screen, **Enter** saves the approved
+  push request and closes the initiating session. If the integrated patch
+  differs from the close review, Enter first opens that exact patch for approval.
+  **P** on the close screen requests a push while leaving the session open.
+  **C** closes the session without requesting a push.
 - **P** or **Enter** in the committed review requests a push to the repository's
   default branch, typically `master` or `main`. If an earlier integration
   still needs review, or if the reviewed worktree has yet to merge, the request
@@ -565,11 +566,13 @@ commit history and untracked files under a linked checkout’s top-level `tmp/`
 are left out. Staged and tracked changes still require review.
 
 When a push queues behind an unreviewed delivery, a corner hint offers **F5**
-for ten seconds. F5 focuses the uniquely matched ACC terminal and opens only
-the blocking delivery’s committed patch. If the matching terminal is unavailable,
-the committed patch can still be reviewed. **Esc** dismisses the hint. A blocker
-review leaves its session open and returns to the initiating close confirmation
-when you exit the diff. F5 keeps its usual behavior outside an actionable hint.
+for ten seconds. After confirming a close with Enter, the hint appears after
+the initiating session closes. F5 focuses the uniquely matched ACC terminal
+and opens only the blocking delivery’s committed patch. If the terminal is
+unavailable, the patch can still be reviewed. **Esc** dismisses the hint.
+The blocker’s session stays open. If you requested a push with **P** from
+the close screen, leaving the blocker review returns to the original close
+confirmation. F5 keeps its usual behavior outside an actionable hint.
 
 For example, review and queue a newer worktree with **F3**, **Right** through
 each file, then **P**. Use **F5** on the hint to review the next blocker. A new
