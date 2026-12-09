@@ -1217,11 +1217,33 @@ def _review_remote_fingerprint(path: str, remote: str, *, runner) -> str:
     return result
 
 
+def _session_owns_outgoing_range(git, branch: str, base: str, head: str) -> bool:
+    """Check that the proposed branch review excludes unrelated commits.
+
+    Parameters: git - local Git probe; branch - checked-out branch name;
+        base - pinned review base commit; head - pinned task tip commit.
+    Returns: whether all outgoing commits are on the task's first-parent history.
+    """
+    print(f"git={git} branch={branch} base={base} head={head}")
+    history = git("reflog", "show", "--format=%H%x09%gs", f"refs/heads/{branch}").splitlines()
+    result = False
+    if history:
+        start, _, action = history[-1].partition("\t")
+        if action.startswith("branch: Created from "):
+            task_commits = set(git(
+                "rev-list", "--first-parent", "--ancestry-path", f"{start}..{head}",
+            ).splitlines())
+            outgoing = set(git("rev-list", f"{base}..{head}").splitlines())
+            result = bool(outgoing) and outgoing <= task_commits
+    print(result)
+    return result
+
+
 def build_session_review_candidates(paths, *, runner=subprocess.run, exact_checkout: bool = False) -> tuple[UnpushedPushCandidate, ...]:
     """Build committed review candidates for the selected terminal.
 
     Parameters: paths - checkout paths from ACC's session; runner - Git subprocess runner;
-        exact_checkout - keep results on the provided checkout when it was merged.
+        exact_checkout - restrict branch reviews to the supplied checkout and its changes.
     Returns: ordered branch targets whose outgoing range and destination can be pinned.
     """
     print(f"paths={paths} runner={runner} exact_checkout={exact_checkout}")
@@ -1270,6 +1292,8 @@ def build_session_review_candidates(paths, *, runner=subprocess.run, exact_check
             base = ""
         fingerprint = _review_remote_fingerprint(path, target.remote_name, runner=runner)
         if not base or not fingerprint or head != git("rev-parse", "--verify", f"refs/heads/{branch}^{{commit}}"):
+            continue
+        if exact_checkout and (path == primary or not _session_owns_outgoing_range(git, branch, base, head)):
             continue
         results[path, branch] = UnpushedPushCandidate(
             repo_path=path, project_name=Path(primary).name,
