@@ -26,7 +26,7 @@ from typing import Any
 
 from evdev import InputEvent, ecodes
 
-from ..notes.codex_accounts import registered_codex_instances
+from ..notes.codex_accounts import selectable_codex_instances
 from ..notes.kitty_outline import environ_from_pid
 from ..notes.reset_schedule import default_status_path
 from .focus_probe import FocusedKittyWindow, xprop_active_kitty_window
@@ -188,13 +188,13 @@ def remaining_window_percents(windows: list[Any] | None) -> str:
 
 
 def load_codex_instance_rows(status_path: Path | None = None) -> list[dict[str, Any]]:
-    """Build picker rows from ACC's registry and optional usage snapshot.
+    """Build eligible picker rows from ACC's registry and optional usage snapshot.
 
     Parameters: status_path - optional usage snapshot path.
-    Returns: registered account rows with available usage details.
+    Returns: selectable account rows with available usage details.
     """
     print(f"status_path={status_path}")
-    registered = registered_codex_instances()
+    registered = selectable_codex_instances()
     if registered is None:
         print([])
         return []
@@ -512,7 +512,7 @@ class NotesCodexInstanceMixin:
         Returns: swallowed route decision.
         """
         print(f"self={self}, pending={pending}, instance_id={instance_id}")
-        registered = registered_codex_instances() if instance_id is not None else None
+        registered = selectable_codex_instances() if instance_id is not None else None
         if instance_id is not None and (registered is None or instance_id not in registered):
             self.log_entry("notes_mode_codex_instance.py:unavailable", instance_id=instance_id)
             result = False, None, None
