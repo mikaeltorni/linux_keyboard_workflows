@@ -539,7 +539,8 @@ including linked worktrees and projects with vibe mode enabled. When a checkout
 still uses an older directory name, its GitHub origin can identify the listed
 repository.
 
-- **F4** reviews the selected ACC session before closing it. The Notes **Right**
+- **F4** and the taskbar’s **Close and mark Done** open the selected ACC
+  session’s review before closing it. The Notes **Right**
   action and focused **F11**, **F12**, and **§ then Home** actions also require
   review before they close a stack session. Use **Right** after inspecting all
   pages of each file, then **Enter** to continue to the confirmation.
@@ -550,8 +551,7 @@ repository.
 - **F3** or the terminal's **REVIEW** badge opens the current worktree's committed
   diff in the same reviewer. When the final F4 screen offers a push,
   **Enter** is the default and **P** is a shortcut for the same action.
-  **R** reviews the preceding delivery. **C** closes the session and moves
-  its linked task to Done. If the integrated patch differs from the close
+  **C** closes the initiating session and moves its linked task to Done. If the integrated patch differs from the close
   review, **Enter** or **P** opens that exact committed patch for review first.
 - **P** or **Enter** in the committed review requests a push to the repository's
   default branch, typically `master` or `main`. If an earlier integration
@@ -559,17 +559,17 @@ repository.
   waits in Git state and is retried in the background. Only a fully reviewed
   prefix can advance the remote. The request keeps the approved commit and
   destination across app restarts.
-- **R** or **Ctrl+Alt+↑** opens the closest earlier unreviewed delivery. When its
-  worktree has been removed the same committed range opens from the primary
-  checkout. Reviewing the earlier delivery can release a queued push without
-  another push request.
 
-When a push queues, a corner hint appears for ten seconds. It shows the next
-unreviewed delivery, starting with the oldest blocker. **Esc** dismisses the
-hint without changing the queue or taking over the focused app. **F5** focuses
-the matching ACC terminal when available and opens the exact review. If the
-terminal is gone, F5 still opens the committed diff. Outside an actionable hint,
-F5 keeps its usual behavior.
+Completion review uses the latest editing turn’s declared worktrees. Published
+commit history and untracked files under a linked checkout’s top-level `tmp/`
+are left out. Staged and tracked changes still require review.
+
+When a push queues behind an unreviewed delivery, a corner hint offers **F5**
+for ten seconds. F5 focuses the uniquely matched ACC terminal and opens only
+the blocking delivery’s committed patch. If the matching terminal is unavailable,
+the committed patch can still be reviewed. **Esc** dismisses the hint. A blocker
+review leaves its session open and returns to the initiating close confirmation
+when you exit the diff. F5 keeps its usual behavior outside an actionable hint.
 
 For example, review and queue a newer worktree with **F3**, **Right** through
 each file, then **P**. Use **F5** on the hint to review the next blocker. A new
@@ -1812,8 +1812,9 @@ The note-only form requires `--id NOTE_ID` and `--notes-file PATH`; the
 optional `--done-max-entries COUNT` defaults to 200. It retains the existing
 note-only bridge behavior.
 
-For a user-confirmed taskbar close, use `--close-session SESSION_ID`. The note
-id and notes file may be omitted together so the session resolves its task:
+The taskbar uses the session-only form to open the desktop review for the
+registered session. The explicit form also accepts a note ID and notes file
+for the existing confirmed completion bridge.
 
 ```bash
 pa help mark-in-progress-done
@@ -1821,23 +1822,15 @@ pa mark-in-progress-done --close-session SESSION_ID
 pa mark-in-progress-done --id NOTE_ID --notes-file /path/to/notes.json --close-session SESSION_ID
 ```
 
-The close form resolves ownership from the selected ACC registry session. Its
-saved note link takes priority. Sessions without saved note links use the
-monitor's recovery matcher against the active notes document: the full launch
-prompt, tagged project and saved task title must identify one in-progress task.
-An explicit note id and notes file must match that resolved task. Partial
-explicit operands are rejected. It delegates to the same completion service used
-by the focused-console hotkey: timestamped private backup, move to Done, then
-close only the registered tmux session and its Kitty window. Missing or changed
-ownership and already-completed notes fail without closing another session.
-The command prints `{"moved": true, "note_id": "..."}` on success, exits 1 when
-completion fails, and keeps diagnostic prints on stderr. Backups live under
-`${XDG_STATE_HOME:-~/.local/state}/Linux Keyboard Workflows/note-backups/`.
+The session-only form resolves the note from the selected ACC registry entry
+and prints `{"review_requested": true, "note_id": "..."}` once the request is
+sent. It needs the running Keyboard Workflows interceptor. Finish in the
+review UI to create the private backup, move the task to Done, and close its
+registered session. The explicit bridge checks both note operands against the
+same registry ownership before completing and reports `{"moved": true,
+"note_id": "..."}` on success. Partially supplied note operands are rejected.
+Backups are stored under the local Keyboard Workflows state directory.
 
-In the ACC taskbar, Ctrl+left-click an instance bar or its details-menu row to
-show the task and a right-click confirmation above the bar. Right-click the
-same bar or that confirmation to complete and close it; Escape or a click
-outside cancels.
 
 `pa ap` controls automatic pushing of commits in the configured private notes
 repository. It changes synchronization settings, without editing notes:
