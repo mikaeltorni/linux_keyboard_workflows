@@ -554,23 +554,28 @@ def test_queued_hint_walks_oldest_blockers_and_publishes(deliveries):
     from src.code_review.queued_review_hint import QueuedReviewHint
     from tests.test_code_review_controller import _controller
 
+    from src.code_review.models import ReviewSession
+
     primary, remote, earlier, later, base, earlier_merge, later_merge = deliveries
     (primary / "last.txt").write_text("last\n")
     _git(primary, "add", "last.txt")
     _git(primary, "commit", "-m", "last delivery")
     last = _git(primary, "rev-parse", "HEAD")
-    candidate, = build_session_review_candidates((primary,))
-    controller, _, *_ = _controller(primary)
+    controller, overlay, _state, _repository, _cursor, completed = _controller(primary)
     controller.repository = GitReviewRepository()
     controller.job_coordinator = Mock()
     toast, focus = Mock(), Mock()
     controller.queued_review_hint = QueuedReviewHint(toast)
     controller.focus_queued_review = focus
-    controller.open_for_unpushed_project(
-        candidate, on_push=controller._queue_side_push,
-        on_reviewed=lambda _: None, on_close=lambda: None,
+    original = ReviewSession(
+        "last", "note-1", str(primary), "Managed", "codex", 1, "Last task",
+        source_project_path=str(primary), tmux_name="acc-last",
     )
+    controller.session_provider = lambda: [original]
+    controller.open_for_title("Last task", tmux_name="acc-last")
     controller.handle_key(ecodes.KEY_RIGHT)
+    controller.handle_key(ecodes.KEY_ENTER)
+    assert "C = move to Done" in overlay.last_text()
     controller.handle_key(ecodes.KEY_ENTER)
     progress = Mock()
     controller.job_coordinator.enqueue.call_args.kwargs["work"](progress)
@@ -590,6 +595,15 @@ def test_queued_hint_walks_oldest_blockers_and_publishes(deliveries):
 
     assert _git(remote, "rev-parse", "refs/heads/master") == last
     assert not controller.handle_queued_review_hint(ecodes.KEY_F5)
+    assert completed == []
+    controller.handle_key(ecodes.KEY_ESC)
+    assert controller.sessions[controller.session_index].tmux_name == "acc-last"
+    assert "C = move to Done" in overlay.last_text()
+    controller.handle_key(ecodes.KEY_C)
+    completion = controller.job_coordinator.enqueue.call_args.kwargs
+    assert completion["kind"] == "task_complete"
+    completion["work"](lambda *_: None)
+    assert completed == ["note-1"]
     print(None)
 
 

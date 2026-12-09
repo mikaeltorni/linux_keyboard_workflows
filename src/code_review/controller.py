@@ -2339,46 +2339,43 @@ class CodeReviewController:
         Returns: None.
         """
         print(f"self={object.__repr__(self)} candidate={candidate}")
+        resume = self._push_on_close if self._push_review else None
         pending = self.pending_completion if self._required_close else None
-        if pending is None:
-            self.open_for_unpushed_project(
-                candidate, on_push=self._queue_side_push,
-                on_reviewed=self._record_delivery_review, on_close=lambda: None,
-            )
-            print(None)
-            return
-        session = self.sessions[self.session_index]
-        origin_close = self._completion_on_close
-        origin_action = self._window_action
-        original_push = self._close_push_candidate
-        original_reviewed = self._close_push_reviewed
+        if pending is not None:
+            session = self.sessions[self.session_index]
+            origin_close = self._completion_on_close
+            origin_action = self._window_action
+            original_push = self._close_push_candidate
+            original_reviewed = self._close_push_reviewed
 
-        def resume() -> None:
-            """Restore only the initiating session's pending confirmation.
+            def resume_confirmation() -> None:
+                """Restore only the initiating session's pending confirmation.
 
-            Parameters: none.
-            Returns: None.
-            """
-            print("parameters=none")
-            with self._lock:
-                if not self.active and not self.preparing_open:
-                    self.active = True
-                    self.sessions = [session]
-                    self.session_index = 0
-                    self.workspace = None
-                    self._required_close = True
-                    self._completion_review = True
-                    self._confirm_completion = True
-                    self._completion_on_close = origin_close
-                    self._window_action = origin_action
-                    note_id, commit, subject, label = pending
-                    self.pending_completion = (note_id, commit, subject, label)
-                    self._close_push_candidate = original_push
-                    self._close_push_reviewed = original_reviewed
-                    self.loading = False
-                    self.message = f"✓ {label} {commit[:12]}\n{subject}\n{self._close_confirmation_text(session)}"
-                    self._present(reopen=True)
-            print(None)
+                Parameters: none.
+                Returns: None.
+                """
+                print("parameters=none")
+                with self._lock:
+                    if not self.active and not self.preparing_open:
+                        self.active = True
+                        self.sessions = [session]
+                        self.session_index = 0
+                        self.workspace = None
+                        self._required_close = True
+                        self._completion_review = True
+                        self._confirm_completion = True
+                        self._completion_on_close = origin_close
+                        self._window_action = origin_action
+                        self.pending_completion = pending
+                        _, commit, subject, label = pending
+                        self._close_push_candidate = original_push
+                        self._close_push_reviewed = original_reviewed
+                        self.loading = False
+                        self.message = f"✓ {label} {commit[:12]}\n{subject}\n{self._close_confirmation_text(session)}"
+                        self._present(reopen=True)
+                print(None)
+
+            resume = resume_confirmation
 
         def push_and_resume(reviewed: UnpushedPushCandidate) -> None:
             """Queue the selected delivery and restore the pending prompt.
@@ -2388,12 +2385,13 @@ class CodeReviewController:
             """
             print(f"reviewed={reviewed}")
             self._queue_side_push(reviewed)
-            resume()
+            if resume is not None:
+                resume()
             print(None)
 
         self.open_for_unpushed_project(
             candidate, on_push=push_and_resume,
-            on_reviewed=self._record_delivery_review, on_close=resume,
+            on_reviewed=self._record_delivery_review, on_close=resume or (lambda: None),
         )
         print(None)
 
