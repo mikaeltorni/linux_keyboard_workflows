@@ -2449,7 +2449,7 @@ def test_taskbar_hover_uses_console_action_for_exact_session(tmp_path, key, scop
 
 
 def test_taskbar_hover_socket_and_clear_preserve_focused_dispatch(tmp_path):
-    """Decode authenticated hover packets and fall back after closure or timeout.
+    """Decode authenticated packets and keep close requests bound to their exact terminal.
     Parameters: tmp_path - isolated notes directory.
     Returns: None.
     """
@@ -2459,19 +2459,26 @@ def test_taskbar_hover_socket_and_clear_preserve_focused_dispatch(tmp_path):
 
     router, _ = _router(tmp_path, notes=["a"])
     router._focused_transfer_launcher = MagicMock()
+    router._review = MagicMock()
+    router._review.active = False
     target = {"session_id": "id", "tmux_name": "acc-id", "title": "Shared title",
               "worktree": str(tmp_path), "kind": "codex"}
     listener, sender = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
     with listener, sender:
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
         for packet, expected in (("bad\ninput", None), ("note-review", "note-review"),
-                                 ("hover\n" + json.dumps(target), target), ("hover\nnull", {})):
+                                 ("hover\n" + json.dumps(target), target), ("hover\nnull", {}),
+                                 ("close\nacc-exact", ("close", "acc-exact")),
+                                 ("close\nacc-exact\nother", None)):
             sender.send(packet.encode())
             message = _read_terminal_review_request(listener)
             assert message == expected
             if isinstance(message, dict):
                 router.set_acc_hover_target(message)
                 router.route(_event(ecodes.KEY_F6, 1))
+            elif isinstance(message, tuple):
+                router.open_acc_session_close(message[1])
+        router._review.open_for_title.assert_called_once_with("acc-exact", tmux_name="acc-exact")
         assert router._focused_transfer_launcher.call_args_list[0].kwargs == {"session_id": "id"}
         assert router._focused_transfer_launcher.call_args_list[1].kwargs == {}
     router.set_acc_hover_target(target)

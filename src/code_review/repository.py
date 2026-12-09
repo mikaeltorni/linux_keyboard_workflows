@@ -207,22 +207,33 @@ class GitReviewRepository:
         branch: str,
         worktrees: tuple[WorktreeInfo, ...],
     ) -> str:
-        """Resolve the base tree for a task-completion diff."""
+        """Resolve the base tree for a task-completion diff.
+
+        Parameters: self - review repository; root - exact checkout; branch - checkout branch;
+            worktrees - registered worktrees in primary-first order.
+        Returns: the revision before the task changes that still require review.
+        """
+        print(f"self={self} root={root} branch={branch} worktrees={worktrees}")
         head = self._git(root, "rev-parse", "HEAD").strip()
         if worktrees:
             primary = worktrees[0]
             if root != primary.path or branch != primary.branch:
+                if self._git(root, "for-each-ref", "--count=1", "--contains", head, "refs/remotes").strip():
+                    print(head)
+                    return head
                 merged_task_base = self._merged_task_base(
                     root,
                     primary.branch,
                     branch,
                 )
                 if merged_task_base:
+                    print(merged_task_base)
                     return merged_task_base
                 merge_base = self._git(
                     root, "merge-base", primary.branch, "HEAD"
                 ).strip()
                 if merge_base != head:
+                    print(merge_base)
                     return merge_base
                 raw = self._git(
                     root, "rev-list", "--merges", "--parents", primary.branch
@@ -230,13 +241,17 @@ class GitReviewRepository:
                 for line in raw.splitlines():
                     parts = line.split()
                     if len(parts) >= 3 and head in parts[2:]:
+                        print(parts[1])
                         return parts[1]
+                print(merge_base)
                 return merge_base
         try:
             upstream = self._git(root, "rev-parse", "@{upstream}").strip()
         except GitReviewError:
             upstream = ""
-        return upstream or head
+        result = upstream or head
+        print(result)
+        return result
 
     def _merged_task_base(
         self,
@@ -348,29 +363,31 @@ class GitReviewRepository:
         *,
         expected_snapshot: str | None = None,
     ) -> str:
-        """Stage every worktree change and create one verified conventional commit.
+        """Stage reviewed changes and create one verified conventional commit.
 
-        Args:
-            path: Exact selected worktree root.
-            subject: Qwen-generated conventional commit subject.
-            expected_snapshot: Digest captured from the reviewed diff; when
-                supplied, drift before or during staging aborts the commit.
-
-        Returns:
-            The created commit's full object id.
+        Parameters: self - review repository; path - exact checkout; subject - conventional commit subject;
+            expected_snapshot - digest captured from the review, if available.
+        Returns: the created commit's full object ID.
         """
+        print(f"self={self} path={path} subject={subject} expected_snapshot={expected_snapshot}")
         normalized = " ".join((subject or "").split())
         if normalized != subject.strip() or not _CONVENTIONAL_SUBJECT_RE.fullmatch(normalized):
             raise GitReviewError("Qwen returned an invalid conventional commit subject")
         root = Path(path).resolve()
         self._require_snapshot(root, expected_snapshot)
-        self._git(root, "add", "--all", "--", ":/")
+        if (root / ".git").is_file():
+            self._git(root, "add", "--update", "--", ":/")
+            self._git(root, "add", "--all", "--", ":/", ":(exclude,glob)tmp/**")
+        else:
+            self._git(root, "add", "--all", "--", ":/")
         self._require_snapshot(root, expected_snapshot)
         quiet = self._run_git(root, "diff", "--cached", "--quiet", check=False)
         if quiet.returncode == 0:
             raise GitReviewError("selected worktree has no changes to commit")
         self._git(root, "commit", "-m", normalized, timeout=120.0)
-        return self._git(root, "rev-parse", "HEAD").strip()
+        result = self._git(root, "rev-parse", "HEAD").strip()
+        print(result)
+        return result
 
     def _require_snapshot(self, root: Path, expected_snapshot: str | None) -> None:
         """Fail closed when contents differ from the displayed review."""
@@ -400,15 +417,19 @@ class GitReviewRepository:
         return sorted(paths)
 
     def _untracked_paths(self, root: Path) -> list[str]:
-        result = self._run_git(
-            root,
-            "ls-files",
-            "--others",
-            "--exclude-standard",
-            "-z",
-            text=False,
-        )
-        return [item.decode("utf-8", "surrogateescape") for item in result.stdout.split(b"\0") if item]
+        """List untracked project files, excluding the linked worktree scratch directory.
+
+        Parameters: self - review repository; root - exact Git checkout.
+        Returns: paths to include in both the review and commit.
+        """
+        print(f"self={self} root={root}")
+        output = self._run_git(
+            root, "ls-files", "--others", "--exclude-standard", "-z", text=False,
+        ).stdout
+        paths = [item.decode("utf-8", "surrogateescape") for item in output.split(b"\0") if item]
+        result = [path for path in paths if not path.startswith("tmp/")] if (root / ".git").is_file() else paths
+        print(result)
+        return result
 
     @staticmethod
     def _untracked_file(root: Path, relative: str) -> DiffFile:

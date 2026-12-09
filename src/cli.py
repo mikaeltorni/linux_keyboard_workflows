@@ -38,7 +38,7 @@ from .notes.in_progress_cli import (
     mark_in_progress_transferred,
     register_project_for_path,
 )
-from .notes.taskbar_completion import complete_registered_task
+from .notes.taskbar_completion import complete_registered_task, request_registered_task_review
 from .notes.tool_cli import add_note_for_agent, update_note_for_agent
 
 # Non-interactive notes project registration (path-tagged project catalog entry).
@@ -407,7 +407,7 @@ class CLIArgumentsParser(BaseComponent):
             "--close-session",
             default=None,
             metavar="SESSION_ID",
-            help="After confirmation, backup and close the matching task and CLI; resolves the task when --id and --notes-file are omitted",
+            help="Request desktop review for this session; with explicit --id and --notes-file, backup and close the confirmed task and CLI",
         )
         mark_done.add_argument("--id", dest="note_id", default=None, help="Stable note id; supply together with --notes-file")
         mark_done.add_argument(
@@ -780,6 +780,17 @@ def handle_mark_in_progress_done(args: argparse.Namespace, logger=None) -> None:
     print(f"args={args} logger={logger}", file=sys.stderr)
     close_session = getattr(args, "close_session", None)
     reported_id = args.note_id
+    if close_session is not None and reported_id is None:
+        try:
+            with redirect_stdout(sys.stderr):
+                reported_id = request_registered_task_review(close_session, logger=logger)
+        except (OSError, ValueError) as error:
+            print(str(error), file=sys.stderr)
+            print(json.dumps({"review_requested": False, "note_id": None}))
+            raise SystemExit(1) from None
+        print(json.dumps({"review_requested": True, "note_id": reported_id}))
+        print(None, file=sys.stderr)
+        return
     with redirect_stdout(sys.stderr):
         if close_session is None:
             moved = mark_in_progress_done(

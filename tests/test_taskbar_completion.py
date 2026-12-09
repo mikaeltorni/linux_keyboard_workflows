@@ -190,14 +190,21 @@ def test_session_only_completion_resolves_exact_task(context_name, request, monk
     """
     print(f"context_name={context_name} request={request} monkeypatch={monkeypatch} capsys={capsys}")
     path, source, done, selected, events, _rows = request.getfixturevalue(context_name)
-    monkeypatch.setattr("sys.argv", ["pa", "mark-in-progress-done", "--close-session", "session-a"])
-    capsys.readouterr()
-    args = CLIArgumentsParser(logger=MagicMock()).parse()
-    handle_mark_in_progress_done(args, logger=MagicMock())
-    assert json.loads(capsys.readouterr().out) == {"moved": True, "note_id": selected}
-    assert [note.text for note in source.read_entries_sorted()] == ["Keep sibling"]
-    assert [note.id for note in done.read_entries_sorted()] == [selected]
-    assert events == [("resolve", "acc-selected"), ("kill", "acc-selected"), ("close", 111)]
+    from src.interceptor import _open_terminal_review_socket, _read_terminal_review_request
+
+    runtime = str(path.parent / "runtime")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", runtime)
+    with _open_terminal_review_socket(runtime) as listener:
+        listener.settimeout(1)
+        monkeypatch.setattr("sys.argv", ["pa", "mark-in-progress-done", "--close-session", "session-a"])
+        args = CLIArgumentsParser(logger=MagicMock()).parse()
+        capsys.readouterr()
+        handle_mark_in_progress_done(args, logger=MagicMock())
+        assert json.loads(capsys.readouterr().out) == {"review_requested": True, "note_id": selected}
+        assert _read_terminal_review_request(listener) == ("close", "acc-selected")
+    assert {note.text for note in source.read_entries_sorted()} == {"Selected task", "Keep sibling"}
+    assert done.read_entries_sorted() == []
+    assert events == []
     print(None)
 
 
@@ -254,12 +261,12 @@ def test_completion_retains_required_forms_and_rejection_state(completion_contex
     print(None)
 
 
-def test_native_cli_recovered_task_terminates_real_isolated_tmux(recovered_context, monkeypatch):
-    """Run the native entrypoint and verify an actual isolated tmux session is terminated.
+def test_native_cli_recovered_task_waits_for_review(recovered_context, monkeypatch):
+    """Run the native entrypoint and verify both isolated terminals stay live.
 
     Parameters: recovered_context - temporary recovered task and registry;
         monkeypatch - isolated tmux socket environment injector.
-    Returns: None after the selected session stops and the sibling remains live.
+    Returns: None after the exact close review request is received.
     """
     print(f"recovered_context={recovered_context} monkeypatch={monkeypatch}")
     import os
@@ -267,6 +274,7 @@ def test_native_cli_recovered_task_terminates_real_isolated_tmux(recovered_conte
     import subprocess
     import sys
     import tempfile
+    from src.interceptor import _open_terminal_review_socket, _read_terminal_review_request
 
     path, source, done, selected, _events, _rows = recovered_context
     with tempfile.TemporaryDirectory(prefix="acc-close-") as socket_root:
@@ -277,17 +285,20 @@ def test_native_cli_recovered_task_terminates_real_isolated_tmux(recovered_conte
             subprocess.run(["tmux", "-f", "/dev/null", "new-session", "-d", "-s", name, "sleep 60"], check=True)
         try:
             root = Path(__file__).resolve().parents[1]
-            process = subprocess.run([sys.executable, str(root / "main.py"),
-                "mark-in-progress-done", "--close-session", "session-a"],
-                cwd=root, env=os.environ.copy(), text=True, capture_output=True, timeout=20)
-            assert process.returncode == 0, process.stdout + process.stderr
-            assert json.loads(process.stdout) == {"moved": True, "note_id": selected}
-            assert [note.text for note in source.read_entries_sorted()] == ["Keep sibling"]
-            assert [note.id for note in done.read_entries_sorted()] == [selected]
-            assert subprocess.run(["tmux", "has-session", "-t", "acc-selected"], capture_output=True).returncode != 0
-            assert subprocess.run(["tmux", "has-session", "-t", "acc-sibling"], capture_output=True).returncode == 0
-            backup_dir = path.parent / "xdg-state" / "phrase-automation" / "note-backups"
-            assert len(list(backup_dir.glob("*.json"))) == 1
+            runtime = str(path.parent / "runtime")
+            monkeypatch.setenv("XDG_RUNTIME_DIR", runtime)
+            with _open_terminal_review_socket(runtime) as listener:
+                listener.settimeout(1)
+                process = subprocess.run([sys.executable, str(root / "main.py"),
+                    "mark-in-progress-done", "--close-session", "session-a"],
+                    cwd=root, env=os.environ.copy(), text=True, capture_output=True, timeout=20)
+                assert process.returncode == 0, process.stdout + process.stderr
+                assert json.loads(process.stdout.splitlines()[-1]) == {"review_requested": True, "note_id": selected}
+                assert _read_terminal_review_request(listener) == ("close", "acc-selected")
+            assert {note.text for note in source.read_entries_sorted()} == {"Selected task", "Keep sibling"}
+            assert done.read_entries_sorted() == []
+            for name in ("acc-selected", "acc-sibling"):
+                assert subprocess.run(["tmux", "has-session", "-t", name], capture_output=True).returncode == 0
         finally:
             subprocess.run(["tmux", "kill-server"], check=False, capture_output=True)
     print(None)

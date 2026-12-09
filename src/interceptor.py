@@ -61,12 +61,13 @@ def _open_terminal_review_socket(runtime: str) -> socket.socket | None:
     return listener
 
 
-def _read_terminal_review_request(listener: socket.socket) -> str | dict[str, str] | None:
-    """Read a review or taskbar-hover message from a process owned by this user.
+def _read_terminal_review_request(listener: socket.socket) -> str | dict[str, str] | tuple[str, str] | None:
+    """Read a review, close request, or hover from a process owned by this user.
 
     Parameters: listener - nonblocking Unix datagram endpoint.
     Returns: a review identity, a hover target (empty when cleared), or None.
     """
+    print(f"listener={listener}")
     # This runs on the input thread, including for recurring hover updates.
     message = None
     credentials = struct.Struct("iII")
@@ -87,10 +88,15 @@ def _read_terminal_review_request(listener: socket.socket) -> str | dict[str, st
                                 for key in ("session_id", "tmux_name", "title", "kind", "worktree")
                             ) and target["session_id"] and target["tmux_name"]:
                                 message = target
+                        elif text.startswith("close\n"):
+                            tmux_name = text[6:]
+                            if tmux_name.startswith("acc-") and tmux_name.isprintable():
+                                message = ("close", tmux_name)
                         elif text and text.isprintable():
                             message = text
     except (OSError, ValueError, struct.error):
         pass
+    print(message)
     return message
 
 
@@ -621,6 +627,8 @@ class HotkeyInterceptor(BaseComponent):
                                 break
                             if isinstance(message, dict):
                                 self.sequence_tracker.set_acc_hover_target(message)
+                            elif isinstance(message, tuple):
+                                self.sequence_tracker.open_acc_session_close(message[1])
                             else:
                                 self.sequence_tracker.open_acc_session_review(message)
                         continue
