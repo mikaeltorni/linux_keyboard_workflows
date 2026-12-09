@@ -1,6 +1,9 @@
 """Complete a confirmed taskbar task through the focused-hotkey service."""
 
+import hashlib
+import os
 from pathlib import Path
+import socket
 
 from ..agent_monitor.handoff_notes import handoff_notes_from_stores
 from ..agent_monitor.mapper import titled_registry_entries_by_note_id
@@ -47,6 +50,30 @@ def resolve_registered_task(entry, rows, note_id, notes_file, logger):
     result = target_id, target_file
     print(result)
     return result
+
+
+def request_registered_task_review(session_id: str, *, logger=None) -> str:
+    """Hand the selected taskbar session to the running F4 reviewer.
+
+    Parameters: session_id - confirmed ACC registry ID; logger - diagnostic owner.
+    Returns: the verified note ID after delivering the review request.
+    """
+    print(f"session_id={session_id} logger={logger}")
+    rows = read_session_registry()
+    matches = [row for row in rows if session_id and row.get("id") == session_id]
+    if len(matches) != 1:
+        raise ValueError("Selected ACC session no longer exists")
+    entry = matches[0]
+    tmux_name = str(entry.get("tmux_name") or "")
+    if not tmux_name.startswith("acc-") or not tmux_name.isprintable():
+        raise ValueError("The selected task has no registered terminal")
+    note_id, _ = resolve_registered_task(entry, rows, None, None, logger)
+    runtime = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+    address = "\0acc-terminal-review-" + hashlib.sha256(os.fsencode(runtime)).hexdigest()
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM | socket.SOCK_NONBLOCK) as sender:
+        sender.sendto(f"close\n{tmux_name}".encode(), address)
+    print(note_id)
+    return note_id
 
 
 def complete_registered_task(

@@ -477,6 +477,17 @@ class EventRouter(BaseComponent):
         self._acc_hover_target = target
         self._acc_hover_expiry = time.monotonic() + 1.5
 
+    def open_acc_session_close(self, tmux_name: str) -> None:
+        """Open the F4 close flow for the explicitly selected taskbar terminal.
+
+        Parameters: self - key router; tmux_name - exact registered terminal.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} tmux_name={tmux_name}")
+        if self._review is not None and not self._context.active and not self._review.active:
+            self._review.open_for_title(tmux_name, tmux_name=tmux_name)
+        print(None)
+
     def open_acc_session_review(self, outline_id: str) -> None:
         """Route one ACC frame request to the review entrypoint.
 

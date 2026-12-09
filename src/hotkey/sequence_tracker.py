@@ -226,6 +226,16 @@ class HotkeySequenceTracker(BaseComponent):
         # This is called by the evdev loop for recurring hover messages.
         self._router.set_acc_hover_target(target)
 
+    def open_acc_session_close(self, tmux_name: str) -> None:
+        """Forward a taskbar close to the focused review router.
+
+        Parameters: self - sequence tracker; tmux_name - exact registered terminal.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} tmux_name={tmux_name}")
+        self._router.open_acc_session_close(tmux_name)
+        print(None)
+
     def open_acc_session_review(self, outline_id: str) -> None:
         """Route one ACC frame request to the review entrypoint.
 
