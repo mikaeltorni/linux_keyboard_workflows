@@ -1294,6 +1294,9 @@ class HotkeyInterceptorBuilder(BaseComponent):
             focused_window_center_provider=xprop_active_kitty_window_center,
             logger=self.logger,
         )
+        from .code_review.queued_review_hint import QueuedReviewHint
+
+        controller.queued_review_hint = QueuedReviewHint(build_overlay_controller(logger=self.logger))
         controller.apply_reviewed_note = apply_reviewed_note
         print(controller)
         return controller

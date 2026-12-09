@@ -79,6 +79,8 @@ FOCUSED_REVIEW_KEYCODE = ecodes.KEY_F4
 # confirmation — the old §+8. Stays separate from the F6 transfer picker; the
 # source terminal remains open and unchanged.
 FOCUSED_PROMPT_COPY_KEYCODE = ecodes.KEY_F5
+# F5 takes the pending review action while its corner hint is visible.
+QUEUED_REVIEW_OPEN_KEYCODE = ecodes.KEY_F5
 
 # F6 opens ACC's transfer picker for the currently focused managed agent
 # terminal — the old §+9. The focus probe and terminal launch run on a

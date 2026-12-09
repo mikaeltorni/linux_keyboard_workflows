@@ -226,3 +226,50 @@ def delivery_checkout(default: DefaultBranch, tip: str, *, runner) -> tuple[str,
     result = (default.path, default.branch)
     print(result)
     return result
+
+
+def next_queued_review(primary: str, *, runner=subprocess.run) -> UnpushedPushCandidate | None:
+    """Find the oldest unreviewed integration required by a saved push request.
+
+    Parameters: primary - owning checkout; runner - Git subprocess runner.
+    Returns: an exact review candidate, or None when no request needs a review.
+    """
+    print(f"primary={primary} runner={runner}")
+    git = partial(_run_git, runner, primary)
+    pending = git(["for-each-ref", "--count=1", "--format=%(refname)", REQUESTS_REF])
+    default = read_default_branch(primary, runner=runner) if pending else None
+    if default is None:
+        print(None)
+        return None
+
+    prefix = request_prefix(default)
+    refs = git(["for-each-ref", "--format=%(refname) %(objectname)", prefix])
+    merged = set()
+    worktree_heads = set()
+    for line in refs.splitlines():
+        ref, _, oid = line.partition(" ")
+        parts = ref.removeprefix(prefix).split("/")
+        if parts[-1] != oid:
+            continue
+        if len(parts) == 2 and parts[0] == "merged":
+            merged.add(oid)
+        elif len(parts) == 3 and parts[0] == "worktree":
+            if not is_ancestor(primary, oid, default.published, runner=runner):
+                worktree_heads.add(oid)
+
+    deliveries = default_deliveries(default, runner=runner)
+    for _, tip in deliveries:
+        landed = {head for head in worktree_heads if is_ancestor(primary, head, tip, runner=runner)}
+        worktree_heads.difference_update(landed)
+        if tip not in merged and not landed:
+            continue
+        missing = missing_default_reviews(default, tip, runner=runner)
+        if missing:
+            blocker = missing[0]
+            parent = next(before for before, after in deliveries if after == blocker)
+            path, branch = delivery_checkout(default, blocker, runner=runner)
+            result = build_delivery_candidate(default, path, branch, parent, blocker, True, runner=runner)
+            print(result)
+            return result
+    print(None)
+    return None

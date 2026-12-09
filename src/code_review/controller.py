@@ -20,7 +20,7 @@ from evdev import ecodes
 
 from ..notes.default_branch_review import record_default_review
 from ..notes.default_review_queue import (
-    advance_review_push_queue, earlier_delivery_review, request_review_push,
+    advance_review_push_queue, earlier_delivery_review, next_queued_review, request_review_push,
 )
 from ..notes.project_unpushed import (
     UnpushedPushCandidate, build_session_review_candidates, build_unpushed_push_plan,
@@ -263,6 +263,8 @@ def _session_requires_stack_review(session: ReviewSession) -> bool:
 
 class CodeReviewController:
     """Drive session/worktree/file review and asynchronous acceptance."""
+
+    queued_review_hint = None
 
     _required_close = False
     apply_reviewed_note: Callable[[str, str, str], object] | None = None
@@ -2278,7 +2280,10 @@ class CodeReviewController:
             print(f"progress={progress}")
             progress(10, f"Pushing {candidate.identity}…")
             if candidate.delivery_repo:
-                progress(100, request_review_push(candidate))
+                detail = request_review_push(candidate)
+                progress(100, detail)
+                if detail.startswith("Queued"):
+                    self.refresh_queued_review_hint(candidate.delivery_repo, waiting=detail)
                 print(None)
                 return
             results = push_unpushed_repos((candidate,), logger=self.logger)
@@ -2364,11 +2369,119 @@ class CodeReviewController:
             """
             print("parameters=none")
             if record_default_review(candidate):
-                advance_review_push_queue(candidate.delivery_repo)
+                published = advance_review_push_queue(candidate.delivery_repo)
+                self.refresh_queued_review_hint(candidate.delivery_repo, published=bool(published))
             print(None)
 
         if candidate.delivery_head:
             self._submit(work, name="phrase-automation-save-delivery-review")
+        print(None)
+
+    def refresh_queued_review_hint(
+        self, primary: str, *, waiting: str = "", published: bool = False, runner=subprocess.run,
+    ) -> None:
+        """Show the first blocker after a push request or a completed review.
+
+        Parameters: self - controller; primary - owning checkout; waiting - queue result;
+            published - whether a push succeeded; runner - Git subprocess runner.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} primary={primary} waiting={waiting} published={published} runner={runner}")
+        hint = self.queued_review_hint
+        if hint is not None:
+            candidate = next_queued_review(primary, runner=runner)
+            if candidate is None and published:
+                from ..notes.stack_review_policy import stack_review_projects
+
+                for path in sorted(stack_review_projects()):
+                    if str(path) != primary and (path / ".git").exists():
+                        candidate = next_queued_review(str(path), runner=runner)
+                        if candidate is not None:
+                            break
+            if candidate is not None:
+                summary = candidate.commits[0].subject if candidate.commits else candidate.branch_name
+                hint.show(
+                    f"Push queued · next review for {candidate.display_target}\n"
+                    f"{candidate.project_name} · {summary}\n{candidate.repo_path}",
+                    candidate,
+                )
+            elif waiting or published:
+                hint.show(waiting or f"Queued push published · {Path(primary).name}", None)
+        print(None)
+
+    def handle_queued_review_hint(self, code: int, *, allow_open: bool = True) -> bool:
+        """Dismiss a hint or open its current blocker when the keyboard is available.
+
+        Parameters: self - controller; code - unmodified key press;
+            allow_open - whether surrounding UI permits opening a review.
+        Returns: whether the hint consumed F5.
+        """
+        print(f"self={object.__repr__(self)} code={code} allow_open={allow_open}")
+        from ..hotkey.notes_keymap import QUEUED_REVIEW_OPEN_KEYCODE
+
+        hint = self.queued_review_hint
+        if hint is not None and code == ecodes.KEY_ESC:
+            hint.dismiss()
+        elif hint is not None and code == QUEUED_REVIEW_OPEN_KEYCODE and allow_open:
+            with self._lock:
+                can_open = not self.preparing_open and (
+                    not self.active or self._push_review_ready() or self.pending_completion is not None
+                ) and not (self.active and (self.loading or self.accepting))
+                candidate = hint.take() if can_open else None
+                generation = self._generation
+            if candidate is not None:
+                self._submit(
+                    partial(self._open_queued_review, candidate, generation),
+                    name="phrase-automation-open-queued-review",
+                )
+                print(True)
+                return True
+        print(False)
+        return False
+
+    def _open_queued_review(self, hinted: UnpushedPushCandidate, generation: int) -> None:
+        """Recheck the blocker and open its exact range after explicit F5.
+
+        Parameters: self - controller; hinted - selected blocker; generation - originating UI state.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} hinted={hinted} generation={generation}")
+        candidate = next_queued_review(hinted.delivery_repo)
+        with self._lock:
+            still_current = generation == self._generation
+        if still_current and candidate is not None and candidate.delivery_head == hinted.delivery_head:
+            self.focus_queued_review(candidate)
+            with self._lock:
+                if generation == self._generation:
+                    on_close = self._completion_on_close or self._push_on_close or (lambda: None)
+                    self.open_for_unpushed_project(
+                        candidate, on_push=self._queue_side_push,
+                        on_reviewed=self._record_delivery_review, on_close=on_close,
+                    )
+        elif still_current and candidate is not None:
+            self.refresh_queued_review_hint(hinted.delivery_repo)
+        print(None)
+
+    def focus_queued_review(self, candidate: UnpushedPushCandidate) -> None:
+        """Focus the unique live terminal for the selected checkout, when available.
+
+        Parameters: self - controller; candidate - exact blocker and worktree.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} candidate={candidate}")
+        from ..notes.workspace_monitor_placement import activate_window
+        from ..notes.workspace_runtime import resolve_tmux_kitty_platform_window_id
+
+        path = Path(candidate.repo_path).resolve()
+        names = {
+            session.tmux_name for session in self.session_provider()
+            if session.tmux_name.startswith("acc-") and session.project_path
+            and Path(session.project_path).resolve() == path
+        }
+        if len(names) == 1:
+            window = resolve_tmux_kitty_platform_window_id(next(iter(names)), logger=self.logger)
+            if window:
+                activate_window(str(window), logger=self.logger)
         print(None)
 
     def _request_unpushed_push(self) -> None:
