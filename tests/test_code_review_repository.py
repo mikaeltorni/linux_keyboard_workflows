@@ -325,3 +325,32 @@ def test_completion_review_includes_task_changes_with_generic_merge_subjects(tmp
 
     assert {item.path for item in workspace.files} == {"app.py", "README.md"}
     print(None)
+
+
+def test_task_completion_skips_published_history_and_untracked_scratch(tmp_path):
+    """Review remaining task changes and leave scratch files out of acceptance.
+
+    Parameters: tmp_path - isolated Git checkout and linked task worktree.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    root = _committed_repository(tmp_path)
+    feature = tmp_path / "linked-task"
+    _git(root, "worktree", "add", "-b", "task", str(feature))
+    (feature / "prior.txt").write_text("already published\n")
+    _git(feature, "add", "prior.txt")
+    _git(feature, "commit", "-m", "feat: prior task")
+    _git(root, "merge", "--no-ff", "task")
+    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    (feature / "current.txt").write_text("current task\n")
+    scratch = feature / "tmp" / "render.png"
+    scratch.parent.mkdir()
+    scratch.write_bytes(b"test artifact")
+    repository = GitReviewRepository()
+    workspace = repository.load_completion_workspace(feature)
+    assert [file.path for file in workspace.files] == ["current.txt"]
+    assert "tmp/render.png" not in repository.diff_for_commit_message(feature)
+    repository.commit_all(feature, "fix: accept current task", expected_snapshot=workspace.snapshot)
+    assert _git(feature, "diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD").splitlines() == ["current.txt"]
+    assert scratch.is_file()
+    print(None)
