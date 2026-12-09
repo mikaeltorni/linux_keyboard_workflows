@@ -1229,9 +1229,11 @@ elapsed time follows the goal's creation time across Working turns; each new
 turn does not reset it. Claude's visible goal status line remains a local
 color fallback. Paused and completed goals use the regular task timer.
 
-- **¨** (the unshifted Nordic key immediately right of **å**) — open every
-  Codex account currently registered in ACC for the selected note. Usage figures
-  come from the status snapshot and may be unknown. Press **1–9** to apply that
+- **¨** (the unshifted Nordic key immediately right of **å**) — open the
+  available Codex accounts for the selected note. Usage figures come from the
+  status snapshot and may be unknown. Both this picker and the focused console's
+  **F9** account switcher skip accounts at ACC's configured weekly quota floor
+  until their weekly reset. Press **1–9** to apply that
   available `CXn` directly, **0** to clear the override, or use **↑/↓ + Enter**. The override is launch-local and never
   changes ACC's saved default; only an explicit `caN` launch does that. A Codex
   note shows the choice as a purple **CXn** badge immediately before its model.
