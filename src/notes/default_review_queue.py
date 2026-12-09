@@ -22,13 +22,16 @@ from .project_unpushed import UnpushedPushCandidate, _run_git
 REQUESTS_REF = "refs/acc/push/"
 
 
-def request_review_push(candidate: UnpushedPushCandidate, *, runner=subprocess.run) -> str:
+def request_review_push(
+    candidate: UnpushedPushCandidate, *, publish: bool = True, runner=subprocess.run,
+) -> str:
     """Persist an explicit push request and attempt it if the reviewed history is ready.
 
-    Parameters: candidate - exact reviewed range; runner - Git subprocess runner.
+    Parameters: candidate - exact reviewed range; publish - attempt publication now;
+        runner - Git subprocess runner.
     Returns: a status message, or raises when the request could not be saved.
     """
-    print(f"candidate={candidate} runner={runner}")
+    print(f"candidate={candidate} publish={publish} runner={runner}")
     default = read_default_branch(candidate.delivery_repo, runner=runner)
     if not default or (default.remote, default.ref, default.fingerprint) != (
         candidate.push_remote, candidate.push_ref, candidate.review_remote_fingerprint,
@@ -52,7 +55,7 @@ def request_review_push(candidate: UnpushedPushCandidate, *, runner=subprocess.r
     _run_git(runner, default.path, ["update-ref", ref, candidate.review_head])
     if _run_git(runner, default.path, ["rev-parse", "--verify", ref]) != candidate.review_head:
         raise RuntimeError("Git could not save the push request.")
-    published = advance_review_push_queue(default.path, runner=runner)
+    published = advance_review_push_queue(default.path, runner=runner) if publish else ""
     if candidate.delivery_head and (
         published == candidate.delivery_head or (published and is_ancestor(
             default.path, candidate.delivery_head, published, runner=runner,
