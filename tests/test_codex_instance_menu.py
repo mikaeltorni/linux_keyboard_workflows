@@ -379,3 +379,24 @@ def test_picker_enter_retargets_and_closes() -> None:
         ["acc", "ca", "instance", "retarget", "2", "--tmux", "acc-codex0"]
     ]
     assert picker.active is False
+
+
+def test_account_picker_hides_weekly_floor_until_reset(tmp_path, monkeypatch):
+    """Cycle only selectable Codex accounts and restore a tile at its reset.
+
+    Parameters: tmp_path - isolated ACC state; monkeypatch - state and time fixtures.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}, monkeypatch={monkeypatch}")
+    import time
+
+    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(tmp_path))
+    (tmp_path / "codex-instances.json").write_text(json.dumps({
+        "instances": [{"id": instance} for instance in (1, 2, 3)],
+    }))
+    availability = tmp_path / "agent_status_snapshot.json"
+    for deadline, expected in ((time.time() + 60, [1, 3]), (time.time() - 1, [1, 2, 3])):
+        availability.write_text(json.dumps({"codex_weekly_restricted": {"2": deadline}}))
+        rows = load_codex_instance_rows(tmp_path / "status.json")
+        assert [row["id"] for row in rows] == expected, deadline
+    print(None)
