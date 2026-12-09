@@ -317,7 +317,6 @@ UNPUSHED_OVERVIEW_KEYCODE = ecodes.KEY_U
 # P is unused in that menu and unshifted on Nordic layouts; browse P is unchanged.
 REVIEW_PUSH_KEYCODE = ecodes.KEY_P
 # R opens the previous unreviewed delivery from the stack review.
-REVIEW_EARLIER_KEYCODE = ecodes.KEY_R
 # C explicitly closes when Enter defaults to the reviewed push.
 REVIEW_CLOSE_KEYCODE = ecodes.KEY_C
 

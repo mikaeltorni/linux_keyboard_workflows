@@ -20,7 +20,7 @@ from evdev import ecodes
 
 from ..notes.default_branch_review import record_default_review
 from ..notes.default_review_queue import (
-    advance_review_push_queue, earlier_delivery_review, next_queued_review, request_review_push,
+    advance_review_push_queue, next_queued_review, request_review_push,
 )
 from ..notes.project_unpushed import (
     UnpushedPushCandidate, build_session_review_candidates, build_unpushed_push_plan,
@@ -1468,7 +1468,7 @@ class CodeReviewController:
             f"alt_down={alt_down} shift_down={shift_down}"
         )
         # hotkey.__init__ imports this controller; resolve the catalog lazily.
-        from ..hotkey.notes_keymap import REVIEW_CLOSE_KEYCODE, REVIEW_EARLIER_KEYCODE, REVIEW_PUSH_KEYCODE
+        from ..hotkey.notes_keymap import REVIEW_CLOSE_KEYCODE, REVIEW_PUSH_KEYCODE
 
         with self._lock:
             if not self.active:
@@ -1477,16 +1477,6 @@ class CodeReviewController:
             ordered_candidate = (
                 self._push_candidate if self._push_review else self._final_review_push_candidate()
             )
-            if ordered_candidate and ordered_candidate.delivery_repo and not self.loading:
-                earlier = (
-                    code == REVIEW_EARLIER_KEYCODE and not (ctrl_down or alt_down or shift_down)
-                ) or (
-                    code == ecodes.KEY_UP and ctrl_down and alt_down and not shift_down
-                )
-                if earlier:
-                    self._open_earlier_delivery(ordered_candidate)
-                    print(False, None, None)
-                    return False, None, None
             if self._push_review:
                 if alt_down and code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER):
                     print(False, None, None)
@@ -2342,46 +2332,69 @@ class CodeReviewController:
         self._submit(enqueue, name="phrase-automation-side-push-enqueue")
         print(None)
 
-    def _open_earlier_delivery(self, candidate: UnpushedPushCandidate) -> None:
-        """Resolve the previous unreviewed delivery off the input thread.
+    def _open_close_side_review(self, candidate: UnpushedPushCandidate) -> None:
+        """Review one delivery and resume the original close prompt on exit.
 
-        Parameters: self - review controller; candidate - the current stack delivery.
+        Parameters: self - review controller; candidate - pinned delivery to review.
         Returns: None.
         """
         print(f"self={object.__repr__(self)} candidate={candidate}")
-        self._generation += 1
-        generation = self._generation
-        self.loading = True
-        previous_message = self.message
-        self.message = "Finding earlier unreviewed delivery…"
-        self._present()
-        on_push = self._push_on_project or self._queue_side_push
-        on_reviewed = self._push_on_reviewed or self._record_delivery_review
-        on_close = self._push_on_close or (lambda: None)
+        pending = self.pending_completion if self._required_close else None
+        if pending is None:
+            self.open_for_unpushed_project(
+                candidate, on_push=self._queue_side_push,
+                on_reviewed=self._record_delivery_review, on_close=lambda: None,
+            )
+            print(None)
+            return
+        session = self.sessions[self.session_index]
+        origin_close = self._completion_on_close
+        origin_action = self._window_action
+        original_push = self._close_push_candidate
+        original_reviewed = self._close_push_reviewed
 
-        def prepare() -> None:
-            """Load the selected predecessor if the originating review is still active.
+        def resume() -> None:
+            """Restore only the initiating session's pending confirmation.
 
             Parameters: none.
             Returns: None.
             """
             print("parameters=none")
-            previous = earlier_delivery_review(candidate)
             with self._lock:
-                if self.active and generation == self._generation:
+                if not self.active and not self.preparing_open:
+                    self.active = True
+                    self.sessions = [session]
+                    self.session_index = 0
+                    self.workspace = None
+                    self._required_close = True
+                    self._completion_review = True
+                    self._confirm_completion = True
+                    self._completion_on_close = origin_close
+                    self._window_action = origin_action
+                    note_id, commit, subject, label = pending
+                    self.pending_completion = (note_id, commit, subject, label)
+                    self._close_push_candidate = original_push
+                    self._close_push_reviewed = original_reviewed
                     self.loading = False
-                    if previous is None:
-                        notice = "No earlier unreviewed delivery on the default branch."
-                        self.message = previous_message.removeprefix(f"{notice}\n")
-                        self.message = f"{notice}\n{self.message}"
-                        self._present()
-                    else:
-                        self.open_for_unpushed_project(
-                            previous, on_push=on_push, on_reviewed=on_reviewed, on_close=on_close,
-                        )
+                    self.message = f"✓ {label} {commit[:12]}\n{subject}\n{self._close_confirmation_text(session)}"
+                    self._present(reopen=True)
             print(None)
 
-        self._submit(prepare, name="phrase-automation-earlier-delivery")
+        def push_and_resume(reviewed: UnpushedPushCandidate) -> None:
+            """Queue the selected delivery and restore the pending prompt.
+
+            Parameters: reviewed - delivery approved in the side review.
+            Returns: None.
+            """
+            print(f"reviewed={reviewed}")
+            self._queue_side_push(reviewed)
+            resume()
+            print(None)
+
+        self.open_for_unpushed_project(
+            candidate, on_push=push_and_resume,
+            on_reviewed=self._record_delivery_review, on_close=resume,
+        )
         print(None)
 
     def _record_delivery_review(self, candidate: UnpushedPushCandidate) -> None:
@@ -2476,11 +2489,7 @@ class CodeReviewController:
             self.focus_queued_review(candidate)
             with self._lock:
                 if generation == self._generation:
-                    on_close = self._completion_on_close or self._push_on_close or (lambda: None)
-                    self.open_for_unpushed_project(
-                        candidate, on_push=self._queue_side_push,
-                        on_reviewed=self._record_delivery_review, on_close=on_close,
-                    )
+                    self._open_close_side_review(candidate)
         elif still_current and candidate is not None:
             self.refresh_queued_review_hint(hinted.delivery_repo)
         print(None)
@@ -2498,8 +2507,12 @@ class CodeReviewController:
         path = Path(candidate.repo_path).resolve()
         names = {
             session.tmux_name for session in self.session_provider()
-            if session.tmux_name.startswith("acc-") and session.project_path
-            and Path(session.project_path).resolve() == path
+            if session.tmux_name.startswith("acc-") and any(
+                Path(checkout).resolve() == path for checkout in (
+                    session.review_worktrees if session.review_worktrees is not None
+                    else (session.project_path,) if session.project_path else ()
+                )
+            )
         }
         if len(names) == 1:
             window = resolve_tmux_kitty_platform_window_id(next(iter(names)), logger=self.logger)
@@ -2709,11 +2722,7 @@ class CodeReviewController:
         if self._close_push_reviewed:
             self._queue_side_push(candidate)
         else:
-            self.open_for_unpushed_project(
-                candidate, on_push=self._queue_side_push,
-                on_reviewed=self._record_delivery_review,
-                on_close=self._completion_on_close or (lambda: None),
-            )
+            self._open_close_side_review(candidate)
         print(None)
 
     def _close_confirmation_text(self, session: ReviewSession) -> str:
@@ -2734,7 +2743,6 @@ class CodeReviewController:
             close_action = "move to Done and close session" if session.note_id else "close session"
             result = (
                 f"Enter = {push_action} {candidate.display_target} (P also works)\n"
-                "R = review earlier delivery\n"
                 f"C = {close_action} · Esc = cancel"
             )
         elif session.note_id:
@@ -3402,7 +3410,7 @@ class CodeReviewController:
                 lines.append(self._review_notice)
             if ready:
                 lines.append(
-                    "✓ reviewed · P / Enter = push or queue · R = review earlier · Esc-close"
+                    "✓ reviewed · P / Enter = push or queue · Esc-close"
                     if candidate.delivery_repo else
                     "✓ all files reviewed · Enter push this branch · ← menu"
                 )
@@ -3423,22 +3431,14 @@ class CodeReviewController:
         vibe_confirm: bool = False,
         after: Callable[[], object] | None = None,
     ) -> None:
-        """Queue the latest overlay state without flushing from the hotkey thread.
+        """Queue the latest overlay frame without flushing on the hotkey thread.
 
-        Args:
-            visible: ``False`` tears the overlay down instead of rendering.
-            reopen: ``True`` for the first presentation of a fresh review
-                session, forcing ``show()`` again. The overlay window is shared
-                with the other hotkey modes (notes, command mode, the § capture
-                list), so any of them may have hidden it since the last review
-                closed; without this a stale "already presented" flag would send
-                updates into a hidden window and nothing would appear.
-            vibe_confirm: When ``True``, use the green vibe confirm chrome and
-                centre on the focused kitty window when geometry is known.
-            after: Optional callback run after a hidden review has been removed;
-                push-review callers use it to restore the underlying menu in a
-                deterministic order.
+        Parameters: self - review controller; visible - show or hide the overlay;
+            reopen - force first-frame setup; vibe_confirm - use confirmation chrome;
+            after - callback invoked after the overlay is hidden.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)} visible={visible} reopen={reopen} vibe_confirm={vibe_confirm} after={after}")
         self._presentation_generation += 1
         generation = self._presentation_generation
         use_vibe = bool(vibe_confirm or self._vibe_confirm_ui)
@@ -3450,48 +3450,47 @@ class CodeReviewController:
         )
 
         def work() -> None:
+            """Apply this frame and release the presentation lock before callbacks.
+
+            Parameters: none.
+            Returns: None.
+            """
+            print("parameters=none")
             with self._presentation_lock:
                 with self._lock:
                     if generation != self._presentation_generation:
+                        print(None)
                         return
-                    # Render the latest accepted frame on this worker rather
-                    # than rebuilding a full page on the grabbed-input thread.
                     text = self._render() if visible else ""
                 if not visible:
                     self._overlay_presented = False
                     self.overlay.hide()
-                    # The overlay is shared with notes and command modes. Drop
-                    # review-owned purple/green chrome only after hiding so a
-                    # later presenter starts from its normal default theme
-                    # without flashing the review window during close.
                     self.overlay.set_color(None)
-                    if after is not None:
-                        after()
-                    return
-                if reopen:
-                    self._overlay_presented = False
-                # Re-running show() on every keystroke blanks the window before
-                # the fresh text lands, which reads as hard flashing while
-                # browsing. Only open the window on the first presentation and
-                # let subsequent updates swap the text in place.
-                if not self._overlay_presented:
-                    if center is not None and hasattr(self.overlay, "set_center_at"):
-                        self.overlay.set_center_at(center[0], center[1])
-                    self.overlay.set_color(color)
-                    self.overlay.show("", centered=True)
-                    self._overlay_presented = True
-                elif use_vibe:
-                    # Keep green chrome for accept/result frames of the same confirm.
-                    self.overlay.set_color(color)
-                    if center is not None and hasattr(self.overlay, "set_center_at"):
-                        self.overlay.set_center_at(center[0], center[1])
-                self.overlay.update(text)
+                else:
+                    if reopen:
+                        self._overlay_presented = False
+                    if not self._overlay_presented:
+                        if center is not None and hasattr(self.overlay, "set_center_at"):
+                            self.overlay.set_center_at(center[0], center[1])
+                        self.overlay.set_color(color)
+                        self.overlay.show("", centered=True)
+                        self._overlay_presented = True
+                    elif use_vibe:
+                        self.overlay.set_color(color)
+                        if center is not None and hasattr(self.overlay, "set_center_at"):
+                            self.overlay.set_center_at(center[0], center[1])
+                    self.overlay.update(text)
+            if not visible and after is not None:
+                after()
+            print(None)
 
         if self.submit is not None:
             self._submit(work, name="phrase-automation-review-overlay")
+            print(None)
             return
         barrier = bool(not visible or reopen or after is not None)
         self._queue_presentation(work, barrier=barrier)
+        print(None)
 
     def _queue_presentation(
         self,

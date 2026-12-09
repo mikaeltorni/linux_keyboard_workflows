@@ -132,6 +132,9 @@ def test_f4_offers_push_after_reviewing_the_only_delivery(deliveries, push_key, 
     )
     controller.session_provider = lambda: [selected]
     controller.job_coordinator = Mock()
+    from src.code_review.queued_review_hint import QueuedReviewHint
+    controller.queued_review_hint = QueuedReviewHint(Mock())
+    controller.focus_queued_review = Mock()
     controller.open_for_title("Earlier task", tmux_name="acc-earlier")
     controller.handle_key(ecodes.KEY_P)
     controller.job_coordinator.enqueue.assert_not_called()
@@ -145,7 +148,7 @@ def test_f4_offers_push_after_reviewing_the_only_delivery(deliveries, push_key, 
     request = controller.job_coordinator.enqueue.call_args.kwargs
     assert request["kind"] == "repo_push"
     assert "Enter = push or queue" in final_text
-    assert "R = review earlier" in final_text
+    assert "R = review earlier" not in final_text
     assert "C = move to Done" in final_text
     progress = Mock()
     request["work"](progress)
@@ -153,19 +156,22 @@ def test_f4_offers_push_after_reviewing_the_only_delivery(deliveries, push_key, 
     assert completed == []
     if blocked:
         assert progress.call_args.args[1].startswith("Queued")
-        controller.handle_key(ecodes.KEY_R)
+        assert controller.handle_queued_review_hint(ecodes.KEY_F5)
+        controller.focus_queued_review.assert_called_once()
         assert [file.path for file in controller.workspace.files] == ["earlier.txt"]
         controller.handle_key(ecodes.KEY_RIGHT)
         assert _git(remote, "rev-parse", "refs/heads/master") == tip
+        assert completed == []
+        controller.handle_key(ecodes.KEY_ESC)
     else:
-        controller.handle_key(ecodes.KEY_R)
-        assert "No earlier unreviewed delivery" in overlay.last_text()
-        assert "C = move to Done" in overlay.last_text()
-        controller.handle_key(ecodes.KEY_C)
-        completion = controller.job_coordinator.enqueue.call_args.kwargs
-        assert completion["kind"] == "task_complete"
-        completion["work"](lambda *_: None)
-        assert completed == ["note-1"]
+        assert not controller.handle_queued_review_hint(ecodes.KEY_F5)
+    assert "C = move to Done" in overlay.last_text()
+    assert controller.sessions[controller.session_index].tmux_name == "acc-earlier"
+    controller.handle_key(ecodes.KEY_C)
+    completion = controller.job_coordinator.enqueue.call_args.kwargs
+    assert completion["kind"] == "task_complete"
+    completion["work"](lambda *_: None)
+    assert completed == ["note-1"]
     print(None)
 
 
@@ -268,7 +274,7 @@ def test_queued_later_push_resumes_after_an_earlier_review(deliveries):
 
 
 @pytest.mark.parametrize("remove_worktree", [False, True])
-def test_review_earlier_hotkey_loads_only_the_preceding_delivery(deliveries, remove_worktree):
+def test_queued_hint_loads_only_the_preceding_delivery(deliveries, remove_worktree):
     """Open the preceding diff even after its worktree has been removed.
 
     Parameters: deliveries - isolated origin and worktrees; remove_worktree - remove the earlier checkout first.
@@ -287,21 +293,26 @@ def test_review_earlier_hotkey_loads_only_the_preceding_delivery(deliveries, rem
     candidate, = build_session_review_candidates((later,))
     controller, overlay, _state, _repository, _cursor, _completed = _controller(later)
     controller.repository = GitReviewRepository()
+    from src.code_review.queued_review_hint import QueuedReviewHint
+    from src.notes.default_review_queue import request_review_push
+
     pushed, reviewed = Mock(), Mock()
+    controller.queued_review_hint = QueuedReviewHint(Mock())
     controller.open_for_unpushed_project(
         candidate, on_reviewed=reviewed, on_push=pushed, on_close=lambda: None,
     )
     controller.handle_key(ecodes.KEY_RIGHT)
-    assert "R = review earlier" in overlay.last_text()
-    controller.handle_key(ecodes.KEY_ENTER, ctrl_down=True)
-    pushed.assert_not_called()
-    controller.handle_key(ecodes.KEY_R)
+    assert "R = review earlier" not in overlay.last_text()
+    assert not controller.handle_queued_review_hint(ecodes.KEY_F5)
+    assert controller._push_candidate.delivery_head == candidate.delivery_head
+    reviewed(candidate)
+    assert request_review_push(candidate).startswith("Queued")
+    controller.refresh_queued_review_hint(str(primary))
+    assert controller.handle_queued_review_hint(ecodes.KEY_F5)
     assert controller._push_candidate.delivery_head == earlier_merge
     assert controller.workspace.root == (primary if remove_worktree else earlier)
     assert [file.path for file in controller.workspace.files] == ["earlier.txt"]
-    controller.handle_key(ecodes.KEY_RIGHT)
-    controller.handle_key(ecodes.KEY_P)
-    assert pushed.call_args.args[0].delivery_head == earlier_merge
+    pushed.assert_not_called()
     print(None)
 
 
@@ -394,6 +405,11 @@ def test_terminal_review_keys_queue_and_publish_after_preceding_review(deliverie
     monkeypatch.setattr(notes_mode_push, "snapshot_is_fresh", lambda _: True)
     controller, overlay, _state, _repository, _cursor, _completed = _controller(later)
     controller.repository = GitReviewRepository()
+    from src.code_review.queued_review_hint import QueuedReviewHint
+
+    toast = Mock()
+    controller.queued_review_hint = QueuedReviewHint(toast)
+    controller.focus_queued_review = Mock()
     notes = notes_mode_push.NotesPushMixin()
     notes.active = False
     notes.review_controller = controller
@@ -405,18 +421,18 @@ def test_terminal_review_keys_queue_and_publish_after_preceding_review(deliverie
     assert [file.path for file in controller.workspace.files] == ["later.txt"]
     controller.handle_key(ecodes.KEY_RIGHT)
     controller.handle_key(ecodes.KEY_P)
-    assert notes._notify_unpushed_push.call_args.args[0].startswith("Queued")
+    assert "Push queued" in toast.present_corner_toast.call_args.args[0]
     assert _git(remote, "rev-parse", "refs/heads/master") == base
 
-    notes.open_acc_session_review("acc-later")
-    controller.handle_key(ecodes.KEY_UP, ctrl_down=True, alt_down=True)
+    assert controller.handle_queued_review_hint(ecodes.KEY_F5)
+    controller.focus_queued_review.assert_called_once()
     assert controller.workspace.root == earlier
     assert [file.path for file in controller.workspace.files] == ["earlier.txt"]
     assert _git(remote, "rev-parse", "refs/heads/master") == base
     controller.handle_key(ecodes.KEY_RIGHT)
     assert "reviewed" in overlay.last_text()
     assert _git(remote, "rev-parse", "refs/heads/master") == later_merge
-    assert "Published queued review" in notes._notify_unpushed_push.call_args.args[0]
+    assert "Queued push published" in toast.present_corner_toast.call_args.args[0]
     print(None)
 
 
@@ -593,8 +609,8 @@ def test_queued_review_focus_uses_exact_worktree_session(deliveries, monkeypatch
     candidate, = build_session_review_candidates((earlier,))
     controller, *_ = _controller(primary)
     controller.session_provider = lambda: [
-        ReviewSession("later", "", str(later), "Managed", "codex", 1, "same title", tmux_name="acc-later"),
-        ReviewSession("earlier", "", str(earlier), "Managed", "codex", 1, "same title", tmux_name="acc-earlier"),
+        ReviewSession("later", "", str(earlier), "Managed", "codex", 1, "same title", tmux_name="acc-later", review_worktrees=(str(later),)),
+        ReviewSession("earlier", "", str(primary), "Managed", "codex", 1, "same title", tmux_name="acc-earlier", review_worktrees=(str(earlier),)),
     ]
     resolver, activate = Mock(return_value=1234), Mock()
     monkeypatch.setattr("src.notes.workspace_runtime.resolve_tmux_kitty_platform_window_id", resolver)
