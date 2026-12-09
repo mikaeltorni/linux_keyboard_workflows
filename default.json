@@ -446,6 +446,13 @@
       "action": "change_directory",
       "path": "~/projects/linux_discord_rich_presence",
       "project_name": "linux_discord_rich_presence"
+    },
+    {
+      "sequence": "seo",
+      "description": "Open repo_seo_optimization directory",
+      "action": "change_directory",
+      "path": "/home/mk/projects/repo_seo_optimization",
+      "project_name": "repo_seo_optimization"
     }
   ],
   "excluded_project_paths": [
