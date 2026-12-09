@@ -140,8 +140,12 @@ class NotesPushMixin:
             """
             print("parameters=none")
             if record_default_review(candidate, runner=self._unpushed_push_runner):
-                if advance_review_push_queue(candidate.delivery_repo, runner=self._unpushed_push_runner):
+                published = advance_review_push_queue(candidate.delivery_repo, runner=self._unpushed_push_runner)
+                if published:
                     self._notify_unpushed_push(f"Published queued review to {candidate.display_target}")
+                refresh = getattr(self.review_controller, "refresh_queued_review_hint", None)
+                if refresh is not None:
+                    refresh(candidate.delivery_repo, published=bool(published), runner=self._unpushed_push_runner)
             print(None)
 
         if getattr(candidate, "delivery_head", ""):
@@ -171,7 +175,14 @@ class NotesPushMixin:
                 detail = request_review_push(candidate, runner=self._unpushed_push_runner)
             except RuntimeError as error:
                 detail = str(error)
-            self._notify_unpushed_push(detail)
+            refresh = getattr(self.review_controller, "refresh_queued_review_hint", None)
+            if (
+                refresh is not None and getattr(self.review_controller, "queued_review_hint", None) is not None
+                and detail.startswith("Queued")
+            ):
+                refresh(candidate.delivery_repo, waiting=detail, runner=self._unpushed_push_runner)
+            else:
+                self._notify_unpushed_push(detail)
             print(None)
             return
         if self._acc_candidate_is_vibe(candidate):

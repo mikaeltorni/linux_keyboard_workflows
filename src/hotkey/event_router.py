@@ -653,6 +653,14 @@ class EventRouter(BaseComponent):
 
         self._modifiers.observe(event)
 
+        if (
+            event.value == 1
+            and event.code in (ecodes.KEY_ESC, notes_keymap.QUEUED_REVIEW_OPEN_KEYCODE)
+            and getattr(getattr(self._review, "queued_review_hint", None), "timer", None) is not None
+            and self._maybe_handle_queued_review_hint(event)
+        ):
+            return False, None, None
+
         desktop_section = self._handle_desktop_section_shortcut(event)
         if desktop_section is not None:
             return desktop_section
@@ -2097,6 +2105,35 @@ class EventRouter(BaseComponent):
         self._context.captured_keycodes = []
         self._context.selection = None
         return self._notes.enter_brain_dump_compose()
+
+    def _maybe_handle_queued_review_hint(self, event: InputEvent) -> bool:
+        """Route only bare F5 and observe Escape while a queue hint is visible.
+
+        Parameters: self - hotkey router; event - incoming keyboard event.
+        Returns: whether the queue action consumed the key.
+        """
+        print(f"self={object.__repr__(self)} event={event}")
+        if event.value != 1 or event.code not in (ecodes.KEY_ESC, notes_keymap.QUEUED_REVIEW_OPEN_KEYCODE):
+            print(False)
+            return False
+        if self._review is None or any((
+            self._modifiers.ctrl_pressed, self._modifiers.alt_pressed,
+            self._modifiers.shift_down, self._modifiers.meta_pressed,
+        )):
+            print(False)
+            return False
+        handler = getattr(self._review, "handle_queued_review_hint", None)
+        allow_open = not (
+            self._context.active or self._prompt_history_active or self._prompt_history_pending
+            or self._pending_focused_prompt_copy_title is not None
+            or self._section_help_active or self._command_mode.active
+            or (self._bind_directory is not None and self._bind_directory.active)
+            or (self._saved_command_search is not None and self._saved_command_search.active)
+            or (self._notes is not None and self._notes.active and not self._review.active)
+        )
+        result = handler is not None and handler(event.code, allow_open=allow_open) is True
+        print(result)
+        return result
 
     def _maybe_handle_console_function_key(
         self, event: InputEvent

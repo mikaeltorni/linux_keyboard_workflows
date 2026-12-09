@@ -2479,3 +2479,46 @@ def test_taskbar_hover_socket_and_clear_preserve_focused_dispatch(tmp_path):
     router.route(_event(ecodes.KEY_F6, 1))
     router._focused_transfer_launcher.assert_called_with()
     print(None)
+
+
+def test_queued_review_hint_preserves_input_and_expires(tmp_path):
+    """Keep normal keyboard input and only redirect F5 while the toast is actionable.
+
+    Parameters: tmp_path - isolated notes and review state.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    from unittest.mock import Mock
+
+    from src.code_review.queued_review_hint import QueuedReviewHint
+    from src.notes.project_unpushed import UnpushedPushCandidate
+    from tests.test_code_review_controller import _controller
+
+    router, _ = _router(tmp_path)
+    controller, *_ = _controller(tmp_path)
+    router._review = controller
+    normal_f5 = Mock(return_value=(True, None, None))
+    router._maybe_handle_console_function_key = normal_f5
+    toast, factory = Mock(), Mock(side_effect=lambda *args: Mock())
+    hint = QueuedReviewHint(toast, timer_factory=factory)
+    controller.queued_review_hint = hint
+    controller._open_queued_review = Mock()
+    candidate = UnpushedPushCandidate(str(tmp_path), "Demo", "demo", 1, "unknown", ())
+
+    hint.show("Queued", candidate)
+    assert factory.call_args.args[0] == 10.0
+    assert router.route(_event(ecodes.KEY_A, 1))[0]
+    assert router.route(_event(ecodes.KEY_ESC, 1))[0]
+    toast.hide.assert_called_once()
+    controller._open_queued_review.assert_not_called()
+    assert router.route(_event(ecodes.KEY_F5, 1))[0]
+    hint.show("Queued again", candidate)
+    stale_expiry = factory.call_args.args[1]
+    hint.show("New blocker", candidate)
+    stale_expiry()
+    assert not router.route(_event(ecodes.KEY_F5, 1))[0]
+    controller._open_queued_review.assert_called_once()
+    hint.show("Last blocker", candidate)
+    factory.call_args.args[1]()
+    assert router.route(_event(ecodes.KEY_F5, 1))[0]
+    print(None)

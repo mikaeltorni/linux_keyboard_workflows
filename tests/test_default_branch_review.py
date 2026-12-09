@@ -522,3 +522,84 @@ def test_overlapping_deliveries_offer_committed_review_before_push(deliveries):
     assert _git(remote, "rev-parse", "refs/heads/master") == base
     controller.job_coordinator.enqueue.assert_not_called()
     print(None)
+
+
+def test_queued_hint_walks_oldest_blockers_and_publishes(deliveries):
+    """Follow a queued push through two earlier deliveries using the same reviewer.
+
+    Parameters: deliveries - isolated origin and two integrated worktrees.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    from unittest.mock import Mock
+
+    from evdev import ecodes
+
+    from src.code_review.queued_review_hint import QueuedReviewHint
+    from tests.test_code_review_controller import _controller
+
+    primary, remote, earlier, later, base, earlier_merge, later_merge = deliveries
+    (primary / "last.txt").write_text("last\n")
+    _git(primary, "add", "last.txt")
+    _git(primary, "commit", "-m", "last delivery")
+    last = _git(primary, "rev-parse", "HEAD")
+    candidate, = build_session_review_candidates((primary,))
+    controller, _, *_ = _controller(primary)
+    controller.repository = GitReviewRepository()
+    controller.job_coordinator = Mock()
+    toast, focus = Mock(), Mock()
+    controller.queued_review_hint = QueuedReviewHint(toast)
+    controller.focus_queued_review = focus
+    controller.open_for_unpushed_project(
+        candidate, on_push=controller._queue_side_push,
+        on_reviewed=lambda _: None, on_close=lambda: None,
+    )
+    controller.handle_key(ecodes.KEY_RIGHT)
+    controller.handle_key(ecodes.KEY_ENTER)
+    progress = Mock()
+    controller.job_coordinator.enqueue.call_args.kwargs["work"](progress)
+    assert progress.call_args.args[1].startswith("Queued")
+    assert str(earlier) in toast.present_corner_toast.call_args.args[0]
+    focus.assert_not_called()
+    assert _git(remote, "rev-parse", "refs/heads/master") == base
+
+    for checkout, tip in ((earlier, earlier_merge), (later, later_merge)):
+        assert controller.handle_queued_review_hint(ecodes.KEY_F5)
+        assert focus.call_args.args[0].repo_path == str(checkout)
+        assert controller._push_candidate.delivery_head == tip
+        controller.handle_key(ecodes.KEY_RIGHT)
+        if checkout == earlier:
+            assert _git(remote, "rev-parse", "refs/heads/master") == base
+            assert str(later) in toast.present_corner_toast.call_args.args[0]
+
+    assert _git(remote, "rev-parse", "refs/heads/master") == last
+    assert not controller.handle_queued_review_hint(ecodes.KEY_F5)
+    print(None)
+
+
+def test_queued_review_focus_uses_exact_worktree_session(deliveries, monkeypatch):
+    """Focus only the terminal whose resolved checkout matches the queued blocker.
+
+    Parameters: deliveries - isolated origin and worktrees; monkeypatch - desktop call isolation.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries} monkeypatch={monkeypatch}")
+    from unittest.mock import Mock
+
+    from src.code_review.models import ReviewSession
+    from tests.test_code_review_controller import _controller
+
+    primary, _remote, earlier, later, *_ = deliveries
+    candidate, = build_session_review_candidates((earlier,))
+    controller, *_ = _controller(primary)
+    controller.session_provider = lambda: [
+        ReviewSession("later", "", str(later), "Managed", "codex", 1, "same title", tmux_name="acc-later"),
+        ReviewSession("earlier", "", str(earlier), "Managed", "codex", 1, "same title", tmux_name="acc-earlier"),
+    ]
+    resolver, activate = Mock(return_value=1234), Mock()
+    monkeypatch.setattr("src.notes.workspace_runtime.resolve_tmux_kitty_platform_window_id", resolver)
+    monkeypatch.setattr("src.notes.workspace_monitor_placement.activate_window", activate)
+    controller.focus_queued_review(candidate)
+    resolver.assert_called_once_with("acc-earlier", logger=controller.logger)
+    activate.assert_called_once_with("1234", logger=controller.logger)
+    print(None)
