@@ -526,8 +526,10 @@ completion-only path does not commit, push, or mark code as reviewed; other Git
 errors still block completion. The move appears in the taskbar jobs indicator.
 
 Focused **F4** matches the task's note identity or exact AI title before project
-name hints. It never expands a focused match to every session sharing a folder;
-ambiguous matches stay unselected so completion cannot affect another task.
+name hints. The taskbar's **Close and mark Done** targets the selected registered
+tmux session directly. If the launcher and the background process scan both
+report the same live launch, they appear as one review target. Conflicting
+matches stay unselected so completion cannot affect another task.
 
 #### Mt_stack session review and ordered pushes
 
