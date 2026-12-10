@@ -32,6 +32,8 @@ def build_review_sessions(
     Direct terminal launches remain reviewable after their turn finishes while
     their exact registered tmux session is live. Idle note-linked launches still
     require an In Progress note so completed notes do not reappear in review.
+    Prefer the wrapper when a process scan reports the same PID, registered
+    terminal, feature key and note.
     """
     print(f"agents={object.__repr__(agents)}, registry={object.__repr__(registry)}, tmux_sessions={tmux_sessions}, resolve_project_path={resolve_project_path}, in_progress_note_ids={in_progress_note_ids}, tmux_titles={tmux_titles}, note_session_ids={note_session_ids}")
     live_tmux = set(tmux_sessions)
@@ -39,7 +41,8 @@ def build_review_sessions(
     recovered = _registered_review_notes(registry, live_tmux, linked_in_progress, note_session_ids or {})
     represented: set[str] = set()
     sessions: list[ReviewSession] = []
-    for agent in agents:
+    wrapped_observations: set[tuple[str, str, str, int, str]] = set()
+    for agent in sorted(agents, key=lambda row: row.get("discovered") is True):
         note_id = str(agent.get("phrase_automation_note_id") or "").strip()
         project_path = str(agent.get("project_path") or agent.get("cwd") or "").strip()
         token = str(agent.get("token") or "").strip()
@@ -58,6 +61,15 @@ def build_review_sessions(
             note_id = recovered[session_id]
         if not agent.get("active_turn") and note_id and note_id not in linked_in_progress:
             continue
+        pid = agent.get("pid")
+        feature_key = str(agent.get("feature_key") or "").strip()
+        if session_id and feature_key and isinstance(pid, int) and pid > 0:
+            observation = (session_id, registry_session["tmux_name"], feature_key, pid, note_id)
+            if agent.get("discovered") is True:
+                if observation in wrapped_observations:
+                    continue
+            else:
+                wrapped_observations.add(observation)
         sessions.append(_review_session_from_launch(
             agent, registry_session, note_id, resolve_project_path, tmux_titles,
         ))
