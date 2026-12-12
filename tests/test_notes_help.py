@@ -1218,3 +1218,14 @@ def test_project_edge_reorder_is_documented():
     assert any(entry.keys == "ctrl+alt+↑↓" and "top/bottom" in entry.action
                for entry in PROJECT_MENU_HELP_ENTRIES)
     print(None)
+
+
+def test_review_return_catalog():
+    """Check the system shortcut in the Git catalog.
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    from src.hotkey.notes_hotkeys import HOTKEYS
+    assert any(item.keys == "Super+J" and "return to review" in item.action for item in HOTKEYS)
+    print(None)
