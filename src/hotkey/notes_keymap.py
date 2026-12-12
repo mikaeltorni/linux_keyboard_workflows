@@ -318,6 +318,8 @@ UNPUSHED_OVERVIEW_KEYCODE = ecodes.KEY_U
 # Super+J jumps back from an editor. Plain J and Ctrl+J remain available.
 REVIEW_RETURN_KEYCODE = ecodes.KEY_J
 REVIEW_PUSH_KEYCODE = ecodes.KEY_P
+# Tab cycles commit subjects without moving the diff selection.
+REVIEW_SUBJECT_KEYCODE = ecodes.KEY_TAB
 # R opens the previous unreviewed delivery from the stack review.
 # C explicitly closes when Enter defaults to the reviewed push.
 REVIEW_CLOSE_KEYCODE = ecodes.KEY_C

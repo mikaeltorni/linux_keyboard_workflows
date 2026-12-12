@@ -120,3 +120,28 @@ def test_worktree_progress(tmp_path):
     controller.handle_key(ecodes.KEY_RIGHT)
     assert "1/2 files left · +1 -1" in overlay.last_text()
     print(None)
+
+
+def test_long_subjects(tmp_path):
+    """Page through every subject without moving the diff or approving files.
+
+    Parameters: tmp_path - isolated checkout.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    from src.notes.project_unpushed import UnpushedCommit
+
+    controller, overlay, _, repo, *_ = _controller(tmp_path)
+    repo.load_unpushed_workspace = lambda *args, **kwargs: repo.workspace
+    commits = tuple(UnpushedCommit(f"abc{n:04}", "detail " * 12) for n in range(35))
+    candidate = UnpushedPushCandidate(str(tmp_path), "Demo", "demo", 35, "private", commits)
+    controller.open_for_unpushed_project(
+        candidate, on_push=lambda item: None, on_reviewed=lambda item: None, on_close=lambda: None,
+    )
+    for item in (*commits, commits[0]):
+        text = overlay.last_text()
+        row = next(line for line in text.splitlines() if item.sha in line)
+        assert len(row) <= 140 and "Tab" in row
+        assert "file 1/2" in text and "2/2 files left" in text
+        controller.handle_key(ecodes.KEY_TAB)
+    print(None)

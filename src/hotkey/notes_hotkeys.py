@@ -671,6 +671,7 @@ HOTKEYS: tuple[Hotkey, ...] = (
     Hotkey('GIT', '← / → (unpushed overview)', 'page through repositories'),
     Hotkey('GIT', 'Esc / Backspace (unpushed overview)', 'close the overview'),
     Hotkey('GIT', f'Ctrl+Shift+{key_label(notes_keymap.UNPUSHED_PUSH_KEYCODE)}', 'instantly push each visible project’s current branch (excludes worktrees)', bindings=(('UNPUSHED_PUSH_KEYCODE', notes_keymap.UNPUSHED_PUSH_KEYCODE),)),
+    Hotkey("GIT", f"{key_label(notes_keymap.REVIEW_SUBJECT_KEYCODE)} (review)", "cycle commit subjects", bindings=(("REVIEW_SUBJECT_KEYCODE", notes_keymap.REVIEW_SUBJECT_KEYCODE),)),
     Hotkey('GIT', '  PgUp/PgDn', 'in review: previous / next full diff page (Shift: hunk)'),
     Hotkey('GIT', '  Alt+←/→', 'in review: switch files without checking the current file'),
     Hotkey('GIT', '  ↑/↓', 'in review: move line selection; hold for smooth repeat'),
