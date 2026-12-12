@@ -2529,3 +2529,30 @@ def test_queued_review_hint_preserves_input_and_expires(tmp_path):
     factory.call_args.args[1]()
     assert router.route(_event(ecodes.KEY_F5, 1))[0]
     print(None)
+
+
+def test_system_review_return_only_consumes_suspended_chord(tmp_path):
+    """Consume only Super+J with a suspended review and preserve Super release.
+    Parameters: tmp_path - isolated router fixture.
+    Returns: None.
+    """
+    print(f"{tmp_path=}")
+    tracker = HotkeySequenceTracker.__new__(HotkeySequenceTracker)
+    router, _ = _router(tmp_path, notes=["a"])
+    tracker._router = router
+    review = MagicMock(active=False, preparing_open=False)
+    router._review = review
+    press = _event(ecodes.KEY_J, 1)
+    assert not tracker.handle_review_return(press)
+    assert router.route(_event(ecodes.KEY_LEFTMETA, 1))[0]
+    review.return_to_review.return_value = False
+    assert not tracker.handle_review_return(press)
+    review.return_to_review.return_value = True
+    assert tracker.handle_review_return(press)
+    review.active = True
+    assert tracker.handle_review_return(_event(ecodes.KEY_J, 2))
+    assert router.route(_event(ecodes.KEY_LEFTMETA, 0))[0]
+    assert tracker.handle_review_return(_event(ecodes.KEY_J, 0))
+    assert not tracker.handle_review_return(press)
+    assert review.return_to_review.call_count == 2
+    print(None)

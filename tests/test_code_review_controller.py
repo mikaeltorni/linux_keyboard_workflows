@@ -2118,3 +2118,27 @@ def test_repository_button_hands_off_selected_file(tmp_path):
     assert [path for path, _ in calls] == [tmp_path / "src/b.py"]
     assert not review.active
     print(None)
+
+
+def test_return_to_exact_suspended_review(tmp_path):
+    """Preserve selection, review progress and session identity across an editor visit.
+    Parameters: tmp_path - checkout fixture.
+    Returns: None.
+    """
+    print(f"{tmp_path=}")
+    review, overlay, *_ = _controller(tmp_path)
+    assert not review.return_to_review()
+    review.open()
+    review.handle_key(ecodes.KEY_RIGHT)
+    assert "Super+J" in overlay.last_text()
+    review.open_editor()
+    assert review.return_to_review()
+    assert review.active and review.file_index == 1
+    assert review.reviewed_files == {"src/a.py"}
+    assert "src/b.py" in overlay.last_text()
+    assert not review.return_to_review()
+    review.open_editor()
+    review.open()
+    review.close()
+    assert not review.return_to_review()
+    print(None)

@@ -236,6 +236,32 @@ class HotkeySequenceTracker(BaseComponent):
         self._router.open_acc_session_close(tmux_name)
         print(None)
 
+    _return_held = False
+
+    def handle_review_return(self, event: InputEvent) -> bool:
+        """Consume a return press and its repeats and release only after a handoff.
+        Parameters: self - sequence tracker; event - return key event.
+        Returns: whether the input loop should suppress this event.
+        """
+        print(f"{self=} {event=}")
+        from .notes_keymap import REVIEW_RETURN_KEYCODE
+
+        modifiers = self._router._modifiers
+        review = self._router._review
+        handled = False
+        if event.code == REVIEW_RETURN_KEYCODE:
+            if event.value == 1:
+                self._return_held = bool(
+                    modifiers.meta_pressed and not modifiers.shift_down
+                    and not modifiers.ctrl_pressed and not modifiers.alt_pressed
+                    and review is not None and review.return_to_review()
+                )
+            handled = self._return_held
+            if event.value == 0:
+                self._return_held = False
+        print(handled)
+        return handled
+
     def open_review_editor(self) -> None:
         """Forward a GTK button click to the current review.
         Parameters: self - sequence tracker.

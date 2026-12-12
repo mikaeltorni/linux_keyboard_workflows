@@ -3043,6 +3043,23 @@ class CodeReviewController:
             self._present()
         self._log("accept_failed", error=str(error), level="warn")
 
+    _suspended_generation: int | None = None
+
+    def return_to_review(self) -> bool:
+        """Reopen only the exact review suspended by the editor action.
+        Parameters: self - controller holding the review selection and callbacks.
+        Returns: whether a suspended review resumed.
+        """
+        print(f"{self=}")
+        with self._lock:
+            resumed = not self.active and self._suspended_generation == self._generation
+            if resumed:
+                self._suspended_generation = None
+                self.active = True
+                self._present(reopen=True)
+        print(resumed)
+        return resumed
+
     def open_editor(self) -> None:
         """Apply the same selection guards to keyboard and pointer requests.
         Parameters: self - controller.
@@ -3066,6 +3083,8 @@ class CodeReviewController:
         target = self._worktree_path() / self._file().path
         target_line = line.new_line or line.old_line or 1
         position = None if self._push_review else self._position()
+        generation = self._generation
+        self._suspended_generation = generation
         self.active = False
         self._present(visible=False)
 
@@ -3080,7 +3099,10 @@ class CodeReviewController:
                     self.state_store.save(position)
                 self.cursor_launcher(target, target_line)
             except Exception as error:
-                self._log("cursor_failed", error=str(error), level="warn")
+                with self._lock:
+                    if self._suspended_generation == generation:
+                        self._review_notice = f"Cannot open editor: {error}"
+                        self.return_to_review()
             print(None)
 
         self._submit(work, name="phrase-automation-review-cursor")

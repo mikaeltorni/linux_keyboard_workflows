@@ -4,7 +4,7 @@ import hashlib
 import os
 import socket
 
-EDITOR_BUTTON = "[ Open repository · Ctrl+Shift+E ]"
+EDITOR_BUTTON = "[ Open repository · Ctrl+Shift+E ]   Super+J return"
 
 
 def review_address(runtime: str) -> str:

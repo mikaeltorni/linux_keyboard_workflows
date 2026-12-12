@@ -20,7 +20,7 @@ from evdev import InputDevice, InputEvent, UInput, ecodes, list_devices
 
 from .base_component import BaseComponent
 from .hotkey.handler import HotkeyHandler
-from .hotkey.notes_keymap import BROWSE_ARROW_KEYCODES
+from .hotkey.notes_keymap import BROWSE_ARROW_KEYCODES, REVIEW_RETURN_KEYCODE
 from .hotkey.sequence_tracker import HotkeySequenceTracker, SequenceDecision
 from .hotkey.settings import HotkeySettings
 from .keystroke_emitter import KeystrokeEmitter
@@ -718,6 +718,10 @@ class HotkeyInterceptor(BaseComponent):
                             and self.sequence_tracker.can_discard_browse_arrow_repeat(ev.code)
                             and not keyboard_passthrough_enabled()
                         ):
+                            continue
+                        if (ev.type == ecodes.EV_KEY and ev.code == REVIEW_RETURN_KEYCODE
+                                and not keyboard_passthrough_enabled()
+                                and self.sequence_tracker.handle_review_return(ev)):
                             continue
                         self._handle_keyboard_event(ui, ev)
                         last_progress[0] = time.monotonic()

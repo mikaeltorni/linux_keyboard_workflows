@@ -315,6 +315,8 @@ UNPUSHED_PUSH_KEYCODE = ecodes.KEY_P
 UNPUSHED_OVERVIEW_KEYCODE = ecodes.KEY_U
 # Plain P in the review/completion side menu pushes this session's checkout.
 # P is unused in that menu and unshifted on Nordic layouts; browse P is unchanged.
+# Super+J jumps back from an editor. Plain J and Ctrl+J remain available.
+REVIEW_RETURN_KEYCODE = ecodes.KEY_J
 REVIEW_PUSH_KEYCODE = ecodes.KEY_P
 # R opens the previous unreviewed delivery from the stack review.
 # C explicitly closes when Enter defaults to the reviewed push.
