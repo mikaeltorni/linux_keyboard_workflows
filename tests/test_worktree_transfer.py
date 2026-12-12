@@ -154,6 +154,8 @@ def test_context_fill_bar_shows_percent_and_counts():
 
 def test_model_context_window_known_and_default():
     assert model_context_window("gpt-6-astra") == 400_000
+    assert model_context_window("gpt-6.3-astra") == 272_000
+    assert model_context_window("gpt-6.2-astra") == 272_000
     assert model_context_window("gpt-6.1-sol") == 272_000
     assert model_context_window("gpt-6-sol") == 272_000
     assert model_context_window("gpt-6-luna") == 272_000

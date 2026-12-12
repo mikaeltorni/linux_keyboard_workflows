@@ -10,7 +10,7 @@ from src.overlay.notes_display import build_agent_config_badge, notes_overlay_ma
 @pytest.mark.parametrize("alias,model,levels", [
     ("sol", "gpt-6.2-sol", 6),
     ("62sol", "gpt-6.2-sol", 6),
-    ("astra", "gpt-6.2-astra", 6),
+    ("astra", "gpt-6.3-astra", 5),
     ("62astra", "gpt-6.2-astra", 6),
     ("61sol", "gpt-6.1-sol", 5),
     ("gpt-6-sol", "gpt-6.1-sol", 5),
@@ -31,7 +31,7 @@ def test_notes_model_selection_and_effort(alias, model, levels):
     print(None)
 
 
-@pytest.mark.parametrize("model,window", [("gpt-6.2-sol", 500_000), ("gpt-6.2-astra", 272_000)])
+@pytest.mark.parametrize("model,window", [("gpt-6.2-sol", 500_000), ("gpt-6.2-astra", 272_000), ("gpt-6.3-astra", 272_000)])
 def test_notes_model_badge_and_context(model, window):
     """Display the selected model and use its context size during transfer.
 
@@ -57,6 +57,7 @@ def test_notes_picker_initial_model_stays_unchanged():
 
 
 @pytest.mark.parametrize("observed,expected", [
+    ("GPT-6.3-Astra", "gpt-6.3-astra"),
     ("GPT-6.2-Sol", "gpt-6.2-sol"),
     ("GPT-6.2-Astra", "gpt-6.2-astra"),
     ("GPT-6.1-Sol", "gpt-6.1-sol"),

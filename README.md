@@ -1328,9 +1328,10 @@ color fallback. Paused and completed goals use the regular task timer.
   reopened when the task is un-benched.
 - Live In Progress rows also show the linked ACC session's generated Kitty
   title (`🪟 …`) beside the agent status.
-- GPT model choices include GPT-6.2 Sol and GPT-6.2 Astra (low through ultra),
-  legacy GPT-6.1 Sol (low through max), GPT-6.1 Terra, GPT-6 Luna, and GPT-6
-  Astra. Select a model and reasoning level in the Notes picker; the existing
+- GPT model choices include GPT-6.3 Astra (low through max), GPT-6.2 Sol and
+  GPT-6.2 Astra (low through ultra), legacy GPT-6.1 Sol (low through max),
+  GPT-6.1 Terra, GPT-6 Luna, and GPT-6 Astra. Select a model and reasoning
+  level in the Notes picker; the existing
   initial picker selection stays unchanged. NVIDIA uses its
   wrapper-configured model and does not list ChatGPT models in the Notes model
   picker. Older NVIDIA/GPT selections route to Codex at launch without rewriting

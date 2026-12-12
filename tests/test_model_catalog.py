@@ -70,7 +70,11 @@ def test_codex_catalog_leads_with_gpt_6_astra_and_its_short_aliases():
 
     assert ca_models[0].model_id == "gpt-6-astra"
     assert ca_models[0].launch_value == "-gpt-6-astra"
-    assert model_option_for("ca", "astra").model_id == "gpt-6.2-astra"
+    assert model_option_for("ca", "astra").model_id == "gpt-6.3-astra"
+    assert model_option_for("ca", "62astra").model_id == "gpt-6.2-astra"
+    assert [label for label, _flag in effort_rows_for("ca", "gpt-6.3-astra")] == [
+        "low", "medium", "high", "xhigh", "max"
+    ]
     assert model_option_for("ca", "6").model_id == "gpt-6-astra"
     assert model_option_for("ca", "gpt-6").model_id == "gpt-6-astra"
     assert [label for label, _flag in effort_rows_for("ca", "gpt-6-astra")] == [
