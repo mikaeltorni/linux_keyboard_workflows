@@ -100,6 +100,7 @@ KNOWN_MODEL_CONTEXT_WINDOWS: Mapping[str, int] = {
     "gpt-6-astra": 400_000,
     "gpt-6.2-sol": 500_000,
     "gpt-6.2-astra": 272_000,
+    "gpt-6.3-astra": 272_000,
     "gpt-6.1-sol": 272_000,
     # Existing notes may retain the previous model id until explicitly edited.
     "gpt-6-sol": 272_000,
