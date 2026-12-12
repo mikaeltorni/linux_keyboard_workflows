@@ -112,15 +112,15 @@ class JobPanel(BaseComponent):
             self._schedule_hide()
         print(None)
 
-    def review_order(self) -> tuple[str, ...]:
+    def review_order(self) -> tuple[tuple[str, BackgroundJob], ...]:
         """Read the persistent push rows in bottom-to-top panel order.
 
         Parameters: self - taskbar jobs presenter.
-        Returns: primary checkout paths, excluding unrelated background jobs.
+        Returns: primary paths and immutable jobs, excluding unrelated background jobs.
         """
         print(f"self={object.__repr__(self)}")
         with self._timer_lock:
-            result = tuple(reversed(self.review_push_jobs))
+            result = tuple(reversed(self.review_push_jobs.items()))
         print(result)
         return result
 

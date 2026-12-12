@@ -78,6 +78,9 @@ class BackgroundJob:
     status: str = STATUS_QUEUED
     percent: int = 0
     message: str = "Queued…"
+    review_requests: tuple[str, ...] = ()
+    review_blockers: tuple[str, ...] = ()
+    review_destination: str = ""
 
 
 @dataclass(frozen=True)

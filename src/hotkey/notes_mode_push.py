@@ -55,20 +55,21 @@ class NotesPushMixin:
         if (panel and reviewer and not self.active and not reviewer.active
                 and not reviewer.preparing_open and not self._acc_review_scan_pending):
             self._acc_review_scan_pending = True
-            self._unpushed_push_thread_runner(lambda: self._load_queued_reviews(panel))
+            rows = panel.review_order()
+            self._unpushed_push_thread_runner(lambda: self._load_queued_reviews(rows))
         print(None)
 
-    def _load_queued_reviews(self, panel) -> None:
+    def _load_queued_reviews(self, rows) -> None:
         """Collect every queued project's missing patches in panel order.
 
-        Parameters: self - Notes controller; panel - shared jobs presenter.
+        Parameters: self - Notes controller; rows - immutable jobs captured at invocation.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} panel={panel}")
+        print(f"self={object.__repr__(self)} rows={rows}")
         try:
             candidates = tuple(
-                item for path in panel.review_order()
-                for item in queued_review_candidates(path, runner=self._unpushed_push_runner)
+                item for path, job in rows
+                for item in queued_review_candidates(path, snapshot=job, runner=self._unpushed_push_runner)
             )
             if candidates:
                 self._open_queued_patch(candidates)
