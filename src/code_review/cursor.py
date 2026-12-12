@@ -22,10 +22,14 @@ def launch_cursor(path: Path, line: int, *, logger=None) -> subprocess.Popen:
         raise CursorLaunchError("Grok Build or Cursor CLI was not found on PATH")
     root = next((directory for directory in path.parents if (directory / ".git").exists()), None)
     require_checkout(root, path)
+    # Classic windows match the canonical folder URI before opening files.
+    # --reuse-window alone can replace a different, last-active workspace.
+    path = root.resolve() / path.relative_to(root)
+    root = root.resolve()
     target_line = max(int(line), 1)
     try:
         process = subprocess.Popen(
-            [executable, str(root), *(["--goto", f"{path}:{target_line}:1"] if path.is_file() else [])],
+            [executable, "--classic", str(root), *(["--goto", f"{path}:{target_line}:1"] if path.is_file() else [])],
             cwd=str(root),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
