@@ -1462,10 +1462,36 @@ class CodeReviewController:
             f"alt_down={alt_down} shift_down={shift_down}"
         )
         # hotkey.__init__ imports this controller; resolve the catalog lazily.
-        from ..hotkey.notes_keymap import REVIEW_CLOSE_KEYCODE, REVIEW_PUSH_KEYCODE
+        from ..hotkey.notes_keymap import REVIEW_CLOSE_KEYCODE, REVIEW_PUBLISHED_KEYCODE, REVIEW_PUSH_KEYCODE
 
         with self._lock:
             if not self.active:
+                print(False, None, None)
+                return False, None, None
+            workspace = self.workspace
+            preview = bool(workspace and workspace.viewing_published)
+            history_key = code == REVIEW_PUBLISHED_KEYCODE and not (ctrl_down or alt_down or shift_down)
+            if workspace and (
+                (preview and (history_key or code in (ecodes.KEY_ESC, ecodes.KEY_BACKSPACE)))
+                or (
+                    history_key and workspace.published_files and not workspace.files
+                    and not (self.pending_completion or self.loading or self.accepting)
+                )
+            ):
+                self.workspace = replace(
+                    workspace,
+                    files=() if preview else workspace.published_files,
+                    viewing_published=not preview,
+                )
+                self.file_index = self.line_index = 0
+                self._present()
+                print(False, None, None)
+                return False, None, None
+            if preview and not (
+                (code in (ecodes.KEY_UP, ecodes.KEY_DOWN) and not alt_down)
+                or code in (ecodes.KEY_PAGEUP, ecodes.KEY_PAGEDOWN)
+                or (code in (ecodes.KEY_LEFT, ecodes.KEY_RIGHT) and alt_down)
+            ):
                 print(False, None, None)
                 return False, None, None
             ordered_candidate = (
@@ -1595,7 +1621,8 @@ class CodeReviewController:
                 return False, None, None
             if alt_down and code in (ecodes.KEY_LEFT, ecodes.KEY_RIGHT):
                 self._switch_file(-1 if code == ecodes.KEY_LEFT else 1)
-                self._mark_current_page_visited()
+                if not preview:
+                    self._mark_current_page_visited()
                 self._present()
                 print(False, None, None)
                 return False, None, None
@@ -1651,9 +1678,10 @@ class CodeReviewController:
                 self._open_cursor()
                 print(False, None, None)
                 return False, None, None
-            self._mark_current_page_visited()
-            if self._current_file_pages_complete():
-                self._review_notice = ""
+            if not preview:
+                self._mark_current_page_visited()
+                if self._current_file_pages_complete():
+                    self._review_notice = ""
             self._present()
         print(False, None, None)
         return False, None, None
@@ -3343,7 +3371,7 @@ class CodeReviewController:
         ]
         if session.task_description:
             lines.append(session.task_description)
-        if self._side_push_hint():
+        if not (self.workspace and self.workspace.viewing_published) and self._side_push_hint():
             lines.append(self._side_push_hint().removesuffix(" · "))
         if self.message:
             lines.extend(self.message.splitlines())
@@ -3357,8 +3385,20 @@ class CodeReviewController:
             return result
         lines.extend(self._review_worktree_indicator())
         lines.append(f"{self._worktree_branch()} · {self._worktree_path()}")
+        if self.workspace.viewing_published:
+            file = self._file()
+            lines.extend(["Published task diff (read-only)", self._file_page_header(file)])
+            lines.extend(self._render_page_with_map(file))
+            lines.append("↑/↓ or wheel scroll · PgUp/PgDn pages · Alt+←/→ files · H / Esc = back")
+            result = "\n".join(lines)
+            print(result)
+            return result
         if not self.workspace.files:
             lines.extend(["Working tree is clean.", "Alt+↑/↓ sessions · Ctrl+Alt+↑/↓ worktrees · Esc-close"])
+            if self.workspace.published_ref:
+                lines.append(f"Already published on {self.workspace.published_ref}.")
+                if self.workspace.published_files:
+                    lines.append("H = view published diff")
             if self._completion_review and (session.note_id or self._required_close):
                 lines.append(
                     "No remaining task diff · Enter continue · Ctrl+Enter skip review"

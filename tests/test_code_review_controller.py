@@ -2059,3 +2059,45 @@ def test_taskbar_close_resolves_one_live_launch(tmp_path, observation):
         controller.job_coordinator.enqueue.assert_not_called()
         controller.apply_reviewed_note.assert_not_called()
     print(None)
+
+
+def test_f4_published_patch_is_read_only_and_returns_to_close_confirmation(tmp_path):
+    """Browse historical files without approving a push or closing the session.
+
+    Parameters: tmp_path - isolated worktree identity.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    controller, overlay, _, repository, cursor_calls, completed = _controller(tmp_path)
+    controller.session_provider = lambda: [
+        ReviewSession("one", "note-1", str(tmp_path), "Demo", "vibe", 1, "First",
+                      tmux_name="acc-selected")
+    ]
+    repository.workspace = replace(
+        repository.workspace, files=(), published_ref="origin/main",
+        published_files=repository.workspace.files,
+    )
+    controller.open_for_title("First", tmux_name="acc-selected")
+    assert "Already published on origin/main" in overlay.last_text()
+    assert "H = view published diff" in overlay.last_text()
+
+    controller.handle_key(ecodes.KEY_H)
+    assert "Published task diff (read-only)" in overlay.last_text()
+    assert "src/a.py" in overlay.last_text()
+    controller.handle_key(ecodes.KEY_RIGHT, alt_down=True)
+    assert "src/b.py" in overlay.last_text()
+    for key in (ecodes.KEY_ENTER, ecodes.KEY_RIGHT, ecodes.KEY_P, ecodes.KEY_C):
+        controller.handle_key(key)
+    controller.handle_key(ecodes.KEY_ENTER, ctrl_down=True)
+    controller.handle_key(ecodes.KEY_E, ctrl_down=True, shift_down=True)
+    assert not repository.commits and not completed and not cursor_calls
+    assert controller.pending_completion is None
+    assert not controller.reviewed_files
+
+    controller.handle_key(ecodes.KEY_ESC)
+    assert controller.active
+    assert "Already published on origin/main" in overlay.last_text()
+    controller.handle_key(ecodes.KEY_ENTER)
+    assert controller.pending_completion is not None
+    assert not repository.commits
+    print(None)

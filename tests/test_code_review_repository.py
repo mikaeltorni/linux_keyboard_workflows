@@ -354,3 +354,73 @@ def test_task_completion_skips_published_history_and_untracked_scratch(tmp_path)
     assert _git(feature, "diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD").splitlines() == ["current.txt"]
     assert scratch.is_file()
     print(None)
+
+
+def test_published_task_keeps_its_integration_diff_available(tmp_path):
+    """Recover only the task patch when its branch incorporated unrelated primary work.
+
+    Parameters: tmp_path - isolated primary repository and published task checkout.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    root = _committed_repository(tmp_path)
+    feature = tmp_path / "linked-task"
+    _git(root, "worktree", "add", "-b", "task", str(feature))
+    (feature / "task.txt").write_text("task content\n")
+    _git(feature, "add", "task.txt")
+    _git(feature, "commit", "-m", "feat: task change")
+    (root / "unrelated.txt").write_text("other content\n")
+    _git(root, "add", "unrelated.txt")
+    _git(root, "commit", "-m", "feat: unrelated change")
+    _git(feature, "merge", "--no-edit", "main")
+    _git(root, "merge", "--no-ff", "task")
+    repository = GitReviewRepository()
+
+    _git(root, "update-ref", "refs/remotes/origin/task", "task")
+    outgoing = repository.load_completion_workspace(feature)
+    assert [file.path for file in outgoing.files] == ["task.txt"]
+
+    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    published = repository.load_completion_workspace(feature)
+    assert published.files == ()
+    assert published.published_ref == "origin/main"
+    assert [file.path for file in published.published_files] == ["task.txt"]
+    assert any(line.text == "task content" for line in published.published_files[0].lines)
+    fresh = tmp_path / "fresh"
+    _git(root, "worktree", "add", "-b", "fresh", str(fresh), "task")
+    checkout_from_published_task = repository.load_completion_workspace(fresh)
+    assert checkout_from_published_task.files == checkout_from_published_task.published_files == ()
+    assert not checkout_from_published_task.published_ref
+    print(None)
+
+
+@pytest.mark.parametrize("with_reflog", [True, False])
+def test_fast_forward_published_diff_requires_task_history(tmp_path, with_reflog):
+    """Use a provable task boundary and report publication even without one.
+
+    Parameters: tmp_path - isolated Git checkout; with_reflog - whether the task commits are recorded.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} with_reflog={with_reflog}")
+    root = _committed_repository(tmp_path)
+    feature = tmp_path / "linked-task"
+    _git(root, "worktree", "add", "-b", "task", str(feature))
+    (feature / "task.txt").write_text("one\n")
+    _git(feature, "add", "task.txt")
+    _git(feature, "commit", "-m", "feat: task change")
+    (feature / "docs.txt").write_text("two\n")
+    _git(feature, "add", "docs.txt")
+    _git(feature, "commit", "-m", "docs: task")
+    _git(root, "merge", "--ff-only", "task")
+    if not with_reflog:
+        _git(root, "reflog", "expire", "--expire=all", "task")
+    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+
+    workspace = GitReviewRepository().load_completion_workspace(feature)
+
+    assert workspace.files == ()
+    assert workspace.published_ref == "origin/main"
+    assert [file.path for file in workspace.published_files] == (
+        ["docs.txt", "task.txt"] if with_reflog else []
+    )
+    print(None)

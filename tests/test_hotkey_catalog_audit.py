@@ -486,6 +486,7 @@ NAMED_KEYMAP_EXPECTATIONS = [
     ("ACC_COMPLETION_DISMISS_KEYCODE", "KEY_ESC", "Esc (completion alert)"),
     ("REVIEW_PUSH_KEYCODE", "KEY_P", "  P (side menu)"),
     ("REVIEW_CLOSE_KEYCODE", "KEY_C", "C (final stack review)"),
+    ("REVIEW_PUBLISHED_KEYCODE", "KEY_H", "H (F4 review)"),
     ("QUEUED_REVIEW_OPEN_KEYCODE", "KEY_F5", "F5 (queued review hint)"),
     ("BRAIN_DUMP_KEYCODE", "KEY_LEFT", "Alt+←"),
     ("BRAIN_DUMP_GLOBAL_KEYCODE", "KEY_LEFT", "Alt+Shift+← (global)"),

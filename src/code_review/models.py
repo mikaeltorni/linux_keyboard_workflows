@@ -46,6 +46,9 @@ class ReviewWorkspace:
     files: tuple[DiffFile, ...]
     worktrees: tuple[WorktreeInfo, ...]
     snapshot: str = ""
+    published_ref: str = ""
+    published_files: tuple[DiffFile, ...] = ()
+    viewing_published: bool = False
 
 
 @dataclass(frozen=True)
