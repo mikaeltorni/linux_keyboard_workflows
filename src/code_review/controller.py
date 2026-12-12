@@ -1849,8 +1849,14 @@ class CodeReviewController:
         restore: ReviewPosition | None = None,
         session_index: int | None = None,
     ) -> None:
+        """Display the selected worktree.
+        Parameters: self - controller; generation - request; requested - path; workspace - diff; restore - position; session_index - selected session.
+        Returns: None.
+        """
+        print(f"{self=} {generation=} {requested=} {workspace=} {restore=} {session_index=}")
         with self._lock:
             if generation != self._generation or not self.active:
+                print(None)
                 return
             if self._completion_review:
                 workspace = replace(
@@ -1909,6 +1915,7 @@ class CodeReviewController:
             files=len(workspace.files),
             deleted_files=sum(file.status == "deleted" for file in workspace.files),
         )
+        print(None)
 
     def _task_review_worktrees(
         self, workspace: ReviewWorkspace
@@ -3037,6 +3044,11 @@ class CodeReviewController:
         self._log("accept_failed", error=str(error), level="warn")
 
     def _open_cursor(self) -> None:
+        """Suspend for editing.
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"{self=}")
         line = self._selected_line()
         target = self._worktree_path() / self._file().path
         target_line = line.new_line or line.old_line or 1
@@ -3045,15 +3057,22 @@ class CodeReviewController:
         self._present(visible=False)
 
         def work() -> None:
+            """Save position and launch editor.
+            Parameters: none.
+            Returns: None.
+            """
+            print(f"parameters=none")
             try:
                 if position is not None:
                     self.state_store.save(position)
                 self.cursor_launcher(target, target_line)
             except Exception as error:
                 self._log("cursor_failed", error=str(error), level="warn")
+            print(None)
 
         self._submit(work, name="phrase-automation-review-cursor")
         self._log("cursor_open", path=str(target), line=target_line)
+        print(None)
 
     def _jump_hunk(self, offset: int) -> None:
         hunks = [i for i, line in enumerate(self._file().lines) if line.kind == "hunk"]

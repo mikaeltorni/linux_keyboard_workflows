@@ -12,13 +12,11 @@ class CursorLaunchError(RuntimeError):
 
 
 def launch_cursor(path: Path, line: int, *, logger=None) -> subprocess.Popen:
-    """Open ``path`` at ``line`` in Cursor without waiting for the editor.
-
-    Args:
-        path: Worktree file to open.
-        line: One-based target line.
-        logger: Optional centralized application logger.
+    """Launch Cursor.
+    Parameters: path - file; line - destination; logger - optional application logger.
+    Returns: process.
     """
+    print(f"{path=} {line=} {logger=}")
     executable = shutil.which("cursor")
     if not executable:
         raise CursorLaunchError("Cursor CLI 'cursor' was not found on PATH")
@@ -42,4 +40,5 @@ def launch_cursor(path: Path, line: int, *, logger=None) -> subprocess.Popen:
             line=target_line,
             pid=process.pid,
         )
+    print(process)
     return process
