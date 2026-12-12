@@ -200,13 +200,17 @@ class NotesCompletionService:
         normalized = (note_id or "").strip()
         if not normalized:
             return None
-        with self.in_progress_store._lock:  # shared path RLock; keeps backup immediately before mutation
-            entries = self.in_progress_store.read_entries_sorted()
-            index = next((i for i, entry in enumerate(entries) if entry.id == normalized), None)
-            if index is None:
-                return None
-            self._backup()
-            moved = operation(index, entries[index])
+        self.in_progress_store.begin_sync_batch()
+        try:
+            with self.in_progress_store._lock:  # shared path RLock; keeps backup immediately before mutation
+                entries = self.in_progress_store.read_entries_sorted()
+                index = next((i for i, entry in enumerate(entries) if entry.id == normalized), None)
+                if index is None:
+                    return None
+                self._backup()
+                moved = operation(index, entries[index])
+        finally:
+            self.in_progress_store.end_sync_batch()
         if self.logger is not None:
             self.logger.info(
                 f"code_review/notes_completion.py:{action}",

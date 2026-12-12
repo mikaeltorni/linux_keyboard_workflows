@@ -346,14 +346,23 @@ class VibeAutoPush:
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        while not self.stop_event.wait(POLL_SECONDS):
+        panel = self.coordinator.panel
+        while not self.stop_event.is_set():
             try:
                 for path in stack_review_projects():
                     if (path / ".git").exists():
-                        advance_review_push_queue(str(path))
+                        primary = str(path)
+                        if panel is not None:
+                            panel.sync_review_push(primary, publishing=True)
+                        try:
+                            advance_review_push_queue(primary)
+                        finally:
+                            if panel is not None:
+                                panel.sync_review_push(primary)
                 self.poll()
             except Exception as error:
                 print(f"vibe auto push poll failed: {error}")
+            self.stop_event.wait(POLL_SECONDS)
         print(None)
 
     def stop(self):

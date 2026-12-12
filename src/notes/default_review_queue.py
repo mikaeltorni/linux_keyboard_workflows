@@ -231,48 +231,101 @@ def delivery_checkout(default: DefaultBranch, tip: str, *, runner) -> tuple[str,
     return result
 
 
-def next_queued_review(primary: str, *, runner=subprocess.run) -> UnpushedPushCandidate | None:
-    """Find the oldest unreviewed integration required by a saved push request.
+def _pending_review_state(primary: str, *, runner) -> tuple[DefaultBranch | None, tuple[str, ...], tuple[str, ...]]:
+    """Read saved requests and all earlier integrations blocking them.
 
     Parameters: primary - owning checkout; runner - Git subprocess runner.
-    Returns: an exact review candidate, or None when no request needs a review.
+    Returns: the destination, saved request heads, and blockers in delivery order.
     """
     print(f"primary={primary} runner={runner}")
     git = partial(_run_git, runner, primary)
     pending = git(["for-each-ref", "--count=1", "--format=%(refname)", REQUESTS_REF])
     default = read_default_branch(primary, runner=runner) if pending else None
     if default is None:
-        print(None)
-        return None
+        result = (None, (), ())
+        print(result)
+        return result
 
     prefix = request_prefix(default)
     refs = git(["for-each-ref", "--format=%(refname) %(objectname)", prefix])
+    requests = set()
     merged = set()
     worktree_heads = set()
     for line in refs.splitlines():
         ref, _, oid = line.partition(" ")
         parts = ref.removeprefix(prefix).split("/")
-        if parts[-1] != oid:
+        if not oid or parts[-1] != oid or is_ancestor(primary, oid, default.published, runner=runner):
             continue
         if len(parts) == 2 and parts[0] == "merged":
             merged.add(oid)
+            requests.add(oid)
         elif len(parts) == 3 and parts[0] == "worktree":
-            if not is_ancestor(primary, oid, default.published, runner=runner):
-                worktree_heads.add(oid)
+            worktree_heads.add(oid)
+            requests.add(oid)
 
     deliveries = default_deliveries(default, runner=runner)
+    blockers = ()
     for _, tip in deliveries:
         landed = {head for head in worktree_heads if is_ancestor(primary, head, tip, runner=runner)}
         worktree_heads.difference_update(landed)
         if tip not in merged and not landed:
             continue
         missing = missing_default_reviews(default, tip, runner=runner)
-        if missing:
-            blocker = missing[0]
-            parent = next(before for before, after in deliveries if after == blocker)
+        if missing is not None:
+            blockers = missing
+    result = (default, tuple(sorted(requests)), blockers)
+    print(result)
+    return result
+
+
+def next_queued_review(primary: str, *, runner=subprocess.run) -> UnpushedPushCandidate | None:
+    """Load the oldest blocking delivery for the ten-second review shortcut.
+
+    Parameters: primary - owning checkout; runner - Git subprocess runner.
+    Returns: the next exact review or None.
+    """
+    print(f"primary={primary} runner={runner}")
+    default, _, blockers = _pending_review_state(primary, runner=runner)
+    result = None
+    if default is not None and blockers:
+        blocker = blockers[0]
+        parent = next((before for before, after in default_deliveries(default, runner=runner) if after == blocker), "")
+        if parent:
             path, branch = delivery_checkout(default, blocker, runner=runner)
             result = build_delivery_candidate(default, path, branch, parent, blocker, True, runner=runner)
-            print(result)
-            return result
-    print(None)
-    return None
+    print(result)
+    return result
+
+
+def review_push_job(primary: str, sessions, *, runner=subprocess.run):
+    """Build a jobs-bar row from Git refs independently of the initiating window.
+
+    Parameters: primary - owning checkout; sessions - fresh ACC status rows; runner - Git subprocess runner.
+    Returns: one queued job for the destination or None without unpublished requests.
+    """
+    print(f"primary={primary} sessions={object.__repr__(sessions)} runner={runner}")
+    from pathlib import Path
+
+    from .job_queue import BackgroundJob, KIND_REPO_PUSH
+
+    default, requests, blockers = _pending_review_state(primary, runner=runner)
+    result = None
+    if default is not None and requests:
+        waiting = []
+        unknown = []
+        for blocker in blockers:
+            path, _ = delivery_checkout(default, blocker, runner=runner)
+            owners = [
+                str(row["tmux_name"]) + (f" (CX{row['codex_instance']})" if row.get("codex_instance") else "")
+                for row in sessions if row.get("tmux_name")
+                and path != default.path and path in (row.get("review_worktrees") or ())
+            ]
+            waiting.extend(owners)
+            if not owners:
+                unknown.append(blocker[:8])
+        detail = "Waiting on " + ", ".join(dict.fromkeys(waiting + unknown)) if waiting or unknown else "Waiting for merge or publish"
+        heads = ", ".join(oid[:8] for oid in requests)
+        result = BackgroundJob(f"review-push:{default.path}", KIND_REPO_PUSH,
+                               f"{Path(primary).name} · {heads}", message=detail)
+    print(result)
+    return result

@@ -89,3 +89,30 @@ def test_complete_note_deactivates_its_linked_session(tmp_path):
 
     assert moved is not None
     assert stopped == [note_id]
+
+
+def test_complete_sync_releases_document_before_taking_git_lock(tmp_path):
+    """Keep the backup and mutation atomic while syncing outside the document lock.
+
+    Parameters: tmp_path - isolated notes directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    from unittest.mock import Mock
+    from src.notes.git_sync import NotesGitConfig, NotesGitSync
+
+    path = tmp_path / "notes.json"
+    store = NotesStore(path, collection="in_progress_notes")
+    store.add("Close me")
+    sync = NotesGitSync(NotesGitConfig())
+    observed = []
+    sync._commit = Mock(side_effect=lambda _: observed.append(getattr(store._lock._state, "depth", 0)) or True)
+    store.sync = sync
+    service = NotesCompletionService(in_progress_store=store,
+                                     done_store=NotesStore(path, collection="done_notes"),
+                                     backup_dir=tmp_path / "backups")
+    moved = service.complete(store.read_entries_sorted()[0].id)
+    assert moved is not None
+    sync._commit.assert_called_once()
+    assert observed == [0]
+    print(None)
