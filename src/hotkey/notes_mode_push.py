@@ -16,7 +16,7 @@ from pathlib import Path
 
 from ..agent_monitor.published_status import edited_worktrees, read_published_snapshot, snapshot_is_fresh
 from ..notes.default_branch_review import record_default_review
-from ..notes.default_review_queue import advance_review_push_queue, request_review_push
+from ..notes.default_review_queue import advance_review_push_queue, queued_review_candidates, request_review_push
 from ..notes.job_queue import KIND_REPO_PUSH, KIND_REPO_SCAN
 from ..notes.project_unpushed import (
     UnpushedPushCandidate,
@@ -42,6 +42,83 @@ class NotesPushMixin:
     """Unpushed-commit push flow mixed into the notes controller."""
 
     _acc_review_scan_pending = False
+
+    def open_queued_push_review(self) -> None:
+        """Start the jobs indicator review without blocking input forwarding.
+
+        Parameters: self - Notes controller sharing the jobs panel and reviewer.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        panel = self.job_coordinator.panel if self.job_coordinator else None
+        reviewer = self.review_controller
+        if (panel and reviewer and not self.active and not reviewer.active
+                and not reviewer.preparing_open and not self._acc_review_scan_pending):
+            self._acc_review_scan_pending = True
+            self._unpushed_push_thread_runner(lambda: self._load_queued_reviews(panel))
+        print(None)
+
+    def _load_queued_reviews(self, panel) -> None:
+        """Collect every queued project's missing patches in panel order.
+
+        Parameters: self - Notes controller; panel - shared jobs presenter.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} panel={panel}")
+        try:
+            candidates = tuple(
+                item for path in panel.review_order()
+                for item in queued_review_candidates(path, runner=self._unpushed_push_runner)
+            )
+            if candidates:
+                self._open_queued_patch(candidates)
+            else:
+                self._notify_unpushed_push("No queued patches are ready for review.")
+        finally:
+            self._acc_review_scan_pending = False
+        print(None)
+
+    def _open_queued_patch(self, candidates: tuple[UnpushedPushCandidate, ...]) -> None:
+        """Open one committed diff and advance only after explicit submission.
+
+        Parameters: self - Notes controller; candidates - remaining ordered patches.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} candidates={candidates}")
+        reviewer = self.review_controller
+        if candidates and not self.active and not reviewer.active and not reviewer.preparing_open:
+            reviewer.open_for_unpushed_project(
+                candidates[0], on_reviewed=lambda item: None, on_close=lambda: None,
+                on_push=lambda item: self._submit_queued_patch(item, candidates[1:]),
+            )
+        print(None)
+
+    def _submit_queued_patch(self, candidate, remaining) -> None:
+        """Run publication and panel refresh in order before moving to the next patch.
+
+        Parameters: self - Notes controller; candidate - approved patch; remaining - later patches.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} candidate={candidate} remaining={remaining}")
+
+        def work() -> None:
+            """Publish the approved range off the input and presentation threads.
+
+            Parameters: none.
+            Returns: None.
+            """
+            print("parameters=none")
+            try:
+                self._push_acc_reviewed_candidate(candidate)
+                self.job_coordinator.panel.sync_review_push(candidate.delivery_repo)
+                self._open_queued_patch(remaining)
+            finally:
+                self._acc_review_scan_pending = False
+            print(None)
+
+        self._acc_review_scan_pending = True
+        self._unpushed_push_thread_runner(work)
+        print(None)
 
     def open_acc_session_review(self, outline_id: str) -> None:
         """Schedule committed-change review for one tracked ACC terminal.
