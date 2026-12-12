@@ -156,6 +156,10 @@ FAST_SCROLL_LINES = 10
 REVIEW_DIFF_COLUMN_CHARS = 140
 REVIEW_MAP_COLUMN_CHARS = 64
 REVIEW_WORKTREE_INDICATOR_WIDTH = 112
+REVIEW_NAVIGATION = (
+    "Navigate   ↑/↓ or wheel lines · Ctrl+↑/↓ ×10 · Ctrl+Shift+↑/↓ top/bottom"
+    "    PgUp/PgDn pages · Shift+PgUp/PgDn hunks    Alt+←/→ files"
+)
 RouteDecision = tuple[bool, None, None]
 
 
@@ -3586,7 +3590,10 @@ class CodeReviewController:
         assert self.workspace is not None
         files = self.workspace.files
         page_size = self._visible_diff_rows()
-        lines = [format_review_map_text("REVIEW MAP · ● seen ○ unseen ✓ reviewed")]
+        done = sum(file.path in self.reviewed_files for file in files)
+        lines = [format_review_map_text(
+            f"REVIEW MAP   ✓ {done}/{len(files)} reviewed    ● seen  ○ unseen"
+        )]
         if not files:
             print(lines)
             return lines
@@ -3603,12 +3610,12 @@ class CodeReviewController:
             visited = self.visited_pages.get(file.path, set())
             page_count = self._page_count(file)
             pointer = "▶" if index == self.file_index else " "
-            reviewed = "✓" if file.path in self.reviewed_files else "·"
+            reviewed = "✓" if file.path in self.reviewed_files else " "
             coverage = self._visited_page_summary(visited, page_count)
+            delta = "binary" if file.binary else f"+{file.additions} -{file.deletions}"
             row = (
-                f"{pointer}{reviewed} {index + 1:02}/{len(files):02} "
-                f"{self._short_review_path(file.path)} · {coverage} "
-                f"{len(visited)}/{page_count}"
+                f"{pointer}{reviewed} {index + 1:02} {self._short_review_path(file.path, width=24):<24} "
+                f"{delta:>11}  {len(visited)}/{page_count} {coverage}"
             )
             if len(row) > REVIEW_MAP_COLUMN_CHARS:
                 row = row[: REVIEW_MAP_COLUMN_CHARS - 1] + "…"
@@ -3770,8 +3777,11 @@ class CodeReviewController:
             print(result)
             return result
         file = self._file()
-        lines.append(progress_row(iter(self.workspace.files), self.reviewed_files, REVIEW_DIFF_COLUMN_CHARS))
-        lines.extend((EDITOR_BUTTON, self._file_page_header(file)))
+        lines.append(EDITOR_BUTTON)
+        lines.append(REVIEW_HUNK_ROW_MARKER + progress_row(
+            iter(self.workspace.files), self.reviewed_files, REVIEW_DIFF_COLUMN_CHARS,
+        ))
+        lines.append(self._file_page_header(file))
         lines.extend(self._render_page_with_map(file))
         if self._review_notice:
             lines.append(self._review_notice)
@@ -3789,8 +3799,8 @@ class CodeReviewController:
         else:
             lines.extend(
                 [
-                    "↑/↓ or wheel lines (hold) · Ctrl+↑/↓ ×10 · Ctrl+Shift+↑/↓ top/bottom · PgUp/PgDn pages",
-                    "Shift+PgUp/PgDn hunks · Alt+←/→ files · → review/next · Alt+↑/↓ sessions · Ctrl+Alt+↑/↓ worktrees · Esc-close",
+                    REVIEW_NAVIGATION,
+                    "Review     → review/next    Alt+↑/↓ sessions · Ctrl+Alt+↑/↓ worktrees    Esc-close",
                 ]
             )
             if self._completion_review and (session.note_id or self._required_close):
@@ -3855,7 +3865,9 @@ class CodeReviewController:
         if self.loading or self.workspace is None:
             lines.append("Esc-close")
         else:
-            lines.append(progress_row(
+            if self.workspace.files:
+                lines.append(EDITOR_BUTTON)
+            lines.append(REVIEW_HUNK_ROW_MARKER + progress_row(
                 iter(self.workspace.files), self.reviewed_files, REVIEW_DIFF_COLUMN_CHARS,
                 candidate.count, self._following,
             ))
@@ -3864,7 +3876,7 @@ class CodeReviewController:
                 lines.append("No code changes found in the reviewed commits.")
             else:
                 file = self._file()
-                lines.extend((EDITOR_BUTTON, self._file_page_header(file)))
+                lines.append(self._file_page_header(file))
                 lines.extend(self._render_page_with_map(file))
             if self._review_notice:
                 lines.append(self._review_notice)
@@ -3879,9 +3891,9 @@ class CodeReviewController:
                     lines.append("✓ all files reviewed · Enter push this branch · ← menu")
             else:
                 lines.extend([
-                    "↑/↓ lines (hold) · Ctrl+↑/↓ ×10 · PgUp/PgDn pages · Shift+PgUp/PgDn hunks · Alt+←/→ files",
-                    ("Esc = end review" if self._batch_position else "← menu")
-                    + " · → review/next file · Enter locked until reviewed",
+                    REVIEW_NAVIGATION,
+                    "Review     → check file and advance    Enter locked until reviewed    "
+                    + ("Esc = end review" if self._batch_position else "← menu · Esc-close"),
                 ])
         result = "\n".join(lines)
         print(result)
