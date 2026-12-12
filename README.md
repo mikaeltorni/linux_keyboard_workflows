@@ -563,9 +563,17 @@ repository.
   prefix can advance the remote. The request keeps the approved commit and
   destination across app restarts.
 
-Completion review uses the latest editing turn’s declared worktrees. Published
-commit history and untracked files under a linked checkout’s top-level `tmp/`
-are left out. Staged and tracked changes still require review.
+Completion review uses the latest editing turn’s declared worktrees. Staged and
+tracked changes still require review. Untracked files under a linked checkout’s
+top-level `tmp/` are excluded.
+
+When a clean linked checkout has already landed on the remote default branch,
+**F4** shows where it was published. Press **H** to see its published diff if
+Git records the task’s integration or the exact fast-forward range. Use
+**Alt+Left / Alt+Right** to switch files and **H** or **Esc** to return to the
+close review. The published diff is read-only and carries no push approval.
+Creating a worktree from a pending delivery does not assign that delivery to
+the new task.
 
 Approved pushes are saved as Git refs before the task closes. The **Background
 jobs** indicator reloads them on startup and lists them as queued until they
