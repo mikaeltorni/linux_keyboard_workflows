@@ -177,3 +177,28 @@ def test_count_badge_does_not_authorize_non_acc_titles(title):
     print(f"title={title}")
     assert split_acc_title(title) is None
     print(None)
+
+
+def test_first_poll_publishes_review_scope_before_ready(restored_review, monkeypatch):
+    """Expose the exact edited checkout when the startup barrier releases.
+
+    Parameters: restored_review - isolated live session; monkeypatch - ACC snapshot substitute.
+    Returns: None.
+    """
+    print(f"restored_review={restored_review} monkeypatch={monkeypatch}")
+    import threading
+    from src.agent_monitor import runner
+
+    controller, monitor, *_ = restored_review
+    snapshot = {"entries": [{"tmux_name": "acc-selected", "review_worktrees": [WORKTREE]}]}
+    monkeypatch.setattr(runner, "read_published_snapshot", lambda path: snapshot)
+    monkeypatch.setattr(runner, "snapshot_is_fresh", lambda data: True)
+    ready = threading.Event()
+    controller.review_sessions_ready = monitor.review_sessions_ready = ready
+    assert controller.session_provider() == []
+    monitor.poll_once()
+    assert ready.is_set()
+    assert [(s.tmux_name, s.review_worktrees) for s in controller.session_provider()] == [
+        ("acc-selected", (WORKTREE,))
+    ]
+    print(None)

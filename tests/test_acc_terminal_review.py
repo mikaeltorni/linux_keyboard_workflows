@@ -216,3 +216,29 @@ def test_acc_review_ignores_launch_checkout_without_recorded_edits(monkeypatch):
     build_plan.assert_not_called()
     controller.review_controller.open_for_unpushed_project.assert_not_called()
     print(None)
+
+
+def test_badge_without_branch_destination_opens_exact_task(monkeypatch):
+    """Keep the task diff accessible from a cross-repository review badge.
+
+    Parameters: monkeypatch - isolate ACC and Git reads.
+    Returns: None.
+    """
+    print(f"monkeypatch={monkeypatch}")
+    from src.hotkey import notes_mode_push as module
+
+    row = {"tmux_name": "acc-selected", "note_id": "selected", "worktree_unpushed": None,
+           "project_path": "/tmp/hub", "review_worktrees": ["/tmp/linked-task"]}
+    monkeypatch.setattr(module, "read_published_snapshot", lambda: {"entries": [row]})
+    monkeypatch.setattr(module, "snapshot_is_fresh", lambda _: True)
+    monkeypatch.setattr(module, "build_session_review_candidates", lambda *args, **kwargs: ())
+    controller = NotesPushMixin()
+    controller.active = False
+    controller.review_controller = Mock(active=False, preparing_open=False)
+    controller._unpushed_push_thread_runner = lambda work: work()
+    controller._unpushed_push_runner = Mock()
+    controller._notify_unpushed_push = Mock()
+    controller.open_acc_session_review("selected")
+    controller.review_controller.open_for_title.assert_called_once_with("acc-selected", tmux_name="acc-selected")
+    controller.review_controller.open_for_unpushed_project.assert_not_called()
+    print(None)

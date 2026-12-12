@@ -134,6 +134,8 @@ class AgentMonitorRunner(BaseComponent):
         logger: Shared application logger.
     """
 
+    review_sessions_ready: threading.Event | None = None
+
     def __init__(
         self,
         *,
@@ -425,6 +427,8 @@ class AgentMonitorRunner(BaseComponent):
         ]
         with self._lock:
             self._review_sessions = review_sessions
+        if self.review_sessions_ready is not None:
+            self.review_sessions_ready.set()
         ingest_attention_from_notify_logs(
             all_agents,
             state=self._notify_tail_state,
