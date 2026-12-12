@@ -27,7 +27,7 @@ commands and status consumed by Notes.
 - **Runtime (optional, review acceptance/editing):**
   [`linux_kitty_terminal_description`](https://github.com/mikaeltorni/linux_kitty_terminal_description)
   owns the shared OpenRouter/Qwen request and key loading used to generate a
-  conventional commit subject, while Cursor provides the jump-to-line editor
+  conventional commit subject, while Grok Build or Cursor provides the jump-to-line editor
   handoff. The desktop setup chain installs both before Linux Keyboard Workflows. A
   standalone install keeps review/browsing available and fails an unavailable
   action clearly without committing or losing review state.
@@ -428,7 +428,7 @@ launch registry even when the tracker omits it after restart. Title links accept
 both legacy `wt-` names and the worktree skill's
 `<project-or-instance>_<type>-<feature>` names (such as
 `claude_feat-commit-graph`); ordinary shell titles cannot replace task metadata.
-Git scanning, Cursor, OpenRouter,
+Git scanning, editor launches, OpenRouter,
 staging, and committing all run on background workers; none can block the single
 grabbed-input event loop.
 
@@ -749,13 +749,41 @@ cached launch metadata and structured tool calls; it never edits notes.
   selected task.
 - **Enter** — in task review, keeps the review open and never opens Cursor. Once
   every file and page has been reviewed, it performs the finish/accept action.
-- **Ctrl+Shift+E** (task/session review) — save the current
-  session/worktree/file/line position, hide the interface, and open Cursor at
-  that exact file and line. Reopen with `§` then **Right** to continue from the
-  saved position.
-- **Esc / Backspace** — save and close review.
+- **Open repository** or **Ctrl+Shift+E** — hide the review and open the
+  selected Git checkout and file at the highlighted line. Grok Build
+  (`grok-build`) takes precedence over `cursor`. The editor uses the full
+  folder path to focus an existing classic window for that checkout. A deleted
+  file opens its repository only. Published history stays read-only.
+- **Super+J** — return from anywhere while a review is suspended. With no
+  saved changes, the same session, file, line and review progress reappear.
+  Opening a different review replaces the suspended one.
+- **Esc / Backspace** — save and close ordinary review.
 
-Acceptance refreshes the full selected-worktree diff, sends up to 120,000
+#### Review edits before the full diff
+
+For example, open an ACC session review with **F3**, click **Open repository**,
+save a correction and press **Super+J**. The reviewer compares the checkout
+with its contents when review loaded. This includes nonignored new files,
+deletions and saves by other processes. Unsaved editor buffers are invisible.
+
+1. Enter a commit message in the Zenity dialog and choose **Review edits**.
+   **Keep editing** or a blank message leaves review suspended. Press
+   **Super+J** again when ready.
+2. Walk the changed files with **→** and visit each page. Press **Enter** to
+   approve the local commit. **Esc** cancels the edit review. If older changes
+   overlap and cannot be separated, inspect the combined patch and confirm
+   again. Unrelated staged files stay staged. If an edited path has a different
+   staged version, resolve that staging before retrying.
+3. Review the refreshed full diff from the first file. Commit approval alone
+   cannot finish a task or push a branch. Previously merged worktrees with new
+   local edits still need those commits delivered before publication.
+
+A further save before approval triggers another check. Changes already committed
+in the editor can be reviewed without creating a duplicate commit. The same
+check runs before ordinary acceptance and push approval.
+
+When uncommitted changes remain, normal task acceptance refreshes the
+selected-worktree diff, sends up to 120,000
 characters of that diff to the existing OpenRouter configuration, and asks the
 same default Qwen model used for Kitty summaries
 (`qwen/qwen3.7-flash`) for one validated Conventional Commits subject.
@@ -771,7 +799,7 @@ credentials, network/model errors, invalid subjects, hooks, or Git errors fail
 closed and leave the worktree available for retry.
 
 > [!WARNING]
-> Accepting a review sends the selected worktree's diff to OpenRouter. Review
+> Generating the automatic commit message sends the remaining diff to OpenRouter. Review
 > generated files and secrets before confirming. The API key itself is loaded
 > by `kitty-terminal-description` and is never placed in Linux Keyboard Workflows's
 > state or logs.
@@ -2211,7 +2239,7 @@ Optional components:
 | `sequence_overlay` | Normal on-screen sequence suggestions (GTK/X11 overlay packages) | on |
 | `sound_effects` | Binding sound playback (`ffmpeg`/`ffplay`) | on |
 | `kitty_overlays` | `§ki` / `§km` / `§ks` kitty command overlays (`kitty` plus overlay packages) | on |
-| `notes_overlay` | `§` + arrow-key notes plus `§` + Right worktree review (GTK, Git; Cursor/Qwen integrations detected) | on |
+| `notes_overlay` | `§` + arrow-key notes plus `§` + Right worktree review (GTK, Git, Zenity; Grok Build/Cursor and Qwen integrations) | on |
 | `deadline_notifications` | Due-note colored overlay with Ubuntu Yaru message chime | on |
 | `git_notes` | Git-backed notes storage (private GitHub repo) | off |
 | `notes_auto_commit` | Automatically commit notes changes (requires `git_notes`) | off |
