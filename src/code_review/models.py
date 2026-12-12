@@ -49,6 +49,7 @@ class ReviewWorkspace:
     published_ref: str = ""
     published_files: tuple[DiffFile, ...] = ()
     viewing_published: bool = False
+    review_base: str = ""
 
 
 @dataclass(frozen=True)

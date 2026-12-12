@@ -1534,7 +1534,7 @@ class CodeReviewController:
                     ordered and code == REVIEW_PUSH_KEYCODE and not (ctrl_down or alt_down or shift_down)
                 ):
                     if self._push_review_ready():
-                        self._request_unpushed_push()
+                        self._check_push_approval(push=True)
                     else:
                         self._block_unpushed_push()
                     print(False, None, None)
@@ -2071,7 +2071,7 @@ class CodeReviewController:
         if next_file is None:
             self.confirm_accept = True
             if self._push_review and not self._edits:
-                self._notify_unpushed_reviewed()
+                self._check_push_approval(push=False)
         else:
             self.file_index = next_file
             self.line_index = 0
@@ -2119,6 +2119,7 @@ class CodeReviewController:
         session = self.sessions[self.session_index]
         root = self._worktree_path()
         baseline = self._baseline
+        full_base = self.workspace.review_base if self.workspace else ""
         reviewed_snapshot = self.workspace.snapshot if self.workspace is not None else ""
         reviewed_files = self.workspace.files if self.workspace is not None else ()
         completion_review = self._completion_review
@@ -2145,17 +2146,13 @@ class CodeReviewController:
             note_error = ""
             result_label = "Committed"
             try:
-                if baseline and editor_changes.capture(root) != baseline:
-                    with self._lock:
-                        if generation != self._generation:
-                            print(None)
-                            return
-                        self.active = self.accepting = False
-                        self._present(visible=False)
-                    self._inspect_return(generation, baseline)
+                if baseline and self._redirect_saved_changes(generation, baseline):
                     print(None)
                     return
-                refreshed = self._load_selected_review(root, completion_review, required_close)
+                refreshed = (
+                    self.repository.load_completion_workspace(root, base_ref=full_base)
+                    if full_base else self._load_selected_review(root, completion_review, required_close)
+                )
                 if reviewed_snapshot and (
                     refreshed.snapshot != reviewed_snapshot or (required_close and refreshed.files != reviewed_files)
                 ):
@@ -2167,7 +2164,7 @@ class CodeReviewController:
                     print(None)
                     return
                 dirty = self.repository.load_workspace(root)
-                if completion_review and not dirty.files:
+                if (completion_review or full_base) and not dirty.files:
                     commit, subject = self.repository.head_identity(root)
                     result_label = "Reviewed"
                 else:
@@ -3078,23 +3075,91 @@ class CodeReviewController:
             self._present()
         self._log("accept_failed", error=str(error), level="warn")
 
+    _push_after_check = False
+
+    def _check_push_approval(self, *, push: bool) -> None:
+        """Check for saves before recording approval or forwarding a push.
+        Parameters: self - controller; push - whether Enter also requested publication.
+        Returns: None.
+        """
+        print(f"{self=} {push=}")
+        if self.accepting:
+            self._push_after_check |= push
+        elif self._baseline:
+            self._push_after_check = push
+            self.accepting = True
+            self._submit(partial(self._verify_push, self._generation, self._baseline),
+                         name="review-verify-saves")
+        elif push:
+            self._request_unpushed_push()
+        else:
+            self._notify_unpushed_reviewed()
+        print(None)
+
+    def _verify_push(self, generation: int, baseline: editor_changes.Snapshot) -> None:
+        """Resume the normal push action only for unchanged reviewed files.
+        Parameters: self - controller; generation - request; baseline - displayed checkout.
+        Returns: None.
+        """
+        print(f"{self=} {generation=} {baseline=}")
+        try:
+            if not self._redirect_saved_changes(generation, baseline):
+                with self._lock:
+                    if generation == self._generation:
+                        self.accepting = False
+                        if self._push_after_check:
+                            self._request_unpushed_push()
+                        else:
+                            self._notify_unpushed_reviewed()
+        except Exception as error:
+            self._editor_error(generation, error)
+        print(None)
+
+    def _redirect_saved_changes(self, generation: int, baseline: editor_changes.Snapshot) -> bool:
+        """Send intervening saves through the same review as an editor return.
+        Parameters: self - controller; generation - review request; baseline - displayed checkout.
+        Returns: whether to abandon the previous acceptance.
+        """
+        print(f"{self=} {generation=} {baseline=}")
+        current = editor_changes.capture(baseline.root)
+        with self._lock:
+            if generation != self._generation:
+                print(True)
+                return True
+            changed = current != baseline
+            if changed:
+                self.active = self.accepting = False
+                self._present(visible=False)
+        if changed:
+            self._inspect_return(generation, baseline, current)
+        print(changed)
+        return changed
+
     _baseline: editor_changes.Snapshot | None = None
     _edits: editor_changes.Edits | None = None
     _combined = False
 
-    def _inspect_return(self, generation: int, before: editor_changes.Snapshot) -> None:
+    def _inspect_return(
+        self, generation: int, before: editor_changes.Snapshot,
+        current: editor_changes.Snapshot | None = None,
+    ) -> None:
         """Check saved work and obtain a subject outside the input loop.
-        Parameters: self - controller; generation - suspended request; before - review baseline.
+        Parameters: self - controller; generation - suspended request; before - review baseline; current - optional fresh checkout.
         Returns: None.
         """
-        print(f"{self=} {generation=} {before=}")
+        print(f"{self=} {generation=} {before=} {current=}")
         try:
-            current = editor_changes.capture(before.root)
+            current = current or editor_changes.capture(before.root)
             with self._lock:
                 if generation != self._generation:
                     print(None)
                     return
             changed = current != before
+            if current.tree == before.tree and (changed or self._edits):
+                editor_changes.require_branch(before, current)
+                self._restart_full_review(generation, before)
+                print(None)
+                return
             edits = editor_changes.prepare(before, current) if changed else None
             with self._lock:
                 if generation == self._generation:
@@ -3167,11 +3232,9 @@ class CodeReviewController:
         """
         print(f"{self=} {generation=} {edits=}")
         try:
+            before = self._baseline
             editor_changes.commit(edits)
-            with self._lock:
-                if generation == self._generation:
-                    self.accepting = False
-                    self.close()
+            self._restart_full_review(generation, before)
         except WorktreeChangedError:
             with self._lock:
                 if generation == self._generation:
@@ -3184,6 +3247,40 @@ class CodeReviewController:
             self._inspect_return(generation, before)
         except Exception as error:
             self._editor_error(generation, error)
+        print(None)
+
+    def _restart_full_review(self, generation: int, before: editor_changes.Snapshot) -> None:
+        """Reload from the original base and clear all approval and navigation state.
+        Parameters: self - review controller; generation - returning request; before - initial checkout.
+        Returns: None.
+        """
+        print(f"{self=} {generation=} {before=}")
+        with self._lock:
+            if generation != self._generation:
+                print(None)
+                return
+            base = self.workspace.review_base or before.head
+            candidate = self._push_candidate if self._push_review else None
+            self._edits = None
+            self.active = self.loading = True
+            self.accepting = self.confirm_accept = self._push_review_notified = False
+            self.reviewed_files.clear()
+            self.visited_pages.clear()
+            self._review_notice = ""
+            self.message = "Refreshing full review…"
+            self._present(reopen=True)
+        try:
+            if candidate:
+                revised = editor_changes.revised_candidate(candidate, before, base)
+                with self._lock:
+                    if generation == self._generation:
+                        self._push_candidate = revised
+                        self._queue_unpushed_load(revised)
+            else:
+                workspace = self.repository.load_completion_workspace(before.root, base_ref=base)
+                self._apply_workspace(generation, before.root, workspace)
+        except Exception as error:
+            self._apply_load_error(generation, error)
         print(None)
 
     def _render_edits(self) -> str:

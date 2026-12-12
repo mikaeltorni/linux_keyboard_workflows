@@ -134,6 +134,7 @@ class GitReviewRepository:
             files=files,
             worktrees=(WorktreeInfo(root, selected_branch),),
             snapshot=f"{upstream}:{head}",
+            review_base=upstream,
         )
         print(result)
         return result
@@ -208,6 +209,7 @@ class GitReviewRepository:
             snapshot=self.snapshot(root),
             published_ref=published_ref.removeprefix("refs/remotes/"),
             published_files=published_files,
+            review_base=base,
         )
         print(result)
         return result

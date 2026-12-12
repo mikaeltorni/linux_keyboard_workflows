@@ -783,3 +783,40 @@ def test_new_worktree_cannot_queue_the_delivery_it_started_from(deliveries):
     assert build_session_review_candidates((later,), exact_checkout=True)[0].delivery_head == later_merge
     assert GitReviewRepository().load_completion_workspace(fresh).files == ()
     print(None)
+
+
+def test_editor_commit_replaces_merged_delivery_with_exact_task_range(deliveries, monkeypatch):
+    """Review the changed worktree without approving the previous merge or a sibling.
+    Parameters: deliveries - two merged task branches; monkeypatch - subject prompt.
+    Returns: None.
+    """
+    print(f"{deliveries=} {monkeypatch=}")
+    from evdev import ecodes
+    from tests.test_code_review_controller import _controller
+
+    primary, remote, earlier, later, base, first, second = deliveries
+    candidate, = build_session_review_candidates((later,), exact_checkout=True)
+    assert candidate.delivery_head == second
+    review, overlay, _, _, calls, _ = _controller(later)
+    review.repository = GitReviewRepository()
+    monkeypatch.setattr("src.code_review.editor_changes.prompt_subject", lambda root, paths: "fix: later")
+    approved, pushed = [], []
+    review.open_for_unpushed_project(candidate, on_reviewed=approved.append, on_push=pushed.append,
+                                     on_close=lambda: None)
+    review.open_editor()
+    assert calls[0][0] == later / "later.txt"
+    (later / "later.txt").write_text("edited task\n")
+    assert review.return_to_review()
+    assert "-later change" in overlay.last_text()
+    review.handle_key(ecodes.KEY_RIGHT)
+    review.handle_key(ecodes.KEY_ENTER)
+    assert not approved and not pushed
+    assert [item.path for item in review.workspace.files] == ["later.txt"]
+    assert "+edited task" in overlay.last_text() and "-later change" not in overlay.last_text()
+    review.handle_key(ecodes.KEY_RIGHT)
+    assert len(approved) == 1 and not approved[0].delivery_head
+    assert approved[0].review_head == _git(later, "rev-parse", "HEAD")
+    assert approved[0].review_base == base
+    assert _git(primary, "rev-parse", "HEAD") == second
+    assert _git(remote, "rev-parse", "refs/heads/master") == base
+    print(None)

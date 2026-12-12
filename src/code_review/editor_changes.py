@@ -199,3 +199,29 @@ def commit(edits: Edits) -> None:
             git(root, "commit", "-m", edits.subject, index=index)
         git(root, "reset", "-q", "HEAD", "--", *paths)
     print(None)
+
+
+def revised_candidate(candidate, before: Snapshot, base: str):
+    """Pin the renewed review without changing the configured push destination.
+    Parameters: candidate - existing push target; before - original checkout; base - review start.
+    Returns: push candidate for the current committed range.
+    """
+    print(f"{candidate=} {before=} {base=}")
+    from dataclasses import replace
+    from ..notes.project_unpushed import UnpushedCommit
+
+    root = before.root
+    head = git(root, "rev-parse", "HEAD").decode().strip()
+    if candidate.delivery_repo and Path(candidate.delivery_repo).resolve() != root:
+        # A new task commit is not part of an older default-branch merge.
+        base = git(root, "merge-base", base, before.head).decode().strip()
+    span = f"{base}..{head}"
+    subjects = git(root, "log", "-40", "--format=%h%x09%s", span).decode(errors="replace")
+    commits = tuple(UnpushedCommit(*row.split("\t", 1)) for row in subjects.splitlines() if "\t" in row)
+    result = replace(
+        candidate, review_head=head, review_base=base, commits=commits,
+        count=int(git(root, "rev-list", "--count", span)),
+        delivery_head=head if candidate.delivery_repo == str(root) else "",
+    )
+    print(result)
+    return result
