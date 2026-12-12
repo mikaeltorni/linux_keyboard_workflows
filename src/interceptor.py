@@ -47,7 +47,8 @@ def _open_terminal_review_socket(runtime: str) -> socket.socket | None:
     Returns: the bound socket, or None when unavailable.
     """
     print(f"runtime={runtime}")
-    address = "\0acc-terminal-review-" + hashlib.sha256(os.fsencode(runtime)).hexdigest()
+    from .overlay.review_button import review_address
+    address = review_address(runtime)
     listener = None
     try:
         listener = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM | socket.SOCK_NONBLOCK)
@@ -65,7 +66,7 @@ def _read_terminal_review_request(listener: socket.socket) -> str | dict[str, st
     """Read a review, close request, or hover from a process owned by this user.
 
     Parameters: listener - nonblocking Unix datagram endpoint.
-    Returns: a review identity, a queue or close action, a hover target (empty when cleared), or None.
+    Returns: a review identity, an editor, queue or close action, a hover target (empty when cleared), or None.
     """
     print(f"listener={listener}")
     # This runs on the input thread, including for recurring hover updates.
@@ -88,8 +89,8 @@ def _read_terminal_review_request(listener: socket.socket) -> str | dict[str, st
                                 for key in ("session_id", "tmux_name", "title", "kind", "worktree")
                             ) and target["session_id"] and target["tmux_name"]:
                                 message = target
-                        elif text == "review-queue":
-                            message = ("review-queue", "")
+                        elif text in ("review-queue", "review-editor"):
+                            message = (text, "")
                         elif text.startswith("close\n"):
                             tmux_name = text[6:]
                             if tmux_name.startswith("acc-") and tmux_name.isprintable():
@@ -629,6 +630,8 @@ class HotkeyInterceptor(BaseComponent):
                                 break
                             if isinstance(message, dict):
                                 self.sequence_tracker.set_acc_hover_target(message)
+                            elif message == ("review-editor", ""):
+                                self.sequence_tracker.open_review_editor()
                             elif message == ("review-queue", ""):
                                 self.sequence_tracker.open_queued_push_review()
                             elif isinstance(message, tuple):

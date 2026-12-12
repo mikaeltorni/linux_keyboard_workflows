@@ -130,3 +130,33 @@ def test_code_copy_confirms_success_and_clears_on_expiry_redraw_and_hide():
         window.hide()
         window._window.destroy()
     print(None)
+
+
+def test_repository_button_click(monkeypatch, tmp_path):
+    """Verify GTK click delivery to a private socket.
+    Parameters: monkeypatch - environment isolation; tmp_path - test runtime.
+    Returns: None.
+    """
+    print(f"{monkeypatch=} {tmp_path=}")
+    import socket
+    import hashlib
+    import os
+    from src.overlay.overlay_window import EDITOR_BUTTON
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    window = SequenceOverlayWindow()
+    window._window.set_opacity(0)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as listener:
+        listener.bind("\0acc-terminal-review-" + hashlib.sha256(os.fsencode(tmp_path)).hexdigest())
+        listener.settimeout(1)
+        window.set_text("Review\n" + EDITOR_BUTTON)
+        window.show()
+        window._drain_gtk_events()
+        (rect, _), = window._history_code_rectangles()
+        _, x, y = window._window.get_window().get_origin()
+        event = SimpleNamespace(button=1, x_root=x + rect.x + 1, y_root=y + rect.y + 1)
+        assert window._on_history_code_click(window._window, event)
+        assert listener.recv(128) == b"review-editor"
+        window.set_text("Other view")
+        assert not window._history_code_rectangles()
+        window.hide()
+    print(None)

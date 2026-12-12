@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import gi
 
+from .review_button import EDITOR_BUTTON, request_editor
+
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gtk, GLib  # type: ignore  # noqa: E402
@@ -208,7 +210,7 @@ class SequenceOverlayWindow:
         """Measure clickable rows in window coordinates from the real layout.
 
         Parameters: self - GTK overlay window.
-        Returns: pixel rectangles paired with complete original code contents.
+        Returns: pixel rectangles paired with code contents or None for the editor button.
         """
         print(f"self={object.__repr__(self)}")
         import cairo
@@ -240,10 +242,10 @@ class SequenceOverlayWindow:
         return rectangles
 
     def _on_history_code_click(self, window, event) -> bool:
-        """Copy a clicked code block inside the GTK helper process.
+        """Handle a review action or copy a clicked code block.
 
         Parameters: self - GTK overlay; window - event source; event - pointer button event.
-        Returns: True when a left click copied a block, otherwise False.
+        Returns: True when a left click activated a row, otherwise False.
         """
         print(f"self={object.__repr__(self)} window={window} event={event}")
         if event.button == 1:
@@ -251,6 +253,10 @@ class SequenceOverlayWindow:
             x, y = event.x_root - origin_x, event.y_root - origin_y
             for rect, contents in self._history_code_rectangles():
                 if rect.x <= x < rect.x + rect.width and rect.y <= y < rect.y + rect.height:
+                    if contents is None:
+                        sent = request_editor()
+                        print(sent)
+                        return sent
                     Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(contents, -1)
                     self._show_history_copy_confirmation()
                     print(True)
@@ -364,7 +370,7 @@ class SequenceOverlayWindow:
         """
         print(f"self={object.__repr__(self)} text={text}")
         self._clear_history_copy_confirmation()
-        if CODE_ROW_START in text and not getattr(self, "_history_code_input_connected", False):
+        if (CODE_ROW_START in text or EDITOR_BUTTON in text) and not getattr(self, "_history_code_input_connected", False):
             self._window.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
             self._window.connect("button-press-event", self._on_history_code_click)
             self._label.connect("size-allocate", self._refresh_history_code_input)
@@ -393,6 +399,9 @@ class SequenceOverlayWindow:
             if row.startswith(CODE_ROW_START)
             and (contents := split_history_code_row(row)[1]) is not None
         }
+        for index, row in enumerate(wrapped_text.splitlines()):
+            if row == EDITOR_BUTTON:
+                self._history_code_rows[index] = None
         plain_text, markup = notes_overlay_markup(wrapped_text)
         markup, self._token_meter_regions = extract_token_meter_regions(markup)
         # Use markup whenever the rendered representation differs from the

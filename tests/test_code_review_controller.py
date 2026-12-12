@@ -2101,3 +2101,20 @@ def test_f4_published_patch_is_read_only_and_returns_to_close_confirmation(tmp_p
     assert controller.pending_completion is not None
     assert not repository.commits
     print(None)
+
+
+def test_repository_button_hands_off_selected_file(tmp_path):
+    """The visible editor action opens only the active selection.
+    Parameters: tmp_path - checkout fixture.
+    Returns: None.
+    """
+    print(f"{tmp_path=}")
+    review, overlay, _, _, calls, _ = _controller(tmp_path)
+    review.open()
+    assert "[ Open repository" in overlay.last_text()
+    review.handle_key(ecodes.KEY_RIGHT, alt_down=True)
+    review.open_editor()
+    review.open_editor()
+    assert [path for path, _ in calls] == [tmp_path / "src/b.py"]
+    assert not review.active
+    print(None)
