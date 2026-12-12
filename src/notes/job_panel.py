@@ -27,10 +27,14 @@ from typing import TYPE_CHECKING
 
 from ..base_component import BaseComponent
 from .job_queue import (
+    STATUS_DONE,
+    STATUS_FAILED,
     BackgroundJob,
     JobQueue,
     format_job_panel,
 )
+
+_TERMINAL = frozenset({STATUS_DONE, STATUS_FAILED})
 
 if TYPE_CHECKING:
     from ..overlay.overlay_protocol import OverlayController
@@ -76,6 +80,10 @@ class JobPanel(BaseComponent):
     def refresh(self) -> None:
         """Publish the queue snapshot to the taskbar and time out finished jobs.
 
+        Queued review-push rows keep the panel visible, but they must not keep
+        finished (done/failed) history on screen: the dismiss timer is armed
+        whenever the queue itself is idle and still holds terminal rows.
+
         Parameters: self - presenter with a dedicated taskbar controller and queue.
         Returns: None.
         """
@@ -97,9 +105,10 @@ class JobPanel(BaseComponent):
             self.logger.warn("job_panel.py:refresh_failed", error=str(error))
             print(None)
             return
-        active = bool(self.review_push_jobs) or self.queue.has_active()
-        self.logger.info("job_panel.py:refresh", jobs=len(jobs), active=active, surface="taskbar")
-        if not active:
+        queue_active = self.queue.has_active()
+        terminal = any(job.status in _TERMINAL for job in jobs)
+        self.logger.info("job_panel.py:refresh", jobs=len(jobs), active=queue_active, surface="taskbar")
+        if not queue_active and terminal:
             self._schedule_hide()
         print(None)
 
@@ -148,19 +157,22 @@ class JobPanel(BaseComponent):
         timer.start()
 
     def _auto_hide(self) -> None:
-        """Remove the idle jobs indicator when the completion timeout expires.
+        """Clear finished rows on dismiss and re-render, hiding only when nothing remains.
+
+        Queued review-push rows do not block the dismiss: they are re-rendered
+        after the terminal history is cleared, and the panel hides only when no
+        queued or running row is left.
 
         Parameters: self - presenter owning the queue and indicator.
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        if self.queue.has_active() or self.review_push_jobs:
+        if self.queue.has_active():
             print(None)
             return
         self.queue.clear_terminal()
-        if self.overlay is not None:
-            self.overlay.hide()
         self.logger.info("job_panel.py:auto_hide", surface="taskbar")
+        self.refresh()
         print(None)
 
     def _cancel_hide_timer(self) -> None:
