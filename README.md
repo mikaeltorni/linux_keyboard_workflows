@@ -567,6 +567,11 @@ Completion review uses the latest editing turn’s declared worktrees. Published
 commit history and untracked files under a linked checkout’s top-level `tmp/`
 are left out. Staged and tracked changes still require review.
 
+Approved pushes are saved as Git refs before the task closes. The **Background
+jobs** indicator reloads them on startup and lists them as queued until they
+can publish. Its menu lists blocking ACC terminal IDs and Codex accounts when
+available, with delivery commit IDs for blockers without a live terminal.
+
 When a push queues behind an unreviewed delivery, a corner hint offers **F5**
 for ten seconds. After confirming a close with Enter, the hint appears after
 the initiating session closes. F5 focuses the uniquely matched ACC terminal
