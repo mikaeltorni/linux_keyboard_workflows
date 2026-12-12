@@ -734,7 +734,7 @@ class CodeReviewController:
             self._push_closes_task = closes_task
             self._batch_position = batch_position
             self._following = following
-            self._push_candidate = candidate
+            self._select_push_candidate(candidate)
             self._push_on_project = on_push
             self._push_on_reviewed = on_reviewed
             self._push_on_close = on_close
@@ -1483,7 +1483,9 @@ class CodeReviewController:
             f"alt_down={alt_down} shift_down={shift_down}"
         )
         # hotkey.__init__ imports this controller; resolve the catalog lazily.
-        from ..hotkey.notes_keymap import REVIEW_CLOSE_KEYCODE, REVIEW_PUBLISHED_KEYCODE, REVIEW_PUSH_KEYCODE
+        from ..hotkey.notes_keymap import (
+            REVIEW_CLOSE_KEYCODE, REVIEW_PUBLISHED_KEYCODE, REVIEW_PUSH_KEYCODE, REVIEW_SUBJECT_KEYCODE,
+        )
 
         with self._lock:
             if not self.active:
@@ -1534,6 +1536,10 @@ class CodeReviewController:
                 self._push_candidate if self._push_review else self._final_review_push_candidate()
             )
             if self._push_review and not self._edits:
+                if code == REVIEW_SUBJECT_KEYCODE and not (alt_down or ctrl_down or shift_down):
+                    self._next_subject()
+                    print(False, None, None)
+                    return False, None, None
                 if alt_down and code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER):
                     print(False, None, None)
                     return False, None, None
@@ -3292,7 +3298,7 @@ class CodeReviewController:
                 revised = editor_changes.revised_candidate(candidate, before, base)
                 with self._lock:
                     if generation == self._generation:
-                        self._push_candidate = revised
+                        self._select_push_candidate(revised)
                         self._queue_unpushed_load(revised)
             else:
                 workspace = self.repository.load_completion_workspace(before.root, base_ref=base)
@@ -3793,6 +3799,32 @@ class CodeReviewController:
         print(result)
         return result
 
+    def _select_push_candidate(self, candidate: UnpushedPushCandidate) -> None:
+        """Reset the log preview when opening or reloading a committed patch.
+        Parameters: self - review controller; candidate - current range and subjects.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} candidate={candidate}")
+        self._push_candidate = candidate
+        self._subject_page = 0
+        self._subject_pages = []
+        width = REVIEW_DIFF_COLUMN_CHARS - 32
+        for item in candidate.commits:
+            text = f"{item.sha} {item.subject}"
+            self._subject_pages.extend(text[i:i + width] for i in range(0, len(text), width))
+        print(None)
+
+    def _next_subject(self) -> None:
+        """Cycle the compact commit preview independently of file review.
+        Parameters: self - active committed review.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        if len(self._subject_pages) > 1:
+            self._subject_page = (self._subject_page + 1) % len(self._subject_pages)
+            self._present()
+        print(None)
+
     def _render_unpushed_review(self) -> str:
         """Render the committed project diff and its push controls.
 
@@ -3814,11 +3846,10 @@ class CodeReviewController:
             f"🔎 {title} · {candidate.project_name} · {branch} → {candidate.display_target}",
             f"{candidate.identity} · {candidate.repo_path}",
         ]
-        if candidate.commits:
-            subjects = "; ".join(
-                f"{item.sha} {item.subject}" for item in candidate.commits
-            )
-            lines.append(f"commits: {subjects}")
+        if self._subject_pages:
+            pages = len(self._subject_pages)
+            hint = f" {self._subject_page + 1}/{pages} · Tab next" if pages > 1 else ""
+            lines.append(f"Log{hint}   {self._subject_pages[self._subject_page]}")
         if self.message:
             lines.extend(self.message.splitlines())
         if self.loading or self.workspace is None:

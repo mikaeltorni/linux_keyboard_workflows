@@ -1229,3 +1229,14 @@ def test_review_return_catalog():
     from src.hotkey.notes_hotkeys import HOTKEYS
     assert any(item.keys == "Super+J" and "return to review" in item.action for item in HOTKEYS)
     print(None)
+
+
+def test_review_subject_catalog():
+    """Expose commit paging in the Git catalog.
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    assert any(entry.keys == "Tab (review)" and "commit subjects" in entry.action
+               for section in HELP_SECTIONS if section.title == "GIT" for entry in section.entries)
+    print(None)

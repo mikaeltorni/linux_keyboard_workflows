@@ -22192,3 +22192,19 @@ def test_review_return_chord_is_documented_on_the_f1_help_screen(tmp_path):
     assert "Super+J" in overlay.last_update()
     assert "return to review" in overlay.last_update()
     print(None)
+
+
+def test_review_subject_help(tmp_path):
+    """Find review paging through F1 search.
+    Parameters: tmp_path - isolated notes directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    controller, overlay, _ = _controller(tmp_path, notes=["task"])
+    controller.open_for_trigger(ecodes.KEY_DOWN)
+    controller.handle(_event(HELP_KEYCODE), shift_down=set())
+    controller.handle(_event(HELP_SEARCH_KEYCODE), shift_down=set(), ctrl_down=True)
+    _type(controller, "commit subjects")
+    _wait_help_render(controller)
+    assert "Tab (review)" in overlay.last_update()
+    print(None)
