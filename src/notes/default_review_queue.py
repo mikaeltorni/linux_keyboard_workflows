@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from .default_branch_review import (
     read_default_branch,
     record_default_review,
 )
+from .job_queue import BackgroundJob, KIND_REPO_PUSH
 from .project_unpushed import UnpushedPushCandidate, _run_git
 
 REQUESTS_REF = "refs/acc/push/"
@@ -55,7 +57,10 @@ def request_review_push(
     _run_git(runner, default.path, ["update-ref", ref, candidate.review_head])
     if _run_git(runner, default.path, ["rev-parse", "--verify", ref]) != candidate.review_head:
         raise RuntimeError("Git could not save the push request.")
-    published = advance_review_push_queue(default.path, runner=runner) if publish else ""
+    allowed = candidate.queued_request_heads
+    if allowed is not None:
+        allowed = (*allowed, candidate.review_head)
+    published = advance_review_push_queue(default.path, allowed=allowed, runner=runner) if publish else ""
     if candidate.delivery_head and (
         published == candidate.delivery_head or (published and is_ancestor(
             default.path, candidate.delivery_head, published, runner=runner,
@@ -83,15 +88,15 @@ def request_prefix(default: DefaultBranch) -> str:
 
 
 def queued_deliveries(
-    default: DefaultBranch, deliveries: tuple[tuple[str, str], ...], *, runner,
+    default: DefaultBranch, deliveries: tuple[tuple[str, str], ...], *, runner, allowed: tuple[str, ...] | None = None,
 ) -> dict[str, list[tuple[str, str]]]:
     """Resolve pending refs to unchanged integration patches.
 
     Parameters: default - pinned default branch; deliveries - ordered parent and tip pairs;
-        runner - Git subprocess runner.
+        runner - Git subprocess runner; allowed - optional request heads in this batch.
     Returns: integration tip to pending ref and object-id pairs.
     """
-    print(f"default={default} deliveries={deliveries} runner={runner}")
+    print(f"default={default} deliveries={deliveries} runner={runner} allowed={allowed}")
     git = partial(_run_git, runner, default.path)
     prefix = request_prefix(default)
     refs = git(["for-each-ref", "--format=%(refname) %(objectname)", prefix])
@@ -99,6 +104,8 @@ def queued_deliveries(
     for line in refs.splitlines():
         ref, _, request_head = line.partition(" ")
         parts = ref.removeprefix(prefix).split("/")
+        if allowed is not None and request_head not in allowed:
+            continue
         if not request_head or parts[-1] != request_head:
             continue
         if is_ancestor(default.path, request_head, default.published, runner=runner):
@@ -143,13 +150,15 @@ def unchanged_delivery(
     return result
 
 
-def advance_review_push_queue(primary: str, *, runner=subprocess.run) -> str:
+def advance_review_push_queue(
+    primary: str, *, runner=subprocess.run, allowed: tuple[str, ...] | None = None,
+) -> str:
     """Publish the furthest requested delivery that has a complete reviewed prefix.
 
-    Parameters: primary - primary Git checkout; runner - Git subprocess runner.
+    Parameters: primary - primary Git checkout; runner - Git subprocess runner; allowed - optional request heads in this batch.
     Returns: published integration commit, or an empty string while waiting.
     """
-    print(f"primary={primary} runner={runner}")
+    print(f"primary={primary} runner={runner} allowed={allowed}")
     git = partial(_run_git, runner, primary)
     pending = git(["for-each-ref", "--count=1", "--format=%(refname)", REQUESTS_REF])
     default = read_default_branch(primary, runner=runner) if pending else None
@@ -157,7 +166,7 @@ def advance_review_push_queue(primary: str, *, runner=subprocess.run) -> str:
         print("")
         return ""
     deliveries = default_deliveries(default, runner=runner)
-    queued = queued_deliveries(default, deliveries, runner=runner)
+    queued = queued_deliveries(default, deliveries, runner=runner, allowed=allowed)
     tip = ""
     for _, commit in deliveries:
         if commit not in queued:
@@ -292,15 +301,20 @@ def next_queued_review(primary: str, *, runner=subprocess.run) -> UnpushedPushCa
 
 
 def queued_review_candidates(
-    primary: str, *, first_only: bool = False, runner=subprocess.run,
+    primary: str, *, first_only: bool = False, snapshot: BackgroundJob | None = None, runner=subprocess.run,
 ) -> tuple[UnpushedPushCandidate, ...]:
     """Resolve missing integrations oldest first for a saved push.
 
-    Parameters: primary - owning checkout; first_only - resolve only the F5 target; runner - Git runner.
+    Parameters: primary - owning checkout; first_only - resolve only the F5 target; snapshot - original jobs row; runner - Git runner.
     Returns: exact committed ranges in publication order.
     """
-    print(f"primary={primary} first_only={first_only} runner={runner}")
-    default, _, blockers = _pending_review_state(primary, runner=runner)
+    print(f"primary={primary} first_only={first_only} snapshot={snapshot} runner={runner}")
+    default, requests, blockers = _pending_review_state(primary, runner=runner)
+    if snapshot is not None and default is not None:
+        if request_prefix(default) != snapshot.review_destination or not set(requests).intersection(snapshot.review_requests):
+            print(())
+            return ()
+        blockers = tuple(tip for tip in blockers if tip in snapshot.review_blockers)
     candidates = []
     if default is not None and blockers:
         parents = {tip: base for base, tip in default_deliveries(default, runner=runner)}
@@ -311,6 +325,8 @@ def queued_review_candidates(
             )
             if candidate is None:
                 break
+            if snapshot is not None:
+                candidate = replace(candidate, queued_request_heads=snapshot.review_requests)
             candidates.append(candidate)
             if first_only:
                 break
@@ -326,9 +342,6 @@ def review_push_job(primary: str, sessions, *, runner=subprocess.run):
     Returns: one queued job for the destination or None without unpublished requests.
     """
     print(f"primary={primary} sessions={object.__repr__(sessions)} runner={runner}")
-    from pathlib import Path
-
-    from .job_queue import BackgroundJob, KIND_REPO_PUSH
 
     default, requests, blockers = _pending_review_state(primary, runner=runner)
     result = None
@@ -348,6 +361,8 @@ def review_push_job(primary: str, sessions, *, runner=subprocess.run):
         detail = "Waiting on " + ", ".join(dict.fromkeys(waiting + unknown)) if waiting or unknown else "Waiting for merge or publish"
         heads = ", ".join(oid[:8] for oid in requests)
         result = BackgroundJob(f"review-push:{default.path}", KIND_REPO_PUSH,
-                               f"{Path(primary).name} · {heads}", message=detail)
+                               f"{Path(primary).name} · {heads}", message=detail,
+                               review_requests=requests, review_blockers=blockers,
+                               review_destination=request_prefix(default))
     print(result)
     return result

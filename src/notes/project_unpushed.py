@@ -971,6 +971,7 @@ class UnpushedPushCandidate:
     review_remote_fingerprint: str = ""
     delivery_repo: str = ""
     delivery_head: str = ""
+    queued_request_heads: tuple[str, ...] | None = None
 
     @property
     def push_key(self) -> str:
