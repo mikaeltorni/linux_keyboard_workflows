@@ -2142,3 +2142,140 @@ def test_return_to_exact_suspended_review(tmp_path):
     review.close()
     assert not review.return_to_review()
     print(None)
+
+
+def _editor_checkout(root):
+    """Prepare a real repository with one pending staged change.
+    Parameters: root - private checkout.
+    Returns: Git command callable.
+    """
+    print(f"{root=}")
+    import subprocess
+    git = lambda *args: subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+    git("init", "-q", "-b", "main")
+    git("config", "core.hooksPath", str(root / ".git/hooks"))
+    git("config", "user.name", "Reviewer")
+    git("config", "user.email", "test@example.org")
+    (root / "existing").write_text("base\n")
+    (root / "file").write_text("original\n")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    (root / "existing").write_text("pending\n")
+    git("add", "existing")
+    print(git)
+    return git
+
+
+def test_review_changes_before_committing_only_editor_paths(tmp_path, monkeypatch):
+    """Gate a real Git commit behind the message, diff and explicit approval.
+    Parameters: tmp_path - checkout; monkeypatch - dialog responses.
+    Returns: None.
+    """
+    print(f"{tmp_path=} {monkeypatch=}")
+    git = _editor_checkout(tmp_path)
+    review, overlay, _, _, _, completed = _controller(tmp_path)
+    review.repository = controller_module.GitReviewRepository()
+    review.open()
+    review.open_editor()
+    (tmp_path / "file").write_text("revised\n")
+    (tmp_path / "new file").write_text("added\n")
+    prompts = []
+    replies = iter([None, "fix: revised"])
+    monkeypatch.setattr("src.code_review.editor_changes.prompt_subject",
+                        lambda root, paths: prompts.append(paths) or next(replies))
+    assert review.return_to_review()
+    assert not review.active and git("log", "-1", "--format=%s") == "base"
+    assert review.return_to_review()
+    assert prompts == [("file", "new file")] * 2
+    assert "fix: revised" in overlay.last_text() and "+revised" in overlay.last_text()
+    assert [file.path for file in review.workspace.files] == ["file", "new file"]
+    for key in (ecodes.KEY_ENTER, ecodes.KEY_P, ecodes.KEY_RIGHT, ecodes.KEY_ENTER):
+        review.handle_key(key)
+    assert git("log", "-1", "--format=%s") == "base"
+    review.handle_key(ecodes.KEY_RIGHT)
+    assert review.confirm_accept and not completed
+    review.handle_key(ecodes.KEY_ENTER)
+    assert git("log", "-1", "--format=%s") == "fix: revised"
+    assert git("show", "HEAD:file") == "revised"
+    assert git("show", "HEAD:new file") == "added"
+    assert git("show", "HEAD:existing") == "base"
+    assert git("diff", "--cached", "--name-only") == "existing"
+    assert not completed
+    print(None)
+
+
+def test_overlapping_edit_and_late_drift_need_new_approval(tmp_path, monkeypatch):
+    """Require explicit review of overlapping edits and reject stale acceptance.
+    Parameters: tmp_path - checkout; monkeypatch - message prompt.
+    Returns: None.
+    """
+    print(f"{tmp_path=} {monkeypatch=}")
+    git = _editor_checkout(tmp_path)
+    git("reset", "HEAD", "--", "existing")
+    review, overlay, *_ = _controller(tmp_path)
+    review.repository = controller_module.GitReviewRepository()
+    review.open()
+    review.open_editor()
+    (tmp_path / "existing").write_text("new version\n")
+    monkeypatch.setattr("src.code_review.editor_changes.prompt_subject", lambda root, paths: "fix: update")
+    assert review.return_to_review()
+    assert "-pending" in overlay.last_text()
+    review.handle_key(ecodes.KEY_RIGHT)
+    review.handle_key(ecodes.KEY_ENTER)
+    assert "-base" in overlay.last_text() and "earlier" in overlay.last_text()
+    review.handle_key(ecodes.KEY_RIGHT)
+    (tmp_path / "existing").write_text("later\n")
+    review.handle_key(ecodes.KEY_ENTER)
+    assert git("log", "-1", "--format=%s") == "base"
+    assert "+later" in overlay.last_text() and not review.confirm_accept
+    print(None)
+
+
+def test_edits_without_handoff_are_reviewed_at_acceptance(tmp_path, monkeypatch):
+    """Catch concurrent saves even if the user reached the editor independently.
+    Parameters: tmp_path - checkout; monkeypatch - message prompt.
+    Returns: None.
+    """
+    print(f"{tmp_path=} {monkeypatch=}")
+    git = _editor_checkout(tmp_path)
+    review, overlay, *_ = _controller(tmp_path)
+    review.repository = controller_module.GitReviewRepository()
+    monkeypatch.setattr("src.code_review.editor_changes.prompt_subject", lambda root, paths: "fix: deletion")
+    review.open()
+    (tmp_path / "file").unlink()
+    review.handle_key(ecodes.KEY_RIGHT)
+    review.handle_key(ecodes.KEY_ENTER)
+    assert "fix: deletion" in overlay.last_text() and "FILE DELETED" in overlay.last_text()
+    assert git("log", "-1", "--format=%s") == "base"
+    print(None)
+
+
+def test_staged_editor_change_and_hook_failure(tmp_path, monkeypatch):
+    """Retry a rejected hook without disturbing unrelated changes in the real index.
+    Parameters: tmp_path - checkout; monkeypatch - message prompt.
+    Returns: None.
+    """
+    print(f"{tmp_path=} {monkeypatch=}")
+    git = _editor_checkout(tmp_path)
+    review, overlay, *_ = _controller(tmp_path)
+    review.repository = controller_module.GitReviewRepository()
+    monkeypatch.setattr("src.code_review.editor_changes.prompt_subject", lambda root, paths: "fix: staged")
+    review.open()
+    review.open_editor()
+    (tmp_path / "file").write_text("update\n")
+    git("add", "file")
+    hook = tmp_path / ".git/hooks/pre-commit"
+    hook.write_text("#!/bin/sh\necho rejected >&2\nexit 1\n")
+    hook.chmod(0o755)
+    assert review.return_to_review()
+    review.handle_key(ecodes.KEY_RIGHT)
+    review.handle_key(ecodes.KEY_ENTER)
+    assert "rejected" in overlay.last_text()
+    assert git("log", "-1", "--format=%s") == "base"
+    assert git("diff", "--cached", "--name-only") == "existing\nfile"
+    hook.unlink()
+    review.handle_key(ecodes.KEY_RIGHT)
+    review.handle_key(ecodes.KEY_ENTER)
+    assert git("log", "-1", "--format=%s") == "fix: staged"
+    assert git("diff", "--cached", "--name-only") == "existing"
+    print(None)
