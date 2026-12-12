@@ -145,3 +145,34 @@ def test_long_subjects(tmp_path):
         assert "file 1/2" in text and "2/2 files left" in text
         controller.handle_key(ecodes.KEY_TAB)
     print(None)
+
+
+@pytest.mark.parametrize("position", [None, (3, 32)])
+def test_grouped_overlay(tmp_path, position):
+    """Align the overview with the live map and separate actions from movement.
+    Parameters: tmp_path - isolated repository; position - optional batch position.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} position={position}")
+    from src.overlay.notes_display import format_notes_overlay_text
+
+    controller, overlay, _, repo, *_ = _controller(tmp_path)
+    repo.load_unpushed_workspace = lambda *args, **kwargs: repo.workspace
+    controller.open_for_unpushed_project(
+        UnpushedPushCandidate(str(tmp_path), "Demo", "owner/demo", 2, "private", ()),
+        batch_position=position, on_push=lambda item: None, on_reviewed=lambda item: None,
+        on_close=lambda: None,
+    )
+    controller.handle_key(ecodes.KEY_RIGHT)
+    plain, markup = notes_overlay_markup(format_notes_overlay_text(overlay.last_text(), 220))
+    rows = plain.splitlines()
+    summary = next(row for row in rows if "Total left" in row)
+    legend = next(row for row in rows if "REVIEW MAP" in row)
+    assert summary.index("Total left") == legend.index("REVIEW MAP")
+    assert "1/2 reviewed" in legend
+    cells = [row.split(" │ ")[-1] for row in rows if " │ " in row and "src/" in row]
+    assert len(cells) == 2 and "✓" in cells[0] and "▶" in cells[1]
+    assert all("+1 -1" in cell for cell in cells)
+    assert "Navigate" in rows[-2] and "→" in rows[-1] and "Esc" in rows[-1]
+    assert "Total left" in markup and "Open repository" in plain
+    print(None)
