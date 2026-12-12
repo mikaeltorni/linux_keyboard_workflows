@@ -3568,12 +3568,18 @@ class CodeReviewController:
         return f"seen {','.join(ranges) or 'none'}"
 
     def _review_map_lines(self) -> list[str]:
-        """Build independently colored file/page coverage cells for this page."""
+        """Build independently colored file/page coverage cells for this page.
+
+        Parameters: self - active review and its page coverage.
+        Returns: formatted map rows aligned with the visible diff.
+        """
+        print(f"self={object.__repr__(self)}")
         assert self.workspace is not None
         files = self.workspace.files
         page_size = self._visible_diff_rows()
         lines = [format_review_map_text("REVIEW MAP · ● seen ○ unseen ✓ reviewed")]
         if not files:
+            print(lines)
             return lines
         slots = max(page_size - 3, 1)
         start = min(
@@ -3601,7 +3607,9 @@ class CodeReviewController:
         if end < len(files):
             lines.append(format_review_map_text(f"↓ {len(files) - end} files"))
         lines.extend("" for _ in range(max(page_size - len(lines), 0)))
-        return lines[:page_size]
+        result = lines[:page_size]
+        print(result)
+        return result
 
     @staticmethod
     def _fit_diff_column(row: str) -> str:
@@ -3793,14 +3801,14 @@ class CodeReviewController:
             result = "🔎 push review\nNo project selected.\nEsc-close"
             print(result)
             return result
-        branch = f" · {candidate.branch_name}" if candidate.branch_name else ""
-        title = "push review"
+        branch = candidate.branch_name or "HEAD"
+        title = "Single review"
         if self._batch_position:
             current, total = self._batch_position
             title = f"Queued review {current}/{total}"
         lines = [
-            f"🔎 {title} · {candidate.project_name}{branch} · {candidate.identity}",
-            f"push target: {candidate.display_target}",
+            f"🔎 {title} · {candidate.project_name} · {branch} → {candidate.display_target}",
+            f"{candidate.identity} · {candidate.repo_path}",
             f"{candidate.count} unpushed commit(s)",
         ]
         if candidate.commits:
@@ -3813,7 +3821,6 @@ class CodeReviewController:
         if self.loading or self.workspace is None:
             lines.append("Esc-close")
         else:
-            lines.append(f"{self._worktree_branch()} · {self._worktree_path()}")
             ready = not self.workspace.files or self.confirm_accept
             if not self.workspace.files:
                 lines.append("No code changes found in the reviewed commits.")
