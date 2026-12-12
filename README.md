@@ -582,6 +582,18 @@ jobs** indicator reloads them on startup and lists them as queued until they
 can publish. Its menu lists blocking ACC terminal IDs and Codex accounts when
 available, with delivery commit IDs for blockers without a live terminal.
 
+With the ACC model status extension active, **right-click the queued count**
+(for example, **4 queued**) to review the current push queue in the centered
+overlay. Left-click opens the usual job details. Review starts with the bottom
+repository and works upward. Within each repository the oldest blocking
+delivery comes first. The counter in the overlay counts patches, so it can
+differ from the number of jobs. Requests waiting for a merge stay queued.
+
+Inspect each page, press **Right** to mark each file reviewed, then **P** or
+**Enter** to submit the push and continue. **Esc**, **Backspace**, or **Left**
+ends the batch. Agent windows stay open and tasks keep their status. Right-click
+again for requests added during review or any remaining patches.
+
 When a push queues behind an unreviewed delivery, a corner hint offers **F5**
 for ten seconds. After confirming a close with Enter, the hint appears after
 the initiating session closes. F5 focuses the uniquely matched ACC terminal
