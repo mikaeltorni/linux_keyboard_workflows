@@ -2434,6 +2434,9 @@ class CodeReviewController:
         Returns: None.
         """
         print(f"self={object.__repr__(self)} primary={primary} waiting={waiting} published={published} runner={runner}")
+        panel = getattr(self.job_coordinator, "panel", None)
+        if panel is not None:
+            panel.sync_review_push(primary)
         hint = self.queued_review_hint
         if hint is not None:
             candidate = next_queued_review(primary, runner=runner)
@@ -2905,8 +2908,8 @@ class CodeReviewController:
                         self._log("completion_job_done", note_id=target, tmux_name=tmux_name)
                         if waiting.startswith("Queued") and push_candidate is not None:
                             primary = push_candidate.delivery_repo
-                            if not advance_review_push_queue(primary):
-                                self.refresh_queued_review_hint(primary, waiting=waiting)
+                            published = advance_review_push_queue(primary)
+                            self.refresh_queued_review_hint(primary, waiting="" if published else waiting)
                         progress(100, "Moved to Done" if target else "Session closed")
                     finally:
                         with self._lock:

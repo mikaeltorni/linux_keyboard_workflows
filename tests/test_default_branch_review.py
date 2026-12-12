@@ -717,3 +717,42 @@ def test_queued_review_focus_uses_exact_worktree_session(deliveries, monkeypatch
     resolver.assert_called_once_with("acc-earlier", logger=controller.logger)
     activate.assert_called_once_with("1234", logger=controller.logger)
     print(None)
+
+
+def test_saved_push_jobs_show_blocker_identity_after_rebuild(deliveries, monkeypatch):
+    """Render a persisted request without depending on its originating terminal.
+
+    Parameters: deliveries - test remote and two exact deliveries; monkeypatch - isolated ACC snapshot.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries} monkeypatch={monkeypatch}")
+    from src.notes.default_branch_review import record_default_review
+    from src.notes.default_review_queue import request_review_push, advance_review_push_queue
+    from src.notes.job_panel import JobPanel
+    from src.notes.job_queue import JobQueue
+    from tests.test_job_panel import RecordingOverlay
+
+    primary, _remote, earlier, later, *_ = deliveries
+    candidate, = build_session_review_candidates((later,))
+    request_review_push(candidate, publish=False)
+    rows = [{"tmux_name": "acc-codex-blocker", "codex_instance": 3,
+             "review_worktrees": [str(earlier)]}]
+    monkeypatch.setattr("src.agent_monitor.published_status.read_published_snapshot", lambda: {"entries": rows})
+    monkeypatch.setattr("src.agent_monitor.published_status.snapshot_is_fresh", lambda _: True)
+    overlay = RecordingOverlay()
+    presenter = JobPanel(overlay, JobQueue())
+    assert presenter.sync_review_push(str(primary))
+    body = overlay.calls[-1][1]
+    assert "1 queued" in body
+    assert "CX3" in body and "acc-codex-blocker" in body
+    assert candidate.delivery_head[:8] in body
+    presenter._auto_hide()
+    assert overlay.calls[-1] == ("update", body)
+    assert presenter.sync_review_push(str(primary), publishing=True)
+    assert "1 running" in overlay.calls[-1][1]
+    blocker, = build_session_review_candidates((earlier,))
+    assert record_default_review(blocker)
+    assert advance_review_push_queue(str(primary)) == candidate.delivery_head
+    assert not presenter.sync_review_push(str(primary))
+    assert overlay.calls[-1] == ("hide",)
+    print(None)

@@ -64,6 +64,7 @@ class JobPanel(BaseComponent):
         super().__init__(logger)
         self.overlay = overlay
         self.queue = queue
+        self.review_push_jobs = {}
         self.dismiss_seconds = max(float(dismiss_seconds), 0.5)
         self._hide_timer: threading.Timer | None = None
         self._timer_lock = threading.Lock()
@@ -79,7 +80,8 @@ class JobPanel(BaseComponent):
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        jobs = self.queue.snapshot()
+        with self._timer_lock:
+            jobs = (*self.queue.snapshot(), *self.review_push_jobs.values())
         body = format_job_panel(jobs)
         if self.overlay is None:
             print(None)
@@ -95,11 +97,38 @@ class JobPanel(BaseComponent):
             self.logger.warn("job_panel.py:refresh_failed", error=str(error))
             print(None)
             return
-        active = self.queue.has_active()
+        active = bool(self.review_push_jobs) or self.queue.has_active()
         self.logger.info("job_panel.py:refresh", jobs=len(jobs), active=active, surface="taskbar")
         if not active:
             self._schedule_hide()
         print(None)
+
+    def sync_review_push(self, primary: str, *, publishing: bool = False) -> bool:
+        """Refresh one persistent review job from Git on a background worker.
+
+        Parameters: self - jobs presenter; primary - owning checkout; publishing - queue advance currently running.
+        Returns: whether the repository still has a saved request.
+        """
+        print(f"self={object.__repr__(self)} primary={primary} publishing={publishing}")
+        from dataclasses import replace
+        from ..agent_monitor.published_status import read_published_snapshot, snapshot_is_fresh
+        from .default_review_queue import review_push_job
+
+        snapshot = read_published_snapshot()
+        job = review_push_job(primary, snapshot.get("entries", ()) if snapshot_is_fresh(snapshot) else ())
+        if job is not None and publishing:
+            job = replace(job, status="running", message="Checking reviewed deliveries…")
+        with self._timer_lock:
+            previous = self.review_push_jobs.get(primary)
+            if job is None:
+                self.review_push_jobs.pop(primary, None)
+            else:
+                self.review_push_jobs[primary] = job
+        if previous != job:
+            self.refresh()
+        result = job is not None
+        print(result)
+        return result
 
     def stop(self) -> None:
         """Cancel timers and shut down the overlay helper if present."""
@@ -125,7 +154,7 @@ class JobPanel(BaseComponent):
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        if self.queue.has_active():
+        if self.queue.has_active() or self.review_push_jobs:
             print(None)
             return
         self.queue.clear_terminal()
