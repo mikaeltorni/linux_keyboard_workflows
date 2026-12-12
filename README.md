@@ -1,5 +1,7 @@
 # Linux Keyboard Workflows — Linux hotkeys and Git worktree review
 
+This repository is part of [Mt_stack](https://github.com/mikaeltorni/mt_stack), a collection of independent Linux setup projects.
+
 [![Last commit](https://img.shields.io/github/last-commit/mikaeltorni/linux_keyboard_workflows)](https://github.com/mikaeltorni/linux_keyboard_workflows/commits/master)
 [![Commit activity](https://img.shields.io/github/commit-activity/m/mikaeltorni/linux_keyboard_workflows)](https://github.com/mikaeltorni/linux_keyboard_workflows/graphs/commit-activity)
 [![Issues](https://img.shields.io/github/issues/mikaeltorni/linux_keyboard_workflows)](https://github.com/mikaeltorni/linux_keyboard_workflows/issues)
@@ -1824,7 +1826,28 @@ The accepted `pa` subcommands are `help`, `ls`, `sc`, `fast-archive`,
 `audit-agent-tasks` (alias `ata`), `dupecheck_interval`, `ap`,
 `mark-in-progress-done`, `mark-in-progress-transferred`, and `add-project`.
 The interceptor runtime entrypoint is `main.py` (`uv run python main.py` in a
-checkout); the installer provides `pa` as the console command.
+checkout); the installer provides `pa` as the console command and manages the
+`phrase-automation-tmux.service` user unit (legacy receipt namespace
+`phrase_automation`).
+
+| `pa` command | Purpose |
+| --- | --- |
+| `help [COMMAND]` | List all subcommands or one command's options. |
+| `ls` / `sc` | List/save saved terminal commands. |
+| `fast-archive[-noworktrees\|-test]` | Archive finished worktree work (test variant is dry-run). |
+| `env` | Print the automation environment. |
+| `add-in-progress` / `ap` | Mark a task in progress. |
+| `note-add` / `note-update` / `note-launch` | Create, update, or launch a note. |
+| `find-duplicates` (`fd`) | Find duplicate notes. |
+| `audit-agent-tasks` (`ata`) / `dupecheck_interval` | Audit/dedupe agent tasks. |
+| `mark-in-progress-done` / `mark-in-progress-transferred` | Move a linked task to Done / Transferred. |
+| `add-project` | Register a project. |
+
+All hotkeys are evdev-level §-sequences defined in the root `default.json`
+(`sequence`, `description`, `action`, `script`/`path`/`command`, `append_enter`,
+`overlay_color`, `sound`; plus `section_keycodes`, `section_chars`,
+`default_sound`, `excluded_project_paths`) — the only gsettings key this
+repository writes is `org.gnome.mutter dynamic-workspaces false`.
 
 `pa mark-in-progress-done` moves one linked task from In Progress to Done.
 The note-only form requires `--id NOTE_ID` and `--notes-file PATH`; the
@@ -2053,7 +2076,7 @@ Example hotkey configuration:
       "sequence": "par",
       "description": "Restart Linux Keyboard Workflows service",
       "action": "type_command",
-      "command": "systemctl --user restart Linux Keyboard Workflows-tmux.service",
+      "command": "systemctl --user restart phrase-automation-tmux.service",
       "append_enter": true
     }
   ]
@@ -2073,16 +2096,16 @@ tmux attach -t phrase_automation
 # Press Ctrl-b, then d.
 
 # Restart the app and update from git when the checkout is clean.
-systemctl --user restart Linux Keyboard Workflows-tmux.service
+systemctl --user restart phrase-automation-tmux.service
 
 # Check whether the supervisor is active.
-systemctl --user status Linux Keyboard Workflows-tmux.service
+systemctl --user status phrase-automation-tmux.service
 
 # Stop the app and kill the tmux session.
-systemctl --user stop Linux Keyboard Workflows-tmux.service
+systemctl --user stop phrase-automation-tmux.service
 
 # Start it again.
-systemctl --user start Linux Keyboard Workflows-tmux.service
+systemctl --user start phrase-automation-tmux.service
 ```
 
 The `app` background pane keeps 2,000 lines in tmux and preserves all subsequent
@@ -2169,10 +2192,14 @@ Optional components:
 | `kitty_overlays` | `§ki` / `§km` / `§ks` kitty command overlays (`kitty` plus overlay packages) | on |
 | `notes_overlay` | `§` + arrow-key notes plus `§` + Right worktree review (GTK, Git; Cursor/Qwen integrations detected) | on |
 | `deadline_notifications` | Due-note colored overlay with Ubuntu Yaru message chime | on |
+| `git_notes` | Git-backed notes storage (private GitHub repo) | off |
+| `notes_auto_commit` | Automatically commit notes changes (requires `git_notes`) | off |
+| `notes_auto_push` | Automatically push notes commits (requires `git_notes`, `notes_auto_commit`) | on |
+| `notes_auto_pull` | Automatically pull notes updates (requires `git_notes`) | on |
 | `name_transformer` | `§tn` clipboard name transformer (`wl-clipboard`/`xclip`) | on |
 | `api_commands` | `§ac` AI terminal-command generation via OpenRouter qwen Flash (also provisions the project-prompt `OPENROUTER_API_KEY`) | on |
 | `devbuild` | `§d` loaded commit, branch, and worktree overlay | off |
-| `key_logging` | Developer key-event diagnostics | off |
+| `key_logging` | Developer key-event diagnostics (records typed keys locally — security-sensitive) | off |
 
 Normal diagnostics rotate automatically at 25 MiB and retain two backups
 (75 MiB maximum across the active file and rotations). General
@@ -2194,7 +2221,7 @@ the explicit `key_logging` component below.
 > Explicitly enable it with `bash install.sh --select key_logging`, and turn it
 > off immediately after debugging with
 > `bash install.sh --uninstall key_logging`. Both commands restart
-> `Linux Keyboard Workflows-tmux.service` so the setting takes effect. Disabling future
+> `phrase-automation-tmux.service` so the setting takes effect. Disabling future
 > logging does not erase previously recorded content; remove the affected local
 > log files separately if they are no longer needed.
 
