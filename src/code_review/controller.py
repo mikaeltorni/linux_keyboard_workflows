@@ -3801,14 +3801,14 @@ class CodeReviewController:
             result = "🔎 push review\nNo project selected.\nEsc-close"
             print(result)
             return result
-        branch = f" · {candidate.branch_name}" if candidate.branch_name else ""
-        title = "push review"
+        branch = candidate.branch_name or "HEAD"
+        title = "Single review"
         if self._batch_position:
             current, total = self._batch_position
             title = f"Queued review {current}/{total}"
         lines = [
-            f"🔎 {title} · {candidate.project_name}{branch} · {candidate.identity}",
-            f"push target: {candidate.display_target}",
+            f"🔎 {title} · {candidate.project_name} · {branch} → {candidate.display_target}",
+            f"{candidate.identity} · {candidate.repo_path}",
             f"{candidate.count} unpushed commit(s)",
         ]
         if candidate.commits:
@@ -3821,7 +3821,6 @@ class CodeReviewController:
         if self.loading or self.workspace is None:
             lines.append("Esc-close")
         else:
-            lines.append(f"{self._worktree_branch()} · {self._worktree_path()}")
             ready = not self.workspace.files or self.confirm_accept
             if not self.workspace.files:
                 lines.append("No code changes found in the reviewed commits.")
