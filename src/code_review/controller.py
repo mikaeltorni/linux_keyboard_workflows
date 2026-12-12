@@ -30,6 +30,7 @@ from ..notes.job_panel import JobCoordinator
 from ..notes.job_queue import KIND_TASK_COMPLETE, KIND_REPO_PUSH
 from ..notes.stack_review_policy import stack_review_required
 from ..notes.xrandr_current import cached_monitor_geometry, xrandr_current_argv
+from ..overlay.review_button import EDITOR_BUTTON
 from ..overlay.notes_display import (
     REVIEW_ADDED_ROW_MARKER,
     REVIEW_CONTEXT_ROW_MARKER,
@@ -1676,9 +1677,8 @@ class CodeReviewController:
                 and ctrl_down
                 and shift_down
                 and not alt_down
-                and not self._push_review
             ):
-                self._open_cursor()
+                self.open_editor()
                 print(False, None, None)
                 return False, None, None
             if not preview:
@@ -3043,6 +3043,19 @@ class CodeReviewController:
             self._present()
         self._log("accept_failed", error=str(error), level="warn")
 
+    def open_editor(self) -> None:
+        """Apply the same selection guards to keyboard and pointer requests.
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"{self=}")
+        with self._lock:
+            if (self.active and self.workspace and self.workspace.files
+                    and not self.workspace.viewing_published
+                    and not (self.loading or self.accepting or self.pending_completion or self._vibe_confirm_ui)):
+                self._open_cursor()
+        print(None)
+
     def _open_cursor(self) -> None:
         """Suspend for editing.
         Parameters: self - controller.
@@ -3052,7 +3065,7 @@ class CodeReviewController:
         line = self._selected_line()
         target = self._worktree_path() / self._file().path
         target_line = line.new_line or line.old_line or 1
-        position = self._position()
+        position = None if self._push_review else self._position()
         self.active = False
         self._present(visible=False)
 
@@ -3432,7 +3445,7 @@ class CodeReviewController:
             print(result)
             return result
         file = self._file()
-        lines.append(self._file_page_header(file))
+        lines.extend((EDITOR_BUTTON, self._file_page_header(file)))
         lines.extend(self._render_page_with_map(file))
         if self._review_notice:
             lines.append(self._review_notice)
@@ -3451,7 +3464,7 @@ class CodeReviewController:
             lines.extend(
                 [
                     "↑/↓ or wheel lines (hold) · Ctrl+↑/↓ ×10 · Ctrl+Shift+↑/↓ top/bottom · PgUp/PgDn pages",
-                    "Shift+PgUp/PgDn hunks · Alt+←/→ files · → review/next · Ctrl+Shift+E Cursor · Alt+↑/↓ sessions · Ctrl+Alt+↑/↓ worktrees · Esc-close",
+                    "Shift+PgUp/PgDn hunks · Alt+←/→ files · → review/next · Alt+↑/↓ sessions · Ctrl+Alt+↑/↓ worktrees · Esc-close",
                 ]
             )
             if self._completion_review and (session.note_id or self._required_close):
@@ -3498,7 +3511,7 @@ class CodeReviewController:
                 lines.append("No code changes found in the reviewed commits.")
             else:
                 file = self._file()
-                lines.append(self._file_page_header(file))
+                lines.extend((EDITOR_BUTTON, self._file_page_header(file)))
                 lines.extend(self._render_page_with_map(file))
             if self._review_notice:
                 lines.append(self._review_notice)

@@ -236,6 +236,16 @@ class HotkeySequenceTracker(BaseComponent):
         self._router.open_acc_session_close(tmux_name)
         print(None)
 
+    def open_review_editor(self) -> None:
+        """Forward a GTK button click to the current review.
+        Parameters: self - sequence tracker.
+        Returns: None.
+        """
+        print(f"{self=}")
+        if self._router._review is not None:
+            self._router._review.open_editor()
+        print(None)
+
     def open_queued_push_review(self) -> None:
         """Forward the taskbar batch gesture to the review owner.
 

@@ -16,6 +16,7 @@ def test_launch_cursor_uses_goto_without_waiting(monkeypatch, tmp_path):
     print(f"{monkeypatch=} {tmp_path=}")
     target = tmp_path / "src" / "app.py"
     target.parent.mkdir()
+    (tmp_path / ".git").mkdir()
     target.write_text("line\n", encoding="utf-8")
     process = MagicMock(pid=4321)
     popen = MagicMock(return_value=process)
@@ -24,7 +25,7 @@ def test_launch_cursor_uses_goto_without_waiting(monkeypatch, tmp_path):
 
     assert launch_cursor(target, 7) is process
     argv = popen.call_args.args[0]
-    assert argv == ["/opt/cursor", "--goto", f"{target}:7:1"]
+    assert argv == ["/opt/cursor", str(tmp_path), "--goto", f"{target}:7:1"]
     assert popen.call_args.kwargs["start_new_session"] is True
     assert "wait" not in dir(process) or not process.wait.called
     print(None)
