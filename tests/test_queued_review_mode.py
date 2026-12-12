@@ -70,6 +70,8 @@ def test_batch_reviews_bottom_row_first_and_leaves_sessions_open(tmp_path, monke
     candidates.assert_not_called()
     workers.pop()()
     assert reviewer._push_candidate is lower
+    assert ("show", "", True) in reviewer.overlay.calls
+    assert "Queued review 1/2" in reviewer.overlay.last_text()
     assert reviewer._push_closes_task is False
     notes._push_acc_reviewed_candidate.assert_not_called()
     reviewer.workspace = SimpleNamespace(files=(), viewing_published=False, published_files=())
@@ -79,6 +81,7 @@ def test_batch_reviews_bottom_row_first_and_leaves_sessions_open(tmp_path, monke
     workers.pop()()
     notes._push_acc_reviewed_candidate.assert_called_once_with(lower)
     assert reviewer._push_candidate is upper
+    assert "Queued review 2/2" in reviewer.overlay.last_text()
     assert reviewer._push_closes_task is False
     reviewer.handle_key(ecodes.KEY_ESC)
     assert not reviewer.active
@@ -135,6 +138,7 @@ def test_new_push_in_same_repository_waits_for_next_click(deliveries):
     assert not workers
     reviewer.handle_key(ecodes.KEY_RIGHT)
     assert _git(remote, "rev-parse", "master") == base
+    assert "P / Enter = push and continue" in overlay.last_text()
     reviewer.handle_key(ecodes.KEY_P)
     workers.pop()()
     assert _git(remote, "rev-parse", "master") == second
