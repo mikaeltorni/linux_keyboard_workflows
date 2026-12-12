@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
+from ..agent_monitor.tracker_state import default_state_dir
 from .default_branch_review import (
     DefaultBranch,
     approval_prefix,
@@ -22,6 +24,55 @@ from .job_queue import BackgroundJob, KIND_REPO_PUSH
 from .project_unpushed import UnpushedPushCandidate, _run_git
 
 REQUESTS_REF = "refs/acc/push/"
+
+CLI_WINDOW_IDS_FILENAME = "cli_window_ids.json"
+
+
+def cli_window_display_ids(state_dir: Path | None = None) -> dict[str, int]:
+    """Read ACC's permanent CLI window ids (``cli_window_ids.json`` ``display_id``).
+
+    Parameters: state_dir - tracker state root override; defaults to the tracker
+        state directory.
+    Returns: map from note/instance identity to its permanent display id (the
+        white digits painted at the terminal's top-left corner).
+    """
+    print(f"state_dir={state_dir}")
+    path = (state_dir or default_state_dir()) / CLI_WINDOW_IDS_FILENAME
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        payload = {}
+    result: dict[str, int] = {}
+    windows = payload.get("windows") if isinstance(payload, dict) else None
+    for row in windows if isinstance(windows, list) else ():
+        if not isinstance(row, dict):
+            continue
+        display_id = row.get("display_id")
+        if isinstance(display_id, bool) or not isinstance(display_id, int) or display_id <= 0:
+            continue
+        for identity in (row.get("note_id"), row.get("instance_id")):
+            if identity:
+                result[str(identity)] = display_id
+    print(result)
+    return result
+
+
+def window_owner_label(row: dict, display_ids: dict[str, int]) -> str:
+    """Label one console row with its CLI window id, falling back to the tmux name.
+
+    Parameters: row - ACC status entry carrying note_id/tmux_name/key;
+        display_ids - permanent window id map from :func:`cli_window_display_ids`.
+    Returns: the window's permanent id as text when published, else the tmux name.
+    """
+    print(f"row={row} display_ids={display_ids}")
+    tmux_name = str(row.get("tmux_name") or "")
+    for identity in (row.get("note_id"), row.get("tmux_name"), row.get("key")):
+        found = display_ids.get(str(identity or ""))
+        if found is not None:
+            print(str(found))
+            return str(found)
+    print(tmux_name)
+    return tmux_name
 
 
 def request_review_push(
@@ -348,10 +399,12 @@ def review_push_job(primary: str, sessions, *, runner=subprocess.run):
     if default is not None and requests:
         waiting = []
         unknown = []
+        display_ids = cli_window_display_ids()
         for blocker in blockers:
             path, _ = delivery_checkout(default, blocker, runner=runner)
             owners = [
-                str(row["tmux_name"]) + (f" (CX{row['codex_instance']})" if row.get("codex_instance") else "")
+                window_owner_label(row, display_ids) +
+                (f" (CX{row['codex_instance']})" if row.get("codex_instance") else "")
                 for row in sessions if row.get("tmux_name")
                 and path != default.path and path in (row.get("review_worktrees") or ())
             ]

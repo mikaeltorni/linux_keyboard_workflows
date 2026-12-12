@@ -1018,7 +1018,11 @@ display label while its linked path is updated, so tagged notes remain attached.
 The **Background jobs** gear is in the desktop taskbar and appears while work
 is queued or running. Click it for the stage and percent of each background job,
 including features export, project system prompts, repo pushes and scans, and
-brain-dump tagging. The indicator shows results for five seconds after all jobs
+brain-dump tagging. A queued repo push that waits on a reviewed delivery names
+the owning console by its permanent CLI window id — the same white digits ACC
+paints at the terminal's top-left corner (`cli_window_ids.json` `display_id`,
+e.g. `Waiting on 390 (CX1)`) — falling back to the tmux name when no window id
+is published. The indicator shows results for five seconds after all jobs
 finish. With the taskbar configured at the bottom, job status sits below the
 agent terminal. The taskbar needs an AppIndicator host, such as Ubuntu
 AppIndicators on GNOME. The Notes component provides the Ubuntu dependencies
