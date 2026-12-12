@@ -696,21 +696,24 @@ class CodeReviewController:
         on_reviewed: Callable[[UnpushedPushCandidate], object],
         on_close: Callable[[], object],
         closes_task: bool = False,
+        batch_position: tuple[int, int] | None = None,
     ) -> RouteDecision:
         """Open the exact committed patch on the shared review worker.
 
         Parameters: self - review controller; candidate - pinned push range;
             on_push - callback for the approved target; on_reviewed - callback for the reviewed range;
-            on_close - restore the caller on exit; closes_task - submitting also closes the initiating CLI.
+            on_close - restore the caller on exit; closes_task - submitting also closes the initiating CLI;
+            batch_position - optional current and total queued patch counts.
         Returns: the key routing decision after scheduling the review.
         """
-        print(f"self={object.__repr__(self)} candidate={candidate} on_push={on_push} on_reviewed={on_reviewed} on_close={on_close} closes_task={closes_task}")
+        print(f"self={object.__repr__(self)} candidate={candidate} on_push={on_push} on_reviewed={on_reviewed} on_close={on_close} closes_task={closes_task} batch_position={batch_position}")
         with self._lock:
             self._cancel_vibe_result_timer()
             self.preparing_open = False
             self._open_request = None
             self._push_review = True
             self._push_closes_task = closes_task
+            self._batch_position = batch_position
             self._push_candidate = candidate
             self._push_on_project = on_push
             self._push_on_reviewed = on_reviewed
@@ -3451,8 +3454,12 @@ class CodeReviewController:
             print(result)
             return result
         branch = f" · {candidate.branch_name}" if candidate.branch_name else ""
+        title = "push review"
+        if self._batch_position:
+            current, total = self._batch_position
+            title = f"Queued review {current}/{total}"
         lines = [
-            f"🔎 push review · {candidate.project_name}{branch} · {candidate.identity}",
+            f"🔎 {title} · {candidate.project_name}{branch} · {candidate.identity}",
             f"push target: {candidate.display_target}",
             f"{candidate.count} unpushed commit(s)",
         ]
@@ -3479,6 +3486,8 @@ class CodeReviewController:
             if ready:
                 if self._push_closes_task:
                     lines.append("✓ reviewed · P / Enter = push or queue and close task · Esc = cancel")
+                elif self._batch_position:
+                    lines.append("✓ reviewed · P / Enter = push and continue · Esc = end review")
                 elif candidate.delivery_repo:
                     lines.append("✓ reviewed · P / Enter = push or queue · Esc-close")
                 else:
@@ -3486,7 +3495,8 @@ class CodeReviewController:
             else:
                 lines.extend([
                     "↑/↓ lines (hold) · Ctrl+↑/↓ ×10 · PgUp/PgDn pages · Shift+PgUp/PgDn hunks · Alt+←/→ files",
-                    "← menu · → review/next file · Enter locked until reviewed",
+                    ("Esc = end review" if self._batch_position else "← menu")
+                    + " · → review/next file · Enter locked until reviewed",
                 ])
         result = "\n".join(lines)
         print(result)

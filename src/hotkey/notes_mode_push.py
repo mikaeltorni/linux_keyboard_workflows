@@ -72,35 +72,36 @@ class NotesPushMixin:
                 for item in queued_review_candidates(path, snapshot=job, runner=self._unpushed_push_runner)
             )
             if candidates:
-                self._open_queued_patch(candidates)
+                self._open_queued_patch(candidates, len(candidates))
             else:
                 self._notify_unpushed_push("No queued patches are ready for review.")
         finally:
             self._acc_review_scan_pending = False
         print(None)
 
-    def _open_queued_patch(self, candidates: tuple[UnpushedPushCandidate, ...]) -> None:
+    def _open_queued_patch(self, candidates: tuple[UnpushedPushCandidate, ...], total: int) -> None:
         """Open one committed diff and advance only after explicit submission.
 
-        Parameters: self - Notes controller; candidates - remaining ordered patches.
+        Parameters: self - Notes controller; candidates - remaining ordered patches; total - original batch size.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} candidates={candidates}")
+        print(f"self={object.__repr__(self)} candidates={candidates} total={total}")
         reviewer = self.review_controller
         if candidates and not self.active and not reviewer.active and not reviewer.preparing_open:
             reviewer.open_for_unpushed_project(
-                candidates[0], on_reviewed=lambda item: None, on_close=lambda: None,
-                on_push=lambda item: self._submit_queued_patch(item, candidates[1:]),
+                candidates[0], batch_position=(total - len(candidates) + 1, total),
+                on_reviewed=lambda item: None, on_close=lambda: None,
+                on_push=lambda item: self._submit_queued_patch(item, candidates[1:], total),
             )
         print(None)
 
-    def _submit_queued_patch(self, candidate, remaining) -> None:
+    def _submit_queued_patch(self, candidate, remaining, total: int) -> None:
         """Run publication and panel refresh in order before moving to the next patch.
 
-        Parameters: self - Notes controller; candidate - approved patch; remaining - later patches.
+        Parameters: self - Notes controller; candidate - approved patch; remaining - later patches; total - original batch size.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} candidate={candidate} remaining={remaining}")
+        print(f"self={object.__repr__(self)} candidate={candidate} remaining={remaining} total={total}")
 
         def work() -> None:
             """Publish the approved range off the input and presentation threads.
@@ -112,7 +113,7 @@ class NotesPushMixin:
             try:
                 self._push_acc_reviewed_candidate(candidate)
                 self.job_coordinator.panel.sync_review_push(candidate.delivery_repo)
-                self._open_queued_patch(remaining)
+                self._open_queued_patch(remaining, total)
             finally:
                 self._acc_review_scan_pending = False
             print(None)
