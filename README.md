@@ -1022,7 +1022,12 @@ brain-dump tagging. A queued repo push that waits on a reviewed delivery names
 the owning console by its permanent CLI window id — the same white digits ACC
 paints at the terminal's top-left corner (`cli_window_ids.json` `display_id`,
 e.g. `Waiting on 390 (CX1)`) — falling back to the tmux name when no window id
-is published. The indicator shows results for five seconds after all jobs
+is published. Owners are resolved from the live session's edited worktrees, the
+status-bar worktree map, live tmux titles, persisted note titles, and saved
+workflow plans, against the full CLI id ledger (`cli_window_id_ledger.sqlite3`),
+so every waiting-on entry shows a window id even after its window closed; only
+a blocker with no recorded owner keeps its commit prefix. The indicator shows
+results for five seconds after all jobs
 finish. With the taskbar configured at the bottom, job status sits below the
 agent terminal. The taskbar needs an AppIndicator host, such as Ubuntu
 AppIndicators on GNOME. The Notes component provides the Ubuntu dependencies
