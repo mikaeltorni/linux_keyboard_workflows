@@ -39,6 +39,7 @@ from ..overlay.notes_display import (
     format_review_map_text,
 )
 from . import editor_changes
+from .progress import Totals, progress_row
 from .commit_message import OpenRouterCommitMessageGenerator
 from .models import (
     DiffFile,
@@ -713,16 +714,17 @@ class CodeReviewController:
         on_close: Callable[[], object],
         closes_task: bool = False,
         batch_position: tuple[int, int] | None = None,
+        following: Totals = Totals(),
     ) -> RouteDecision:
         """Open the exact committed patch on the shared review worker.
 
         Parameters: self - review controller; candidate - pinned push range;
             on_push - callback for the approved target; on_reviewed - callback for the reviewed range;
             on_close - restore the caller on exit; closes_task - submitting also closes the initiating CLI;
-            batch_position - optional current and total queued patch counts.
+            batch_position - optional current and total queued patch counts; following - later workload.
         Returns: the key routing decision after scheduling the review.
         """
-        print(f"self={object.__repr__(self)} candidate={candidate} on_push={on_push} on_reviewed={on_reviewed} on_close={on_close} closes_task={closes_task} batch_position={batch_position}")
+        print(f"self={object.__repr__(self)} candidate={candidate} on_push={on_push} on_reviewed={on_reviewed} on_close={on_close} closes_task={closes_task} batch_position={batch_position} following={following}")
         with self._lock:
             self._cancel_vibe_result_timer()
             self.preparing_open = False
@@ -731,6 +733,7 @@ class CodeReviewController:
             self._push_review = True
             self._push_closes_task = closes_task
             self._batch_position = batch_position
+            self._following = following
             self._push_candidate = candidate
             self._push_on_project = on_push
             self._push_on_reviewed = on_reviewed
@@ -3761,6 +3764,7 @@ class CodeReviewController:
             print(result)
             return result
         file = self._file()
+        lines.append(progress_row(iter(self.workspace.files), self.reviewed_files, REVIEW_DIFF_COLUMN_CHARS))
         lines.extend((EDITOR_BUTTON, self._file_page_header(file)))
         lines.extend(self._render_page_with_map(file))
         if self._review_notice:
@@ -3809,7 +3813,6 @@ class CodeReviewController:
         lines = [
             f"🔎 {title} · {candidate.project_name} · {branch} → {candidate.display_target}",
             f"{candidate.identity} · {candidate.repo_path}",
-            f"{candidate.count} unpushed commit(s)",
         ]
         if candidate.commits:
             subjects = "; ".join(
@@ -3821,6 +3824,10 @@ class CodeReviewController:
         if self.loading or self.workspace is None:
             lines.append("Esc-close")
         else:
+            lines.append(progress_row(
+                iter(self.workspace.files), self.reviewed_files, REVIEW_DIFF_COLUMN_CHARS,
+                candidate.count, self._following,
+            ))
             ready = not self.workspace.files or self.confirm_accept
             if not self.workspace.files:
                 lines.append("No code changes found in the reviewed commits.")

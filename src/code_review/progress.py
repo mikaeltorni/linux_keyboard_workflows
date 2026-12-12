@@ -1,0 +1,81 @@
+"""Review workload for pinned Git ranges and the visible file checklist."""
+
+from dataclasses import dataclass
+import subprocess
+
+from ..notes.project_diffstat import _parse_numstat
+from ..notes.project_unpushed import UnpushedPushCandidate
+
+
+@dataclass(frozen=True)
+class Totals:
+    """Work following the active patch, independent of file navigation."""
+
+    commits: int = 0
+    additions: int = 0
+    deletions: int = 0
+    available: bool = True
+
+
+ReviewPlan = tuple[tuple[UnpushedPushCandidate, Totals], ...]
+
+
+def review_plan(candidates, runner) -> ReviewPlan:
+    """Measure later patches once on the existing background scan worker.
+
+    Parameters: candidates - ordered pinned patches; runner - Git subprocess runner.
+    Returns: each patch paired with the total workload after it.
+    """
+    print(f"candidates={candidates} runner={runner}")
+    following = Totals()
+    pairs = []
+    for index in reversed(range(len(candidates))):
+        item = candidates[index]
+        pairs.append((item, following))
+        if not index:
+            break
+        commits = following.commits + getattr(item, "count", 0)
+        if not following.available or not getattr(item, "review_head", "") or not item.review_base:
+            following = Totals(commits, available=False)
+            continue
+        try:
+            diff = runner(
+                ["git", "diff", "--no-ext-diff", "--no-color", "--find-renames",
+                 "--numstat", f"{item.review_base}..{item.review_head}", "--"],
+                cwd=item.repo_path, capture_output=True, text=True, check=True, timeout=5,
+            )
+            delta = _parse_numstat(diff.stdout)
+            following = Totals(commits, following.additions + delta.added, following.deletions + delta.removed)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            following = Totals(commits, available=False)
+    result = tuple(reversed(pairs))
+    print(result)
+    return result
+
+
+def progress_row(files, reviewed, width, commits=None, following=Totals()) -> str:
+    """Align the active patch and remaining workload with the diff and map.
+
+    Parameters: files - active diff iterator; reviewed - checked paths; width - diff column
+        width; commits - active range size or None for worktree review; following - later ranges.
+    Returns: one summary line with outstanding changes on the right.
+    """
+    print(f"files={files} reviewed={reviewed} width={width} commits={commits} following={following}")
+    files = tuple(files)
+    pending = [file for file in files if file.path not in reviewed]
+    added = sum(file.additions for file in pending)
+    removed = sum(file.deletions for file in pending)
+    count = lambda n: f"{n} commit" if n == 1 else f"{n} commits"
+    title = "Worktree" if commits is None else f"Current patch · {count(commits)}"
+    left = f"{title} · +{sum(f.additions for f in files)} -{sum(f.deletions for f in files)}"
+    remaining = f"{len(pending)}/{len(files)} files left · +{added} -{removed}"
+    right = remaining
+    if commits is not None:
+        left += f"     {remaining}"
+        total = following.commits + (commits if pending else 0)
+        delta = (f"+{following.additions + added} -{following.deletions + removed}"
+                 if following.available else "Δ unavailable")
+        right = f"Total left · {count(total)} · {delta}"
+    result = f"{left:<{width}} │ {right}"
+    print(result)
+    return result

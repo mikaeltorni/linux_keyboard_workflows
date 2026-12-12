@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+from ..code_review.progress import ReviewPlan, review_plan
 from ..agent_monitor.published_status import edited_worktrees, read_published_snapshot, snapshot_is_fresh
 from ..notes.default_branch_review import record_default_review
 from ..notes.default_review_queue import advance_review_push_queue, queued_review_candidates, request_review_push
@@ -72,24 +73,26 @@ class NotesPushMixin:
                 for item in queued_review_candidates(path, snapshot=job, runner=self._unpushed_push_runner)
             )
             if candidates:
-                self._open_queued_patch(candidates, len(candidates))
+                self._open_queued_patch(review_plan(candidates, self._unpushed_push_runner), len(candidates))
             else:
                 self._notify_unpushed_push("No queued patches are ready for review.")
         finally:
             self._acc_review_scan_pending = False
         print(None)
 
-    def _open_queued_patch(self, candidates: tuple[UnpushedPushCandidate, ...], total: int) -> None:
+    def _open_queued_patch(self, candidates: ReviewPlan, total: int) -> None:
         """Open one committed diff and advance only after explicit submission.
 
-        Parameters: self - Notes controller; candidates - remaining ordered patches; total - original batch size.
+        Parameters: self - Notes controller; candidates - remaining patches paired with later totals; total - original batch size.
         Returns: None.
         """
         print(f"self={object.__repr__(self)} candidates={candidates} total={total}")
         reviewer = self.review_controller
         if candidates and not self.active and not reviewer.active and not reviewer.preparing_open:
+            current, following = candidates[0]
             reviewer.open_for_unpushed_project(
-                candidates[0], batch_position=(total - len(candidates) + 1, total),
+                current, following=following,
+                batch_position=(total - len(candidates) + 1, total),
                 on_reviewed=lambda item: None, on_close=lambda: None,
                 on_push=lambda item: self._submit_queued_patch(item, candidates[1:], total),
             )
@@ -163,7 +166,7 @@ class NotesPushMixin:
                     if getattr(item, "delivery_repo", "") or not self._acc_candidate_is_vibe(item)
                 )
                 if eligible:
-                    self._open_next_acc_review(eligible)
+                    self._open_next_acc_review(review_plan(eligible, self._unpushed_push_runner))
                 elif (not candidates and not self.active
                       and not self.review_controller.active
                       and not self.review_controller.preparing_open):
@@ -192,16 +195,17 @@ class NotesPushMixin:
         print(result)
         return result
 
-    def _open_next_acc_review(self, candidates: tuple[UnpushedPushCandidate, ...]) -> None:
+    def _open_next_acc_review(self, candidates: ReviewPlan) -> None:
         """Reuse the purple review overlay for the next eligible session branch.
 
-        Parameters: self - notes controller; candidates - remaining session review queue.
+        Parameters: self - notes controller; candidates - session patches paired with later totals.
         Returns: None.
         """
         print(f"self={object.__repr__(self)} candidates={candidates}")
         if candidates and not self.active and not self.review_controller.active:
+            current, following = candidates[0]
             self.review_controller.open_for_unpushed_project(
-                candidates[0],
+                current, following=following,
                 on_push=lambda item: self._after_acc_review(item, candidates[1:]),
                 on_reviewed=self._record_acc_review,
                 on_close=lambda: None,
