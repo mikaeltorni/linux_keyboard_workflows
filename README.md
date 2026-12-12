@@ -449,8 +449,22 @@ added lines, red removed lines, dim context, cyan hunk headers, and unchanged
 lines around each edit. Staged, unstaged, deleted, renamed, binary, and
 untracked-file changes are included.
 
-The right-side **Review map** tracks files and page coverage independently of
-the diff: pending files stay neutral gray, and files explicitly marked reviewed
+In **F3** single review and **right-click** queue review, the header shows
+the branch and push destination. **Tab** cycles through the available commit
+subjects one line at a time without moving the diff.
+
+- **Current patch** shows its commits and full line delta, followed by the
+  unchecked file count and the additions and deletions still to review.
+- **Total left** on the right includes the current patch and later patches in
+  this review. Checking a file removes its lines from both remaining counts.
+  The patch's commits leave the total together when its last file is checked.
+  For example, two patches containing three commits each start at six commits
+  left. If Git cannot measure a later patch, the delta reads **Δ unavailable**.
+- A local worktree review shows file and line progress without a commit count.
+  Binary files count toward file progress and contribute no lines.
+
+The right-side **Review map** shows the reviewed file count, each file’s line
+delta and page coverage. Pending files stay neutral gray. Files marked reviewed
 with **Right** stay lavender with a **✓**. These status colors never inherit
 green/red from adjacent added/removed lines when navigating. **● / ○** indicate
 seen/unseen pages; viewing every page is required before marking a file reviewed,
