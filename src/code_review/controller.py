@@ -38,6 +38,7 @@ from ..overlay.notes_display import (
     REVIEW_REMOVED_ROW_MARKER,
     format_review_map_text,
 )
+from . import editor_changes
 from .commit_message import OpenRouterCommitMessageGenerator
 from .models import (
     DiffFile,
@@ -475,6 +476,7 @@ class CodeReviewController:
         with self._lock:
             self._cancel_vibe_result_timer()
             self._generation += 1
+            self._edits = self._baseline = None
             self._open_request = (self._generation, prepare)
             self.preparing_open = True
             self.active = True
@@ -712,6 +714,7 @@ class CodeReviewController:
             self._cancel_vibe_result_timer()
             self.preparing_open = False
             self._open_request = None
+            self._edits = self._baseline = None
             self._push_review = True
             self._push_closes_task = closes_task
             self._batch_position = batch_position
@@ -1365,7 +1368,8 @@ class CodeReviewController:
         with self._lock:
             self._cancel_vibe_result_timer()
             self._generation += 1
-            position = None if self._push_review or self.preparing_open else self._position()
+            position = None if self._push_review or self.preparing_open or self._edits else self._position()
+            self._edits = self._baseline = None
             self.preparing_open = False
             self._open_request = None
             self._completion_without_review = False
@@ -1472,6 +1476,16 @@ class CodeReviewController:
             if not self.active:
                 print(False, None, None)
                 return False, None, None
+            if self._edits:
+                enter = code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER)
+                if self.accepting or enter or code not in (
+                    ecodes.KEY_ESC, ecodes.KEY_BACKSPACE, ecodes.KEY_PAGEUP, ecodes.KEY_PAGEDOWN,
+                    ecodes.KEY_LEFT, ecodes.KEY_RIGHT, ecodes.KEY_UP, ecodes.KEY_DOWN,
+                ) or (alt_down and code in (ecodes.KEY_UP, ecodes.KEY_DOWN)):
+                    if enter and self.confirm_accept and not (self.accepting or ctrl_down or alt_down or shift_down):
+                        self._approve_edits()
+                    print(False, None, None)
+                    return False, None, None
             workspace = self.workspace
             preview = bool(workspace and workspace.viewing_published)
             history_key = code == REVIEW_PUBLISHED_KEYCODE and not (ctrl_down or alt_down or shift_down)
@@ -1501,7 +1515,7 @@ class CodeReviewController:
             ordered_candidate = (
                 self._push_candidate if self._push_review else self._final_review_push_candidate()
             )
-            if self._push_review:
+            if self._push_review and not self._edits:
                 if alt_down and code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER):
                     print(False, None, None)
                     return False, None, None
@@ -1854,10 +1868,20 @@ class CodeReviewController:
         Returns: None.
         """
         print(f"{self=} {generation=} {requested=} {workspace=} {restore=} {session_index=}")
+        baseline = None
+        if isinstance(self.repository, GitReviewRepository) and workspace.files:
+            try:
+                baseline = editor_changes.capture(workspace.root)
+            except Exception as error:
+                self._apply_load_error(generation, error)
+                print(None)
+                return
         with self._lock:
             if generation != self._generation or not self.active:
                 print(None)
                 return
+            self._baseline = baseline
+            self._edits = None
             if self._completion_review:
                 workspace = replace(
                     workspace,
@@ -2046,7 +2070,7 @@ class CodeReviewController:
         next_file = next((index for index in indices if files[index].path not in self.reviewed_files), None)
         if next_file is None:
             self.confirm_accept = True
-            if self._push_review:
+            if self._push_review and not self._edits:
                 self._notify_unpushed_reviewed()
         else:
             self.file_index = next_file
@@ -2094,6 +2118,7 @@ class CodeReviewController:
         print(f"self={object.__repr__(self)}")
         session = self.sessions[self.session_index]
         root = self._worktree_path()
+        baseline = self._baseline
         reviewed_snapshot = self.workspace.snapshot if self.workspace is not None else ""
         reviewed_files = self.workspace.files if self.workspace is not None else ()
         completion_review = self._completion_review
@@ -2120,6 +2145,16 @@ class CodeReviewController:
             note_error = ""
             result_label = "Committed"
             try:
+                if baseline and editor_changes.capture(root) != baseline:
+                    with self._lock:
+                        if generation != self._generation:
+                            print(None)
+                            return
+                        self.active = self.accepting = False
+                        self._present(visible=False)
+                    self._inspect_return(generation, baseline)
+                    print(None)
+                    return
                 refreshed = self._load_selected_review(root, completion_review, required_close)
                 if reviewed_snapshot and (
                     refreshed.snapshot != reviewed_snapshot or (required_close and refreshed.files != reviewed_files)
@@ -3043,6 +3078,132 @@ class CodeReviewController:
             self._present()
         self._log("accept_failed", error=str(error), level="warn")
 
+    _baseline: editor_changes.Snapshot | None = None
+    _edits: editor_changes.Edits | None = None
+    _combined = False
+
+    def _inspect_return(self, generation: int, before: editor_changes.Snapshot) -> None:
+        """Check saved work and obtain a subject outside the input loop.
+        Parameters: self - controller; generation - suspended request; before - review baseline.
+        Returns: None.
+        """
+        print(f"{self=} {generation=} {before=}")
+        try:
+            current = editor_changes.capture(before.root)
+            with self._lock:
+                if generation != self._generation:
+                    print(None)
+                    return
+            changed = current != before
+            edits = editor_changes.prepare(before, current) if changed else None
+            with self._lock:
+                if generation == self._generation:
+                    if changed and edits is None:
+                        self._suspended_generation = generation
+                    else:
+                        self.active = True
+                        self.accepting = False
+                        if edits and edits.files:
+                            self._edits = edits
+                            self._show_edits(combined=False)
+                        else:
+                            self._present(reopen=True)
+        except Exception as error:
+            self._editor_error(generation, error)
+        print(None)
+
+    def _editor_error(self, generation: int, error: Exception) -> None:
+        """Keep failed Git and dialog operations retryable.
+        Parameters: self - controller; generation - request; error - worker failure.
+        Returns: None.
+        """
+        print(f"{self=} {generation=} {error=}")
+        with self._lock:
+            if generation == self._generation:
+                self.active = True
+                self.accepting = self.confirm_accept = False
+                self.message = str(error)
+                self._present(reopen=True)
+        print(None)
+
+    def _show_edits(self, *, combined: bool) -> None:
+        """Start a fresh file and page walk of the editor changes.
+        Parameters: self - controller; combined - include conflicting earlier work.
+        Returns: None.
+        """
+        print(f"{self=} {combined=}")
+        self._combined = combined
+        files = self._edits.combined if combined else self._edits.files
+        self.workspace = replace(self.workspace, files=files)
+        self.reviewed_files.clear()
+        self.visited_pages.clear()
+        self.file_index = self.line_index = 0
+        self.confirm_accept = False
+        self._review_notice = self.message = ""
+        self._mark_current_page_visited()
+        self._present(reopen=not combined)
+        print(None)
+
+    def _approve_edits(self) -> None:
+        """Require a second review for overlapping changes, then commit asynchronously.
+        Parameters: self - controller with a completed edit review.
+        Returns: None.
+        """
+        print(f"{self=}")
+        if self._edits.combined and not self._combined:
+            self._show_edits(combined=True)
+        else:
+            self.accepting = True
+            self.message = "Checking saved changes…"
+            self._present()
+            self._submit(partial(self._commit_edits, self._generation, self._edits),
+                         name="review-commit-edits")
+        print(None)
+
+    def _commit_edits(self, generation: int, edits: editor_changes.Edits) -> None:
+        """Commit reviewed changes or restart review if content drifted.
+        Parameters: self - controller; generation - current request; edits - approved tree.
+        Returns: None.
+        """
+        print(f"{self=} {generation=} {edits=}")
+        try:
+            editor_changes.commit(edits)
+            with self._lock:
+                if generation == self._generation:
+                    self.accepting = False
+                    self.close()
+        except WorktreeChangedError:
+            with self._lock:
+                if generation == self._generation:
+                    self.active = self.accepting = False
+                    self._present(visible=False)
+                else:
+                    print(None)
+                    return
+                before = self._baseline
+            self._inspect_return(generation, before)
+        except Exception as error:
+            self._editor_error(generation, error)
+        print(None)
+
+    def _render_edits(self) -> str:
+        """Display only actions available in the isolated review.
+        Parameters: self - controller.
+        Returns: editor review text.
+        """
+        print(f"{self=}")
+        file = self._file()
+        title = "Review commit including earlier edits to overlapping files" if self._combined else "Review saved edits"
+        action = "Enter commit" if self._edits.subject else "Enter continue"
+        if self._edits.combined and not self._combined:
+            action = "Enter review overlapping files"
+        lines = [title, self._edits.subject or "Already committed or reverted", self.message,
+                 self._file_page_header(file), *self._render_page_with_map(file), self._review_notice,
+                 (action if self.confirm_accept else "↑/↓ scroll · PgUp/PgDn pages · → review/next") + " · Esc cancel"]
+        result = "\n".join(filter(None, lines))
+        print(result)
+        return result
+
     _suspended_generation: int | None = None
 
     def return_to_review(self) -> bool:
@@ -3055,8 +3216,12 @@ class CodeReviewController:
             resumed = not self.active and self._suspended_generation == self._generation
             if resumed:
                 self._suspended_generation = None
-                self.active = True
-                self._present(reopen=True)
+                if self._baseline:
+                    self._submit(partial(self._inspect_return, self._generation, self._baseline),
+                                 name="review-editor-changes")
+                else:
+                    self.active = True
+                    self._present(reopen=True)
         print(resumed)
         return resumed
 
@@ -3067,7 +3232,7 @@ class CodeReviewController:
         """
         print(f"{self=}")
         with self._lock:
-            if (self.active and self.workspace and self.workspace.files
+            if (self.active and not self._edits and self.workspace and self.workspace.files
                     and not self.workspace.viewing_published
                     and not (self.loading or self.accepting or self.pending_completion or self._vibe_confirm_ui)):
                 self._open_cursor()
@@ -3404,6 +3569,10 @@ class CodeReviewController:
         Returns: the plain-text review overlay contents.
         """
         print(f"self={object.__repr__(self)}")
+        if self._edits:
+            result = self._render_edits()
+            print(result)
+            return result
         if self._push_review:
             result = self._render_unpushed_review()
             print(result)
