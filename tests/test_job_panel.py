@@ -11,9 +11,11 @@ from src.notes.job_panel import (
 from src.notes.job_queue import (
     KIND_EXPORT_COMPRESS,
     KIND_PROJECT_PROMPT,
+    KIND_REPO_PUSH,
     STATUS_DONE,
     STATUS_QUEUED,
     STATUS_RUNNING,
+    BackgroundJob,
     JobQueue,
     format_job_panel,
 )
@@ -176,3 +178,41 @@ def test_coordinator_failure_does_not_drop_sibling():
     assert snap[0].id == a.id and snap[0].status == "failed"
     assert "OPENROUTER" in snap[0].message
     assert snap[1].id == b.id and snap[1].status == STATUS_DONE
+
+
+def test_auto_hide_clears_terminal_rows_while_review_push_stays_queued():
+    """Dismiss finished rows even when a queued review-push row keeps the panel open.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    queue = JobQueue()
+    overlay = RecordingOverlay()
+    panel = JobPanel(overlay, queue, dismiss_seconds=60.0)
+    job = queue.enqueue(kind=KIND_REPO_PUSH, label="LinuxConfProjects · master")
+    queue.mark_running(job.id)
+    queue.finish(job.id, success=False, message="Push failed: archived")
+    panel.review_push_jobs["/repo"] = BackgroundJob(
+        id="review-push:/repo",
+        kind=KIND_REPO_PUSH,
+        label="repo · abc12345",
+        message="Waiting for merge or publish",
+    )
+
+    panel.refresh()
+    updates = [c[1] for c in overlay.calls if c[0] == "update"]
+    assert any("1 failed" in text for text in updates)
+
+    panel._auto_hide()
+
+    assert all(j.status == STATUS_QUEUED for j in queue.snapshot())
+    updates = [c[1] for c in overlay.calls if c[0] == "update"]
+    assert "1 queued" in updates[-1]
+    assert "failed" not in updates[-1]
+
+    panel.review_push_jobs.clear()
+    panel._auto_hide()
+    assert ("hide",) in overlay.calls
+    panel.stop()
+    print(None)
