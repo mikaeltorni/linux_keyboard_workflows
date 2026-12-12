@@ -470,6 +470,14 @@ merges, completion review follows the task branch history to include its changes
 even when merge messages do not name the branch; unrelated main-branch changes
 are excluded.
 
+If you press **F4** or choose **Close and mark Done** while the keyboard app
+starts, the review waits up to 30 seconds for the first live session list.
+**Esc** cancels the request. If the list stays unavailable, close the message
+and retry. The red **REVIEW** button can also open the selected terminal’s
+task diff when its recorded edits have no eligible push target, even while the
+outgoing count is still loading. Opening the diff does not approve or push
+commits. The usual close confirmation still applies to this fallback.
+
 **F4** also finds directly launched ACC terminals after their agent turn has
 finished, as long as the exact registered tmux session remains live. The focused
 window selects its own task and its recorded edited worktrees, including those
