@@ -1217,6 +1217,23 @@ def _review_remote_fingerprint(path: str, remote: str, *, runner) -> str:
     return result
 
 
+def session_branch_start(git, branch: str) -> str:
+    """Read the recorded commit from which the task branch was created.
+
+    Parameters: git - local Git probe receiving arguments; branch - checked-out branch name.
+    Returns: the creation commit or an empty string when the reflog cannot establish it.
+    """
+    print(f"git={git} branch={branch}")
+    history = git("reflog", "show", "--format=%H%x09%gs", f"refs/heads/{branch}").splitlines()
+    result = ""
+    if history:
+        start, _, action = history[-1].partition("\t")
+        if action.startswith("branch: Created from "):
+            result = start
+    print(result)
+    return result
+
+
 def _session_owns_outgoing_range(git, branch: str, base: str, head: str) -> bool:
     """Check that the proposed branch review excludes unrelated commits.
 
@@ -1225,16 +1242,14 @@ def _session_owns_outgoing_range(git, branch: str, base: str, head: str) -> bool
     Returns: whether all outgoing commits are on the task's first-parent history.
     """
     print(f"git={git} branch={branch} base={base} head={head}")
-    history = git("reflog", "show", "--format=%H%x09%gs", f"refs/heads/{branch}").splitlines()
+    start = session_branch_start(git, branch)
     result = False
-    if history:
-        start, _, action = history[-1].partition("\t")
-        if action.startswith("branch: Created from "):
-            task_commits = set(git(
-                "rev-list", "--first-parent", "--ancestry-path", f"{start}..{head}",
-            ).splitlines())
-            outgoing = set(git("rev-list", f"{base}..{head}").splitlines())
-            result = bool(outgoing) and outgoing <= task_commits
+    if start:
+        task_commits = set(git(
+            "rev-list", "--first-parent", "--ancestry-path", f"{start}..{head}",
+        ).splitlines())
+        outgoing = set(git("rev-list", f"{base}..{head}").splitlines())
+        result = bool(outgoing) and outgoing <= task_commits
     print(result)
     return result
 

@@ -225,6 +225,15 @@ def test_enter_queues_once_then_closes_before_offering_blocker(deliveries, block
     controller.handle_key(ecodes.KEY_RIGHT)
     controller.handle_key(ecodes.KEY_ENTER)
     assert "Enter = push or queue" in overlay.last_text()
+    controller.handle_key(ecodes.KEY_ESC)
+    assert not controller.active
+    controller.job_coordinator.enqueue.assert_not_called()
+    controller._apply_confirmed_note.assert_not_called()
+    assert tip not in _git(primary, "for-each-ref", "--format=%(objectname)", "refs/acc/push/")
+    controller.open_for_title("Selected", tmux_name="acc-selected")
+    controller.handle_key(ecodes.KEY_RIGHT)
+    controller.handle_key(ecodes.KEY_ENTER)
+    assert "Enter = push or queue" in overlay.last_text()
     controller.handle_key(getattr(ecodes, key_name))
     controller.handle_key(getattr(ecodes, key_name))
     assert not controller.active
@@ -755,4 +764,22 @@ def test_saved_push_jobs_show_blocker_identity_after_rebuild(deliveries, monkeyp
     assert advance_review_push_queue(str(primary)) == candidate.delivery_head
     assert not presenter.sync_review_push(str(primary))
     assert overlay.calls[-1] == ("hide",)
+    print(None)
+
+
+def test_new_worktree_cannot_queue_the_delivery_it_started_from(deliveries):
+    """Keep earlier pending commits out of a newly created worktree's review.
+
+    Parameters: deliveries - isolated remote and task worktrees with unpublished merges.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    primary, _remote, _earlier, later, _base, _earlier_merge, later_merge = deliveries
+    fresh = primary.parent / "fresh"
+    _git(primary, "worktree", "add", "-b", "fresh", str(fresh))
+    assert _git(fresh, "rev-parse", "HEAD") == later_merge
+
+    assert build_session_review_candidates((fresh,), exact_checkout=True) == ()
+    assert build_session_review_candidates((later,), exact_checkout=True)[0].delivery_head == later_merge
+    assert GitReviewRepository().load_completion_workspace(fresh).files == ()
     print(None)

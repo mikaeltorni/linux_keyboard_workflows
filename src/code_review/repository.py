@@ -7,6 +7,7 @@ never by the grabbed-input event thread.
 from __future__ import annotations
 
 import ast
+from functools import partial
 import hashlib
 import os
 from pathlib import Path
@@ -16,6 +17,7 @@ import stat
 import subprocess
 
 from .models import DiffFile, DiffLine, ReviewWorkspace, WorktreeInfo
+from ..notes.project_unpushed import session_branch_start
 
 _HUNK_RE = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 _CONVENTIONAL_SUBJECT_RE = re.compile(
@@ -150,7 +152,7 @@ class GitReviewRepository:
 
         Parameters: self - review repository; path - exact task checkout;
             base_ref - exact integration baseline when selected, otherwise inferred.
-        Returns: the complete visible task diff and worktree snapshot.
+        Returns: remaining task changes, a worktree snapshot, and provable published history.
         """
         print(f"self={self}, path={path} base_ref={base_ref}")
         try:
@@ -167,7 +169,17 @@ class GitReviewRepository:
         if not branch:
             branch = f"detached@{self._git(root, 'rev-parse', '--short', 'HEAD').strip()}"
         worktrees = tuple(self.list_worktrees(root))
-        base = base_ref or self._completion_base(root, branch, worktrees)
+        published_ref = ""
+        head = self._git(root, "rev-parse", "HEAD").strip()
+        no_task_commits = False
+        if not base_ref and worktrees and root != worktrees[0].path:
+            if not branch.startswith("detached@"):
+                no_task_commits = session_branch_start(partial(self._git, root), branch) == head
+            if not no_task_commits:
+                published_ref = self._published_primary_ref(root, worktrees[0].branch, head)
+        base = base_ref or (
+            head if published_ref or no_task_commits else self._completion_base(root, branch, worktrees)
+        )
         patch = self._git(
             root,
             "diff",
@@ -184,13 +196,92 @@ class GitReviewRepository:
             if relative not in tracked_paths:
                 files.append(self._untracked_file(root, relative))
         files.sort(key=lambda item: item.path)
+        published_files = (
+            self._published_task_files(root, branch, head, published_ref)
+            if published_ref and not files else ()
+        )
         result = ReviewWorkspace(
             root=root,
             branch=branch,
             files=tuple(files),
             worktrees=worktrees or (WorktreeInfo(root, branch),),
             snapshot=self.snapshot(root),
+            published_ref=published_ref.removeprefix("refs/remotes/"),
+            published_files=published_files,
         )
+        print(result)
+        return result
+
+    def _published_primary_ref(self, root: Path, primary_branch: str, head: str) -> str:
+        """Find the primary branch's remote-tracking ref that contains a task commit.
+
+        Parameters: self - review repository; root - task checkout; primary_branch - local primary branch;
+            head - task commit to check.
+        Returns: the containing remote-tracking ref or an empty string.
+        """
+        print(f"self={self} root={root} primary_branch={primary_branch} head={head}")
+        local_ref = f"refs/heads/{primary_branch}"
+        upstream = self._git(root, "for-each-ref", "--format=%(upstream)", local_ref).strip()
+        candidates = self._git(
+            root, "for-each-ref", "--format=%(refname)", "--contains", head, "refs/remotes",
+        ).splitlines()
+        if upstream:
+            result = upstream if upstream in candidates else ""
+        else:
+            matching = [ref for ref in candidates if ref.split("/", 3)[-1] == primary_branch]
+            result = matching[0] if len(matching) == 1 else ""
+        print(result)
+        return result
+
+    def _published_task_files(
+        self, root: Path, branch: str, head: str, published_ref: str,
+    ) -> tuple[DiffFile, ...]:
+        """Load the exact published integration or a provable fast-forward patch.
+
+        Parameters: self - review repository; root - task checkout; branch - task branch;
+            head - task tip; published_ref - primary remote-tracking ref containing that tip.
+        Returns: historical diff files or an empty tuple when the range is ambiguous.
+        """
+        print(f"self={self} root={root} branch={branch} head={head} published_ref={published_ref}")
+        merges = self._git(
+            root, "rev-list", "--first-parent", "--merges", "--parents", "--ancestry-path",
+            f"{head}..{published_ref}",
+        )
+        for line in merges.splitlines():
+            parts = line.split()
+            if len(parts) == 3 and parts[2] == head:
+                merge, base, _task = parts
+                result = self.load_unpushed_workspace(root, branch=branch, head_ref=merge, base_ref=base).files
+                print(result)
+                return result
+        base = self._published_fast_forward_base(root, branch, head, published_ref)
+        result = (
+            self.load_unpushed_workspace(root, branch=branch, head_ref=head, base_ref=base).files
+            if base else ()
+        )
+        print(result)
+        return result
+
+    def _published_fast_forward_base(
+        self, root: Path, branch: str, head: str, published_ref: str,
+    ) -> str:
+        """Recover the fork point when the primary branch fast-forwarded over task commits.
+
+        Parameters: self - review repository; root - task checkout; branch - task reflog to inspect;
+            head - task tip; published_ref - containing remote-tracking ref.
+        Returns: the recorded fork point if the whole first-parent range matches the task reflog.
+        """
+        print(f"self={self} root={root} branch={branch} head={head} published_ref={published_ref}")
+        result = ""
+        if not branch.startswith("detached@"):
+            reflog = self._git(root, "reflog", "show", "--format=%H %gs", f"refs/heads/{branch}").splitlines()
+            if len(reflog) > 1 and " branch: Created from " in reflog[-1]:
+                base = reflog[-1].split()[0]
+                recorded = [item.split()[0] for item in reflog[:-1] if " commit: " in item]
+                history = self._git(root, "rev-list", "--first-parent", f"{base}..{published_ref}").splitlines()
+                if head in history and len(recorded) == len(reflog) - 1:
+                    if recorded == history[history.index(head):]:
+                        result = base
         print(result)
         return result
 
@@ -218,9 +309,6 @@ class GitReviewRepository:
         if worktrees:
             primary = worktrees[0]
             if root != primary.path or branch != primary.branch:
-                if self._git(root, "for-each-ref", "--count=1", "--contains", head, "refs/remotes").strip():
-                    print(head)
-                    return head
                 merged_task_base = self._merged_task_base(
                     root,
                     primary.branch,

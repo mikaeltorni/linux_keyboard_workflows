@@ -17,6 +17,7 @@ from .project_unpushed import (
     _GIT_TIMEOUT_SECONDS,
     _PUSH_TIMEOUT_SECONDS,
     repo_display_identity,
+    session_branch_start,
 )
 
 
@@ -141,6 +142,9 @@ def build_default_review(path: str, primary: str, *, runner) -> UnpushedPushCand
         if not delivery:
             print(None)
             return None
+    elif session_branch_start(lambda *args: git(list(args)), task_branch) == task_head:
+        print(None)
+        return None
     elif is_ancestor(path, task_head, default.head, runner=runner):
         for index, (_, commit) in enumerate(deliveries):
             if is_ancestor(path, task_head, commit, runner=runner):
