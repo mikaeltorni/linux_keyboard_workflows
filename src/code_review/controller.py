@@ -3568,12 +3568,18 @@ class CodeReviewController:
         return f"seen {','.join(ranges) or 'none'}"
 
     def _review_map_lines(self) -> list[str]:
-        """Build independently colored file/page coverage cells for this page."""
+        """Build independently colored file/page coverage cells for this page.
+
+        Parameters: self - active review and its page coverage.
+        Returns: formatted map rows aligned with the visible diff.
+        """
+        print(f"self={object.__repr__(self)}")
         assert self.workspace is not None
         files = self.workspace.files
         page_size = self._visible_diff_rows()
         lines = [format_review_map_text("REVIEW MAP · ● seen ○ unseen ✓ reviewed")]
         if not files:
+            print(lines)
             return lines
         slots = max(page_size - 3, 1)
         start = min(
@@ -3601,7 +3607,9 @@ class CodeReviewController:
         if end < len(files):
             lines.append(format_review_map_text(f"↓ {len(files) - end} files"))
         lines.extend("" for _ in range(max(page_size - len(lines), 0)))
-        return lines[:page_size]
+        result = lines[:page_size]
+        print(result)
+        return result
 
     @staticmethod
     def _fit_diff_column(row: str) -> str:
