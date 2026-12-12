@@ -73,3 +73,174 @@ def test_review_push_job_falls_back_to_tmux_name_without_ledger(monkeypatch, tmp
     job = review_push_job("/repo", _sessions(), runner=lambda *a, **k: "")
     assert job is not None
     assert job.message == "Waiting on acc-codex-49340a2b48 (CX1)"
+
+
+def _write_model_status(state, agents):
+    (state / "model_status_bar.json").write_text(json.dumps({"providers": [
+        {"kind": "vibe", "agents": agents},
+    ]}), encoding="utf-8")
+
+
+def _write_sqlite_ledger(state, rows):
+    import sqlite3
+
+    connection = sqlite3.connect(state / "cli_window_id_ledger.sqlite3")
+    connection.execute(
+        "CREATE TABLE ids (instance_id TEXT PRIMARY KEY, display_id INTEGER NOT NULL)"
+    )
+    connection.executemany("INSERT INTO ids VALUES (?, ?)", rows)
+    connection.commit()
+    connection.close()
+
+
+def test_cli_window_display_ids_merges_sqlite_ledger(tmp_path):
+    state = _ledger_dir(tmp_path, [
+        {"note_id": "note-live", "instance_id": "note-live", "display_id": 390},
+    ])
+    _write_sqlite_ledger(state, [("note-dead", 12), ("note-live", 999), ("bad", -1)])
+    ids = cli_window_display_ids(state)
+    assert ids["note-live"] == 390  # live JSON wins over the ledger
+    assert ids["note-dead"] == 12
+    assert "bad" not in ids
+
+
+def test_model_status_worktree_owners(tmp_path):
+    from src.notes.default_review_queue import model_status_worktree_owners
+
+    state = tmp_path / "state"
+    state.mkdir()
+    _write_model_status(state, [
+        {"tmux_name": "acc-vibe-59bd218f7d6d", "note_id": "note-391",
+         "worktrees": ["/wt/a", "/wt/b"]},
+        {"tmux_name": "acc-codex-111", "note_id": "", "worktrees": ["/wt/a"]},
+        {"note_id": "note-orphan", "worktrees": ["/wt/c"]},
+        "garbage",
+    ])
+    owners = model_status_worktree_owners(state)
+    assert owners["/wt/a"] == (("acc-vibe-59bd218f7d6d", "note-391"), ("acc-codex-111", ""))
+    assert owners["/wt/b"] == (("acc-vibe-59bd218f7d6d", "note-391"),)
+    assert owners["/wt/c"] == (("", "note-orphan"),)
+    assert model_status_worktree_owners(tmp_path / "missing") == {}
+
+
+def test_review_push_job_resolves_blocker_via_model_status_worktrees(monkeypatch, tmp_path):
+    _fake_state(monkeypatch, tmp_path, blocker="/wt/acc-fix-cx-weekly")
+    state = _ledger_dir(tmp_path, [])
+    _write_sqlite_ledger(state, [("note-391", 391)])
+    _write_model_status(state, [
+        {"tmux_name": "acc-vibe-59bd218f7d6d", "note_id": "note-391",
+         "worktrees": ["/wt/acc-fix-cx-weekly"]},
+    ])
+    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(state))
+    monkeypatch.setattr(drq, "live_title_worktree_sessions", lambda lister=None: {})
+    job = review_push_job("/repo", (), runner=lambda *a, **k: "")
+    assert job is not None
+    assert job.message == "Waiting on 391"
+
+
+def test_review_push_job_resolves_live_checkout_blocker_via_worktree_path(monkeypatch, tmp_path):
+    default = _fake_state(monkeypatch, tmp_path, blocker="/repo")  # delivery_checkout fell back to primary
+    state = _ledger_dir(tmp_path, [
+        {"note_id": "note-388", "instance_id": "acc-antigravity-19b95d256fc8", "display_id": 388},
+    ])
+    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(state))
+    monkeypatch.setattr(drq, "live_title_worktree_sessions", lambda lister=None: {})
+    monkeypatch.setattr(drq, "model_status_worktree_owners", lambda state_dir=None: {})
+    sessions = [{"tmux_name": "acc-antigravity-19b95d256fc8", "note_id": "note-388",
+                 "worktree_path": "/repo", "review_worktrees": []}]
+    job = review_push_job("/repo", sessions, runner=lambda *a, **k: "")
+    assert job is not None
+    assert job.message == "Waiting on 388"
+
+
+def test_review_push_job_keeps_hex_fallback_when_no_owner(monkeypatch, tmp_path):
+    _fake_state(monkeypatch, tmp_path, blocker="/wt/unknown")
+    state = _ledger_dir(tmp_path, [])
+    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(state))
+    monkeypatch.setattr(drq, "live_title_worktree_sessions", lambda lister=None: {})
+    monkeypatch.setattr(drq, "model_status_worktree_owners", lambda state_dir=None: {})
+    monkeypatch.setattr(drq, "notes_worktree_owners", lambda notes_path=None: {})
+    monkeypatch.setattr(drq, "workflow_worktree_owners", lambda state_dir=None: {})
+    job = review_push_job("/repo", (), runner=lambda *a, **k: "")
+    assert job is not None
+    assert job.message == "Waiting on def456ab"
+
+
+def _write_notes(tmp_path, entries):
+    notes = tmp_path / "notes.json"
+    notes.write_text(json.dumps({"in_progress_notes": entries}), encoding="utf-8")
+    return notes
+
+
+def test_notes_worktree_owners_maps_titles_to_note_ids(tmp_path):
+    notes = _write_notes(tmp_path, [
+        {"id": "note-391", "agent_task": "CLI window ID display - proj_fix-thing"},
+        {"id": "note-9", "agent_task": "no worktree task"},
+        {"id": "note-385", "agent_task": "Docs - proj_docs-other"},
+        "garbage",
+    ])
+    owners = drq.notes_worktree_owners(notes)
+    assert owners == {"proj_fix-thing": ("note-391",), "proj_docs-other": ("note-385",)}
+    assert drq.notes_worktree_owners(tmp_path / "missing.json") == {}
+
+
+def test_workflow_worktree_owners_maps_plans_to_identities(tmp_path):
+    state = tmp_path / "state"
+    workflow = state / "workflow"
+    workflow.mkdir(parents=True)
+    (workflow / "sess1.md").write_text(
+        "# Workflow\n\n## Edited worktrees\n- /home/mk/projects/.worktrees/proj/proj_fix-a\n",
+        encoding="utf-8",
+    )
+    (workflow / "sess2.123.previous.md").write_text(
+        "## Edited worktrees\n- /x/proj_fix-b\n- not-a-path\n", encoding="utf-8"
+    )
+    (state / "sessions").mkdir()
+    (state / "sessions" / "registry.json").write_text(json.dumps({"sessions": {
+        "sess1": {"tmux_name": "acc-vibe-aaaa", "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-391"}},
+        "sess2": {"tmux_name": "acc-codex-bbbb", "launch_env": {}},
+    }}), encoding="utf-8")
+    owners = drq.workflow_worktree_owners(state)
+    assert owners["proj_fix-a"] == (("acc-vibe-aaaa", "note-391"),)
+    assert owners["proj_fix-b"] == (("acc-codex-bbbb", ""),)
+    assert drq.workflow_worktree_owners(tmp_path / "missing") == {}
+
+
+def test_review_push_job_resolves_blocker_via_note_title(monkeypatch, tmp_path):
+    _fake_state(monkeypatch, tmp_path, blocker="/wt/proj_fix-thing")
+    state = _ledger_dir(tmp_path, [])
+    _write_sqlite_ledger(state, [("note-391", 391)])
+    notes = _write_notes(tmp_path, [
+        {"id": "note-391", "agent_task": "CLI window ID display - proj_fix-thing"},
+    ])
+    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(state))
+    monkeypatch.setattr(drq, "live_title_worktree_sessions", lambda lister=None: {})
+    monkeypatch.setattr(drq, "model_status_worktree_owners", lambda state_dir=None: {})
+    monkeypatch.setattr(drq, "workflow_worktree_owners", lambda state_dir=None: {})
+    monkeypatch.setattr(drq, "notes_worktree_owners", lambda notes_path=None: {"proj_fix-thing": ("note-391",)})
+    job = review_push_job("/repo", (), runner=lambda *a, **k: "")
+    assert job is not None
+    assert job.message == "Waiting on 391"
+
+
+def test_review_push_job_resolves_blocker_via_workflow_plan(monkeypatch, tmp_path):
+    _fake_state(monkeypatch, tmp_path, blocker="/wt/proj_fix-planned")
+    state = _ledger_dir(tmp_path, [])
+    _write_sqlite_ledger(state, [("note-333", 333)])
+    workflow = state / "workflow"
+    workflow.mkdir()
+    (workflow / "sess9.md").write_text(
+        "## Edited worktrees\n- /home/mk/projects/.worktrees/proj/proj_fix-planned\n",
+        encoding="utf-8",
+    )
+    (state / "sessions").mkdir()
+    (state / "sessions" / "registry.json").write_text(json.dumps({"sessions": {
+        "sess9": {"tmux_name": "acc-codex-cccc", "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-333"}},
+    }}), encoding="utf-8")
+    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(state))
+    monkeypatch.setattr(drq, "live_title_worktree_sessions", lambda lister=None: {})
+    monkeypatch.setattr(drq, "model_status_worktree_owners", lambda state_dir=None: {})
+    monkeypatch.setattr(drq, "notes_worktree_owners", lambda notes_path=None: {})
+    job = review_push_job("/repo", (), runner=lambda *a, **k: "")
+    assert job is not None
+    assert job.message == "Waiting on 333"

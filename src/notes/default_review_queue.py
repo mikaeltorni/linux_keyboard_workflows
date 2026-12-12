@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import subprocess
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
-from ..agent_monitor.tracker_state import default_state_dir
+from ..agent_monitor.tracker_state import (
+    PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV,
+    PHRASE_AUTOMATION_NOTES_FILE_ENV,
+    REGISTRY_RELATIVE,
+    default_state_dir,
+)
 from .default_branch_review import (
     DefaultBranch,
     approval_prefix,
@@ -26,23 +32,28 @@ from .project_unpushed import UnpushedPushCandidate, _run_git
 REQUESTS_REF = "refs/acc/push/"
 
 CLI_WINDOW_IDS_FILENAME = "cli_window_ids.json"
+CLI_WINDOW_LEDGER_FILENAME = "cli_window_id_ledger.sqlite3"
+MODEL_STATUS_FILENAME = "model_status_bar.json"
 
 
 def cli_window_display_ids(state_dir: Path | None = None) -> dict[str, int]:
-    """Read ACC's permanent CLI window ids (``cli_window_ids.json`` ``display_id``).
+    """Read ACC's permanent CLI window ids (the ``display_id`` digits).
 
     Parameters: state_dir - tracker state root override; defaults to the tracker
         state directory.
     Returns: map from note/instance identity to its permanent display id (the
-        white digits painted at the terminal's top-left corner).
+        white digits painted at the terminal's top-left corner). Merges the live
+        ``cli_window_ids.json`` windows with the full sqlite id ledger, so
+        windows that already closed still resolve.
     """
     print(f"state_dir={state_dir}")
-    path = (state_dir or default_state_dir()) / CLI_WINDOW_IDS_FILENAME
+    root = state_dir or default_state_dir()
+    result: dict[str, int] = {}
+    path = root / CLI_WINDOW_IDS_FILENAME
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         payload = {}
-    result: dict[str, int] = {}
     windows = payload.get("windows") if isinstance(payload, dict) else None
     for row in windows if isinstance(windows, list) else ():
         if not isinstance(row, dict):
@@ -53,6 +64,245 @@ def cli_window_display_ids(state_dir: Path | None = None) -> dict[str, int]:
         for identity in (row.get("note_id"), row.get("instance_id")):
             if identity:
                 result[str(identity)] = display_id
+    ledger_path = root / CLI_WINDOW_LEDGER_FILENAME
+    try:
+        connection = sqlite3.connect(f"file:{ledger_path}?mode=ro", uri=True)
+        try:
+            for instance_id, display_id in connection.execute(
+                "SELECT instance_id, display_id FROM ids"
+            ):
+                if (
+                    instance_id
+                    and isinstance(display_id, int)
+                    and not isinstance(display_id, bool)
+                    and display_id >= 0
+                ):
+                    result.setdefault(str(instance_id), display_id)
+        finally:
+            connection.close()
+    except (sqlite3.Error, OSError):
+        pass
+    print(result)
+    return result
+
+
+def model_status_worktree_owners(state_dir: Path | None = None) -> dict[str, tuple[tuple[str, str], ...]]:
+    """Map each published edited worktree path to its owning window identities.
+
+    Parameters: state_dir - tracker state root override; defaults to the tracker
+        state directory.
+    Returns: map from absolute worktree path to ``(tmux_name, note_id)`` pairs
+        taken from ``model_status_bar.json``, which persists worktree ownership
+        beyond the live tmux sessions.
+    """
+    print(f"state_dir={state_dir}")
+    path = (state_dir or default_state_dir()) / MODEL_STATUS_FILENAME
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        payload = {}
+    owners: dict[str, list[tuple[str, str]]] = {}
+    providers = payload.get("providers") if isinstance(payload, dict) else None
+    for provider in providers if isinstance(providers, list) else ():
+        agents = provider.get("agents") if isinstance(provider, dict) else None
+        for agent in agents if isinstance(agents, list) else ():
+            if not isinstance(agent, dict):
+                continue
+            tmux_name = str(agent.get("tmux_name") or "")
+            note_id = str(agent.get("note_id") or "")
+            if not tmux_name and not note_id:
+                continue
+            worktrees = agent.get("worktrees")
+            for worktree in worktrees if isinstance(worktrees, list) else ():
+                if isinstance(worktree, str) and worktree:
+                    owners.setdefault(worktree, []).append((tmux_name, note_id))
+    result = {key: tuple(dict.fromkeys(items)) for key, items in owners.items()}
+    print(result)
+    return result
+
+
+def live_title_worktree_sessions(lister=None) -> dict[str, str]:
+    """Map each live worktree directory name to the tmux session working in it.
+
+    Parameters: lister - callable returning ``{tmux_name: window_title}`` for
+        live ACC sessions; defaults to the live tmux probe.
+    Returns: map from worktree directory name to tmux session name, parsed from
+        live ACC window titles.
+    """
+    from .agent_worktree_sessions import parse_session_title
+
+    if lister is None:
+        from ..agent_monitor.tmux_probe import default_list_tmux_window_titles
+
+        lister = default_list_tmux_window_titles
+    titles = lister() or {}
+    print(f"titles={object.__repr__(titles)}")
+    result: dict[str, str] = {}
+    for session_name in sorted(titles):
+        record = parse_session_title(session_name, titles[session_name])
+        if record is not None and record.worktree:
+            result.setdefault(record.worktree, session_name)
+    print(result)
+    return result
+
+
+NOTES_SESSION_DIRNAME = ".notes-session"
+NOTES_FILENAME = "notes.json"
+WORKFLOW_DIRNAME = "workflow"
+
+_NOTES_OWNERS_CACHE: dict[str, tuple[float, dict[str, tuple[str, ...]]]] = {}
+_PLAN_OWNERS_CACHE: dict[str, tuple[float, dict[str, tuple[tuple[str, str], ...]]]] = {}
+_REGISTRY_CACHE: dict[str, tuple[float, dict[str, dict]]] = {}
+
+
+def default_notes_path() -> Path:
+    """Return the live notes document path for this app.
+
+    Returns: the ``PHRASE_AUTOMATION_NOTES_FILE`` override when set, else the
+        project's ``.notes-session/notes.json`` when present, else the
+        project-root ``notes.json``.
+    """
+    import os
+
+    override = os.environ.get(PHRASE_AUTOMATION_NOTES_FILE_ENV)
+    if override:
+        result = Path(override)
+        print(result)
+        return result
+    root = Path(__file__).resolve().parents[2]
+    session = root / NOTES_SESSION_DIRNAME / NOTES_FILENAME
+    result = session if session.exists() else root / NOTES_FILENAME
+    print(result)
+    return result
+
+
+def notes_worktree_owners(notes_path: Path | None = None) -> dict[str, tuple[str, ...]]:
+    """Map worktree directory names from persisted note titles to note ids.
+
+    Parameters: notes_path - notes document override; defaults to
+        :func:`default_notes_path`.
+    Returns: map from worktree directory name to the note ids whose stored
+        ``agent_task`` title names that worktree. Results are cached by file
+        mtime so repeated panel refreshes stay cheap.
+    """
+    from .agent_worktree_sessions import worktree_name_from_title
+
+    path = notes_path or default_notes_path()
+    print(f"notes_path={notes_path}")
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        print({})
+        return {}
+    key = str(path)
+    cached = _NOTES_OWNERS_CACHE.get(key)
+    if cached is not None and cached[0] == mtime:
+        print(cached[1])
+        return cached[1]
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        print({})
+        return {}
+    owners: dict[str, list[str]] = {}
+    if isinstance(payload, dict):
+        for collection in payload.values():
+            if not isinstance(collection, list):
+                continue
+            for entry in collection:
+                if not isinstance(entry, dict):
+                    continue
+                name = worktree_name_from_title(entry.get("agent_task"))
+                note_id = str(entry.get("id") or "")
+                if name and note_id:
+                    owners.setdefault(name, []).append(note_id)
+    result = {name: tuple(dict.fromkeys(ids)) for name, ids in owners.items()}
+    _NOTES_OWNERS_CACHE[key] = (mtime, result)
+    print(result)
+    return result
+
+
+def _registry_sessions(state_dir: Path | None) -> dict[str, dict]:
+    """Read the tracker session registry, cached by file mtime.
+
+    Parameters: state_dir - tracker state root override; defaults to the tracker
+        state directory.
+    Returns: map from session id to its registry record.
+    """
+    path = (state_dir or default_state_dir()) / REGISTRY_RELATIVE
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return {}
+    key = str(path)
+    cached = _REGISTRY_CACHE.get(key)
+    if cached is not None and cached[0] == mtime:
+        return cached[1]
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    sessions = payload.get("sessions") if isinstance(payload, dict) else None
+    result = sessions if isinstance(sessions, dict) else {}
+    _REGISTRY_CACHE[key] = (mtime, result)
+    return result
+
+
+def workflow_worktree_owners(state_dir: Path | None = None) -> dict[str, tuple[tuple[str, str], ...]]:
+    """Map worktree directory names from saved workflow plans to window identities.
+
+    Parameters: state_dir - tracker state root override; defaults to the tracker
+        state directory.
+    Returns: map from worktree directory name to ``(tmux_name, note_id)`` pairs.
+        Each plan file is named after its session id; the session registry maps
+        that id to the window's tmux name and linked note id. Results are cached
+        by the newest plan mtime.
+    """
+    print(f"state_dir={state_dir}")
+    root = (state_dir or default_state_dir()) / WORKFLOW_DIRNAME
+    try:
+        plans = sorted(root.glob("*.md"))
+        mtime = max((plan.stat().st_mtime for plan in plans), default=0.0)
+    except OSError:
+        print({})
+        return {}
+    if not plans:
+        print({})
+        return {}
+    key = str(root)
+    cached = _PLAN_OWNERS_CACHE.get(key)
+    if cached is not None and cached[0] == mtime:
+        print(cached[1])
+        return cached[1]
+    registry = _registry_sessions(state_dir)
+    owners: dict[str, list[tuple[str, str]]] = {}
+    for plan in plans:
+        stem = plan.name.split(".")[0]
+        try:
+            text = plan.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if "Edited worktrees" not in text:
+            continue
+        section = text.split("Edited worktrees", 1)[1]
+        record = registry.get(stem) if isinstance(registry.get(stem), dict) else {}
+        launch_env = record.get("launch_env") if isinstance(record.get("launch_env"), dict) else {}
+        identity = (
+            str(record.get("tmux_name") or ""),
+            str(launch_env.get(PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV) or ""),
+        )
+        if not any(identity):
+            continue
+        for line in section.splitlines():
+            line = line.strip()
+            if line.startswith("- "):
+                entry = line[2:].strip().strip("`")
+                if entry.startswith("/"):
+                    name = Path(entry).name
+                    if name:
+                        owners.setdefault(name, []).append(identity)
+    result = {name: tuple(dict.fromkeys(ids)) for name, ids in owners.items()}
+    _PLAN_OWNERS_CACHE[key] = (mtime, result)
     print(result)
     return result
 
@@ -400,14 +650,46 @@ def review_push_job(primary: str, sessions, *, runner=subprocess.run):
         waiting = []
         unknown = []
         display_ids = cli_window_display_ids()
+        worktree_owners = model_status_worktree_owners()
+        title_owners = live_title_worktree_sessions()
+        note_owners = notes_worktree_owners()
+        plan_owners = workflow_worktree_owners()
         for blocker in blockers:
             path, _ = delivery_checkout(default, blocker, runner=runner)
-            owners = [
-                window_owner_label(row, display_ids) +
-                (f" (CX{row['codex_instance']})" if row.get("codex_instance") else "")
-                for row in sessions if row.get("tmux_name")
-                and path != default.path and path in (row.get("review_worktrees") or ())
-            ]
+            owners = []
+            seen = set()
+            for row in sessions:
+                if not row.get("tmux_name"):
+                    continue
+                in_review = path in (row.get("review_worktrees") or ())
+                in_live_checkout = path == default.path and row.get("worktree_path") == path
+                if (in_review or in_live_checkout) and row["tmux_name"] not in seen:
+                    seen.add(row["tmux_name"])
+                    label = window_owner_label(row, display_ids)
+                    if row.get("codex_instance"):
+                        label += f" (CX{row['codex_instance']})"
+                    owners.append(label)
+            for tmux_name, note_id in worktree_owners.get(path, ()):
+                if tmux_name and tmux_name not in seen:
+                    seen.add(tmux_name)
+                    owners.append(window_owner_label(
+                        {"tmux_name": tmux_name, "note_id": note_id}, display_ids))
+            if path != default.path:
+                name = Path(path).name
+                title_owner = title_owners.get(name)
+                if title_owner and title_owner not in seen:
+                    seen.add(title_owner)
+                    owners.append(window_owner_label({"tmux_name": title_owner}, display_ids))
+                for note_id in note_owners.get(name, ()):
+                    if note_id not in seen:
+                        seen.add(note_id)
+                        owners.append(window_owner_label({"note_id": note_id}, display_ids))
+                for tmux_name, note_id in plan_owners.get(name, ()):
+                    identity = note_id or tmux_name
+                    if identity and identity not in seen:
+                        seen.add(identity)
+                        owners.append(window_owner_label(
+                            {"tmux_name": tmux_name, "note_id": note_id}, display_ids))
             waiting.extend(owners)
             if not owners:
                 unknown.append(blocker[:8])
