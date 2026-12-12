@@ -164,6 +164,12 @@ class NotesPushMixin:
                 )
                 if eligible:
                     self._open_next_acc_review(eligible)
+                elif (not candidates and not self.active
+                      and not self.review_controller.active
+                      and not self.review_controller.preparing_open):
+                    # An edited task can have a diff without its own push destination.
+                    name = matches[0]["tmux_name"]
+                    self.review_controller.open_for_title(name, tmux_name=name)
                 else:
                     self._notify_unpushed_push("No outgoing commits with a push target outside vibe mode.")
         finally:

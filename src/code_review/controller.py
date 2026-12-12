@@ -267,6 +267,7 @@ class CodeReviewController:
     """Drive session/worktree/file review and asynchronous acceptance."""
 
     queued_review_hint = None
+    review_sessions_ready: threading.Event | None = None
     _push_closes_task = False
     _accepted_worktrees: set[str] | None = None
 
@@ -477,6 +478,7 @@ class CodeReviewController:
             self._cancel_vibe_result_timer()
             self._generation += 1
             self._edits = self._baseline = None
+            self.pending_completion = None
             self._open_request = (self._generation, prepare)
             self.preparing_open = True
             self.active = True
@@ -485,6 +487,8 @@ class CodeReviewController:
             self._completion_on_close = on_close
             start_worker = not self._open_worker_running
             self._open_worker_running = True
+            if self.review_sessions_ready is not None and not self.review_sessions_ready.is_set():
+                self._present(reopen=True)
         if start_worker:
             self._submit(self._prepare_open_requests, name="phrase-automation-review-open")
         result = (False, None, None)
@@ -509,7 +513,16 @@ class CodeReviewController:
             try:
                 # The providers can wait on another Notes process or the X server.
                 # They must run without the controller lock held.
-                prepare()(generation)
+                ready = self.review_sessions_ready
+                if ready is not None and not ready.wait(timeout=30):
+                    self._open_scoped(
+                        generation, sessions=[], origin="monitor_timeout",
+                        empty_message="Session list unavailable. Press Esc and retry.",
+                        on_close=self._completion_on_close,
+                    )
+                    continue
+                if generation == self._generation:
+                    prepare()(generation)
             except Exception as error:
                 self._log("prepare_open_failed", error=type(error).__name__, level="warn")
                 self._open_scoped(
@@ -801,8 +814,15 @@ class CodeReviewController:
             )
         self._log("focused_target_resolved", title=compact,
                   tokens=[s.token for s in sessions], note_ids=[s.note_id for s in sessions])
-        if any(session.review_worktrees is not None or _session_requires_stack_review(session)
-                       for session in sessions):
+        vibe_sessions, normal_sessions = _classify_vibe(sessions, vibe_names)
+        sessions_are_vibe = bool(vibe_sessions) and not normal_sessions
+        # Recovered vibe notes without edits retain their normal confirmation.
+        empty_vibe_note = (
+            len(sessions) == 1 and sessions_are_vibe
+            and sessions[0].review_worktrees == () and bool(sessions[0].note_id)
+        )
+        if any((session.review_worktrees is not None and not empty_vibe_note)
+               or _session_requires_stack_review(session) for session in sessions):
             result = partial(
                 self._open_scoped, sessions=sessions if len(sessions) == 1 else [],
                 origin="kitty_title", empty_message="Select one exact ACC session to review and close.",
@@ -810,16 +830,6 @@ class CodeReviewController:
             )
             print(result)
             return result
-        vibe_sessions: list[ReviewSession] = []
-        normal_sessions: list[ReviewSession] = []
-        if sessions:
-            vibe_sessions, normal_sessions = _classify_vibe(
-                sessions, vibe_names
-            )
-        # Vibe when every matched live session is vibe, or when the title
-        # resolved an in-progress note and the project is vibe (via session
-        # classification or title-only match under a vibe project path).
-        sessions_are_vibe = bool(vibe_sessions) and not normal_sessions
         self._log(
             "title_mode_resolved",
             vibe_sessions=len(vibe_sessions),
@@ -1474,6 +1484,11 @@ class CodeReviewController:
 
         with self._lock:
             if not self.active:
+                print(False, None, None)
+                return False, None, None
+            if self.preparing_open:
+                if code in (ecodes.KEY_ESC, ecodes.KEY_BACKSPACE):
+                    self.close()
                 print(False, None, None)
                 return False, None, None
             if self._edits:
@@ -3666,6 +3681,11 @@ class CodeReviewController:
         Returns: the plain-text review overlay contents.
         """
         print(f"self={object.__repr__(self)}")
+        if (self.preparing_open and self.loading and self.review_sessions_ready is not None
+                and not self.review_sessions_ready.is_set()):
+            result = "Waiting for live sessions… · Esc = cancel"
+            print(result)
+            return result
         if self._edits:
             result = self._render_edits()
             print(result)

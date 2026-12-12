@@ -2407,3 +2407,43 @@ def test_push_detects_saved_changes_even_without_editor_button(tmp_path, monkeyp
     assert not approved and not pushed
     assert "fix: concurrent" in overlay.last_text()
     print(None)
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+def test_review_during_monitor_startup(tmp_path, cancel):
+    """Resolve the requested terminal after the first monitor poll or honor Escape.
+
+    Parameters: tmp_path - isolated task checkout; cancel - dismiss while discovery is pending.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} cancel={cancel}")
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        controller, overlay, _, repository, *_ = _controller(tmp_path)
+        ready = threading.Event()
+        controller.review_sessions_ready = ready
+        target = replace(controller.session_provider()[0], tmux_name="acc-selected",
+                         review_worktrees=(str(tmp_path),))
+        controller.session_provider = lambda: [target] if ready.is_set() else []
+        controller._submit = lambda work, **kwargs: pool.submit(work)
+        controller.open_for_title("acc-selected", tmux_name="acc-selected")
+        try:
+            deadline = time.monotonic() + 2
+            while not any(call[0] == "update" for call in overlay.calls) and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert "Waiting for live sessions" in overlay.last_text()
+            if cancel:
+                controller.handle_key(ecodes.KEY_ESC)
+        finally:
+            ready.set()
+        deadline = time.monotonic() + 2
+        while controller.active and controller.loading and time.monotonic() < deadline:
+            time.sleep(0.01)
+    assert controller.active is not cancel
+    if cancel:
+        assert not repository.completion_loads
+    else:
+        assert controller.sessions == [target]
+        assert controller.workspace.files == repository.workspace.files
+    print(None)
