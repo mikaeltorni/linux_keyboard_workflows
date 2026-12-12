@@ -236,6 +236,16 @@ class HotkeySequenceTracker(BaseComponent):
         self._router.open_acc_session_close(tmux_name)
         print(None)
 
+    def open_queued_push_review(self) -> None:
+        """Forward the taskbar batch gesture to the review owner.
+
+        Parameters: self - keyboard input dispatcher.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        self._router.open_queued_push_review()
+        print(None)
+
     def open_acc_session_review(self, outline_id: str) -> None:
         """Route one ACC frame request to the review entrypoint.
 

@@ -488,6 +488,17 @@ class EventRouter(BaseComponent):
             self._review.open_for_title(tmux_name, tmux_name=tmux_name)
         print(None)
 
+    def open_queued_push_review(self) -> None:
+        """Forward the taskbar batch gesture to the review owner.
+
+        Parameters: self - keyboard input dispatcher.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        if self._notes is not None and not self._context.active:
+            self._notes.open_queued_push_review()
+        print(None)
+
     def open_acc_session_review(self, outline_id: str) -> None:
         """Route one ACC frame request to the review entrypoint.
 

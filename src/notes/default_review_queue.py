@@ -285,14 +285,36 @@ def next_queued_review(primary: str, *, runner=subprocess.run) -> UnpushedPushCa
     Returns: the next exact review or None.
     """
     print(f"primary={primary} runner={runner}")
+    candidates = queued_review_candidates(primary, first_only=True, runner=runner)
+    result = candidates[0] if candidates else None
+    print(result)
+    return result
+
+
+def queued_review_candidates(
+    primary: str, *, first_only: bool = False, runner=subprocess.run,
+) -> tuple[UnpushedPushCandidate, ...]:
+    """Resolve missing integrations oldest first for a saved push.
+
+    Parameters: primary - owning checkout; first_only - resolve only the F5 target; runner - Git runner.
+    Returns: exact committed ranges in publication order.
+    """
+    print(f"primary={primary} first_only={first_only} runner={runner}")
     default, _, blockers = _pending_review_state(primary, runner=runner)
-    result = None
+    candidates = []
     if default is not None and blockers:
-        blocker = blockers[0]
-        parent = next((before for before, after in default_deliveries(default, runner=runner) if after == blocker), "")
-        if parent:
+        parents = {tip: base for base, tip in default_deliveries(default, runner=runner)}
+        for blocker in blockers:
             path, branch = delivery_checkout(default, blocker, runner=runner)
-            result = build_delivery_candidate(default, path, branch, parent, blocker, True, runner=runner)
+            candidate = build_delivery_candidate(
+                default, path, branch, parents[blocker], blocker, True, runner=runner,
+            )
+            if candidate is None:
+                break
+            candidates.append(candidate)
+            if first_only:
+                break
+    result = tuple(candidates)
     print(result)
     return result
 
