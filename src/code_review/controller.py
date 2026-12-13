@@ -774,7 +774,9 @@ class CodeReviewController:
             self.visited_pages.clear()
             self._review_notice = ""
             self.message = "Loading committed branch diff…"
-            self._present(reopen=True)
+            # Leave the previous frame visible until the next diff or load error replaces it.
+            if not batch_position or batch_position[0] == 1:
+                self._present(reopen=True)
             self._queue_unpushed_load(candidate)
         self._log(
             "open_unpushed_project",
@@ -1855,7 +1857,6 @@ class CodeReviewController:
         self._completion_without_review = False
         self._generation += 1
         generation = self._generation
-        requested = Path(candidate.repo_path).resolve()
 
         def work() -> None:
             """Load and publish the reviewed commit range.
@@ -1865,6 +1866,7 @@ class CodeReviewController:
             """
             print("parameters=none")
             try:
+                requested = Path(candidate.repo_path).resolve()
                 ref = {"head_ref": candidate.review_head} if candidate.review_head else {}
                 workspace = self.repository.load_unpushed_workspace(
                     requested,
@@ -2625,22 +2627,35 @@ class CodeReviewController:
         print(None)
 
     def _request_unpushed_push(self) -> None:
-        """Close a push review and queue only its selected candidate."""
+        """Submit only the selected candidate, keeping a continuing batch visible.
+
+        Parameters: self - review controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         self._notify_unpushed_reviewed()
         candidate = self._push_candidate
         callback = self._push_on_project
-        self._push_on_close = (
-            (lambda: callback(candidate))
-            if candidate is not None and callback is not None
-            else None
-        )
-        self.close()
+        if self._batch_position and candidate is not None and callback is not None:
+            # Opening the next patch advances the load generation under this same RLock.
+            generation = self._generation
+            callback(candidate)
+            if generation == self._generation:
+                self.close()
+        else:
+            self._push_on_close = (
+                (lambda: callback(candidate))
+                if candidate is not None and callback is not None
+                else None
+            )
+            self.close()
         if candidate is not None and callback is not None:
             self._log(
                 "unpushed_push_project_requested",
                 project=candidate.project_name,
                 path=candidate.repo_path,
             )
+        print(None)
 
     def _push_review_ready(self) -> bool:
         """Return whether the visible committed diff has been fully reviewed."""

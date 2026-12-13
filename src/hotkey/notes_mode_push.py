@@ -11,8 +11,10 @@ rather than a standalone component.
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from threading import Lock
 
 from ..code_review.progress import ReviewPlan, review_plan
 from ..agent_monitor.published_status import edited_worktrees, read_published_snapshot, snapshot_is_fresh
@@ -43,6 +45,8 @@ class NotesPushMixin:
     """Unpushed-commit push flow mixed into the notes controller."""
 
     _acc_review_scan_pending = False
+    _publication_lock = Lock()
+    _approved_patches: deque[UnpushedPushCandidate] | None = None
 
     def open_queued_push_review(self) -> None:
         """Start the jobs indicator review without blocking input forwarding.
@@ -54,7 +58,8 @@ class NotesPushMixin:
         panel = self.job_coordinator.panel if self.job_coordinator else None
         reviewer = self.review_controller
         if (panel and reviewer and not self.active and not reviewer.active
-                and not reviewer.preparing_open and not self._acc_review_scan_pending):
+                and not reviewer.preparing_open and not self._acc_review_scan_pending
+                and self._approved_patches is None):
             self._acc_review_scan_pending = True
             rows = panel.review_order()
             self._unpushed_push_thread_runner(lambda: self._load_queued_reviews(rows))
@@ -88,7 +93,9 @@ class NotesPushMixin:
         """
         print(f"self={object.__repr__(self)} candidates={candidates} total={total}")
         reviewer = self.review_controller
-        if candidates and not self.active and not reviewer.active and not reviewer.preparing_open:
+        # Continuations run inside the current review's submission callback.
+        continuing = len(candidates) < total
+        if candidates and not self.active and (continuing or not reviewer.active) and not reviewer.preparing_open:
             current, following = candidates[0]
             reviewer.open_for_unpushed_project(
                 current, following=following,
@@ -99,30 +106,40 @@ class NotesPushMixin:
         print(None)
 
     def _submit_queued_patch(self, candidate, remaining, total: int) -> None:
-        """Run publication and panel refresh in order before moving to the next patch.
+        """Queue an approval in submission order and advance the visible review immediately.
 
         Parameters: self - Notes controller; candidate - approved patch; remaining - later patches; total - original batch size.
         Returns: None.
         """
         print(f"self={object.__repr__(self)} candidate={candidate} remaining={remaining} total={total}")
+        with self._publication_lock:
+            start_worker = self._approved_patches is None
+            if start_worker:
+                self._approved_patches = deque()
+            self._approved_patches.append(candidate)
+        if start_worker:
+            self._unpushed_push_thread_runner(self._publish_approved_patches)
+        self._open_queued_patch(remaining, total)
+        print(None)
 
-        def work() -> None:
-            """Publish the approved range off the input and presentation threads.
+    def _publish_approved_patches(self) -> None:
+        """Serialize Git and panel updates without holding the submission lock during I/O.
 
-            Parameters: none.
-            Returns: None.
-            """
-            print("parameters=none")
+        Parameters: self - Notes controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        while True:
+            with self._publication_lock:
+                if not self._approved_patches:
+                    self._approved_patches = None
+                    break
+                candidate = self._approved_patches.popleft()
             try:
                 self._push_acc_reviewed_candidate(candidate)
                 self.job_coordinator.panel.sync_review_push(candidate.delivery_repo)
-                self._open_queued_patch(remaining, total)
-            finally:
-                self._acc_review_scan_pending = False
-            print(None)
-
-        self._acc_review_scan_pending = True
-        self._unpushed_push_thread_runner(work)
+            except Exception as error:
+                self._notify_unpushed_push(f"Review update failed for {candidate.project_name}: {error}")
         print(None)
 
     def open_acc_session_review(self, outline_id: str) -> None:
