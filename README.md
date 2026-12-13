@@ -1922,8 +1922,37 @@ checkout); the installer provides `pa` as the console command and manages the
 All hotkeys are evdev-level §-sequences defined in the root `default.json`
 (`sequence`, `description`, `action`, `script`/`path`/`command`, `append_enter`,
 `overlay_color`, `sound`; plus `section_keycodes`, `section_chars`,
-`default_sound`, `excluded_project_paths`) — the only gsettings key this
-repository writes is `org.gnome.mutter dynamic-workspaces false`.
+`default_sound`, `command_variable_prefix`, `excluded_project_paths`) — the
+only gsettings key this repository writes is `org.gnome.mutter
+dynamic-workspaces false`.
+
+### Configuration reference
+
+`default.json` top level: `section_keycodes` (default `["KEY_GRAVE"]` — the §
+key starts every sequence), `section_chars` (accepted section characters:
+`` ` ``, `§`, `±`, `~`), `command_variable_prefix` (`§`),
+`default_sound` (`sounds/command.mp3`), `excluded_project_paths`
+(`["pxpipe"]`), and the `bindings` array (58 entries; each has `sequence`,
+`description`, and an `action` with `script`/`path`/`command`). The shipped
+bindings group by prefix: project openers (`§c…` family: `cm`, `ci…`, `cc…`,
+`ca…`, `ch…`, `cw…`, `ct…`, `cp…`, `cl…`, `ck`, `cs`, …), kitty overlays
+(`§ki`/`§km`/`§ks`, clipboard clone `§gcl`), saved commands (`§sc…`),
+notes (`§p…` family incl. `§pp`, `§pe`, `§pa`), worktree/task (`§tw`, `§wa`,
+`§zt`/`§zw`/`§zp`/`§za`), name transformer (`§tn`), AI command generation
+(`§ac`), devbuild (`§d`), and more — run `pa ls` / read `default.json` for the
+full list.
+
+Environment variables: `pa env` prints every `PHRASE_AUTOMATION_*` variable
+the interceptor reads (48 documented), grouped by purpose, with an optional
+substring filter and `--json`; the machine-readable source is
+`src/env_reference.py`. The main groups:
+
+| Group | Examples (defaults) |
+| --- | --- |
+| Paths & state | `PHRASE_AUTOMATION_CONFIG_DIR` (`~/.config/phrase-automation`), `PHRASE_AUTOMATION_STATE_DIR` (repo `.cache`), `PHRASE_AUTOMATION_NOTES_FILE` (`notes.json`), `PHRASE_AUTOMATION_NOTES_HISTORY_FILE` (`used_notes.txt`), `PHRASE_AUTOMATION_SAVED_COMMANDS_FILE` (`saved_commands.json`), `PHRASE_AUTOMATION_COMMAND_USAGE_FILE` (`command_usage.json`), `PHRASE_AUTOMATION_NOTES_GIT_CONFIG` (`~/.config/phrase-automation/notes-git.conf`) |
+| tmux service | `PHRASE_AUTOMATION_TMUX_SESSION` (`phrase_automation`), `…_TMUX_APP_WINDOW` (`app`), `…_TMUX_SHELL_WINDOW` (`shell`), `…_TMUX_CHECK_SECONDS` (5), `PHRASE_AUTOMATION_RESTART_SECONDS` (15), `PHRASE_AUTOMATION_INPUT_SETTLE_SECONDS` (10) |
+| Installer (unattended) | `PHRASE_AUTOMATION_NOTES_MODE` (`git`), `PHRASE_AUTOMATION_NOTES_REPO`, `PHRASE_AUTOMATION_CONFIRM_KEY_LOGGING` (must be `1` to accept key logging) |
+| API keys (from `.env` / env) | `OPENROUTER_API_KEY`, `OPENROUTER_*_MODEL`, `OPENROUTER_ENDPOINT`, `OPENROUTER_ENV_FILE`; `TRELLO_API_KEY`/`TRELLO_API_TOKEN` (see `.env.example`) |
 
 `pa mark-in-progress-done` moves one linked task from In Progress to Done.
 The note-only form requires `--id NOTE_ID` and `--notes-file PATH`; the
