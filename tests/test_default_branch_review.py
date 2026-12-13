@@ -745,7 +745,10 @@ def test_saved_push_jobs_show_blocker_identity_after_rebuild(deliveries, monkeyp
     candidate, = build_session_review_candidates((later,))
     request_review_push(candidate, publish=False)
     rows = [{"tmux_name": "acc-codex-blocker", "codex_instance": 3,
-             "review_worktrees": [str(earlier)]}]
+             "review_worktrees": [str(earlier)]},
+            {"tmux_name": "acc-codex-request", "review_worktrees": [str(later)]}]
+    monkeypatch.setattr("src.notes.default_review_queue.cli_window_display_ids",
+                        lambda: {"acc-codex-blocker": 999, "acc-codex-request": 1000})
     monkeypatch.setattr("src.agent_monitor.published_status.read_published_snapshot", lambda: {"entries": rows})
     monkeypatch.setattr("src.agent_monitor.published_status.snapshot_is_fresh", lambda _: True)
     overlay = RecordingOverlay()
@@ -753,8 +756,8 @@ def test_saved_push_jobs_show_blocker_identity_after_rebuild(deliveries, monkeyp
     assert presenter.sync_review_push(str(primary))
     body = overlay.calls[-1][1]
     assert "1 queued" in body
-    assert "CX3" in body and "acc-codex-blocker" in body
-    assert candidate.delivery_head[:8] in body
+    assert "managed · 1000  #1 in queue — Waiting on 999 (CX3)" in body
+    assert candidate.delivery_head[:8] not in body and "acc-codex-" not in body
     presenter._auto_hide()
     assert overlay.calls[-1] == ("update", body)
     assert presenter.sync_review_push(str(primary), publishing=True)

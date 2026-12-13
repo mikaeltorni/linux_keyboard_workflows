@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import subprocess
 from dataclasses import replace
@@ -26,6 +27,7 @@ from .default_branch_review import (
     read_default_branch,
     record_default_review,
 )
+from .project_worktrees import list_worktree_records
 from .job_queue import BackgroundJob, KIND_REPO_PUSH
 from .project_unpushed import UnpushedPushCandidate, _run_git
 
@@ -307,22 +309,23 @@ def workflow_worktree_owners(state_dir: Path | None = None) -> dict[str, tuple[t
     return result
 
 
-def window_owner_label(row: dict, display_ids: dict[str, int]) -> str:
-    """Label one console row with its CLI window id, falling back to the tmux name.
+def window_owner_label(row: dict, display_ids: dict[str, int], *, fallback=True) -> str:
+    """Label one console row with its CLI window id, optionally falling back to the tmux name.
 
     Parameters: row - ACC status entry carrying note_id/tmux_name/key;
-        display_ids - permanent window id map from :func:`cli_window_display_ids`.
-    Returns: the window's permanent id as text when published, else the tmux name.
+        display_ids - permanent window id map, fallback - allow a tmux label.
+    Returns: the window's permanent id as text when published, else the tmux name or empty text.
     """
-    print(f"row={row} display_ids={display_ids}")
+    print(f"row={row} display_ids={display_ids} fallback={fallback}")
     tmux_name = str(row.get("tmux_name") or "")
     for identity in (row.get("note_id"), row.get("tmux_name"), row.get("key")):
         found = display_ids.get(str(identity or ""))
         if found is not None:
             print(str(found))
             return str(found)
-    print(tmux_name)
-    return tmux_name
+    result = tmux_name if fallback else ""
+    print(result)
+    return result
 
 
 def request_review_push(
@@ -636,6 +639,61 @@ def queued_review_candidates(
     return result
 
 
+def _merge_paths(default, tips, runner):
+    """Match saved merge subjects to linked checkouts even after their heads advance.
+    Parameters: default - destination branch, tips - queued revisions, runner - Git runner.
+    Returns: revision to checkout path for recognized local branch merges.
+    """
+    print(f"default={default} tips={tips} runner={runner}")
+    paths = {row.branch: row.path for row in list_worktree_records(default.path, runner=runner)
+             if row.branch and row.path != default.path}
+    if not paths:
+        print({})
+        return {}
+    history = _run_git(runner, default.path, ["show", "-s", "--format=%H %P%x09%s", *tips])
+    result = {}
+    for line in history.splitlines():
+        revisions, _, subject = line.partition("\t")
+        fields = revisions.split()
+        match = re.fullmatch(r"Merge branch '([^']+)'(?: into .+)?", subject)
+        if len(fields) == 3 and match and match[1] in paths:
+            result[fields[0]] = paths[match[1]]
+    print(result)
+    return result
+
+
+def _job_window_numbers(path, primary, sessions, display_ids, worktree_owners,
+                        title_owners, note_owners, plan_owners):
+    """Resolve all published CLI numbers for one checkout, preferring live account labels.
+    Parameters: path - delivery checkout, primary - main checkout, sessions - live ACC rows,
+        display_ids - CLI ledger, worktree_owners - status map, title_owners - tmux titles,
+        note_owners - note titles, plan_owners - recorded workflow edits.
+    Returns: CLI numbers mapped to their panel labels.
+    """
+    print(f"path={path} primary={primary} sessions={object.__repr__(sessions)} "
+          f"display_ids={object.__repr__(display_ids)} worktree_owners={object.__repr__(worktree_owners)} "
+          f"title_owners={object.__repr__(title_owners)} note_owners={object.__repr__(note_owners)} "
+          f"plan_owners={object.__repr__(plan_owners)}")
+    rows = [row for row in sessions if path in (row.get("review_worktrees") or ())
+            or row.get("worktree_path") == path]
+    identities = list(worktree_owners.get(path, ()))
+    if path != primary:
+        name = Path(path).name
+        identities.extend(plan_owners.get(name, ()))
+        identities.extend(("", note) for note in note_owners.get(name, ()))
+        if name in title_owners:
+            identities.append((title_owners[name], ""))
+    rows.extend({"tmux_name": tmux, "note_id": note} for tmux, note in identities)
+    result = {}
+    for row in rows:
+        number = window_owner_label(row, display_ids, fallback=False)
+        if number:
+            instance = row.get("codex_instance")
+            result.setdefault(number, f"{number} (CX{instance})" if instance else number)
+    print(result)
+    return result
+
+
 def review_push_job(primary: str, sessions, *, runner=subprocess.run):
     """Build a jobs-bar row from Git refs independently of the initiating window.
 
@@ -647,56 +705,27 @@ def review_push_job(primary: str, sessions, *, runner=subprocess.run):
     default, requests, blockers = _pending_review_state(primary, runner=runner)
     result = None
     if default is not None and requests:
-        waiting = []
-        unknown = []
-        display_ids = cli_window_display_ids()
-        worktree_owners = model_status_worktree_owners()
-        title_owners = live_title_worktree_sessions()
-        note_owners = notes_worktree_owners()
-        plan_owners = workflow_worktree_owners()
-        for blocker in blockers:
-            path, _ = delivery_checkout(default, blocker, runner=runner)
-            owners = []
-            seen = set()
-            for row in sessions:
-                if not row.get("tmux_name"):
-                    continue
-                in_review = path in (row.get("review_worktrees") or ())
-                in_live_checkout = path == default.path and row.get("worktree_path") == path
-                if (in_review or in_live_checkout) and row["tmux_name"] not in seen:
-                    seen.add(row["tmux_name"])
-                    label = window_owner_label(row, display_ids)
-                    if row.get("codex_instance"):
-                        label += f" (CX{row['codex_instance']})"
-                    owners.append(label)
-            for tmux_name, note_id in worktree_owners.get(path, ()):
-                if tmux_name and tmux_name not in seen:
-                    seen.add(tmux_name)
-                    owners.append(window_owner_label(
-                        {"tmux_name": tmux_name, "note_id": note_id}, display_ids))
-            if path != default.path:
-                name = Path(path).name
-                title_owner = title_owners.get(name)
-                if title_owner and title_owner not in seen:
-                    seen.add(title_owner)
-                    owners.append(window_owner_label({"tmux_name": title_owner}, display_ids))
-                for note_id in note_owners.get(name, ()):
-                    if note_id not in seen:
-                        seen.add(note_id)
-                        owners.append(window_owner_label({"note_id": note_id}, display_ids))
-                for tmux_name, note_id in plan_owners.get(name, ()):
-                    identity = note_id or tmux_name
-                    if identity and identity not in seen:
-                        seen.add(identity)
-                        owners.append(window_owner_label(
-                            {"tmux_name": tmux_name, "note_id": note_id}, display_ids))
-            waiting.extend(owners)
-            if not owners:
-                unknown.append(blocker[:8])
-        detail = "Waiting on " + ", ".join(dict.fromkeys(waiting + unknown)) if waiting or unknown else "Waiting for merge or publish"
-        heads = ", ".join(oid[:8] for oid in requests)
-        result = BackgroundJob(f"review-push:{default.path}", KIND_REPO_PUSH,
-                               f"{Path(primary).name} · {heads}", message=detail,
+        sources = (sessions, cli_window_display_ids(), model_status_worktree_owners(),
+                   live_title_worktree_sessions(), notes_worktree_owners(), workflow_worktree_owners())
+        paths = _merge_paths(default, (*requests, *blockers), runner)
+        owners = {}
+        requested = {}
+        waiting = {}
+        for tips, labels in ((requests, requested), (blockers, waiting)):
+            for tip in tips:
+                path = paths.get(tip)
+                if not path:
+                    path, _ = delivery_checkout(default, tip, runner=runner)
+                if path not in owners:
+                    owners[path] = _job_window_numbers(path, default.path, *sources)
+                labels.update(owners[path])
+        label = Path(primary).name
+        if requested:
+            label += " · " + ", ".join(requested)
+        detail = "Waiting for review" if blockers else "Waiting for merge or publish"
+        if waiting:
+            detail = "Waiting on " + ", ".join(waiting.values())
+        result = BackgroundJob(f"review-push:{default.path}", KIND_REPO_PUSH, label, message=detail,
                                review_requests=requests, review_blockers=blockers,
                                review_destination=request_prefix(default))
     print(result)
