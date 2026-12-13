@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
@@ -22,7 +21,6 @@ from .workspace_runtime import (
     _default_has_session,
     claim_startup_open_for_boot,
     read_session_registry_rows,
-    resolve_tmux_kitty_platform_window_id,
 )
 
 
@@ -100,30 +98,6 @@ def restore_startup_session(session_id: str) -> tuple[str, ...] | None:
     return result
 
 
-def minimize_startup_windows(window_ids: Sequence[str]) -> None:
-    """Minimize only the X11 windows opened by this startup recovery.
-
-    Parameters: window_ids - exact XIDs returned by ACC or resolved from its tmux clients.
-    Returns: None.
-    """
-    print(f'window_ids={window_ids}', file=sys.stderr)
-    xdotool = shutil.which('xdotool')
-    if not xdotool:
-        print('startup agent minimize unavailable: xdotool is missing', file=sys.stderr)
-        print(None, file=sys.stderr)
-        return
-    for window_id in dict.fromkeys(window_ids):
-        try:
-            result = subprocess.run([xdotool, 'windowminimize', window_id],
-                check=False, capture_output=True, text=True, timeout=5)
-        except (OSError, subprocess.TimeoutExpired) as error:
-            print(f'startup agent minimize failed window={window_id}: {error}', file=sys.stderr)
-            continue
-        if result.returncode:
-            print(f'startup agent minimize rejected window={window_id} status={result.returncode}', file=sys.stderr)
-    print(None, file=sys.stderr)
-
-
 def open_in_progress_sessions_on_startup(
     notes: Sequence[Any], projects: Sequence[Any], *,
     session_rows: Sequence[Mapping[str, Any]] | None = None,
@@ -141,7 +115,7 @@ def open_in_progress_sessions_on_startup(
     Conversation identity uses the same exact registry matchers as Notes Enter;
     an ambiguous or absent saved conversation never starts a fresh task.
     Start the distinct attaches together, apply the Super+T grid when their
-    placements are ready, and minimize the reopened windows.
+    placements are ready, and preserve the visibility chosen by ACC.
 
     Parameters: notes - In Progress notes; projects - shared project tags;
         session_rows - optional registry snapshot; tracker_agents - known identities;
@@ -158,7 +132,7 @@ def open_in_progress_sessions_on_startup(
     opener = restore or restore_startup_session
     session_ids: set[str] = set()
     pane_names: set[str] = set()
-    pending: dict[str, str] = {}
+    pending: list[str] = []
     for row in selected:
         session_id = str(row.get('id') or '')
         name = str(row.get('tmux_name') or '')
@@ -169,7 +143,7 @@ def open_in_progress_sessions_on_startup(
             pane_names.add(name)
             if has_session(name) and attached(name):
                 continue
-        pending[session_id] = name
+        pending.append(session_id)
     if not pending:
         print(0, file=sys.stderr)
         return 0
@@ -177,16 +151,14 @@ def open_in_progress_sessions_on_startup(
     opened = 0
     all_ready = True
     ready_windows: list[str] = []
-    unresolved_panes: list[str] = []
     with ThreadPoolExecutor(max_workers=len(pending), thread_name_prefix='startup-attach') as executor:
-        attaches = [(executor.submit(opener, session_id), name) for session_id, name in pending.items()]
+        attaches = [executor.submit(opener, session_id) for session_id in pending]
         # All attaches are in flight. Collect in note order for the final grid.
-        for attach, name in attaches:
+        for attach in attaches:
             try:
                 window_ids = attach.result()
             except subprocess.TimeoutExpired:
                 # The attach process can time out after launching its terminal.
-                unresolved_panes.append(name)
                 all_ready = False
                 continue
             if window_ids is None:
@@ -195,7 +167,6 @@ def open_in_progress_sessions_on_startup(
             if window_ids:
                 ready_windows.extend(window_ids)
             else:
-                unresolved_panes.append(name)
                 all_ready = False
     if all_ready and ready_windows:
         tiled = tile_window_groups(ready_windows)
@@ -203,11 +174,5 @@ def open_in_progress_sessions_on_startup(
     elif not all_ready:
         print(f'startup_agent_grid deferred opened={opened} ready_windows={len(ready_windows)}',
               file=sys.stderr)
-    for name in unresolved_panes:
-        window_id = resolve_tmux_kitty_platform_window_id(name)
-        if window_id:
-            ready_windows.append(str(window_id))
-    if ready_windows:
-        minimize_startup_windows(ready_windows)
     print(opened, file=sys.stderr)
     return opened
