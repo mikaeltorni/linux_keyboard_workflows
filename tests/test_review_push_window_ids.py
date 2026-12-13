@@ -68,11 +68,17 @@ def test_review_push_job_shows_window_id_in_waiting_on(monkeypatch, tmp_path):
 
 
 def test_review_push_job_falls_back_to_tmux_name_without_ledger(monkeypatch, tmp_path):
+    """Verify the panel message when a permanent window number is unavailable.
+    Parameters: monkeypatch - isolated data sources, tmp_path - temporary tracker state.
+    Returns: None.
+    """
+    print(f"monkeypatch={monkeypatch} tmp_path={tmp_path}")
     _fake_state(monkeypatch, tmp_path)
     monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(tmp_path / "empty-state"))
     job = review_push_job("/repo", _sessions(), runner=lambda *a, **k: "")
     assert job is not None
     assert job.message == "Waiting on acc-codex-49340a2b48 (CX1)"
+    print(None)
 
 
 def _write_model_status(state, agents):
@@ -154,6 +160,11 @@ def test_review_push_job_resolves_live_checkout_blocker_via_worktree_path(monkey
 
 
 def test_review_push_job_keeps_hex_fallback_when_no_owner(monkeypatch, tmp_path):
+    """Verify the panel message when a permanent window number is unavailable.
+    Parameters: monkeypatch - isolated data sources, tmp_path - temporary tracker state.
+    Returns: None.
+    """
+    print(f"monkeypatch={monkeypatch} tmp_path={tmp_path}")
     _fake_state(monkeypatch, tmp_path, blocker="/wt/unknown")
     state = _ledger_dir(tmp_path, [])
     monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(state))
@@ -164,6 +175,7 @@ def test_review_push_job_keeps_hex_fallback_when_no_owner(monkeypatch, tmp_path)
     job = review_push_job("/repo", (), runner=lambda *a, **k: "")
     assert job is not None
     assert job.message == "Waiting on def456ab"
+    print(None)
 
 
 def _write_notes(tmp_path, entries):
