@@ -612,9 +612,11 @@ delivery comes first. The counter in the overlay counts patches, so it can
 differ from the number of jobs. Requests waiting for a merge stay queued.
 
 Inspect each page, press **Right** to mark each file reviewed, then **P** or
-**Enter** to submit the push and continue. **Esc**, **Backspace**, or **Left**
-ends the batch. Agent windows stay open and tasks keep their status. Right-click
-again for requests added during review or any remaining patches.
+**Enter** to submit the push. The next patch opens in the same overlay while
+approved pushes run in order in the background. Each patch needs its own
+approval. **Esc**, **Backspace**, or **Left** ends the batch and leaves
+submitted pushes running. Agent windows stay open and tasks keep their status.
+Once those pushes finish, right-click again for new or remaining patches.
 
 When a push queues behind an unreviewed delivery, a corner hint offers **F5**
 for ten seconds. After confirming a close with Enter, the hint appears after
