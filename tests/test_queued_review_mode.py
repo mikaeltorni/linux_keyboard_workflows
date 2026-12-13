@@ -2,7 +2,9 @@
 
 import socket
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, call
+
+import pytest
 
 from evdev import ecodes
 
@@ -28,13 +30,15 @@ def test_review_queue_socket_request(tmp_path):
     print(None)
 
 
-def test_batch_reviews_bottom_row_first_and_leaves_sessions_open(tmp_path, monkeypatch):
+@pytest.mark.parametrize("finish, sync_error", [(False, False), (True, False), (True, True)])
+def test_batch_reviews_bottom_row_first_and_leaves_sessions_open(tmp_path, monkeypatch, finish, sync_error):
     """Require approval for each opened diff and keep its session on cancellation or push.
 
-    Parameters: tmp_path - isolated review checkout; monkeypatch - substitute Git and session effects.
+    Parameters: tmp_path - isolated review checkout; monkeypatch - substitute Git and session effects;
+        finish - submit the second patch instead of cancelling; sync_error - fail the first panel update.
     Returns: None.
     """
-    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch} finish={finish} sync_error={sync_error}")
     from src.hotkey import notes_mode_push as module
 
     from src.notes.project_unpushed import UnpushedPushCandidate
@@ -48,13 +52,15 @@ def test_batch_reviews_bottom_row_first_and_leaves_sessions_open(tmp_path, monke
 
     panel = JobPanel(None, JobQueue())
     panel.sync_review_push = Mock()
+    if sync_error:
+        panel.sync_review_push.side_effect = [OSError("panel unavailable"), None]
     panel.review_push_jobs.update({
         "/top": BackgroundJob("top", KIND_REPO_PUSH, "Top"),
         "/bottom": BackgroundJob("bottom", KIND_REPO_PUSH, "Bottom"),
     })
     notes = NotesPushMixin()
     reviewer, _, _, _, _, completed = _controller(tmp_path)
-    reviewer._queue_unpushed_load = Mock()
+    reviewer.repository.load_unpushed_workspace = Mock(return_value=reviewer.repository.workspace)
     reviewer.focus_queued_review = Mock()
     reviewer.close_session = Mock()
     notes.review_controller = reviewer
@@ -74,17 +80,34 @@ def test_batch_reviews_bottom_row_first_and_leaves_sessions_open(tmp_path, monke
     assert "Queued review 1/2" in reviewer.overlay.last_text()
     assert reviewer._push_closes_task is False
     notes._push_acc_reviewed_candidate.assert_not_called()
-    reviewer.workspace = SimpleNamespace(files=(), viewing_published=False, published_files=())
-    reviewer.loading = False
+    reviewer.handle_key(ecodes.KEY_RIGHT)
+    reviewer.handle_key(ecodes.KEY_RIGHT)
     reviewer.handle_key(ecodes.KEY_ENTER)
-    assert reviewer.active is False
-    workers.pop()()
-    notes._push_acc_reviewed_candidate.assert_called_once_with(lower)
-    assert reviewer._push_candidate is upper
+    # Hold the publication worker until the user finishes the second review.
+    assert reviewer.active and reviewer._push_candidate is upper
+    assert ("hide",) not in reviewer.overlay.calls
+    assert reviewer.overlay.calls.count(("show", "", True)) == 1
     assert "Queued review 2/2" in reviewer.overlay.last_text()
     assert reviewer._push_closes_task is False
-    reviewer.handle_key(ecodes.KEY_ESC)
+    reviewer.handle_key(ecodes.KEY_ENTER)
+    assert reviewer.active and not reviewer.reviewed_files  # new patch needs its own review
+    if finish:
+        reviewer.handle_key(ecodes.KEY_RIGHT)
+        reviewer.handle_key(ecodes.KEY_RIGHT)
+        reviewer.handle_key(ecodes.KEY_P)
+    else:
+        reviewer.handle_key(ecodes.KEY_ESC)
     assert not reviewer.active
+    notes._push_acc_reviewed_candidate.assert_not_called()
+    notes.open_queued_push_review()
+    assert len(workers) == 1
+    workers.pop()()
+    approved = [lower, upper] if finish else [lower]
+    assert notes._push_acc_reviewed_candidate.call_args_list == [call(item) for item in approved]
+    assert panel.sync_review_push.call_args_list == [call(item.delivery_repo) for item in approved]
+    if sync_error:
+        notes._notify_unpushed_push.assert_called_once()
+        assert "panel unavailable" in notes._notify_unpushed_push.call_args.args[0]
     assert not workers
     reviewer.close_session.assert_not_called()
     assert not completed
