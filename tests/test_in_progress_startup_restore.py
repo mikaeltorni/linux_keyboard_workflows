@@ -11,19 +11,6 @@ from src.notes.session_startup import open_in_progress_sessions_on_startup
 from src.notes.workspace_runtime import claim_startup_open_for_boot
 
 
-@pytest.fixture(autouse=True)
-def isolate_startup_client_lookup(monkeypatch):
-    """Keep synthetic sessions away from the real tmux server.
-
-    Parameters: monkeypatch - test-local replacement for the Kitty XID resolver.
-    Returns: None.
-    """
-    print(f'monkeypatch={monkeypatch}')
-    import src.notes.session_startup as module
-    monkeypatch.setattr(module, 'resolve_tmux_kitty_platform_window_id', Mock(return_value=0), raising=False)
-    print(None)
-
-
 def note(note_id, *, benched=False, text='Fix project', project='web'):
     """Build a minimal saved In Progress note.
 
@@ -190,22 +177,21 @@ def test_startup_attach_marks_automatic_restoration(monkeypatch):
     print(None)
 
 
-@pytest.mark.parametrize('second_output,second_status,fallback,opened,grid,hidden', [
-    ('ACC_STARTUP_READY_WINDOWS=202\n', 0, 0, 2, ['101', '202'], ['101', '202']),
-    ('ACC_STARTUP_READY_WINDOWS=\n', 0, 202, 2, [], ['101', '202']),
-    ('ACC_STARTUP_READY_WINDOWS=202 invalid\n', 0, 0, 2, [], ['101']),
-    ('', 1, 202, 1, ['101'], ['101']),
-    ('', None, 202, 1, [], ['101', '202']),
+@pytest.mark.parametrize('second_output,second_status,opened,grid', [
+    ('ACC_STARTUP_READY_WINDOWS=202\n', 0, 2, ['101', '202']),
+    ('ACC_STARTUP_READY_WINDOWS=\n', 0, 2, []),
+    ('ACC_STARTUP_READY_WINDOWS=202 invalid\n', 0, 2, []),
+    ('', 1, 1, ['101']),
+    ('', None, 1, []),
 ])
-def test_startup_minimizes_windows_after_optional_grid(monkeypatch, second_output, second_status, fallback, opened, grid, hidden):
-    """Minimize each restored window even when placement or the grid is unavailable.
+def test_startup_preserves_acc_visibility(monkeypatch, second_output, second_status, opened, grid):
+    """Leave visibility to ACC even when placement or tiling fails.
 
     Parameters: monkeypatch - isolated desktop commands; second_output - second attach stdout;
-        second_status - second attach exit status or None on timeout; fallback - exact tmux XID or zero;
-        opened - successful attach count; grid - expected grid targets; hidden - expected minimize targets.
+        second_status - exit status or None on timeout; opened - successful attaches; grid - grid targets.
     Returns: None.
     """
-    print(f'monkeypatch={monkeypatch} second_output={second_output!r} second_status={second_status} fallback={fallback} opened={opened} grid={grid} hidden={hidden}')
+    print(f'monkeypatch={monkeypatch} second_output={second_output!r} second_status={second_status} opened={opened} grid={grid}')
     import src.notes.session_startup as module
 
     calls = Mock()
@@ -233,30 +219,27 @@ def test_startup_minimizes_windows_after_optional_grid(monkeypatch, second_outpu
         return result
 
     calls.tile.return_value = False
-    calls.resolve.return_value = fallback
     monkeypatch.setattr(module.subprocess, 'run', run)
     monkeypatch.setattr('shutil.which', lambda name: name)
     monkeypatch.setattr(module, 'tile_window_groups', calls.tile)
-    monkeypatch.setattr(module, 'resolve_tmux_kitty_platform_window_id', calls.resolve)
+    monkeypatch.setattr(module, 'resolve_tmux_kitty_platform_window_id', Mock(return_value=202), raising=False)
     notes = [note('first'), note('second')]
     rows = [row('first', 'first'), row('second', 'second')]
     assert open_in_progress_sessions_on_startup(
         notes, [], session_rows=rows, has_session=lambda name: False, claim=lambda: True,
     ) == opened
     assert sorted(call.args[0] for call in calls.attach.call_args_list) == ['first', 'second']
-    assert [call.args[0] for call in calls.minimize.call_args_list] == hidden
+    calls.minimize.assert_not_called()
     if grid:
         calls.tile.assert_called_once_with(grid)
         assert [call[0] for call in calls.mock_calls][:3] == ['attach', 'attach', 'tile']
-        calls.resolve.assert_not_called()
     else:
         calls.tile.assert_not_called()
-        calls.resolve.assert_called_once_with('acc-second')
     print(None)
 
 
 def test_startup_launches_all_dummy_windows_before_waiting_for_placement(monkeypatch, tmp_path):
-    """Run dummy ACC children and verify overlapping placement, grid, and minimization.
+    """Run dummy ACC children and verify overlapping placement and the final grid.
 
     Parameters: monkeypatch - isolation for the child environment and desktop grid;
         tmp_path - dummy executable and per-window startup/placement markers.
@@ -306,9 +289,7 @@ esac
     monkeypatch.setenv('ACC_DUMMY_WINDOWS', str(tmp_path))
     monkeypatch.setenv('PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID', 'invalid-parent')
     tile = Mock(return_value=True)
-    minimize = Mock()
     monkeypatch.setattr(module, 'tile_window_groups', tile)
-    monkeypatch.setattr(module, 'minimize_startup_windows', minimize, raising=False)
 
     notes = [note(sid) for sid in ('slow', 'fast', 'detached', 'rejected', 'already-open')]
     notes.append(note('benched', benched=True))
@@ -333,5 +314,4 @@ esac
         'detached', 'fast', 'rejected', 'slow',
     ]
     tile.assert_called_once_with(['101', '202', '303'])
-    minimize.assert_called_once_with(['101', '202', '303'])
     print(None)
