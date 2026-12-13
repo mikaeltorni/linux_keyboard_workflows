@@ -1070,15 +1070,17 @@ display label while its linked path is updated, so tagged notes remain attached.
 The **Background jobs** gear is in the desktop taskbar and appears while work
 is queued or running. Click it for the stage and percent of each background job,
 including features export, project system prompts, repo pushes and scans, and
-brain-dump tagging. A queued repo push that waits on a reviewed delivery names
-the owning console by its permanent CLI window id — the same white digits ACC
-paints at the terminal's top-left corner (`cli_window_ids.json` `display_id`,
-e.g. `Waiting on 390 (CX1)`) — falling back to the tmux name when no window id
-is published. Owners are resolved from the live session's edited worktrees, the
-status-bar worktree map, live tmux titles, persisted note titles, and saved
-workflow plans, against the full CLI id ledger (`cli_window_id_ledger.sqlite3`),
-so every waiting-on entry shows a window id even after its window closed; only
-a blocker with no recorded owner keeps its commit prefix. The indicator shows
+brain-dump tagging. Queued review pushes show the permanent CLI window
+numbers from the top-left corner of ACC terminals. For example, in
+`Git push: project · 1000  #1 in queue — Waiting on 999 (CX3)`, session
+`1000` owns the queued work and session `999` owns a blocking review.
+Each list shows a session once, even when it owns several commits.
+The panel uses live worktree assignments and saved workflow and note
+information with ACC’s window ID ledger. If no number can be resolved,
+the repository name stays visible and an unidentified blocker appears as
+`Waiting for review`. Git revisions remain internal to the review queue.
+
+The indicator shows
 results for five seconds after all jobs
 finish. With the taskbar configured at the bottom, job status sits below the
 agent terminal. The taskbar needs an AppIndicator host, such as Ubuntu
