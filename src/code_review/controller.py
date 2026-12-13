@@ -2625,7 +2625,12 @@ class CodeReviewController:
         print(None)
 
     def _request_unpushed_push(self) -> None:
-        """Close a push review and queue only its selected candidate."""
+        """Close a push review and queue only its selected candidate.
+
+        Parameters: self - review controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         self._notify_unpushed_reviewed()
         candidate = self._push_candidate
         callback = self._push_on_project
@@ -2641,6 +2646,7 @@ class CodeReviewController:
                 project=candidate.project_name,
                 path=candidate.repo_path,
             )
+        print(None)
 
     def _push_review_ready(self) -> bool:
         """Return whether the visible committed diff has been fully reviewed."""
