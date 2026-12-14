@@ -44,6 +44,7 @@ See the [MT Stack linked projects](https://github.com/mikaeltorni/mt_stack#linke
 
 ## Requirements
 
+- **Tested on:** Ubuntu 24.04.5 LTS (x86_64) with GNOME Shell 46 on X11.
 - Linux (uses `/dev/input/event*`)
 - Python 3.13+
 - Clipboard helpers: one of `wl-clipboard`, `xclip`, or `xsel` for clipboard-powered hotkeys (PyGObject/GTK or Tk are used as fallbacks when available).
