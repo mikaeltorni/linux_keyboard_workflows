@@ -886,3 +886,29 @@ def test_queued_release_import(deliveries, kind):
         assert record_default_review(patch)
     assert advance_review_push_queue(str(primary)) == tip
     print(None)
+
+
+def test_push_review_skips_untracked_scratch(deliveries):
+    """Open a committed patch without importing scratch artifacts into Git.
+    Parameters: deliveries - local repository and merged worktrees.
+    Returns: None.
+    """
+    print(f"{deliveries=}")
+    import subprocess
+    from tests.test_code_review_controller import _controller
+
+    later = deliveries[3]
+    candidate, = build_session_review_candidates((later,), exact_checkout=True)
+    scratch = later / "tmp" / "build"
+    scratch.mkdir(parents=True)
+    artifact = scratch / "payload"
+    artifact.write_text("untracked build output")
+    blob = _git(later, "hash-object", str(artifact))
+    review = _controller(later)[0]
+    review.repository = GitReviewRepository()
+    review.open_for_unpushed_project(candidate, on_reviewed=lambda _: None,
+                                     on_push=lambda _: None, on_close=lambda: None)
+    assert [file.path for file in review.workspace.files] == ["later.txt"]
+    assert subprocess.run(["git", "cat-file", "-e", blob], cwd=later).returncode != 0
+    assert _git(later, "status", "--short") == "?? tmp/"
+    print(None)

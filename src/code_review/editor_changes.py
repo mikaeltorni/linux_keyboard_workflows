@@ -48,7 +48,7 @@ def git(root: Path, *args: str, index=None, data=None) -> bytes:
 
 
 def capture(root: Path) -> Snapshot:
-    """Freeze tracked and nonignored untracked content without staging user files.
+    """Freeze tracked changes and nonignored additions outside root tmp/ without staging user files.
     Parameters: root - checkout.
     Returns: branch, parent and resulting worktree tree.
     """
@@ -58,7 +58,14 @@ def capture(root: Path) -> Snapshot:
     with TemporaryDirectory() as directory:
         index = Path(directory) / "index"
         git(root, "read-tree", head, index=index)
-        git(root, "add", "-A", index=index)
+        # Keep HEAD paths even under tmp/. Prune scratch before hashing new
+        # files, including large build trees in linked task checkouts.
+        git(root, "add", "-u", index=index)
+        additions = git(root, "ls-files", "-z", "--others", "--exclude-standard",
+                        "--exclude=/tmp/", index=index)
+        if additions:
+            git(root, "add", "--pathspec-from-file=-", "--pathspec-file-nul",
+                data=additions, index=index)
         tree = git(root, "write-tree", index=index).decode().strip()
     result = Snapshot(root, branch, head, tree)
     print(result)
