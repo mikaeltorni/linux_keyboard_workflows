@@ -414,7 +414,7 @@ def test_probe_review_target_caches_primary_height_without_vertical(tmp_path, mo
     """
     print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
     monkeypatch.delenv(REVIEW_MONITOR_ENV, raising=False)
-    target = ReviewTarget((0, 0, 3840, 2160), None, "auto", "primary")
+    target = ReviewTarget((0, 0, 3840, 2160), None, "primary", "primary")
     monkeypatch.setattr(controller_module, "probe_review_target", lambda **kwargs: target)
     controller, *_ = _controller(tmp_path)
     controller._probe_review_target()
@@ -432,7 +432,7 @@ def test_probe_review_target_uses_vertical_monitor_height(tmp_path, monkeypatch)
     Returns: None.
     """
     print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
-    target = ReviewTarget((3840, 120, 1080, 1920), (4380, 1080), "auto", "vertical")
+    target = ReviewTarget((3840, 120, 1080, 1920), (4380, 1080), "vertical", "vertical")
     monkeypatch.setattr(controller_module, "probe_review_target", lambda **kwargs: target)
     controller, *_ = _controller(tmp_path)
     controller._probe_review_target()
@@ -449,7 +449,7 @@ def test_present_anchors_review_overlay_on_vertical_monitor(tmp_path, monkeypatc
     Returns: None.
     """
     print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
-    target = ReviewTarget((3840, 120, 1080, 1920), (4380, 1080), "auto", "vertical")
+    target = ReviewTarget((3840, 120, 1080, 1920), (4380, 1080), "vertical", "vertical")
     monkeypatch.setattr(controller_module, "probe_review_target", lambda **kwargs: target)
     controller, overlay, *_ = _controller(tmp_path)
     controller.open()
@@ -487,7 +487,7 @@ def test_present_stays_on_primary_when_probe_failed(tmp_path, monkeypatch):
     """
     print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
     monkeypatch.delenv(REVIEW_MONITOR_ENV, raising=False)
-    target = ReviewTarget(None, None, "auto", "probe-failed")
+    target = ReviewTarget(None, None, "primary", "probe-failed")
     monkeypatch.setattr(controller_module, "probe_review_target", lambda **kwargs: target)
     controller, overlay, *_ = _controller(tmp_path)
     controller.open()
@@ -2549,41 +2549,41 @@ def test_review_pages_use_inset_height(tmp_path, height, capacity):
     print(None)
 
 
-def test_open_for_title_anchors_to_focused_window_not_vertical_monitor(tmp_path, monkeypatch):
-    """F4 on a focused console stays on that window's monitor, not the vertical one.
+def test_open_for_title_defaults_to_primary_monitor(tmp_path, monkeypatch):
+    """F4 review stays on the primary monitor unless vertical mode is enabled.
 
     Parameters: tmp_path - isolated fixture directory; monkeypatch - pytest
-        fixture stubbing the review-monitor probe with a vertical target.
+        fixture clearing the env var and stubbing the probe with a primary target.
     Returns: None.
     """
     print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
-    target = ReviewTarget((3840, 120, 1080, 1920), (4380, 1080), "auto", "vertical")
+    monkeypatch.delenv(REVIEW_MONITOR_ENV, raising=False)
+    target = ReviewTarget((0, 0, 3840, 2160), None, "primary", "primary")
     monkeypatch.setattr(controller_module, "probe_review_target", lambda **kwargs: target)
     controller, overlay, *_ = _controller(tmp_path)
-    controller.focused_window_center_provider = lambda: (400, 300)
 
     decision = controller.open_for_title("first - Demo - no worktree")
 
     assert decision == (False, None, None)
-    assert ("center_at", 400, 300) in overlay.calls
-    assert ("center_at", 4380, 1080) not in overlay.calls
+    assert not any(call[0] == "center_at" for call in overlay.calls)
+    assert any(call[0] == "show" for call in overlay.calls)
     print(overlay.calls)
 
 
-def test_open_for_title_without_window_probe_keeps_primary(tmp_path, monkeypatch):
-    """F4 with an unknown focused-window geometry falls back to the primary monitor.
+def test_open_for_title_uses_vertical_monitor_only_in_vertical_mode(tmp_path, monkeypatch):
+    """With vertical mode enabled, F4 review anchors to the vertical monitor.
 
     Parameters: tmp_path - isolated fixture directory; monkeypatch - pytest
-        fixture stubbing the review-monitor probe with a vertical target.
+        fixture setting the env var and stubbing the probe with a vertical target.
     Returns: None.
     """
     print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
-    target = ReviewTarget((3840, 120, 1080, 1920), (4380, 1080), "auto", "vertical")
+    monkeypatch.setenv(REVIEW_MONITOR_ENV, "vertical")
+    target = ReviewTarget((3840, 120, 1080, 1920), (4380, 1080), "vertical", "vertical")
     monkeypatch.setattr(controller_module, "probe_review_target", lambda **kwargs: target)
     controller, overlay, *_ = _controller(tmp_path)
 
     controller.open_for_title("first - Demo - no worktree")
 
-    assert not any(call[0] == "center_at" for call in overlay.calls)
-    assert any(call[0] == "show" for call in overlay.calls)
+    assert ("center_at", 4380, 1080) in overlay.calls
     print(overlay.calls)

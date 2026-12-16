@@ -1,19 +1,16 @@
 """Tests for review-overlay monitor selection.
 
-The code-review overlay defaults to a detected vertical (portrait) monitor so a
-tall diff shows more lines, and ``PHRASE_AUTOMATION_REVIEW_MONITOR`` can force
-``vertical`` or ``primary``; without a vertical monitor (or in ``primary``
-mode) the review stays on the configured primary monitor.
+The code-review overlay stays on the configured primary monitor by default;
+``PHRASE_AUTOMATION_REVIEW_MONITOR=vertical`` opts into opening it on a
+detected vertical (portrait) monitor so a tall diff shows more lines, with
+the primary monitor as the fallback.
 """
 
 import subprocess
 from types import SimpleNamespace
 
-import pytest
-
 from src.code_review import review_monitor
 from src.code_review.review_monitor import (
-    REVIEW_MONITOR_AUTO,
     REVIEW_MONITOR_ENV,
     REVIEW_MONITOR_PRIMARY,
     REVIEW_MONITOR_VERTICAL,
@@ -66,8 +63,8 @@ def _fake_run(stdout="", error=None, calls=None):
     return run
 
 
-def test_parse_mode_defaults_to_auto_when_unset(monkeypatch):
-    """Unset env var selects the auto default.
+def test_parse_mode_defaults_to_primary_when_unset(monkeypatch):
+    """Unset env var keeps the review on the primary monitor (the safe default).
 
     Parameters: monkeypatch - pytest fixture clearing the variable.
     Returns: None.
@@ -75,7 +72,7 @@ def test_parse_mode_defaults_to_auto_when_unset(monkeypatch):
     print(f"monkeypatch={monkeypatch}")
     monkeypatch.delenv(REVIEW_MONITOR_ENV, raising=False)
     mode = parse_review_monitor_mode()
-    assert mode == REVIEW_MONITOR_AUTO
+    assert mode == REVIEW_MONITOR_PRIMARY
     print(mode)
 
 
@@ -89,23 +86,23 @@ def test_parse_mode_accepts_known_values_case_insensitively(monkeypatch):
     for raw, expected in [
         ("primary", REVIEW_MONITOR_PRIMARY),
         (" Vertical ", REVIEW_MONITOR_VERTICAL),
-        ("AUTO", REVIEW_MONITOR_AUTO),
     ]:
         monkeypatch.setenv(REVIEW_MONITOR_ENV, raw)
         assert parse_review_monitor_mode() == expected
     print("ok")
 
 
-def test_parse_mode_falls_back_to_auto_on_unknown_value(monkeypatch):
-    """An unrecognized value falls back to auto instead of breaking review.
+def test_parse_mode_falls_back_to_primary_on_unknown_value(monkeypatch):
+    """An unrecognized value (including the retired 'auto') keeps primary.
 
     Parameters: monkeypatch - pytest fixture setting the variable.
     Returns: None.
     """
     print(f"monkeypatch={monkeypatch}")
-    monkeypatch.setenv(REVIEW_MONITOR_ENV, "sideways")
-    assert parse_review_monitor_mode() == REVIEW_MONITOR_AUTO
-    print(REVIEW_MONITOR_AUTO)
+    for raw in ("sideways", "auto"):
+        monkeypatch.setenv(REVIEW_MONITOR_ENV, raw)
+        assert parse_review_monitor_mode() == REVIEW_MONITOR_PRIMARY
+    print(REVIEW_MONITOR_PRIMARY)
 
 
 def test_cached_connected_outputs_lists_active_outputs(monkeypatch):
@@ -163,8 +160,8 @@ def test_review_target_center_is_the_geometry_middle():
     print(center)
 
 
-def test_probe_uses_vertical_monitor_by_default(monkeypatch):
-    """Auto mode with a vertical monitor anchors the review there.
+def test_probe_default_stays_on_primary_even_with_vertical_present(monkeypatch):
+    """Default mode keeps the primary monitor; no anchor is armed.
 
     Parameters: monkeypatch - fixture clearing env and stubbing subprocess.
     Returns: None.
@@ -174,7 +171,23 @@ def test_probe_uses_vertical_monitor_by_default(monkeypatch):
     calls = []
     target = probe_review_target(run=_fake_run(VERTICAL_PRESENT, calls=calls))
     assert calls == [["xrandr", "--current", "--query"]]
-    assert target.mode == REVIEW_MONITOR_AUTO
+    assert target.mode == REVIEW_MONITOR_PRIMARY
+    assert target.source == "primary"
+    assert target.geometry == (0, 0, 3840, 2160)
+    assert target.anchor_center is None
+    print(target)
+
+
+def test_probe_vertical_mode_uses_vertical_monitor(monkeypatch):
+    """vertical mode anchors the review at the vertical monitor centre.
+
+    Parameters: monkeypatch - fixture setting env and stubbing subprocess.
+    Returns: None.
+    """
+    print(f"monkeypatch={monkeypatch}")
+    monkeypatch.setenv(REVIEW_MONITOR_ENV, "vertical")
+    target = probe_review_target(run=_fake_run(VERTICAL_PRESENT))
+    assert target.mode == REVIEW_MONITOR_VERTICAL
     assert target.source == "vertical"
     assert target.geometry == (3840, 120, 1080, 1920)
     assert target.anchor_center == (4380, 1080)
@@ -213,21 +226,6 @@ def test_probe_vertical_mode_falls_back_to_primary_without_vertical(monkeypatch)
     print(target)
 
 
-def test_probe_auto_without_vertical_uses_primary(monkeypatch):
-    """Auto mode without a vertical monitor stays on the primary output.
-
-    Parameters: monkeypatch - fixture clearing env and stubbing subprocess.
-    Returns: None.
-    """
-    print(f"monkeypatch={monkeypatch}")
-    monkeypatch.delenv(REVIEW_MONITOR_ENV, raising=False)
-    target = probe_review_target(run=_fake_run(LANDSCAPE_ONLY))
-    assert target.source == "primary"
-    assert target.geometry == (0, 0, 3840, 2160)
-    assert target.anchor_center is None
-    print(target)
-
-
 def test_probe_failure_keeps_primary_fallback(monkeypatch):
     """A failed probe yields no geometry and no anchor (helper primary path).
 
@@ -240,7 +238,7 @@ def test_probe_failure_keeps_primary_fallback(monkeypatch):
     assert target.geometry is None
     assert target.anchor_center is None
     assert target.source == "probe-failed"
-    assert target.mode == REVIEW_MONITOR_AUTO
+    assert target.mode == REVIEW_MONITOR_PRIMARY
     print(target)
 
 

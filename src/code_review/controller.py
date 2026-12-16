@@ -419,11 +419,6 @@ class CodeReviewController:
         # anchor). Refreshed off-thread at init and on every review open so a
         # plugged/unplugged vertical monitor is picked up without blocking input.
         self._review_target: ReviewTarget | None = None
-        # Window-scoped opens (F4 / §-actions on a focused console) anchor to that
-        # window's monitor instead of the vertical review monitor, so the overlay
-        # appears where the user is looking. Reset on every queued open.
-        self._window_scoped_open = False
-        self._window_anchor_center: tuple[int, int] | None = None
         threading.Thread(
             target=self._probe_review_target,
             name="phrase-automation-review-monitor-probe",
@@ -488,8 +483,6 @@ class CodeReviewController:
             self.loading = True
             self._push_review = False
             self._completion_on_close = on_close
-            self._window_scoped_open = False
-            self._window_anchor_center = None
             start_worker = not self._open_worker_running
             self._open_worker_running = True
             if self.review_sessions_ready is not None and not self.review_sessions_ready.is_set():
@@ -812,12 +805,6 @@ class CodeReviewController:
         print(f"self={object.__repr__(self)} title={title} tmux_name={tmux_name}")
         all_sessions = list(self.session_provider())
         compact = " ".join(title.split())
-        # Window-scoped open: anchor the overlay to the focused window's monitor
-        # (never the vertical review monitor) so F4 appears where the user looks.
-        # Taskbar-hover targets have no focused window; they keep the primary.
-        window_center = None if tmux_name else self._read_focused_window_center()
-        self._window_scoped_open = True
-        self._window_anchor_center = window_center
         empty_message = (
             "No live agent session matches the focused kitty window\n"
             f"“{compact[:80]}”."
@@ -866,7 +853,7 @@ class CodeReviewController:
                 sessions=sessions if sessions else vibe_sessions,
                 title=compact,
                 note_ids=title_note_ids,
-                center=window_center,
+                center=None if tmux_name else self._read_focused_window_center(),
                 vibe_names=vibe_names,
             )
         else:
@@ -970,11 +957,6 @@ class CodeReviewController:
         Returns: an operation that opens review or the ordinary confirmation.
         """
         print(f"self={object.__repr__(self)} sessions={sessions} title={title} note_ids={note_ids} action={action} tmux_name={tmux_name}")
-        # Window-scoped open: anchor to the focused window's monitor (see
-        # _prepare_title_review); taskbar-hover targets keep the primary.
-        window_center = None if tmux_name else self._read_focused_window_center()
-        self._window_scoped_open = True
-        self._window_anchor_center = window_center
         if any(session.review_worktrees is not None or _session_requires_stack_review(session)
                        for session in sessions):
             result = partial(
@@ -986,7 +968,7 @@ class CodeReviewController:
             result = partial(
                 self._vibe_confirm_matched_sessions, sessions=sessions, title=title,
                 note_ids=note_ids, action=action,
-                center=window_center,
+                center=None if tmux_name else self._read_focused_window_center(),
             )
         print(result)
         return result
@@ -3995,12 +3977,10 @@ class CodeReviewController:
             after - callback invoked after the overlay is hidden.
         Returns: None.
 
-        Normal (non-vibe) review centres on the resolved review monitor: the
-        detected vertical monitor when ``PHRASE_AUTOMATION_REVIEW_MONITOR``
-        allows it, otherwise no anchor is armed and the overlay helper keeps
-        its configured-primary-monitor placement. Window-scoped opens (F4 on a
-        focused console) instead anchor to that window's monitor so the overlay
-        appears where the user is looking.
+        Normal (non-vibe) review centres on the resolved review monitor when
+        ``PHRASE_AUTOMATION_REVIEW_MONITOR=vertical`` selects a detected
+        vertical monitor; otherwise no anchor is armed and the overlay helper
+        keeps its configured-primary-monitor placement.
         """
         print(f"self={object.__repr__(self)} visible={visible} reopen={reopen} vibe_confirm={vibe_confirm} after={after}")
         self._presentation_generation += 1
@@ -4008,14 +3988,10 @@ class CodeReviewController:
         use_vibe = bool(vibe_confirm or self._vibe_confirm_ui)
         if use_vibe:
             center = self._vibe_confirm_center
-        elif self._window_scoped_open:
-            # F4 / window-scoped actions stay on the focused window's monitor
-            # (None keeps the helper's primary placement, e.g. taskbar hover).
-            center = self._window_anchor_center
         else:
-            # Global review anchors to the resolved review monitor: the
-            # detected vertical monitor by default, or none (helper stays on
-            # the primary monitor) when the mode/fallback selects primary.
+            # Review anchors to the resolved review monitor only when the
+            # vertical monitor is explicitly enabled; otherwise no anchor is
+            # armed and the helper keeps its primary-monitor placement.
             target = self._review_target
             center = target.anchor_center if target is not None else None
         color = (

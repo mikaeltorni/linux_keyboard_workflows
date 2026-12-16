@@ -157,9 +157,9 @@ login-started processes recover Mutter's current user-owned Xauthority file
 from `XDG_RUNTIME_DIR`. The runner exports the same recovered cookie before the
 main process starts, keeping `xrandr`-derived notes sizing available after a
 reboot. The overlay is always centred on the configured primary monitor rather
-than monitor enumeration order — except the code-review overlay, which opens
-on a detected vertical monitor by default (see
-[Worktree Code Review](#worktree-code-review--right)). When no display or
+than monitor enumeration order — except the code-review overlay, which can
+open on a detected vertical monitor when `PHRASE_AUTOMATION_REVIEW_MONITOR=vertical`
+(see [Worktree Code Review](#worktree-code-review--right)). When no display or
 PyGObject interpreter is present the pipeline transparently uses a no-op
 overlay, so nothing breaks headlessly.
 
@@ -435,14 +435,13 @@ Git scanning, editor launches, OpenRouter,
 staging, and committing all run on background workers; none can block the single
 grabbed-input event loop.
 
-The review overlay opens on a detected **vertical (portrait) monitor** by
-default, so a tall diff shows more lines at once; when no vertical monitor is
-connected it stays on the configured primary monitor, and the diff row budget
-follows the selected monitor's height. `PHRASE_AUTOMATION_REVIEW_MONITOR` changes
-this: `auto` (default) is the behavior above, `vertical` forces the vertical
-monitor when one is connected (primary fallback), and `primary` always keeps
-the review on the primary monitor. During installation, answer the installer
-prompt or run `PHRASE_AUTOMATION_REVIEW_MONITOR=primary bash install.sh`;
+The review overlay stays on the configured primary monitor by default. Set
+`PHRASE_AUTOMATION_REVIEW_MONITOR=vertical` to open it on a detected **vertical
+(portrait) monitor** instead, so a tall diff shows more lines at once (the
+primary monitor remains the fallback when no vertical monitor is connected, and
+the diff row budget follows the selected monitor's height); `primary` (the
+default) always keeps the review on the primary monitor. During installation,
+answer the installer prompt or run `PHRASE_AUTOMATION_REVIEW_MONITOR=vertical bash install.sh`;
 afterwards, add or edit the variable in `~/.config/phrase-automation/env` (loaded
 through the `phrase-automation-tmux` user service's `EnvironmentFile` line) and
 apply it with `systemctl --user daemon-reload && systemctl --user restart
