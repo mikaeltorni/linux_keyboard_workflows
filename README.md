@@ -450,6 +450,10 @@ added lines, red removed lines, dim context, cyan hunk headers, and unchanged
 lines around each edit. Staged, unstaged, deleted, renamed, binary, and
 untracked-file changes are included.
 
+The editor snapshot skips new files under the checkout’s root `tmp/` directory
+so build artifacts do not delay review. Files already in HEAD remain covered.
+Keep new source files outside that scratch directory.
+
 Both review modes leave at least 10% of the monitor width free on each side
 and 10% of its height above and below. Oversized reviews scale down to fit.
 
