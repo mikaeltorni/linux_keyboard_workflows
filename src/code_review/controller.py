@@ -41,6 +41,7 @@ from ..overlay.notes_display import (
 from . import editor_changes
 from .progress import Totals, progress_row
 from .session_review import SessionReview
+from .worktree_sidebar import worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
 from .models import (
@@ -464,7 +465,7 @@ class CodeReviewController:
         """
         print(f"self={object.__repr__(self)}")
         rows = visible_diff_rows_for_height(self._screen_height_px)
-        if self.workspace is None:
+        if self.workspace is None or self._push_review or self._multiple_cli_worktrees():
             print(rows)
             return rows
         indicator_rows = len(self._review_worktree_indicator())
@@ -2168,27 +2169,32 @@ class CodeReviewController:
                 self._load_push_candidate(*plan.select(offset), reopen=False)
             print(None)
             return
-        if self.workspace is None or len(self.workspace.worktrees) < 2:
+        scoped = self._multiple_cli_worktrees()
+        if scoped:
+            session = self.sessions[self.session_index]
+            paths = session.review_worktrees
+            self.worktree_index = (paths.index(session.project_path) + offset) % len(paths)
+            target = paths[self.worktree_index]
+            self.sessions[self.session_index] = replace(session, project_path=target)
+        elif self.workspace and len(self.workspace.worktrees) > 1:
+            worktrees = self.workspace.worktrees
+            self.worktree_index = (self.worktree_index + offset) % len(worktrees)
+            target = worktrees[self.worktree_index].path
+        else:
             print(None)
             return
-        worktrees = self.workspace.worktrees
-        self.worktree_index = (self.worktree_index + offset) % len(worktrees)
-        target = worktrees[self.worktree_index]
         self.confirm_accept = False
-        if self._multiple_cli_worktrees():
-            session = self.sessions[self.session_index]
-            self.sessions[self.session_index] = replace(session, project_path=str(target.path))
+        self.workspace = None
         self.reviewed_files.clear()
         self.visited_pages.clear()
         self._review_notice = ""
         self.loading = True
         self.message = "Loading linked worktree diff…"
         self._present()
-        if self._required_close and self._multiple_cli_worktrees():
-            self.workspace = None
+        if self._required_close and scoped:
             self._queue_initial_load()
         else:
-            self._queue_load(target.path)
+            self._queue_load(target)
         print(None)
 
     def _advance_or_accept(self) -> None:
@@ -3756,6 +3762,36 @@ class CodeReviewController:
             ranges.append(str(start) if start == previous else f"{start}-{previous}")
         return f"seen {','.join(ranges) or 'none'}"
 
+    def _cli_sidebar(self) -> list[str]:
+        """Get the selected CLI's right-column cells, reserving room for the file map.
+        Parameters: self - review controller.
+        Returns: marked rows for a multi-worktree review.
+        """
+        print(f"self={object.__repr__(self)}")
+        rows = []
+        if self._multiple_cli_worktrees():
+            if self._push_review:
+                paths = tuple(Path(item.candidate.repo_path) for item in self._session_plan.patches)
+                selected = self._session_plan.index
+            else:
+                session = self.sessions[self.session_index]
+                paths = tuple(map(Path, session.review_worktrees))
+                selected = session.review_worktrees.index(session.project_path)
+            height = max(5, self._visible_diff_rows() // 2)
+            rows = worktree_rows(paths, selected, REVIEW_MAP_COLUMN_CHARS, height)
+        print(rows)
+        return rows
+
+    def _standalone_sidebar(self) -> list[str]:
+        """Keep the selector visible when a checkout has no diff rows.
+        Parameters: self - review controller.
+        Returns: right-aligned rows alongside a blank diff column.
+        """
+        print(f"self={object.__repr__(self)}")
+        result = [f"{' ' * REVIEW_DIFF_COLUMN_CHARS} │ {cell}" for cell in self._cli_sidebar()]
+        print(result)
+        return result
+
     def _review_map_lines(self) -> list[str]:
         """Build independently colored file/page coverage cells for this page.
 
@@ -3765,7 +3801,8 @@ class CodeReviewController:
         print(f"self={object.__repr__(self)}")
         assert self.workspace is not None
         files = self.workspace.files
-        page_size = self._visible_diff_rows()
+        sidebar = self._cli_sidebar()
+        page_size = max(1, self._visible_diff_rows() - len(sidebar))
         done = sum(file.path in self.reviewed_files for file in files)
         lines = [format_review_map_text(
             f"REVIEW MAP   ✓ {done}/{len(files)} reviewed    ● seen  ○ unseen"
@@ -3798,7 +3835,7 @@ class CodeReviewController:
             lines.append(format_review_map_text(row, reviewed=file.path in self.reviewed_files))
         if end < len(files):
             lines.append(format_review_map_text(f"↓ {len(files) - end} files"))
-        result = lines[:page_size]
+        result = sidebar + lines[:page_size]
         print(result)
         return result
 
@@ -3932,28 +3969,28 @@ class CodeReviewController:
         if (self.preparing_open and self.loading and self.review_sessions_ready is not None
                 and not self.review_sessions_ready.is_set()):
             result = "Waiting for live sessions… · Esc = cancel"
-            print(result)
+            print(f"review_chars={len(result)}")
             return result
         if self._edits:
             result = self._render_edits()
-            print(result)
+            print(f"review_chars={len(result)}")
             return result
         if self._push_review:
             result = self._render_unpushed_review()
-            print(result)
+            print(f"review_chars={len(result)}")
             return result
         # F4 vibe confirm is a single green card for the focused console only.
         if self._vibe_confirm_ui:
             body = (self.message or "").strip()
             if body:
-                print(body)
+                print(f"message_chars={len(body)}")
                 return body
             result = "Completion result unavailable."
-            print(result)
+            print(f"review_chars={len(result)}")
             return result
         if not self.sessions:
             result = f"🔎 worktree review\n{self.message}\nEsc-close"
-            print(result)
+            print(f"review_chars={len(result)}")
             return result
         session = self.sessions[self.session_index]
         lines = [
@@ -3967,23 +4004,26 @@ class CodeReviewController:
         if self.message and not (self.workspace and self.workspace.viewing_published):
             lines.extend(self.message.splitlines())
         if self.loading or self.workspace is None:
+            lines.extend(self._standalone_sidebar())
             if self._required_close and self.pending_completion is None:
                 lines.append("Ctrl+Enter skip review · Esc-close")
             else:
                 lines.append("Alt+↑/↓ sessions · Esc-close")
             result = "\n".join(lines)
-            print(result)
+            print(f"review_chars={len(result)}")
             return result
-        lines.extend(self._review_worktree_indicator())
+        if not self._multiple_cli_worktrees():
+            lines.extend(self._review_worktree_indicator())
         lines.append(f"{self._worktree_branch()} · {self._worktree_path()}")
         if self.workspace.viewing_published:
             lines.append("Published task diff (read-only)")
             lines.extend(self._render_page_with_map())
             lines.append("↑/↓ or wheel scroll · PgUp/PgDn pages · Alt+←/→ files · H / Esc = back")
             result = "\n".join(lines)
-            print(result)
+            print(f"review_chars={len(result)}")
             return result
         if not self.workspace.files:
+            lines.extend(self._standalone_sidebar())
             if not self.pending_completion:
                 lines.extend(["Working tree is clean.", "Alt+↑/↓ sessions · Ctrl+Alt+↑/↓ worktrees · Esc-close"])
             if self.workspace.reviewed_head:
@@ -4000,7 +4040,7 @@ class CodeReviewController:
                     "Enter confirms moving it to Done"
                 )
             result = "\n".join(lines)
-            print(result)
+            print(f"review_chars={len(result)}")
             return result
         lines.append(REVIEW_HUNK_ROW_MARKER + progress_row(
             iter(self.workspace.files), self.reviewed_files, REVIEW_DIFF_COLUMN_CHARS,
@@ -4030,7 +4070,7 @@ class CodeReviewController:
             if self._completion_review and (session.note_id or self._required_close):
                 lines.append("Ctrl+Enter skip review and finish task")
         result = "\n".join(lines)
-        print(result)
+        print(f"review_chars={len(result)}")
         return result
 
     def _select_push_candidate(self, candidate: UnpushedPushCandidate) -> None:
@@ -4069,7 +4109,7 @@ class CodeReviewController:
         candidate = self._push_candidate
         if candidate is None:
             result = "🔎 push review\nNo project selected.\nEsc-close"
-            print(result)
+            print(f"review_chars={len(result)}")
             return result
         branch = candidate.branch_name or "HEAD"
         title = "CLI review" if self._multiple_cli_worktrees() else "Single review"
@@ -4087,6 +4127,7 @@ class CodeReviewController:
         if self.message:
             lines.extend(self.message.splitlines())
         if self.loading or self.workspace is None:
+            lines.extend(self._standalone_sidebar())
             lines.append("Esc-close")
         else:
             lines.append("")
@@ -4097,6 +4138,7 @@ class CodeReviewController:
             ready = not self.workspace.files or self.confirm_accept
             if not self.workspace.files:
                 lines.append("No code changes found in the reviewed commits.")
+                lines.extend(self._standalone_sidebar())
             else:
                 lines.extend(self._render_page_with_map())
                 lines.extend(("", EDITOR_BUTTON))
@@ -4118,7 +4160,7 @@ class CodeReviewController:
                     + ("Esc end review" if self._batch_position else "← menu · Esc close"),
                 ])
         result = "\n".join(lines)
-        print(result)
+        print(f"review_chars={len(result)}")
         return result
 
     def _present(
