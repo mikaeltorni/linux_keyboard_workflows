@@ -450,6 +450,9 @@ added lines, red removed lines, dim context, cyan hunk headers, and unchanged
 lines around each edit. Staged, unstaged, deleted, renamed, binary, and
 untracked-file changes are included.
 
+Both review modes leave at least 10% of the monitor width free on each side
+and 10% of its height above and below. Oversized reviews scale down to fit.
+
 In **F3** single review and **right-click** queue review, the header shows
 the branch and push destination. **Tab** cycles through the available commit
 subjects one line at a time without moving the diff.
