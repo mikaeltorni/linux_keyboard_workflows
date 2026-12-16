@@ -621,6 +621,17 @@ repository and works upward. Within each repository the oldest blocking
 delivery comes first. The counter in the overlay counts patches, so it can
 differ from the number of jobs. Requests waiting for a merge stay queued.
 
+The queue skips upstream release imports before loading diffs or counting
+commits. Git must have the exact release commit under
+`refs/remotes/upstream/releases/` (including annotated tags). This covers
+a direct release merge and a task that delivers that merge unchanged from
+the same base. Edits made inside the release merge, including conflict
+resolutions, are part of the import. Commit custom work separately after
+the merge so it appears in review. Changes added by the enclosing merge
+also appear. Without a matching ref or recognized history, review keeps
+the full patch. Publishing a later approved change still includes the
+release in Git history.
+
 Inspect each page, press **Right** to mark each file reviewed, then **P** or
 **Enter** to submit the push. The next patch opens in the same overlay while
 approved pushes run in order in the background. Each patch needs its own
