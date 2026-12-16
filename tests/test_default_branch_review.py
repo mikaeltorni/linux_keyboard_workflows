@@ -1052,3 +1052,46 @@ def test_earlier_delivery_review_selects_earliest_unreviewed_delivery(deliveries
     assert record_default_review(later_cand)
     assert earlier_delivery_review(third_cand) is None
     print(None)
+
+
+def test_clear_failed_review_push_requests_removes_diverged_only_and_keeps_reviews(deliveries, tmp_path):
+    """Clear failed push refs on a diverged repo while refusing non-diverged queues and keeping reviews.
+
+    Parameters: deliveries - isolated origin, default branch and worktrees; tmp_path - scratch dir.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries} tmp_path={tmp_path}")
+    from src.notes.default_review_queue import (
+        advance_review_push_queue,
+        clear_failed_review_push_requests,
+        request_review_push,
+        review_push_job,
+    )
+
+    primary, remote, earlier, _later, _base, _earlier_merge, _later_merge = deliveries
+    candidate, = build_session_review_candidates((earlier,))
+    request_review_push(candidate, publish=False)
+
+    # Non-diverged queued repo must NOT be cleared.
+    assert not clear_failed_review_push_requests(str(primary))
+    assert _git(primary, "for-each-ref", "refs/acc/push/") != ""
+
+    # Diverge remote and refresh tracking ref so the repo becomes failed.
+    side = tmp_path / "diverged-side"
+    _git(tmp_path, "clone", str(remote), str(side))
+    _git(side, "config", "user.name", "Test")
+    _git(side, "config", "user.email", "test@example.com")
+    (side / ".gitignore").write_text("tmp/\n")
+    _git(side, "add", ".gitignore")
+    _git(side, "commit", "-m", "chore: ignore root tmp directory")
+    _git(side, "push", "origin", "HEAD:refs/heads/master")
+    assert advance_review_push_queue(str(primary)) == ""
+    reviews_before = _git(primary, "for-each-ref", "refs/acc/review/")
+    assert reviews_before != ""
+
+    assert clear_failed_review_push_requests(str(primary)) is True
+    assert _git(primary, "for-each-ref", "refs/acc/push/") == ""
+    assert _git(primary, "for-each-ref", "refs/acc/review/") == reviews_before
+    assert review_push_job(str(primary), ()) is None
+    assert clear_failed_review_push_requests(str(primary)) is False
+    print(None)

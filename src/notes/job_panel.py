@@ -125,6 +125,34 @@ class JobPanel(BaseComponent):
         print(result)
         return result
 
+    def failed_review_paths(self) -> tuple[str, ...]:
+        """List owning repository paths whose persistent review-push job is failed.
+
+        Parameters: self - taskbar jobs presenter.
+        Returns: tuple of primary repository paths with ``STATUS_FAILED`` rows.
+        """
+        print(f"self={object.__repr__(self)}")
+        with self._timer_lock:
+            result = tuple(
+                path for path, job in self.review_push_jobs.items()
+                if job.status == STATUS_FAILED
+            )
+        print(result)
+        return result
+
+    def clear_failed_queue_jobs(self) -> int:
+        """Remove failed rows from the transient job queue and repaint when changed.
+
+        Parameters: self - taskbar jobs presenter.
+        Returns: number of failed transient queue rows removed.
+        """
+        print(f"self={object.__repr__(self)}")
+        removed = self.queue.clear_failed()
+        if removed:
+            self.refresh()
+        print(removed)
+        return removed
+
     def sync_review_push(self, primary: str, *, publishing: bool = False, runner=None) -> bool:
         """Refresh one persistent review job from Git on a background worker.
 

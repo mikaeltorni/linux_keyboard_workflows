@@ -19,7 +19,12 @@ from threading import Lock
 from ..code_review.progress import ReviewPlan, review_plan
 from ..agent_monitor.published_status import edited_worktrees, read_published_snapshot, snapshot_is_fresh
 from ..notes.default_branch_review import record_default_review
-from ..notes.default_review_queue import advance_review_push_queue, queued_review_candidates, request_review_push
+from ..notes.default_review_queue import (
+    advance_review_push_queue,
+    clear_failed_review_push_requests,
+    queued_review_candidates,
+    request_review_push,
+)
 from ..notes.job_queue import KIND_REPO_PUSH, KIND_REPO_SCAN, STATUS_FAILED
 from ..notes.project_unpushed import (
     UnpushedPushCandidate,
@@ -45,8 +50,49 @@ class NotesPushMixin:
     """Unpushed-commit push flow mixed into the notes controller."""
 
     _acc_review_scan_pending = False
+    _failed_clear_pending = False
     _publication_lock = Lock()
     _approved_patches: deque[UnpushedPushCandidate] | None = None
+
+    def clear_failed_jobs(self) -> None:
+        """Schedule background cleanup of failed queue jobs and diverged push requests.
+
+        Parameters: self - Notes controller sharing the jobs panel.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        panel = self.job_coordinator.panel if self.job_coordinator else None
+        if panel is not None and not self._failed_clear_pending:
+            self._failed_clear_pending = True
+            paths = panel.failed_review_paths()
+            self._unpushed_push_thread_runner(lambda: self._clear_failed_jobs_worker(paths))
+        print(None)
+
+    def _clear_failed_jobs_worker(self, paths: tuple[str, ...]) -> None:
+        """Delete failed diverged push requests and drop failed transient queue jobs.
+
+        Parameters: self - Notes controller; paths - failed review-push repository paths.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} paths={paths}")
+        try:
+            panel = self.job_coordinator.panel if self.job_coordinator else None
+            cleared = panel.clear_failed_queue_jobs() if panel is not None else 0
+            for path in paths:
+                try:
+                    if clear_failed_review_push_requests(path, runner=self._unpushed_push_runner):
+                        cleared += 1
+                    if panel is not None:
+                        panel.sync_review_push(path, runner=self._unpushed_push_runner)
+                except Exception:
+                    continue
+            if cleared:
+                self._notify_unpushed_push(f"Cleared {cleared} failed job(s).")
+            else:
+                self._notify_unpushed_push("No failed jobs to clear.")
+        finally:
+            self._failed_clear_pending = False
+        print(None)
 
     def open_queued_push_review(self) -> None:
         """Start the jobs indicator review without blocking input forwarding.

@@ -322,6 +322,20 @@ class JobQueue:
         with self._lock:
             self._jobs = [job for job in self._jobs if job.status in _ACTIVE]
 
+    def clear_failed(self) -> int:
+        """Drop only failed jobs while keeping queued, running, and done rows.
+
+        Parameters: self - background job queue.
+        Returns: number of failed jobs removed.
+        """
+        print(f"self={object.__repr__(self)}")
+        with self._lock:
+            before = len(self._jobs)
+            self._jobs = [job for job in self._jobs if job.status != STATUS_FAILED]
+            removed = before - len(self._jobs)
+        print(removed)
+        return removed
+
     def _trim_history(self) -> None:
         """Drop the oldest finished jobs beyond ``history_limit``.
 

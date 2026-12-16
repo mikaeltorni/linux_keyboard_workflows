@@ -829,3 +829,26 @@ def review_push_job(primary: str, sessions, *, runner=subprocess.run):
                                review_destination=request_prefix(default))
     print(result)
     return result
+
+
+def clear_failed_review_push_requests(primary: str, *, runner=subprocess.run) -> bool:
+    """Delete pending push requests only when the default branch is currently diverged.
+
+    Parameters: primary - owning checkout; runner - Git subprocess runner.
+    Returns: True when one or more failed push request refs were deleted, else False.
+    """
+    print(f"primary={primary} runner={runner}")
+    git = partial(_run_git, runner, primary)
+    pending = git(["for-each-ref", "--count=1", "--format=%(refname)", REQUESTS_REF])
+    default = read_default_branch(primary, runner=runner) if pending else None
+    cleared = False
+    if default is not None and is_default_diverged(default, runner=runner):
+        prefix = request_prefix(default)
+        refs = git(["for-each-ref", "--format=%(refname) %(objectname)", prefix])
+        for line in refs.splitlines():
+            ref, _, oid = line.partition(" ")
+            if ref and oid:
+                git(["update-ref", "-d", ref, oid])
+                cleared = True
+    print(cleared)
+    return cleared
