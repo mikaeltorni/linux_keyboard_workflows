@@ -602,8 +602,8 @@ including linked worktrees and projects with vibe mode enabled. When a checkout
 still uses an older directory name, its GitHub origin can identify the listed
 repository.
 
-- **F4** and the taskbar’s **Close and mark Done** open the selected ACC
-  session’s review before closing it. The Notes **Right**
+- **F4** and the taskbar’s **Close and mark Done** check the selected ACC
+  session for changes that still need review. The Notes **Right**
   action and focused **F11**, **F12**, and **§ then Home** actions also require
   review before they close a stack session. Use **Right** after inspecting all
   pages of each file, then **Enter** to continue to the confirmation.
@@ -612,8 +612,8 @@ repository.
   explicit bypass. Bypassing the review leaves Git changes in place and grants
   no publishing approval.
 - **F3** or a click on the terminal’s outgoing commit count opens the selected
-  session’s committed diff. On the final F4 or taskbar close screen, **Enter**
-  saves the approved push request and closes the initiating session. If the patch
+  session’s committed diff. When the final F4 or taskbar close screen offers
+  a push, **Enter** saves the approved push request and closes the initiating session. If the patch
   differs from the close review, Enter first opens that exact patch for approval.
   **P** on the close screen requests a push while leaving the session open.
   **C** closes the session without requesting a push.
@@ -624,9 +624,16 @@ repository.
   prefix can advance the remote. The request keeps the approved commit and
   destination across app restarts.
 
-Completion review uses the latest editing turn’s declared worktrees. Staged and
-tracked changes still require review. Untracked files under a linked checkout’s
-top-level `tmp/` are excluded.
+Completion review checks every worktree from the latest editing turn. **F4**
+and **Alt+click** on the taskbar tile go straight to the close confirmation
+when all linked worktrees are unchanged and their patches are already approved
+or published. Saved approvals count while a push is queued, even after an app
+restart. Git must match the approved revisions, patch and destination.
+
+For example, after approving a feature and its documentation in the queue,
+a later executable-bit change brings up just the affected file. New commits,
+staged and unstaged edits, and untracked files still count. Untracked files
+under a linked checkout’s top-level `tmp/` are excluded.
 
 When a clean linked checkout has already landed on the remote default branch,
 **F4** shows where it was published. Press **H** to see its published diff if
@@ -647,6 +654,8 @@ overlay. Left-click opens the usual job details. Review starts with the bottom
 repository and works upward. Within each repository the oldest blocking
 delivery comes first. The counter in the overlay counts patches, so it can
 differ from the number of jobs. Requests waiting for a merge stay queued.
+If local and remote history have diverged, a notice names the repositories
+skipped by the batch. Their unreviewed changes still appear on close.
 
 The queue skips upstream release imports before loading diffs or counting
 commits. Git must have the exact release commit under
