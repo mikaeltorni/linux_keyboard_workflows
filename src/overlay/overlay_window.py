@@ -391,9 +391,10 @@ class SequenceOverlayWindow:
 
         if self._applied_max_width != self._max_width:
             self.set_max_width(self._max_width)
-        wrapped_text = self._wrapped_display_text(
-            body if body else self.EMPTY_PLACEHOLDER,
-        )
+        limits = getattr(self, "_review_limits", None)
+        wrapped_text = body or self.EMPTY_PLACEHOLDER
+        if not limits:
+            wrapped_text = self._wrapped_display_text(wrapped_text)
         self._history_code_rows = {
             index: contents for index, row in enumerate(wrapped_text.split("\n"))
             if row.startswith(CODE_ROW_START)
@@ -411,6 +412,18 @@ class SequenceOverlayWindow:
             self._label.set_markup(markup)
         else:
             self._label.set_text(plain_text)
+        if limits:
+            # Measure the actual Pango layout, including fallback fonts. Keep
+            # the code and map together even on portrait and scaled monitors.
+            width, height = limits
+            scale = 100
+            while scale > 1:
+                w, h = self._label.get_layout().get_pixel_size()
+                ratio = min((width - 20) / max(w, 1), (height - 12) / max(h, 1))
+                if ratio >= 1:
+                    break
+                scale = max(1, int(scale * ratio))
+                self._label.set_markup(f'<span size="{scale}%">{markup}</span>')
         self._content_width_px = self._measure_content_width(plain_text)
 
         if self._viewport_width_px is not None:
@@ -425,7 +438,7 @@ class SequenceOverlayWindow:
             # The popup itself never outgrows the monitor, keeping its size
             # stable while arrowing through notes.
             self._scrolled.set_max_content_width(
-                max(window_width, self._viewport_width_px)
+                limits[0] if limits else max(window_width, self._viewport_width_px)
             )
         else:
             self._scrolled.set_max_content_width(-1)
@@ -933,6 +946,24 @@ class SequenceOverlayWindow:
                 )
         print(result)
         return result
+
+    def set_review_limits(self, limits: tuple[int, int] | None) -> None:
+        """Bound the natural popup size while a centered review owns it.
+        Parameters: self - GTK window; limits - inset width and height or None after review.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} limits={limits}")
+        if limits != getattr(self, "_review_limits", None):
+            self._review_limits = limits
+            self._sticky_size = None
+            self._scrolled.set_max_content_height(limits[1] if limits else -1)
+            scrolling = limits or getattr(self, "_fixed_size", None)
+            self._scrolled.set_policy(Gtk.PolicyType.AUTOMATIC,
+                                      Gtk.PolicyType.AUTOMATIC if scrolling else Gtk.PolicyType.NEVER)
+            self._apply_wrap_request()
+            if limits:
+                self._window.resize(1, 1)
+        print(None)
 
     def set_viewport_size(self, size: tuple[int, int] | None) -> None:
         """Set a fixed viewport for history or restore natural overlay sizing.

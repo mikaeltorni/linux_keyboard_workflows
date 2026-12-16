@@ -62,6 +62,7 @@ try:  # pragma: no cover - import-path shim
         hover_opacity,
     )
     from .overlay_window import SequenceOverlayWindow
+    from .review_button import CODE_REVIEW_OVERLAY_COLOR
     from .text_protocol import unescape_overlay_text
 except ImportError:  # pragma: no cover - direct-script execution
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -74,6 +75,7 @@ except ImportError:  # pragma: no cover - direct-script execution
         hover_opacity,
     )
     from src.overlay.overlay_window import SequenceOverlayWindow
+    from src.overlay.review_button import CODE_REVIEW_OVERLAY_COLOR
     from src.overlay.text_protocol import unescape_overlay_text
 
 # How often the helper samples the pointer to decide hover dimming. The window
@@ -259,6 +261,7 @@ class OverlayHelper:
             _debug("HIDE -> visible=%s" % self._window.is_visible())
         elif command == "COLOR":
             value = argument.strip()
+            self._review = value == CODE_REVIEW_OVERLAY_COLOR
             self._window.set_color(None if not value or value == "default" else value)
             _debug(f"COLOR {value!r}")
         elif command == "POSITION":
@@ -484,6 +487,13 @@ class OverlayHelper:
         if geometry is None or not hasattr(self._window, "set_max_width"):
             print(None)
             return
+        if getattr(self, "_review", False) and self._position == "center":
+            x, y, width, height = geometry
+            dx, dy = (width + 9) // 10, (height + 9) // 10
+            geometry = (x + dx, y + dy, max(1, width - 2 * dx), max(1, height - 2 * dy))
+            self._window.set_review_limits(geometry[2:])
+        elif hasattr(self._window, "set_review_limits"):
+            self._window.set_review_limits(None)
         wrap_width = self._wrap_width_for_geometry(geometry)
         viewport = getattr(self, "_viewport_size", None)
         if viewport is not None:

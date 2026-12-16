@@ -30,7 +30,7 @@ from ..notes.job_panel import JobCoordinator
 from ..notes.job_queue import KIND_TASK_COMPLETE, KIND_REPO_PUSH
 from ..notes.stack_review_policy import stack_review_required
 from ..notes.xrandr_current import cached_monitor_geometry, xrandr_current_argv
-from ..overlay.review_button import EDITOR_BUTTON
+from ..overlay.review_button import CODE_REVIEW_OVERLAY_COLOR, EDITOR_BUTTON
 from ..overlay.notes_display import (
     REVIEW_ADDED_ROW_MARKER,
     REVIEW_CONTEXT_ROW_MARKER,
@@ -54,9 +54,6 @@ from .repository import CompletionReviewUnavailableError, GitReviewRepository, W
 from .sessions import match_note_ids_for_agent_title, match_sessions_for_title
 from .state import ReviewStateStore
 
-# A dark aubergine visually separates code review from the blue notes overlay
-# while preserving high contrast for white headers and colored diff rows.
-CODE_REVIEW_OVERLAY_COLOR = "rgba(44, 30, 65, 0.97)"
 # Darkened green for the F4 vibe "send to done" confirm (readable white text;
 # matches the done-toast family without a bright neon fill).
 VIBE_COMPLETE_OVERLAY_COLOR = "rgba(22, 110, 55, 0.94)"
