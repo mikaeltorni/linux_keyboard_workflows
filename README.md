@@ -454,6 +454,15 @@ In **F3** single review and **right-click** queue review, the header shows
 the branch and push destination. **Tab** cycles through the available commit
 subjects one line at a time without moving the diff.
 
+The filename and its +/− counts sit immediately above the code. The file,
+page and line numbers line up with the **Review map** heading. Short diffs
+shrink to fit the code and file list. Longer diffs keep the same height as
+you page through a file. The highlighted line only follows the code cursor.
+
+Below the diff, **Open repository** and the keyboard hints stay together.
+The **Right** hint changes from **next unseen page** to **check file** when
+you have seen every page. Pressing **Right** again checks the file.
+
 - **Current patch** shows its commits and full line delta, followed by the
   unchecked file count and the additions and deletions still to review.
 - **Total left** on the right includes the current patch and later patches in
