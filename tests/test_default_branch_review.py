@@ -1020,3 +1020,35 @@ def test_unmerged_worktree_request_reports_waiting_for_worktree_merge(deliveries
     assert job.status == STATUS_QUEUED
     assert job.message == "Waiting for worktree merge"
     print(None)
+
+
+def test_earlier_delivery_review_selects_earliest_unreviewed_delivery(deliveries):
+    """Return the oldest unreviewed predecessor first so pushes can advance gradually.
+
+    Parameters: deliveries - isolated origin, default branch and worktrees.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    from src.notes.default_branch_review import record_default_review
+    from src.notes.default_review_queue import earlier_delivery_review
+
+    primary, _remote, earlier, later, _base, earlier_merge, later_merge = deliveries
+    (primary / "third.txt").write_text("third\n")
+    _git(primary, "add", "third.txt")
+    _git(primary, "commit", "-m", "third delivery")
+    third_cand, = build_session_review_candidates((primary,))
+
+    first_missing = earlier_delivery_review(third_cand)
+    assert first_missing is not None
+    assert first_missing.delivery_head == earlier_merge
+
+    earlier_cand, = build_session_review_candidates((earlier,))
+    assert record_default_review(earlier_cand)
+    second_missing = earlier_delivery_review(third_cand)
+    assert second_missing is not None
+    assert second_missing.delivery_head == later_merge
+
+    later_cand, = build_session_review_candidates((later,))
+    assert record_default_review(later_cand)
+    assert earlier_delivery_review(third_cand) is None
+    print(None)

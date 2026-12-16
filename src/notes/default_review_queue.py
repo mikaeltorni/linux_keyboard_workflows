@@ -550,10 +550,10 @@ def advance_review_push_queue(
 def earlier_delivery_review(
     candidate: UnpushedPushCandidate, *, runner=subprocess.run,
 ) -> UnpushedPushCandidate | None:
-    """Open the closest earlier unreviewed delivery in its worktree when available.
+    """Open the earliest unreviewed delivery in its worktree when available.
 
     Parameters: candidate - current reviewed or in-progress delivery; runner - Git runner.
-    Returns: the preceding unreviewed range, or None when no such range exists.
+    Returns: the earliest preceding unreviewed range, or None when no such range exists.
     """
     print(f"candidate={candidate} runner={runner}")
     default = read_default_branch(candidate.delivery_repo, runner=runner)
@@ -571,7 +571,7 @@ def earlier_delivery_review(
     if not missing:
         print(None)
         return None
-    tip = missing[-1]
+    tip = missing[0]
     parent = next(before for before, after in deliveries if after == tip)
     path, branch = delivery_checkout(default, tip, runner=runner)
     result = build_delivery_candidate(default, path, branch, parent, tip, True, runner=runner)

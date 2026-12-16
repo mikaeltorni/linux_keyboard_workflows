@@ -223,3 +223,57 @@ def test_right_click_without_blockers_advances_and_reports_diverged_repos(delive
     assert "diverged" in notice.lower()
     assert primary.name in notice
     print(None)
+
+
+def test_queued_review_opens_earliest_first_and_pushes_gradually(deliveries):
+    """Open the oldest unreviewed blocker first and publish each approved prefix in turn.
+
+    Parameters: deliveries - local origin and two integrated worktrees.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    import subprocess
+    from src.code_review.repository import GitReviewRepository
+    from src.notes.default_review_queue import request_review_push
+    from src.notes.project_unpushed import build_session_review_candidates
+    from tests.test_acc_terminal_review import _git
+
+    primary, remote, _earlier, _later, base, first, second = deliveries
+    (primary / "third.txt").write_text("third\n")
+    _git(primary, "add", "third.txt")
+    _git(primary, "commit", "-m", "third")
+    third_cand, = build_session_review_candidates((primary,))
+    third = third_cand.delivery_head
+    request_review_push(third_cand, publish=False)
+
+    panel = JobPanel(None, JobQueue())
+    panel.sync_review_push(str(primary))
+    notes = NotesPushMixin()
+    reviewer, _overlay, _, _, _, _completed = _controller(primary)
+    reviewer.repository = GitReviewRepository()
+    notes.review_controller = reviewer
+    notes.job_coordinator = SimpleNamespace(panel=panel)
+    notes.active = False
+    workers = []
+    notes._unpushed_push_thread_runner = workers.append
+    notes._unpushed_push_runner = subprocess.run
+    notes._notify_unpushed_push = Mock()
+
+    notes.open_queued_push_review()
+    workers.pop()()
+    assert reviewer._push_candidate.delivery_head == first
+    assert _git(remote, "rev-parse", "master") == base
+
+    reviewer.handle_key(ecodes.KEY_RIGHT)
+    reviewer.handle_key(ecodes.KEY_P)
+    assert reviewer.active and reviewer._push_candidate.delivery_head == second
+    workers.pop()()
+    assert _git(remote, "rev-parse", "master") == first
+
+    reviewer.handle_key(ecodes.KEY_RIGHT)
+    reviewer.handle_key(ecodes.KEY_P)
+    assert not reviewer.active
+    workers.pop()()
+    assert _git(remote, "rev-parse", "master") == third
+    assert str(primary) not in panel.review_push_jobs
+    print(None)
