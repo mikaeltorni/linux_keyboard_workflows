@@ -89,7 +89,7 @@ def _read_terminal_review_request(listener: socket.socket) -> str | dict[str, st
                                 for key in ("session_id", "tmux_name", "title", "kind", "worktree")
                             ) and target["session_id"] and target["tmux_name"]:
                                 message = target
-                        elif text in ("review-queue", "review-editor"):
+                        elif text in ("review-queue", "review-editor", "clear-failed-jobs"):
                             message = (text, "")
                         elif text.startswith("close\n"):
                             tmux_name = text[6:]
@@ -634,6 +634,8 @@ class HotkeyInterceptor(BaseComponent):
                                 self.sequence_tracker.open_review_editor()
                             elif message == ("review-queue", ""):
                                 self.sequence_tracker.open_queued_push_review()
+                            elif message == ("clear-failed-jobs", ""):
+                                self.sequence_tracker.clear_failed_jobs()
                             elif isinstance(message, tuple):
                                 self.sequence_tracker.open_acc_session_close(message[1])
                             else:

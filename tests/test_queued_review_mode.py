@@ -277,3 +277,76 @@ def test_queued_review_opens_earliest_first_and_pushes_gradually(deliveries):
     assert _git(remote, "rev-parse", "master") == third
     assert str(primary) not in panel.review_push_jobs
     print(None)
+
+
+def test_clear_failed_jobs_socket_request(tmp_path):
+    """Parse clear-failed-jobs datagrams on the existing terminal review socket.
+
+    Parameters: tmp_path - isolated runtime directory used to name the abstract socket.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    with _open_terminal_review_socket(str(tmp_path)) as listener:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
+            sender.sendto(b"clear-failed-jobs", listener.getsockname())
+        assert _read_terminal_review_request(listener) == ("clear-failed-jobs", "")
+    print(None)
+
+
+def test_clear_failed_jobs_clears_diverged_and_queue_failures_preserving_queued(deliveries, tmp_path):
+    """Clear diverged push refs and failed queue rows while keeping queued jobs intact across rescans.
+
+    Parameters: deliveries - local origin and integrated worktrees; tmp_path - scratch dir.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries} tmp_path={tmp_path}")
+    import subprocess
+    from src.notes.default_review_queue import advance_review_push_queue, request_review_push
+    from src.notes.job_queue import STATUS_FAILED, STATUS_QUEUED
+    from src.notes.project_unpushed import build_session_review_candidates
+    from tests.test_acc_terminal_review import _git
+
+    primary, remote, earlier, _later, _base, _first, _second = deliveries
+    target, = build_session_review_candidates((earlier,))
+    request_review_push(target, publish=False)
+
+    side = tmp_path / "remote-side"
+    _git(tmp_path, "clone", str(remote), str(side))
+    _git(side, "config", "user.name", "Test")
+    _git(side, "config", "user.email", "test@example.com")
+    (side / ".gitignore").write_text("tmp/\n")
+    _git(side, "add", ".gitignore")
+    _git(side, "commit", "-m", "chore: ignore root tmp directory")
+    _git(side, "push", "origin", "HEAD:refs/heads/master")
+    assert advance_review_push_queue(str(primary)) == ""
+
+    queue = JobQueue()
+    transient = queue.enqueue(kind=KIND_REPO_PUSH, label="TransientFail")
+    queue.mark_running(transient.id)
+    queue.finish(transient.id, success=False, message="Offline")
+
+    panel = JobPanel(None, queue)
+    panel.sync_review_push(str(primary))
+    assert panel.review_push_jobs[str(primary)].status == STATUS_FAILED
+    panel.review_push_jobs["/queued-repo"] = BackgroundJob(
+        id="review-push:/queued-repo", kind=KIND_REPO_PUSH, label="queued-repo",
+        status=STATUS_QUEUED, message="Waiting for worktree merge",
+    )
+
+    notes = NotesPushMixin()
+    notes.job_coordinator = SimpleNamespace(panel=panel)
+    workers = []
+    notes._unpushed_push_thread_runner = workers.append
+    notes._unpushed_push_runner = subprocess.run
+    notes._notify_unpushed_push = Mock()
+
+    notes.clear_failed_jobs()
+    assert len(workers) == 1
+    workers.pop()()
+
+    assert str(primary) not in panel.review_push_jobs
+    assert "/queued-repo" in panel.review_push_jobs
+    assert queue.snapshot() == ()
+    assert not panel.sync_review_push(str(primary))
+    notes._notify_unpushed_push.assert_called_once_with("Cleared 2 failed job(s).")
+    print(None)

@@ -499,6 +499,17 @@ class EventRouter(BaseComponent):
             self._notes.open_queued_push_review()
         print(None)
 
+    def clear_failed_jobs(self) -> None:
+        """Forward the taskbar failed-jobs cleanup request to Notes push management.
+
+        Parameters: self - keyboard input dispatcher.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        if self._notes is not None:
+            self._notes.clear_failed_jobs()
+        print(None)
+
     def open_acc_session_review(self, outline_id: str) -> None:
         """Route one ACC frame request to the review entrypoint.
 

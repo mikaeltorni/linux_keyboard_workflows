@@ -245,3 +245,33 @@ def test_auto_hide_does_not_rearm_timer_for_failed_review_push_row():
     assert "Diverged from origin/master" in updates[-1]
     panel.stop()
     print(None)
+
+
+def test_clear_failed_queue_jobs_preserves_queued_running_and_done():
+    """Drop only failed jobs from JobQueue while keeping active and succeeded rows.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    queue = JobQueue()
+    overlay = RecordingOverlay()
+    panel = JobPanel(overlay, queue, dismiss_seconds=60.0)
+    done_job = queue.enqueue(kind=KIND_REPO_PUSH, label="DoneRepo")
+    queue.mark_running(done_job.id)
+    queue.finish(done_job.id, success=True, message="Pushed")
+    failed_job = queue.enqueue(kind=KIND_REPO_PUSH, label="FailedRepo")
+    queue.mark_running(failed_job.id)
+    queue.finish(failed_job.id, success=False, message="Push failed")
+    running_job = queue.enqueue(kind=KIND_REPO_PUSH, label="RunningRepo")
+    queue.mark_running(running_job.id)
+    queued_job = queue.enqueue(kind=KIND_REPO_PUSH, label="QueuedRepo")
+
+    removed = panel.clear_failed_queue_jobs()
+    assert removed == 1
+    ids = [job.id for job in queue.snapshot()]
+    assert failed_job.id not in ids
+    assert ids == [done_job.id, running_job.id, queued_job.id]
+    assert "failed" not in overlay.calls[-1][1]
+    panel.stop()
+    print(None)
