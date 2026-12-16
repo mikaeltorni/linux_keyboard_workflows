@@ -17,6 +17,7 @@ import stat
 import subprocess
 
 from .models import DiffFile, DiffLine, ReviewWorkspace, WorktreeInfo
+from ..notes.default_review_queue import reviewed_task_base
 from ..notes.project_unpushed import session_branch_start
 
 _HUNK_RE = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
@@ -146,7 +147,8 @@ class GitReviewRepository:
 
         Feature worktrees are compared with the primary worktree branch from
         their merge base. If Features were already merged with ``--no-ff``, the
-        first task merge's merge base keeps every delivered Feature visible.
+        first task merge's merge base includes all deliveries. Verified approvals
+        advance that baseline so only subsequent changes need review.
         Comparing the base with the current working tree folds committed,
         staged, and unstaged changes into one final-state diff; untracked files
         use the same safe synthetic representation as ordinary worktree review.
@@ -181,6 +183,11 @@ class GitReviewRepository:
         base = base_ref or (
             head if published_ref or no_task_commits else self._completion_base(root, branch, worktrees)
         )
+        reviewed_head = ""
+        if not base_ref and base != head and worktrees and root != worktrees[0].path:
+            base = reviewed_task_base(str(worktrees[0].path), base, head, runner=self._runner)
+            if base == head:
+                reviewed_head = head
         patch = self._git(
             root,
             "diff",
@@ -210,6 +217,7 @@ class GitReviewRepository:
             published_ref=published_ref.removeprefix("refs/remotes/"),
             published_files=published_files,
             review_base=base,
+            reviewed_head=reviewed_head,
         )
         print(result)
         return result

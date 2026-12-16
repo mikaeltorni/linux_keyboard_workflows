@@ -420,14 +420,13 @@ def record_default_review(candidate: UnpushedPushCandidate, *, runner=subprocess
     return succeeded
 
 
-def missing_default_reviews(default: DefaultBranch, through: str, *, runner) -> tuple[str, ...] | None:
-    """Find unreviewed local updates in the prefix ending at the requested delivery.
+def approved_default_reviews(default: DefaultBranch, *, runner) -> set[str]:
+    """Read verified approval refs for this exact push destination.
 
-    Parameters: default - pinned default branch; through - requested delivery commit;
-        runner - Git subprocess runner.
-    Returns: unreviewed commit ids in oldest-first order, or None if the range cannot be verified.
+    Parameters: default - pinned default branch; runner - Git subprocess runner.
+    Returns: integration IDs whose approval ref still points to that ID.
     """
-    print(f"default={default} through={through} runner={runner}")
+    print(f"default={default} runner={runner}")
     prefix = approval_prefix(default)
     refs = _run_git(runner, default.path, [
         "for-each-ref", "--format=%(refname) %(objectname)", prefix,
@@ -436,6 +435,43 @@ def missing_default_reviews(default: DefaultBranch, through: str, *, runner) -> 
         oid for line in refs.splitlines() for ref, _, oid in (line.partition(" "),)
         if ref == f"{prefix}{oid}"
     }
+    print(approved)
+    return approved
+
+
+def approved_session_delivery(path: Path, head: str, *, runner=subprocess.run) -> UnpushedPushCandidate | None:
+    """Recover push controls only for a fully approved, unchanged integration.
+
+    Parameters: path - reviewed checkout; head - reviewed task tip; runner - Git subprocess runner.
+    Returns: the pinned delivery when all its commits have approval, otherwise None.
+    """
+    print(f"path={path} head={head} runner={runner}")
+    from .project_unpushed import build_session_review_candidates
+
+    result = None
+    for candidate in build_session_review_candidates((path,), runner=runner, exact_checkout=True):
+        if not candidate.delivery_head:
+            continue
+        default = reviewed_default_branch(candidate, runner=runner)
+        if default is None:
+            continue
+        covered = delivery_review_commits(default, candidate, runner=runner)
+        if (covered and approved_default_reviews(default, runner=runner).issuperset(covered)
+                and _run_git(runner, str(path), ["rev-parse", "HEAD"]) == head):
+            result = candidate
+    print(result)
+    return result
+
+
+def missing_default_reviews(default: DefaultBranch, through: str, *, runner) -> tuple[str, ...] | None:
+    """Find unreviewed local updates in the prefix ending at the requested delivery.
+
+    Parameters: default - pinned default branch; through - requested delivery commit;
+        runner - Git subprocess runner.
+    Returns: unreviewed commit ids in oldest-first order, or None if the range cannot be verified.
+    """
+    print(f"default={default} through={through} runner={runner}")
+    approved = approved_default_reviews(default, runner=runner)
     missing = []
     deliveries = default_deliveries(default, runner=runner)
     imports = _release_bases(default, deliveries, runner=runner)

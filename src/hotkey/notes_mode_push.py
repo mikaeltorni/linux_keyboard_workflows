@@ -124,6 +124,11 @@ class NotesPushMixin:
                 for item in queued_review_candidates(path, snapshot=job, runner=self._unpushed_push_runner)
             )
             if candidates:
+                skipped = [Path(path).name for path, job in rows if getattr(job, "status", None) == STATUS_FAILED]
+                if skipped:
+                    self._notify_unpushed_push(
+                        f"Skipped diverged repositories in this review: {', '.join(skipped)}"
+                    )
                 self._open_queued_patch(review_plan(candidates, self._unpushed_push_runner), len(candidates))
             else:
                 self._notify_unpushed_push(self._resolve_empty_review_queue(rows))

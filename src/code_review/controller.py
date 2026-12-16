@@ -18,7 +18,7 @@ from typing import Callable
 
 from evdev import ecodes
 
-from ..notes.default_branch_review import record_default_review
+from ..notes.default_branch_review import approved_session_delivery, record_default_review
 from ..notes.default_review_queue import (
     advance_review_push_queue, next_queued_review, request_review_push,
 )
@@ -1523,7 +1523,7 @@ class CodeReviewController:
                 (preview and (history_key or code in (ecodes.KEY_ESC, ecodes.KEY_BACKSPACE)))
                 or (
                     history_key and workspace.published_files and not workspace.files
-                    and not (self.pending_completion or self.loading or self.accepting)
+                    and not (self.loading or self.accepting)
                 )
             ):
                 self.workspace = replace(
@@ -1903,6 +1903,9 @@ class CodeReviewController:
         """
         print(f"{self=} {generation=} {requested=} {workspace=} {restore=} {session_index=}")
         baseline = None
+        push_candidate = None
+        if workspace.reviewed_head and not workspace.files and self.job_coordinator is not None:
+            push_candidate = approved_session_delivery(workspace.root, workspace.reviewed_head)
         if isinstance(self.repository, GitReviewRepository) and workspace.files:
             try:
                 baseline = editor_changes.capture(workspace.root)
@@ -1932,6 +1935,19 @@ class CodeReviewController:
             )
             self.file_index = 0
             self.line_index = 0
+            if (self._required_close and self._completion_review and not workspace.files
+                    and (workspace.reviewed_head or workspace.published_ref)):
+                session = self.sessions[self.session_index]
+                if self._continue_scoped_worktree_review(session):
+                    print(None)
+                    return
+                # Keep the workspace for the read-only published history shortcut.
+                label = "Already published" if workspace.published_ref else "Already reviewed"
+                self.pending_completion = (session.note_id, workspace.review_base, "", label)
+                if self._window_action == WINDOW_ACTION_COMPLETE:
+                    self._close_push_candidate = push_candidate
+                    self._close_push_reviewed = push_candidate is not None
+                self.message = self._close_confirmation_text(session)
             if restore and restore.worktree_path == str(requested):
                 self.reviewed_files = set(restore.reviewed_files)
                 restored_pages = {path: set(pages) for path, pages in restore.visited_pages}
@@ -3815,7 +3831,7 @@ class CodeReviewController:
             lines.append(session.task_description)
         if not (self.workspace and self.workspace.viewing_published) and self._side_push_hint():
             lines.append(self._side_push_hint().removesuffix(" · "))
-        if self.message:
+        if self.message and not (self.workspace and self.workspace.viewing_published):
             lines.extend(self.message.splitlines())
         if self.loading or self.workspace is None:
             if self._required_close and self.pending_completion is None:
@@ -3835,12 +3851,15 @@ class CodeReviewController:
             print(result)
             return result
         if not self.workspace.files:
-            lines.extend(["Working tree is clean.", "Alt+↑/↓ sessions · Ctrl+Alt+↑/↓ worktrees · Esc-close"])
+            if not self.pending_completion:
+                lines.extend(["Working tree is clean.", "Alt+↑/↓ sessions · Ctrl+Alt+↑/↓ worktrees · Esc-close"])
+            if self.workspace.reviewed_head:
+                lines.append("Already reviewed. No changes since review.")
             if self.workspace.published_ref:
                 lines.append(f"Already published on {self.workspace.published_ref}.")
                 if self.workspace.published_files:
                     lines.append("H = view published diff")
-            if self._completion_review and (session.note_id or self._required_close):
+            if not self.pending_completion and self._completion_review and (session.note_id or self._required_close):
                 lines.append(
                     "No remaining task diff · Enter continue · Ctrl+Enter skip review"
                     if self._required_close else

@@ -231,9 +231,9 @@ def test_enter_queues_once_then_closes_before_offering_blocker(deliveries, block
     controller._apply_confirmed_note.assert_not_called()
     assert tip not in _git(primary, "for-each-ref", "--format=%(objectname)", "refs/acc/push/")
     controller.open_for_title("Selected", tmux_name="acc-selected")
-    controller.handle_key(ecodes.KEY_RIGHT)
-    controller.handle_key(ecodes.KEY_ENTER)
+    assert "Already reviewed" in overlay.last_text()
     assert "Enter = push or queue" in overlay.last_text()
+    controller.job_coordinator.enqueue.assert_not_called()
     controller.handle_key(getattr(ecodes, key_name))
     controller.handle_key(getattr(ecodes, key_name))
     assert not controller.active
@@ -412,6 +412,8 @@ def test_queue_resumes_when_an_unchanged_worktree_is_merged(deliveries):
     candidate, = build_session_review_candidates((earlier,))
     assert not candidate.delivery_head
     assert "waiting for the reviewed worktree to merge" in request_review_push(candidate)
+    workspace = GitReviewRepository().load_completion_workspace(earlier)
+    assert not workspace.files and workspace.reviewed_head == candidate.review_head
     assert _git(remote, "rev-parse", "refs/heads/master") == base
     _git(primary, "merge", "--no-ff", "earlier")
     merged = _git(primary, "rev-parse", "HEAD")

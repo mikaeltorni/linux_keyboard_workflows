@@ -350,3 +350,200 @@ def test_clear_failed_jobs_clears_diverged_and_queue_failures_preserving_queued(
     assert not panel.sync_review_push(str(primary))
     notes._notify_unpushed_push.assert_called_once_with("Cleared 2 failed job(s).")
     print(None)
+
+
+def test_close_after_batch_review_only_shows_new_changes(deliveries, monkeypatch):
+    """Reuse the feature and docs approvals even while the push is waiting.
+
+    Parameters: deliveries - local origin and two integrated worktrees; monkeypatch - hold publication.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries} monkeypatch={monkeypatch}")
+    import subprocess
+    from src.code_review.models import ReviewSession
+    from src.code_review.repository import GitReviewRepository
+    from src.notes import default_review_queue as queue
+    from src.notes.project_unpushed import build_session_review_candidates
+    from tests.test_acc_terminal_review import _git
+
+    primary, remote, _earlier, later, base, first, second = deliveries
+    (later / "guide.txt").write_text("guide\n")
+    _git(later, "add", "guide.txt")
+    _git(later, "commit", "-m", "docs")
+    _git(primary, "merge", "--no-ff", "later")
+    docs = _git(primary, "rev-parse", "HEAD")
+    _git(primary, "commit", "--allow-empty", "-m", "later delivery")
+    target, = build_session_review_candidates((primary,))
+    queue.request_review_push(target, publish=False)
+    monkeypatch.setattr(queue, "publish_reviewed_prefix", lambda *args, **kwargs: (False, "offline"))
+    panel = JobPanel(None, JobQueue())
+    panel.sync_review_push(str(primary))
+    notes = NotesPushMixin()
+    reviewer, _, _, _, _, _ = _controller(primary)
+    reviewer.repository = GitReviewRepository()
+    notes.review_controller = reviewer
+    notes.job_coordinator = SimpleNamespace(panel=panel)
+    notes.active = False
+    notes._unpushed_push_thread_runner = lambda work: work()
+    notes._unpushed_push_runner = subprocess.run
+    notes._notify_unpushed_push = Mock()
+    notes.open_queued_push_review()
+    for tip in (first, second, docs):
+        assert reviewer._push_candidate.delivery_head == tip
+        reviewer.handle_key(ecodes.KEY_RIGHT)
+        reviewer.handle_key(ecodes.KEY_ENTER)
+    assert not reviewer.active
+    assert _git(remote, "rev-parse", "master") == base
+
+    close, overlay, _, _, _, completed = _controller(later)
+    close.repository = GitReviewRepository()
+    close.session_provider = lambda: [
+        ReviewSession("later", "note-1", str(later), "Managed", "antigravity", 1, "Later task",
+                      tmux_name="acc-later", review_worktrees=(str(later),))
+    ]
+    close.open_for_title("Later task", tmux_name="acc-later")
+    assert close.pending_completion is not None, overlay.last_text()
+    assert "move to Done" in overlay.last_text()
+    close.handle_key(ecodes.KEY_ESC)
+    assert not completed
+
+    # The first merge can reach the remote while its docs push is waiting.
+    _git(primary, "push", "origin", f"{second}:master")
+    close.open_for_title("Later task", tmux_name="acc-later")
+    assert close.pending_completion is not None, overlay.last_text()
+    close.handle_key(ecodes.KEY_ESC)
+
+    # A mode-only edit was present at close in the original screenshot session.
+    (later / "guide.txt").chmod(0o755)
+    close.open_for_title("Later task", tmux_name="acc-later")
+    assert close.pending_completion is None
+    assert [item.path for item in close.workspace.files] == ["guide.txt"]
+    close.handle_key(ecodes.KEY_ESC)
+    _git(later, "commit", "-am", "change mode")
+    (later / "new.txt").write_text("untracked\n")
+    close.open_for_note("note-1")
+    assert [item.path for item in close.workspace.files] == ["guide.txt", "new.txt"]
+    assert not completed
+    assert _git(remote, "rev-parse", "master") == second
+    print(None)
+
+
+def test_close_reuses_only_verified_reviews_across_worktrees(deliveries):
+    """Continue to an unreviewed checkout and keep published history accessible.
+
+    Parameters: deliveries - local origin and two integrated worktrees.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    from src.code_review.models import ReviewSession
+    from src.code_review.repository import GitReviewRepository
+    from src.notes.default_review_queue import request_review_push, advance_review_push_queue
+    from src.notes.project_unpushed import build_session_review_candidates
+    from tests.test_acc_terminal_review import _git
+
+    primary, remote, earlier, later, base, _first, second = deliveries
+    earlier_patch, later_patch = build_session_review_candidates((earlier, later))
+    request_review_push(earlier_patch, publish=False)
+    close, overlay, _, _, _, completed = _controller(earlier)
+    close.repository = GitReviewRepository()
+    close.session_provider = lambda: [
+        ReviewSession("one", "note-1", str(primary), "Managed", "codex", 1, "Task",
+                      tmux_name="acc-task", review_worktrees=(str(earlier), str(later)))
+    ]
+    close.open_for_title("Task", tmux_name="acc-task")
+    assert close.pending_completion is None
+    assert close.workspace.root == later
+    assert [item.path for item in close.workspace.files] == ["later.txt"]
+    close.handle_key(ecodes.KEY_ESC)
+    assert _git(remote, "rev-parse", "master") == base
+    request_review_push(later_patch, publish=False)
+    assert advance_review_push_queue(str(primary)) == second
+    close.open_for_title("Task", tmux_name="acc-task")
+    assert close.pending_completion is not None, overlay.last_text()
+    assert "Already published on origin/master" in overlay.last_text()
+    close.handle_key(ecodes.KEY_H)
+    assert "Published task diff (read-only)" in overlay.last_text()
+    close.handle_key(ecodes.KEY_ENTER)
+    assert not completed
+    close.handle_key(ecodes.KEY_ESC)
+    close.handle_key(ecodes.KEY_ENTER)
+    assert completed == ["note-1"]
+    print(None)
+
+
+def test_close_requires_exact_approved_patch_and_destination(deliveries):
+    """Reject approvals for an edited merge or changed remote and preserve staged edits.
+
+    Parameters: deliveries - isolated origin and two integrated worktrees.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    from src.code_review.repository import GitReviewRepository
+    from src.notes.default_review_queue import request_review_push
+    from src.notes.project_unpushed import build_session_review_candidates
+    from tests.test_acc_terminal_review import _git
+
+    primary, remote, earlier, later, *_ = deliveries
+    repository = GitReviewRepository()
+    approved, = build_session_review_candidates((earlier,))
+    request_review_push(approved, publish=False)
+    assert not repository.load_completion_workspace(earlier).files
+    _git(primary, "remote", "set-url", "--push", "origin", str(remote.parent / "other"))
+    assert [item.path for item in repository.load_completion_workspace(earlier).files] == ["earlier.txt"]
+    _git(primary, "remote", "set-url", "--push", "origin", str(remote))
+    (earlier / "earlier.txt").write_text("staged change\n")
+    _git(earlier, "add", "earlier.txt")
+    staged = repository.load_completion_workspace(earlier)
+    assert [item.path for item in staged.files] == ["earlier.txt"]
+    assert any(line.text == "staged change" for line in staged.files[0].lines)
+    assert _git(earlier, "diff", "--cached", "--name-only") == "earlier.txt"
+
+    (later / "another.txt").write_text("branch version\n")
+    _git(later, "add", "another.txt")
+    _git(later, "commit", "-m", "follow-up")
+    _git(primary, "merge", "--no-ff", "--no-commit", "later")
+    (primary / "another.txt").write_text("different resolution\n")
+    _git(primary, "commit", "-am", "merge with edits")
+    merged, = build_session_review_candidates((later,))
+    request_review_push(merged, publish=False)
+    assert [item.path for item in repository.load_completion_workspace(later).files] == ["another.txt"]
+    print(None)
+
+
+def test_mixed_batch_identifies_skipped_diverged_repository(deliveries):
+    """Explain a failed repository's absence while another queued patch opens.
+
+    Parameters: deliveries - local origin and two integrated worktrees.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    import subprocess
+    from src.code_review.repository import GitReviewRepository
+    from src.notes.default_review_queue import request_review_push
+    from src.notes.job_queue import STATUS_FAILED
+    from src.notes.project_unpushed import build_session_review_candidates
+
+    primary, _, earlier, later, *_ = deliveries
+    target, = build_session_review_candidates((later,))
+    request_review_push(target, publish=False)
+    panel = JobPanel(None, JobQueue())
+    panel.sync_review_push(str(primary))
+    panel.review_push_jobs[str(primary.parent / "other")] = BackgroundJob(
+        "failed", KIND_REPO_PUSH, "Other", status=STATUS_FAILED, message="Diverged from origin/master",
+    )
+    notes = NotesPushMixin()
+    reviewer, *_ = _controller(primary)
+    reviewer.repository = GitReviewRepository()
+    notes.review_controller = reviewer
+    notes.job_coordinator = SimpleNamespace(panel=panel)
+    notes.active = False
+    notes._unpushed_push_thread_runner = lambda work: work()
+    notes._unpushed_push_runner = subprocess.run
+    notes._notify_unpushed_push = Mock()
+    notes.open_queued_push_review()
+    assert reviewer.workspace.root == earlier
+    notes._notify_unpushed_push.assert_called_once()
+    notice = notes._notify_unpushed_push.call_args.args[0]
+    assert "other" in notice and "diverged" in notice.lower()
+    reviewer.handle_key(ecodes.KEY_ESC)
+    print(None)

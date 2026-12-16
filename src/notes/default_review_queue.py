@@ -19,6 +19,7 @@ from ..agent_monitor.tracker_state import (
 from .default_branch_review import (
     DefaultBranch,
     approval_prefix,
+    approved_default_reviews,
     build_delivery_candidate,
     default_deliveries,
     is_ancestor,
@@ -470,6 +471,55 @@ def unchanged_delivery(
     result = bool(task_patch) and task_patch == _run_git(runner, path, [*command, parent, tip])
     print(result)
     return result
+
+
+def reviewed_task_base(primary: str, base: str, head: str, *, runner) -> str:
+    """Advance the close diff only through verified reviews of this task.
+
+    Parameters: primary - owning checkout; base - original task baseline;
+        head - current linked checkout tip; runner - Git subprocess runner.
+    Returns: last covered task revision, or the original baseline without proof.
+    """
+    print(f"primary={primary} base={base} head={head} runner={runner}")
+    git = partial(_run_git, runner, primary)
+    if not git(["for-each-ref", "--count=1", "--format=%(refname)", "refs/acc/review", REQUESTS_REF]):
+        print(base)
+        return base
+    default = read_default_branch(primary, runner=runner)
+    if default is None:
+        print(base)
+        return base
+
+    # A queue review may have shown each merge separately, interleaved
+    # with deliveries from other worktrees. Match by parent, never by title.
+    approved = approved_default_reviews(default, runner=runner)
+    task = git(["rev-list", "--first-parent", "--reverse", f"{base}..{head}"]).splitlines()
+    positions = {revision: index for index, revision in enumerate(task)}
+    covered = base
+    if approved and task:
+        # Start before the task, since an earlier approved merge may already be published.
+        history = git(["rev-list", "--first-parent", "--reverse", "--parents",
+                       f"{base}..{default.head}"])
+        for line in history.splitlines():
+            fields = line.split()
+            if len(fields) not in (2, 3):
+                continue
+            tip, parent = fields[:2]
+            revision = fields[2] if len(fields) == 3 else tip
+            if tip not in approved or positions.get(revision, -1) <= positions.get(covered, -1):
+                continue
+            if unchanged_delivery(primary, covered, revision, parent, tip, runner=runner):
+                covered = revision
+                if covered == head:
+                    break
+
+    # Before merge a saved request pins the exact reviewed worktree range.
+    if covered != head:
+        ref = f"{request_prefix(default)}worktree/{covered}/{head}"
+        if git(["rev-parse", "--verify", ref]) == head:
+            covered = head
+    print(covered)
+    return covered
 
 
 def _ready_delivery_tip(
