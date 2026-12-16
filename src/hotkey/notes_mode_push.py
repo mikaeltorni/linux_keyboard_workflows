@@ -20,7 +20,7 @@ from ..code_review.progress import ReviewPlan, review_plan
 from ..agent_monitor.published_status import edited_worktrees, read_published_snapshot, snapshot_is_fresh
 from ..notes.default_branch_review import record_default_review
 from ..notes.default_review_queue import advance_review_push_queue, queued_review_candidates, request_review_push
-from ..notes.job_queue import KIND_REPO_PUSH, KIND_REPO_SCAN
+from ..notes.job_queue import KIND_REPO_PUSH, KIND_REPO_SCAN, STATUS_FAILED
 from ..notes.project_unpushed import (
     UnpushedPushCandidate,
     build_local_branch_push_plan,
@@ -80,10 +80,53 @@ class NotesPushMixin:
             if candidates:
                 self._open_queued_patch(review_plan(candidates, self._unpushed_push_runner), len(candidates))
             else:
-                self._notify_unpushed_push("No queued patches are ready for review.")
+                self._notify_unpushed_push(self._resolve_empty_review_queue(rows))
         finally:
             self._acc_review_scan_pending = False
         print(None)
+
+    def _resolve_empty_review_queue(self, rows) -> str:
+        """Advance ready pushes and summarize why no patches are open for review.
+
+        Parameters: self - Notes controller; rows - queued panel rows captured at invocation.
+        Returns: user-facing status summary explaining published or blocked repositories.
+        """
+        print(f"self={object.__repr__(self)} rows={rows}")
+        panel = self.job_coordinator.panel if self.job_coordinator else None
+        published = []
+        diverged = []
+        waiting_merge = []
+        for path, _job in rows:
+            try:
+                tip = advance_review_push_queue(path, runner=self._unpushed_push_runner)
+                if tip:
+                    published.append(Path(path).name)
+                if panel is not None:
+                    panel.sync_review_push(path, runner=self._unpushed_push_runner)
+                    updated = panel.review_push_jobs.get(path)
+                    if updated is not None:
+                        if updated.status == STATUS_FAILED:
+                            diverged.append(Path(path).name)
+                        elif "worktree merge" in updated.message.lower():
+                            waiting_merge.append(Path(path).name)
+            except Exception:
+                continue
+        parts = []
+        if published:
+            parts.append(f"Published {len(published)} queued repo(s)")
+        if diverged:
+            preview = ", ".join(diverged[:5])
+            extra = f" (+{len(diverged) - 5} more)" if len(diverged) > 5 else ""
+            parts.append(
+                f"Push blocked — {len(diverged)} repo(s) diverged from remote (rebase needed): {preview}{extra}"
+            )
+        if waiting_merge:
+            preview = ", ".join(waiting_merge[:5])
+            extra = f" (+{len(waiting_merge) - 5} more)" if len(waiting_merge) > 5 else ""
+            parts.append(f"Waiting for worktree merge in {len(waiting_merge)} repo(s): {preview}{extra}")
+        result = " · ".join(parts) if parts else "No queued patches are ready for review."
+        print(result)
+        return result
 
     def _open_queued_patch(self, candidates: ReviewPlan, total: int) -> None:
         """Open one committed diff and advance only after explicit submission.

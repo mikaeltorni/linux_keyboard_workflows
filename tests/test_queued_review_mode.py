@@ -173,3 +173,53 @@ def test_new_push_in_same_repository_waits_for_next_click(deliveries):
     reviewer.handle_key(ecodes.KEY_ESC)
     assert _git(remote, "rev-parse", "master") == second
     print(None)
+
+
+def test_right_click_without_blockers_advances_and_reports_diverged_repos(deliveries, tmp_path):
+    """Right-clicking a queue with no reviewable blockers refreshes and reports diverged repos.
+
+    Parameters: deliveries - local origin and integrated worktrees; tmp_path - scratch dir for remote divergence.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries} tmp_path={tmp_path}")
+    import subprocess
+    from src.code_review.repository import GitReviewRepository
+    from src.notes.default_review_queue import request_review_push
+    from src.notes.job_queue import STATUS_FAILED
+    from src.notes.project_unpushed import build_session_review_candidates
+    from tests.test_acc_terminal_review import _git
+
+    primary, remote, earlier, _later, _base, _first, _second = deliveries
+    target, = build_session_review_candidates((earlier,))
+    request_review_push(target, publish=False)
+
+    side = tmp_path / "remote-side"
+    _git(tmp_path, "clone", str(remote), str(side))
+    _git(side, "config", "user.name", "Test")
+    _git(side, "config", "user.email", "test@example.com")
+    (side / ".gitignore").write_text("tmp/\n")
+    _git(side, "add", ".gitignore")
+    _git(side, "commit", "-m", "chore: ignore root tmp directory")
+    _git(side, "push", "origin", "HEAD:refs/heads/master")
+
+    panel = JobPanel(None, JobQueue())
+    panel.sync_review_push(str(primary))
+    notes = NotesPushMixin()
+    reviewer, _overlay, _, _, _, _completed = _controller(primary)
+    reviewer.repository = GitReviewRepository()
+    notes.review_controller = reviewer
+    notes.job_coordinator = SimpleNamespace(panel=panel)
+    notes.active = False
+    workers = []
+    notes._unpushed_push_thread_runner = workers.append
+    notes._unpushed_push_runner = subprocess.run
+    notes._notify_unpushed_push = Mock()
+
+    notes.open_queued_push_review()
+    workers.pop()()
+    assert panel.review_push_jobs[str(primary)].status == STATUS_FAILED
+    notes._notify_unpushed_push.assert_called_once()
+    notice = notes._notify_unpushed_push.call_args.args[0]
+    assert "diverged" in notice.lower()
+    assert primary.name in notice
+    print(None)

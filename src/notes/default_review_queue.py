@@ -22,13 +22,14 @@ from .default_branch_review import (
     build_delivery_candidate,
     default_deliveries,
     is_ancestor,
+    is_default_diverged,
     missing_default_reviews,
     publish_reviewed_prefix,
     read_default_branch,
     record_default_review,
 )
 from .project_worktrees import list_worktree_records
-from .job_queue import BackgroundJob, KIND_REPO_PUSH
+from .job_queue import BackgroundJob, KIND_REPO_PUSH, STATUS_FAILED, STATUS_QUEUED
 from .project_unpushed import UnpushedPushCandidate, _run_git
 
 REQUESTS_REF = "refs/acc/push/"
@@ -375,12 +376,15 @@ def request_review_push(
     if allowed is not None:
         allowed = (*allowed, candidate.review_head)
     published = advance_review_push_queue(default.path, allowed=allowed, runner=runner) if publish else ""
+    refreshed = read_default_branch(default.path, runner=runner) if publish and not published else None
     if candidate.delivery_head and (
         published == candidate.delivery_head or (published and is_ancestor(
             default.path, candidate.delivery_head, published, runner=runner,
         ))
     ):
         result = f"Pushed to {candidate.display_target}"
+    elif refreshed is not None and is_default_diverged(refreshed, runner=runner):
+        result = f"Push blocked for {candidate.display_target} · diverged from {refreshed.remote}/{refreshed.branch} — rebase before pushing"
     elif candidate.delivery_head:
         result = f"Queued for {candidate.display_target} · waiting for reviewed history or remote"
     else:
@@ -404,7 +408,7 @@ def request_prefix(default: DefaultBranch) -> str:
 def queued_deliveries(
     default: DefaultBranch, deliveries: tuple[tuple[str, str], ...], *, runner, allowed: tuple[str, ...] | None = None,
 ) -> dict[str, list[tuple[str, str]]]:
-    """Resolve pending refs to unchanged integration patches.
+    """Resolve pending refs to unchanged integration patches and prune obsolete refs.
 
     Parameters: default - pinned default branch; deliveries - ordered parent and tip pairs;
         runner - Git subprocess runner; allowed - optional request heads in this batch.
@@ -414,6 +418,7 @@ def queued_deliveries(
     git = partial(_run_git, runner, default.path)
     prefix = request_prefix(default)
     refs = git(["for-each-ref", "--format=%(refname) %(objectname)", prefix])
+    diverged = is_default_diverged(default, runner=runner)
     mapped: dict[str, list[tuple[str, str]]] = {}
     for line in refs.splitlines():
         ref, _, request_head = line.partition(" ")
@@ -426,6 +431,9 @@ def queued_deliveries(
             git(["update-ref", "-d", ref, request_head])
             continue
         if len(parts) == 2 and parts[0] == "merged":
+            if not diverged and not is_ancestor(default.path, request_head, default.head, runner=runner):
+                git(["update-ref", "-d", ref, request_head])
+                continue
             mapped.setdefault(request_head, []).append((ref, request_head))
         if len(parts) == 3 and parts[0] == "worktree":
             for parent, commit in deliveries:
@@ -464,23 +472,20 @@ def unchanged_delivery(
     return result
 
 
-def advance_review_push_queue(
-    primary: str, *, runner=subprocess.run, allowed: tuple[str, ...] | None = None,
+def _ready_delivery_tip(
+    default: DefaultBranch,
+    deliveries: tuple[tuple[str, str], ...],
+    queued: dict[str, list[tuple[str, str]]],
+    *,
+    runner,
 ) -> str:
-    """Publish the furthest requested delivery that has a complete reviewed prefix.
+    """Return the furthest queued integration tip whose prefix is fully reviewed.
 
-    Parameters: primary - primary Git checkout; runner - Git subprocess runner; allowed - optional request heads in this batch.
-    Returns: published integration commit, or an empty string while waiting.
+    Parameters: default - pinned default branch; deliveries - oldest-first parent/tip pairs;
+        queued - integration tip to pending ref pairs; runner - Git subprocess runner.
+    Returns: ready commit id, or an empty string when blocked.
     """
-    print(f"primary={primary} runner={runner} allowed={allowed}")
-    git = partial(_run_git, runner, primary)
-    pending = git(["for-each-ref", "--count=1", "--format=%(refname)", REQUESTS_REF])
-    default = read_default_branch(primary, runner=runner) if pending else None
-    if default is None:
-        print("")
-        return ""
-    deliveries = default_deliveries(default, runner=runner)
-    queued = queued_deliveries(default, deliveries, runner=runner, allowed=allowed)
+    print(f"default={default} deliveries={deliveries} queued={queued} runner={runner}")
     tip = ""
     for _, commit in deliveries:
         if commit not in queued:
@@ -489,7 +494,49 @@ def advance_review_push_queue(
             tip = commit
         else:
             break
-    if tip and publish_reviewed_prefix(default, tip, runner=runner)[0]:
+    print(tip)
+    return tip
+
+
+def advance_review_push_queue(
+    primary: str, *, runner=subprocess.run, allowed: tuple[str, ...] | None = None,
+) -> str:
+    """Publish the furthest requested delivery that has a complete reviewed prefix.
+
+    Parameters: primary - primary Git checkout; runner - Git subprocess runner; allowed - optional request heads in this batch.
+    Returns: published integration commit, or an empty string while waiting or blocked by divergence.
+    """
+    print(f"primary={primary} runner={runner} allowed={allowed}")
+    git = partial(_run_git, runner, primary)
+    pending = git(["for-each-ref", "--count=1", "--format=%(refname)", REQUESTS_REF])
+    default = read_default_branch(primary, runner=runner) if pending else None
+    if default is None:
+        print("")
+        return ""
+    if is_default_diverged(default, runner=runner):
+        queued_deliveries(default, (), runner=runner, allowed=allowed)
+        print("")
+        return ""
+    deliveries = default_deliveries(default, runner=runner)
+    queued = queued_deliveries(default, deliveries, runner=runner, allowed=allowed)
+    tip = _ready_delivery_tip(default, deliveries, queued, runner=runner)
+    if not tip:
+        print("")
+        return ""
+    succeeded, _detail = publish_reviewed_prefix(default, tip, runner=runner)
+    if not succeeded:
+        refreshed = read_default_branch(primary, runner=runner)
+        if refreshed is not None and refreshed.published != default.published:
+            default = refreshed
+            if is_default_diverged(default, runner=runner):
+                queued_deliveries(default, (), runner=runner, allowed=allowed)
+                print("")
+                return ""
+            deliveries = default_deliveries(default, runner=runner)
+            queued = queued_deliveries(default, deliveries, runner=runner, allowed=allowed)
+            tip = _ready_delivery_tip(default, deliveries, queued, runner=runner)
+            succeeded = bool(tip) and publish_reviewed_prefix(default, tip, runner=runner)[0]
+    if succeeded and tip:
         for commit, refs in queued.items():
             if is_ancestor(default.path, commit, tip, runner=runner):
                 for ref, request_head in refs:
@@ -569,6 +616,7 @@ def _pending_review_state(primary: str, *, runner) -> tuple[DefaultBranch | None
         print(result)
         return result
 
+    diverged = is_default_diverged(default, runner=runner)
     prefix = request_prefix(default)
     refs = git(["for-each-ref", "--format=%(refname) %(objectname)", prefix])
     requests = set()
@@ -580,13 +628,15 @@ def _pending_review_state(primary: str, *, runner) -> tuple[DefaultBranch | None
         if not oid or parts[-1] != oid or is_ancestor(primary, oid, default.published, runner=runner):
             continue
         if len(parts) == 2 and parts[0] == "merged":
+            if not diverged and not is_ancestor(primary, oid, default.head, runner=runner):
+                continue
             merged.add(oid)
             requests.add(oid)
         elif len(parts) == 3 and parts[0] == "worktree":
             worktree_heads.add(oid)
             requests.add(oid)
 
-    deliveries = default_deliveries(default, runner=runner)
+    deliveries = () if diverged else default_deliveries(default, runner=runner)
     blockers = ()
     for _, tip in deliveries:
         landed = {head for head in worktree_heads if is_ancestor(primary, head, tip, runner=runner)}
@@ -597,6 +647,43 @@ def _pending_review_state(primary: str, *, runner) -> tuple[DefaultBranch | None
         if missing is not None:
             blockers = missing
     result = (default, tuple(sorted(requests)), blockers)
+    print(result)
+    return result
+
+
+def _non_blocking_job_status(default: DefaultBranch, *, runner) -> tuple[str, str]:
+    """Classify a queued push repository that currently has no review blockers.
+
+    Parameters: default - pinned default branch; runner - Git subprocess runner.
+    Returns: ``(status, message)`` pair distinguishing diverged remotes, publish-ready requests, and unmerged worktrees.
+    """
+    print(f"default={default} runner={runner}")
+    if is_default_diverged(default, runner=runner):
+        result = (STATUS_FAILED, f"Diverged from {default.remote}/{default.branch} — rebase before pushing")
+        print(result)
+        return result
+    git = partial(_run_git, runner, default.path)
+    prefix = request_prefix(default)
+    refs = git(["for-each-ref", "--format=%(refname) %(objectname)", prefix])
+    has_publishable = False
+    has_unmerged = False
+    for line in refs.splitlines():
+        ref, _, oid = line.partition(" ")
+        parts = ref.removeprefix(prefix).split("/")
+        if not oid or parts[-1] != oid or is_ancestor(default.path, oid, default.published, runner=runner):
+            continue
+        if len(parts) == 2 and parts[0] == "merged":
+            if is_ancestor(default.path, oid, default.head, runner=runner):
+                has_publishable = True
+        elif len(parts) == 3 and parts[0] == "worktree":
+            if is_ancestor(default.path, oid, default.head, runner=runner):
+                has_publishable = True
+            else:
+                has_unmerged = True
+    if has_publishable or not has_unmerged:
+        result = (STATUS_QUEUED, "Waiting to publish")
+    else:
+        result = (STATUS_QUEUED, "Waiting for worktree merge")
     print(result)
     return result
 
@@ -708,7 +795,7 @@ def review_push_job(primary: str, sessions, *, runner=subprocess.run):
     """Build a jobs-bar row from Git refs independently of the initiating window.
 
     Parameters: primary - owning checkout; sessions - fresh ACC status rows; runner - Git subprocess runner.
-    Returns: one queued job for the destination or None without unpublished requests.
+    Returns: one queued or failed job for the destination, or None without unpublished requests.
     """
     print(f"primary={primary} sessions={object.__repr__(sessions)} runner={runner}")
 
@@ -732,10 +819,12 @@ def review_push_job(primary: str, sessions, *, runner=subprocess.run):
         label = Path(primary).name
         if requested:
             label += " · " + ", ".join(requested)
-        detail = "Waiting for review" if blockers else "Waiting for merge or publish"
-        if waiting:
-            detail = "Waiting on " + ", ".join(waiting.values())
-        result = BackgroundJob(f"review-push:{default.path}", KIND_REPO_PUSH, label, message=detail,
+        if blockers:
+            status = STATUS_QUEUED
+            detail = "Waiting on " + ", ".join(waiting.values()) if waiting else "Waiting for review"
+        else:
+            status, detail = _non_blocking_job_status(default, runner=runner)
+        result = BackgroundJob(f"review-push:{default.path}", KIND_REPO_PUSH, label, status=status, message=detail,
                                review_requests=requests, review_blockers=blockers,
                                review_destination=request_prefix(default))
     print(result)

@@ -216,3 +216,32 @@ def test_auto_hide_clears_terminal_rows_while_review_push_stays_queued():
     assert ("hide",) in overlay.calls
     panel.stop()
     print(None)
+
+
+def test_auto_hide_does_not_rearm_timer_for_failed_review_push_row():
+    """Keep a failed review-push row visible without scheduling an endless dismiss loop.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    from src.notes.job_queue import STATUS_FAILED
+
+    queue = JobQueue()
+    overlay = RecordingOverlay()
+    panel = JobPanel(overlay, queue, dismiss_seconds=60.0)
+    panel.review_push_jobs["/repo"] = BackgroundJob(
+        id="review-push:/repo",
+        kind=KIND_REPO_PUSH,
+        label="repo · 385",
+        status=STATUS_FAILED,
+        message="Diverged from origin/master — rebase before pushing",
+    )
+
+    panel.refresh()
+    assert panel._hide_timer is None
+    updates = [c[1] for c in overlay.calls if c[0] == "update"]
+    assert "1 failed" in updates[-1]
+    assert "Diverged from origin/master" in updates[-1]
+    panel.stop()
+    print(None)
