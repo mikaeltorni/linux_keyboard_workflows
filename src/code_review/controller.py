@@ -458,13 +458,20 @@ class CodeReviewController:
         print(None)
 
     def _visible_diff_rows(self) -> int:
-        """Return the current diff row budget for the overlay window."""
+        """Return the current diff row budget for the overlay window.
+        Parameters: self - review controller with monitor geometry.
+        Returns: visible diff rows after accounting for the worktree header.
+        """
+        print(f"self={object.__repr__(self)}")
         rows = visible_diff_rows_for_height(self._screen_height_px)
         if self.workspace is None:
+            print(rows)
             return rows
         indicator_rows = len(self._review_worktree_indicator())
         extra_rows = max(indicator_rows - 1, 0)
-        return max(rows - extra_rows, 1)
+        result = max(rows - extra_rows, 1)
+        print(result)
+        return result
 
     def set_session_provider(self, provider: Callable[[], list[ReviewSession]]) -> None:
         """Replace the cached live-session provider after monitor wiring."""
