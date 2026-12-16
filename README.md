@@ -454,8 +454,10 @@ The editor snapshot skips new files under the checkout’s root `tmp/` directory
 so build artifacts do not delay review. Files already in HEAD remain covered.
 Keep new source files outside that scratch directory.
 
-Both review modes leave at least 10% of the monitor width free on each side
-and 10% of its height above and below. Oversized reviews scale down to fit.
+Both review modes reserve 10% of the monitor width on each side and 10%
+of its height above and below, rounding margins up to whole pixels. The
+window stays fixed and the font stays at its default size. Extra diff rows
+continue on the next page. Use **PgDn** and **PgUp** to move between pages.
 
 In **F3** single review and **right-click** queue review, the header shows
 the branch and push destination. **Tab** cycles through the available commit
