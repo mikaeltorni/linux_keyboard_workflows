@@ -5,6 +5,10 @@ import subprocess
 
 from ..notes.project_diffstat import _parse_numstat
 from ..notes.project_unpushed import UnpushedPushCandidate
+from ..overlay.notes_display import (
+    DIFF_ADD_FG_MARKER, DIFF_ADD_FG_END, DIFF_DEL_FG_MARKER, DIFF_DEL_FG_END,
+    row_display_width,
+)
 
 
 @dataclass(frozen=True)
@@ -53,12 +57,24 @@ def review_plan(candidates, runner) -> ReviewPlan:
     return result
 
 
+def _delta(added: int, removed: int) -> str:
+    """Color each signed count while retaining explicit zeroes.
+    Parameters: added - added lines; removed - deleted lines.
+    Returns: signed counts with inline overlay markers.
+    """
+    print(f"added={added} removed={removed}")
+    result = (f"{DIFF_ADD_FG_MARKER}+{added}{DIFF_ADD_FG_END} "
+              f"{DIFF_DEL_FG_MARKER}-{removed}{DIFF_DEL_FG_END}")
+    print(result)
+    return result
+
+
 def progress_row(files, reviewed, width, commits=None, following=Totals()) -> str:
     """Align the active patch and remaining workload with the diff and map.
 
     Parameters: files - active diff iterator; reviewed - checked paths; width - diff column
         width; commits - active range size or None for worktree review; following - later ranges.
-    Returns: one summary line with outstanding changes on the right.
+    Returns: one marked summary line with outstanding changes on the right.
     """
     print(f"files={files} reviewed={reviewed} width={width} commits={commits} following={following}")
     files = tuple(files)
@@ -67,15 +83,17 @@ def progress_row(files, reviewed, width, commits=None, following=Totals()) -> st
     removed = sum(file.deletions for file in pending)
     count = lambda n: f"{n} commit" if n == 1 else f"{n} commits"
     title = "Worktree" if commits is None else f"Current patch · {count(commits)}"
-    left = f"{title} · +{sum(f.additions for f in files)} -{sum(f.deletions for f in files)}"
-    remaining = f"{len(pending)}/{len(files)} files left · +{added} -{removed}"
+    full = _delta(sum(f.additions for f in files), sum(f.deletions for f in files))
+    left = f"{title} · {full}"
+    remaining = f"{len(pending)}/{len(files)} files left · {_delta(added, removed)}"
     right = remaining
     if commits is not None:
-        left += f"     {remaining}"
+        left += f"      {remaining}"
         total = following.commits + (commits if pending else 0)
-        delta = (f"+{following.additions + added} -{following.deletions + removed}"
+        delta = (_delta(following.additions + added, following.deletions + removed)
                  if following.available else "Δ unavailable")
         right = f"Total left · {count(total)} · {delta}"
-    result = f"{left:<{width}} │ {right}"
+    padding = " " * (width - row_display_width(left))
+    result = f"{left}{padding} │ {right}"
     print(result)
     return result

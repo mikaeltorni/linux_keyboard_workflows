@@ -37,6 +37,7 @@ from ..overlay.notes_display import (
     REVIEW_HUNK_ROW_MARKER,
     REVIEW_REMOVED_ROW_MARKER,
     format_review_map_text,
+    text_display_width,
 )
 from . import editor_changes
 from .progress import Totals, progress_row
@@ -55,7 +56,7 @@ from .state import ReviewStateStore
 
 # A dark aubergine visually separates code review from the blue notes overlay
 # while preserving high contrast for white headers and colored diff rows.
-CODE_REVIEW_OVERLAY_COLOR = "rgba(66, 45, 92, 0.96)"
+CODE_REVIEW_OVERLAY_COLOR = "rgba(44, 30, 65, 0.97)"
 # Darkened green for the F4 vibe "send to done" confirm (readable white text;
 # matches the done-toast family without a bright neon fill).
 VIBE_COMPLETE_OVERLAY_COLOR = "rgba(22, 110, 55, 0.94)"
@@ -157,7 +158,7 @@ REVIEW_DIFF_COLUMN_CHARS = 140
 REVIEW_MAP_COLUMN_CHARS = 64
 REVIEW_WORKTREE_INDICATOR_WIDTH = 112
 REVIEW_NAVIGATION = (
-    "Navigate   ↑/↓ or wheel lines · Ctrl+↑/↓ ×10 · Ctrl+Shift+↑/↓ top/bottom"
+    REVIEW_CONTEXT_ROW_MARKER + "Navigate   ↑/↓ or wheel · Ctrl+↑/↓ ×10 · Ctrl+Shift+↑/↓ top/bottom"
     "    PgUp/PgDn pages · Shift+PgUp/PgDn hunks    Alt+←/→ files"
 )
 RouteDecision = tuple[bool, None, None]
@@ -3332,13 +3333,12 @@ class CodeReviewController:
         Returns: editor review text.
         """
         print(f"{self=}")
-        file = self._file()
         title = "Review commit including earlier edits to overlapping files" if self._combined else "Review saved edits"
         action = "Enter commit" if self._edits.subject else "Enter continue"
         if self._edits.combined and not self._combined:
             action = "Enter review overlapping files"
         lines = [title, self._edits.subject or "Already committed or reverted", self.message,
-                 self._file_page_header(file), *self._render_page_with_map(file), self._review_notice,
+                 *self._render_page_with_map(), self._review_notice,
                  (action if self.confirm_accept else "↑/↓ scroll · PgUp/PgDn pages · → review/next") + " · Esc cancel"]
         result = "\n".join(filter(None, lines))
         print(result)
@@ -3469,7 +3469,11 @@ class CodeReviewController:
         return expected.issubset(self.visited_pages.get(file.path, set()))
 
     def _show_next_unvisited_page(self) -> None:
-        """Open the first unseen page and explain why review cannot advance."""
+        """Open the first unseen page and show a reminder while more pages remain.
+        Parameters: self - active review and its tracked page visits.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         file = self._file()
         visited = self.visited_pages.get(file.path, set())
         unseen = next(
@@ -3477,6 +3481,7 @@ class CodeReviewController:
             None,
         )
         if unseen is None:
+            print(None)
             return
         self.line_index = min(
             unseen * self._visible_diff_rows(),
@@ -3485,7 +3490,10 @@ class CodeReviewController:
         self._mark_current_page_visited()
         seen = len(self.visited_pages.get(file.path, set()))
         total = self._page_count(file)
-        self._review_notice = f"⚠ Visit every page before review ({seen}/{total} seen)."
+        self._review_notice = (
+            "" if self._current_file_pages_complete()
+            else f"⚠ Visit every page before review ({seen}/{total} seen)."
+        )
         self._present()
         self._log(
             "file_review_blocked_unseen_pages",
@@ -3493,6 +3501,7 @@ class CodeReviewController:
             seen=seen,
             pages=total,
         )
+        print(None)
 
     def _position(self) -> ReviewPosition | None:
         """Capture current state in memory without touching the filesystem."""
@@ -3637,14 +3646,18 @@ class CodeReviewController:
             lines.append(format_review_map_text(row, reviewed=file.path in self.reviewed_files))
         if end < len(files):
             lines.append(format_review_map_text(f"↓ {len(files) - end} files"))
-        lines.extend("" for _ in range(max(page_size - len(lines), 0)))
         result = lines[:page_size]
         print(result)
         return result
 
     @staticmethod
     def _fit_diff_column(row: str) -> str:
-        """Fit one marked diff row beside the review map without wrapping."""
+        """Fit one marked diff row beside the review map without wrapping.
+
+        Parameters: row - one marked diff row.
+        Returns: padded or shortened left column.
+        """
+        print(f"row={row}")
         markers = {
             REVIEW_ADDED_ROW_MARKER,
             REVIEW_REMOVED_ROW_MARKER,
@@ -3653,31 +3666,75 @@ class CodeReviewController:
         }
         marker = row[:1] if row[:1] in markers else ""
         body = row[1:] if marker else row
-        if len(body) > REVIEW_DIFF_COLUMN_CHARS:
-            body = body[: REVIEW_DIFF_COLUMN_CHARS - 1] + "…"
-        return marker + body.ljust(REVIEW_DIFF_COLUMN_CHARS)
+        body = body.expandtabs(4)
+        width = text_display_width(body)
+        if width > REVIEW_DIFF_COLUMN_CHARS:
+            body = body[: REVIEW_DIFF_COLUMN_CHARS - 1]
+            while text_display_width(body) >= REVIEW_DIFF_COLUMN_CHARS:
+                body = body[:-1]
+            body += "…"
+            width = text_display_width(body)
+        result = marker + body + " " * (REVIEW_DIFF_COLUMN_CHARS - width)
+        print(result)
+        return result
 
-    def _render_page_with_map(self, file: DiffFile) -> list[str]:
-        """Render the fixed diff page and page-coverage map as two columns."""
+    def _review_action_hint(self) -> str:
+        """Describe what Right will do at the current page coverage.
+        Parameters: self - active review controller.
+        Returns: the next review action with its key.
+        """
+        print(f"self={object.__repr__(self)}")
+        action = "check file" if self._current_file_pages_complete() else "next unseen page"
+        result = REVIEW_HUNK_ROW_MARKER + f"Review     → {action}"
+        print(result)
+        return result
+
+    def _render_page_with_map(self) -> list[str]:
+        """Pair the selected file and map, keeping multi-page navigation steady.
+
+        Parameters: self - active controller with the selected file.
+        Returns: paired diff and map rows.
+        """
+        print(f"self={object.__repr__(self)}")
+        file = self._file()
         left = self._render_fixed_page(file)
         right = self._review_map_lines()
-        return [
-            f"{self._fit_diff_column(diff_row)} │ {map_row}"
-            for diff_row, map_row in zip(left, right)
-        ]
+        # A short last page keeps the same height as the first one.
+        height = min(len(left), max(1, len(file.lines), len(right) - 1))
+        result = [f"{self._file_page_header()} │ {right[0]}"]
+        for index, row in enumerate(left[:height]):
+            cell = right[index + 1] if index + 1 < len(right) else ""
+            code = self._fit_diff_column(row)
+            result.append(f"{code} │ {cell}" if cell else code.rstrip())
+        print(result)
+        return result
 
-    def _file_page_header(self, file: DiffFile) -> str:
-        """Return the file/page/line status row shared by review variants."""
+    def _file_page_header(self) -> str:
+        """Return the file/page/line status row shared by review variants.
+
+        Parameters: self - active controller with the selected file.
+        Returns: file navigation and change summary.
+        """
+        print(f"self={object.__repr__(self)}")
+        file = self._file()
         _start, _end, page, page_count = self._page_metrics(file)
         line_count = len(file.lines)
         line = min(self.line_index + 1, line_count) if line_count else 0
         reviewed = " · reviewed ✓" if file.path in self.reviewed_files else ""
         status = " · DELETED" if file.status == "deleted" else ""
-        return (
-            f"file {self.file_index + 1}/{len(self.workspace.files)} · "  # type: ignore[union-attr]
-            f"page {page + 1}/{page_count} · line {line}/{line_count} · {file.path} "
-            f"· +{file.additions} -{file.deletions}{status}{reviewed}"
+        assert self.workspace is not None
+        name = f"{file.path}   +{file.additions} -{file.deletions}{status}{reviewed}"
+        position = (
+            f"file {self.file_index + 1}/{len(self.workspace.files)} · "
+            f"page {page + 1}/{page_count} · line {line}/{line_count}"
         )
+        gap = REVIEW_DIFF_COLUMN_CHARS - text_display_width(name + position)
+        if gap < 2:
+            name += "\n"
+            gap = REVIEW_DIFF_COLUMN_CHARS - text_display_width(position)
+        result = name + " " * gap + format_review_map_text(position)
+        print(result)
+        return result
 
     def _review_worktree_indicator(self) -> list[str]:
         """Name every checkout in the review scope and mark the active one."""
@@ -3717,7 +3774,7 @@ class CodeReviewController:
         """Build the visible review text and its active keyboard controls.
 
         Parameters: self - the review controller and its current screen state.
-        Returns: the plain-text review overlay contents.
+        Returns: review overlay text with display markers.
         """
         print(f"self={object.__repr__(self)}")
         if (self.preparing_open and self.loading and self.review_sessions_ready is not None
@@ -3768,9 +3825,8 @@ class CodeReviewController:
         lines.extend(self._review_worktree_indicator())
         lines.append(f"{self._worktree_branch()} · {self._worktree_path()}")
         if self.workspace.viewing_published:
-            file = self._file()
-            lines.extend(["Published task diff (read-only)", self._file_page_header(file)])
-            lines.extend(self._render_page_with_map(file))
+            lines.append("Published task diff (read-only)")
+            lines.extend(self._render_page_with_map())
             lines.append("↑/↓ or wheel scroll · PgUp/PgDn pages · Alt+←/→ files · H / Esc = back")
             result = "\n".join(lines)
             print(result)
@@ -3791,13 +3847,11 @@ class CodeReviewController:
             result = "\n".join(lines)
             print(result)
             return result
-        file = self._file()
-        lines.append(EDITOR_BUTTON)
         lines.append(REVIEW_HUNK_ROW_MARKER + progress_row(
             iter(self.workspace.files), self.reviewed_files, REVIEW_DIFF_COLUMN_CHARS,
         ))
-        lines.append(self._file_page_header(file))
-        lines.extend(self._render_page_with_map(file))
+        lines.extend(self._render_page_with_map())
+        lines.extend(("", EDITOR_BUTTON))
         if self._review_notice:
             lines.append(self._review_notice)
         if self.confirm_accept:
@@ -3815,7 +3869,7 @@ class CodeReviewController:
             lines.extend(
                 [
                     REVIEW_NAVIGATION,
-                    "Review     → review/next    Alt+↑/↓ sessions · Ctrl+Alt+↑/↓ worktrees    Esc-close",
+                    self._review_action_hint() + "    Alt+↑/↓ sessions · Ctrl+Alt+↑/↓ worktrees    Esc close",
                 ]
             )
             if self._completion_review and (session.note_id or self._required_close):
@@ -3868,8 +3922,8 @@ class CodeReviewController:
             current, total = self._batch_position
             title = f"Queued review {current}/{total}"
         lines = [
-            f"🔎 {title} · {candidate.project_name} · {branch} → {candidate.display_target}",
-            f"{candidate.identity} · {candidate.repo_path}",
+            f"{title} · {candidate.project_name}     {branch} → {candidate.display_target}",
+            REVIEW_CONTEXT_ROW_MARKER + f"{candidate.identity} · {candidate.repo_path}",
         ]
         if self._subject_pages:
             pages = len(self._subject_pages)
@@ -3880,8 +3934,7 @@ class CodeReviewController:
         if self.loading or self.workspace is None:
             lines.append("Esc-close")
         else:
-            if self.workspace.files:
-                lines.append(EDITOR_BUTTON)
+            lines.append("")
             lines.append(REVIEW_HUNK_ROW_MARKER + progress_row(
                 iter(self.workspace.files), self.reviewed_files, REVIEW_DIFF_COLUMN_CHARS,
                 candidate.count, self._following,
@@ -3890,25 +3943,24 @@ class CodeReviewController:
             if not self.workspace.files:
                 lines.append("No code changes found in the reviewed commits.")
             else:
-                file = self._file()
-                lines.append(self._file_page_header(file))
-                lines.extend(self._render_page_with_map(file))
+                lines.extend(self._render_page_with_map())
+                lines.extend(("", EDITOR_BUTTON))
             if self._review_notice:
                 lines.append(self._review_notice)
             if ready:
                 if self._push_closes_task:
-                    lines.append("✓ reviewed · P / Enter = push or queue and close task · Esc = cancel")
+                    lines.append(REVIEW_HUNK_ROW_MARKER + "✓ reviewed · P / Enter = push or queue and close task · Esc = cancel")
                 elif self._batch_position:
-                    lines.append("✓ reviewed · P / Enter = push and continue · Esc = end review")
+                    lines.append(REVIEW_HUNK_ROW_MARKER + "✓ reviewed · P / Enter = push and continue · Esc = end review")
                 elif candidate.delivery_repo:
-                    lines.append("✓ reviewed · P / Enter = push or queue · Esc-close")
+                    lines.append(REVIEW_HUNK_ROW_MARKER + "✓ reviewed · P / Enter = push or queue · Esc-close")
                 else:
-                    lines.append("✓ all files reviewed · Enter push this branch · ← menu")
+                    lines.append(REVIEW_HUNK_ROW_MARKER + "✓ all files reviewed · Enter push this branch · ← menu")
             else:
                 lines.extend([
                     REVIEW_NAVIGATION,
-                    "Review     → check file and advance    Enter locked until reviewed    "
-                    + ("Esc = end review" if self._batch_position else "← menu · Esc-close"),
+                    self._review_action_hint() + "    Enter after all files are checked    "
+                    + ("Esc end review" if self._batch_position else "← menu · Esc close"),
                 ])
         result = "\n".join(lines)
         print(result)

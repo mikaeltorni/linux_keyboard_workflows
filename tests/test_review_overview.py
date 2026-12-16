@@ -96,12 +96,12 @@ def test_batch_totals(deliveries, monkeypatch):
     notes._push_acc_reviewed_candidate = Mock()
     notes.open_queued_push_review()
     assert "Queued review 1/32" in overlay.last_text()
-    assert "Total left · 63 commits · +31 -1" in overlay.last_text()
+    assert "Total left · 63 commits · +31 -1" in notes_overlay_markup(overlay.last_text())[0]
     reviewer.handle_key(ecodes.KEY_RIGHT)
-    assert "Total left · 61 commits · +30 -1" in overlay.last_text()
+    assert "Total left · 61 commits · +30 -1" in notes_overlay_markup(overlay.last_text())[0]
     reviewer.handle_key(ecodes.KEY_ENTER)
     assert "Queued review 2/32" in overlay.last_text()
-    assert "Total left · 61 commits · +30 -1" in overlay.last_text()
+    assert "Total left · 61 commits · +30 -1" in notes_overlay_markup(overlay.last_text())[0]
     reviewer.handle_key(ecodes.KEY_ESC)
     notes._push_acc_reviewed_candidate.assert_called_once_with(first)
     print(None)
@@ -116,9 +116,9 @@ def test_worktree_progress(tmp_path):
     print(f"tmp_path={tmp_path}")
     controller, overlay, *_ = _controller(tmp_path)
     controller.open()
-    assert "Worktree · +2 -2" in overlay.last_text()
+    assert "Worktree · +2 -2" in notes_overlay_markup(overlay.last_text())[0]
     controller.handle_key(ecodes.KEY_RIGHT)
-    assert "1/2 files left · +1 -1" in overlay.last_text()
+    assert "1/2 files left · +1 -1" in notes_overlay_markup(overlay.last_text())[0]
     print(None)
 
 
@@ -170,9 +170,111 @@ def test_grouped_overlay(tmp_path, position):
     legend = next(row for row in rows if "REVIEW MAP" in row)
     assert summary.index("Total left") == legend.index("REVIEW MAP")
     assert "1/2 reviewed" in legend
-    cells = [row.split(" │ ")[-1] for row in rows if " │ " in row and "src/" in row]
+    cells = [cell for row in rows if "src/" in (cell := row.rpartition(" │ ")[2]) and " │ " in row]
     assert len(cells) == 2 and "✓" in cells[0] and "▶" in cells[1]
     assert all("+1 -1" in cell for cell in cells)
     assert "Navigate" in rows[-2] and "→" in rows[-1] and "Esc" in rows[-1]
     assert "Total left" in markup and "Open repository" in plain
+    print(None)
+
+
+@pytest.mark.parametrize("position", [None, (2, 36)])
+def test_compact_diff_and_actions(tmp_path, position):
+    """Keep short reviews compact with file and map headings above the code.
+    Parameters: tmp_path - isolated checkout; position - single or queued review.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} position={position}")
+    from src.overlay.notes_display import format_notes_overlay_text
+    from src.overlay.review_button import EDITOR_BUTTON
+
+    controller, overlay, _, repo, *_ = _controller(tmp_path)
+    repo.load_unpushed_workspace = lambda *args, **kwargs: repo.workspace
+    controller.open_for_unpushed_project(
+        UnpushedPushCandidate(str(tmp_path), "Demo", "owner/demo", 3, "private", ()),
+        batch_position=position, on_push=lambda item: None, on_reviewed=lambda item: None,
+        on_close=lambda: None,
+    )
+    plain, markup = notes_overlay_markup(format_notes_overlay_text(overlay.last_text(), 240))
+    rows = plain.splitlines()
+    assert len(rows) <= 15
+    header = next(i for i, row in enumerate(rows) if "file 1/2" in row)
+    assert rows[header].startswith("src/a.py") and "REVIEW MAP" in rows[header]
+    assert "@@" in rows[header + 1] and "src/a.py" in rows[header + 1]
+    assert rows.index(EDITOR_BUTTON) > header + 4
+    summary = next(row for row in markup.splitlines() if "Current patch" in row)
+    assert "#6bd968" in summary and "#ff6b6b" in summary
+    assert "→" in rows[-1] and "src/a.py" not in rows[-1]
+    controller.handle_key(ecodes.KEY_RIGHT)
+    controller.handle_key(ecodes.KEY_RIGHT)
+    assert "Enter" in overlay.last_text().splitlines()[-1]
+    assert "locked" not in overlay.last_text()
+    print(None)
+
+
+def test_review_column_alignment(tmp_path):
+    """Keep wide and tab-indented code aligned with a longer file list.
+    Parameters: tmp_path - isolated checkout.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    from dataclasses import replace
+    from src.overlay.notes_display import format_notes_overlay_text, text_display_width
+
+    controller, overlay, _, repo, *_ = _controller(tmp_path)
+    file = repo.workspace.files[0]
+    line = replace(file.lines[-1], text="\treturn '变化'")
+    repo.workspace = replace(repo.workspace, files=tuple(
+        replace(file, path=f"src/part-{i}.py", lines=(line,)) for i in range(10)
+    ))
+    controller.open()
+    plain, _ = notes_overlay_markup(format_notes_overlay_text(overlay.last_text(), 240))
+    rows = plain.splitlines()
+    code = next(row for row in rows if "变化" in row)
+    assert "\t" not in code
+    assert "part-9.py" in plain
+    assert text_display_width(code.rsplit(" │ ", 1)[0]) == 140
+    assert len(rows) < 24
+    print(None)
+
+
+def test_selection_stays_in_code(tmp_path):
+    """Ensure the selected code line cannot highlight an unrelated map entry.
+    Parameters: tmp_path - isolated checkout.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    from xml.etree import ElementTree
+
+    controller, overlay, *_ = _controller(tmp_path)
+    controller.open()
+    controller.handle_key(ecodes.KEY_RIGHT)
+    plain, markup = notes_overlay_markup(overlay.last_text())
+    assert "▶  02 src/b.py" in plain
+    root = ElementTree.fromstring(f"<markup>{markup}</markup>")
+    highlighted = ["".join(span.itertext()) for span in root.iter("span") if "background" in span.attrib]
+    assert len(highlighted) == 1 and "@@" in highlighted[0]
+    assert "src/a.py" not in highlighted[0]
+    print(None)
+
+
+def test_review_hint_matches_page_state(tmp_path):
+    """Offer the next unseen page until the file can be checked.
+    Parameters: tmp_path - isolated checkout.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    from tests.test_code_review_controller import _paged_workspace
+
+    controller, overlay, _, repo, *_ = _controller(tmp_path)
+    repo.workspace = _paged_workspace(tmp_path, line_count=200)
+    controller.open()
+    assert "→ next unseen page" in overlay.last_text()
+    for _ in range(10):
+        if "→ next unseen page" not in overlay.last_text():
+            break
+        controller.handle_key(ecodes.KEY_RIGHT)
+        assert not controller.reviewed_files
+    assert "→ check file" in overlay.last_text()
+    assert "Visit every page" not in overlay.last_text()
     print(None)
