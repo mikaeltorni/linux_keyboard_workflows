@@ -30,18 +30,32 @@ def review_plan(candidates, runner) -> ReviewPlan:
     Parameters: candidates - ordered pinned patches; runner - Git subprocess runner.
     Returns: each patch paired with the total workload after it.
     """
-    print(f"candidates={candidates} runner={runner}")
+    print(f"candidates={len(candidates)} runner={runner}")
     following = Totals()
     pairs = []
     for index in reversed(range(len(candidates))):
         item = candidates[index]
         pairs.append((item, following))
-        if not index:
-            break
-        commits = following.commits + getattr(item, "count", 0)
-        if not following.available or not getattr(item, "review_head", "") or not item.review_base:
-            following = Totals(commits, available=False)
-            continue
+        if index:
+            delta = patch_totals(item, runner)
+            following = Totals(following.commits + delta.commits,
+                               following.additions + delta.additions,
+                               following.deletions + delta.deletions,
+                               following.available and delta.available)
+    result = tuple(reversed(pairs))
+    print([(item.repo_path, totals) for item, totals in result])
+    return result
+
+
+def patch_totals(item, runner) -> Totals:
+    """Measure one pinned patch on the scan worker.
+    Parameters: item - branch candidate; runner - Git subprocess runner.
+    Returns: patch counts with explicit availability of the line statistics.
+    """
+    print(f"item={item.repo_path} runner={runner}")
+    commits = getattr(item, "count", 0)
+    result = Totals(commits, available=False)
+    if getattr(item, "review_head", "") and item.review_base:
         try:
             diff = runner(
                 ["git", "diff", "--no-ext-diff", "--no-color", "--find-renames",
@@ -49,10 +63,9 @@ def review_plan(candidates, runner) -> ReviewPlan:
                 cwd=item.repo_path, capture_output=True, text=True, check=True, timeout=5,
             )
             delta = _parse_numstat(diff.stdout)
-            following = Totals(commits, following.additions + delta.added, following.deletions + delta.removed)
+            result = Totals(commits, delta.added, delta.removed)
         except (OSError, ValueError, subprocess.SubprocessError):
-            following = Totals(commits, available=False)
-    result = tuple(reversed(pairs))
+            pass
     print(result)
     return result
 

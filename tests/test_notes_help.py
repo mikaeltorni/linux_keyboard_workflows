@@ -1240,3 +1240,15 @@ def test_review_subject_catalog():
     assert any(entry.keys == "Tab (review)" and "commit subjects" in entry.action
                for section in HELP_SECTIONS if section.title == "GIT" for entry in section.entries)
     print(None)
+
+
+def test_cli_review_arrows():
+    """Keep both uses of the Ctrl arrows discoverable.
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    from src.hotkey.notes_hotkeys import HOTKEYS
+    action = next(item.action for item in HOTKEYS if item.keys == "Ctrl+↑ / Ctrl+↓ (review)")
+    assert "CLI worktrees" in action and "scroll faster" in action
+    print(None)

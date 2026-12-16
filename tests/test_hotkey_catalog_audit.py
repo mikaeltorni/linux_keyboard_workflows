@@ -587,6 +587,7 @@ def test_named_keymap_inventory_is_complete():
         ("_VIEW_TRIGGERS", {"KEY_DOWN": (True, False), "KEY_UP": (False, False), "KEY_HOME": (True, True)}, ("§ then ↓", "§ then ↑", "§ then Home")),
         ("WINDOW_NOTE_ACTION_KEYCODES", {"KEY_F11": "archive", "KEY_F12": "delete", "KEY_HOME": "todo"}, ("F11 (console)", "F12 (console)", "§ then Home")),
         ("PROMPT_HISTORY_ARROW_DIRECTIONS", {"KEY_UP": -1, "KEY_DOWN": 1}, "↑ / ↓ (history)"),
+        ("REVIEW_WORKTREE_DIRECTIONS", {"KEY_UP": -1, "KEY_DOWN": 1}, "Ctrl+↑ / Ctrl+↓ (review)"),
         ("PRIORITY_KEYS", {"KEY_H": "high", "KEY_M": "medium", "KEY_L": "low"}, "H / M / L"),
         ("_TILE_MODE_KEYS", {"KEY_R": "right", "KEY_L": "left", "KEY_T": "top", "KEY_B": "bottom"}, "P then Ctrl+Alt+R / L / T / B"),
         ("_PROJECT_DIGIT_SLOTS", {f"KEY_{digit}": index for index, digit in enumerate("1234567890")}, "1…9, 0"),

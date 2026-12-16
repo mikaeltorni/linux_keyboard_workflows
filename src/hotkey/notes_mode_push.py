@@ -16,7 +16,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from threading import Lock
 
-from ..code_review.progress import ReviewPlan, review_plan
+from ..code_review.progress import ReviewPlan, patch_totals, review_plan
+from ..code_review.session_review import SessionPatch, SessionReview
 from ..agent_monitor.published_status import edited_worktrees, read_published_snapshot, snapshot_is_fresh
 from ..notes.default_branch_review import record_default_review
 from ..notes.default_review_queue import (
@@ -277,7 +278,7 @@ class NotesPushMixin:
                     if getattr(item, "delivery_repo", "") or not self._acc_candidate_is_vibe(item)
                 )
                 if eligible:
-                    self._open_acc_review(review_plan(eligible, self._unpushed_push_runner))
+                    self._open_acc_review(eligible)
                 elif (not candidates and not self.active
                       and not self.review_controller.active
                       and not self.review_controller.preparing_open):
@@ -306,18 +307,22 @@ class NotesPushMixin:
         print(result)
         return result
 
-    def _open_acc_review(self, candidates: ReviewPlan) -> None:
+    def _open_acc_review(self, candidates: tuple[UnpushedPushCandidate, ...]) -> None:
         """Open the eligible session branches in one review overlay.
 
-        Parameters: self - notes controller; candidates - session patches paired with later totals.
+        Parameters: self - notes controller; candidates - eligible pinned session patches.
         Returns: None.
         """
         print(f"self={object.__repr__(self)} candidates={len(candidates)}")
+        plan = SessionReview([
+            SessionPatch(item, patch_totals(item, self._unpushed_push_runner))
+            for item in candidates
+        ])
         if candidates and not self.active and not self.review_controller.active:
-            current, following = candidates[0]
+            current, following = plan.select(0)
             self.review_controller.open_for_unpushed_project(
                 current, following=following,
-                session_plan=candidates,
+                session_plan=plan,
                 on_push=lambda item: self._unpushed_push_thread_runner(
                     lambda: self._push_acc_reviewed_candidate(item)
                 ),

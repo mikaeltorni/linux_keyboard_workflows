@@ -681,7 +681,7 @@ HOTKEYS: tuple[Hotkey, ...] = (
     Hotkey('GIT', '  Enter', 'in review: finish / confirm Done / push after all files are checked'),
     Hotkey('GIT', 'Alt+↑ / Alt+↓ (review)', 'switch review session'),
     Hotkey('GIT', 'Ctrl+Alt+↑ / Ctrl+Alt+↓ (review)', 'switch review worktree'),
-    Hotkey('GIT', 'Ctrl+↑ / Ctrl+↓ (review)', 'scroll faster'),
+    Hotkey('GIT', 'Ctrl+↑ / Ctrl+↓ (review)', 'switch CLI worktrees, otherwise scroll faster'),
     Hotkey('GIT', 'Ctrl+Shift+↑ / Ctrl+Shift+↓ (review)', 'jump to file start / end'),
     Hotkey('GIT', 'Ctrl+Shift+E (review)', 'open repository and file in Grok Build or Cursor'),
     Hotkey('GIT', 'Super+J', 'return to review from the editor'),

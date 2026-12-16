@@ -22208,3 +22208,19 @@ def test_review_subject_help(tmp_path):
     _wait_help_render(controller)
     assert "Tab (review)" in overlay.last_update()
     print(None)
+
+
+def test_find_cli_review_arrows(tmp_path):
+    """Find worktree switching on the rendered F1 page.
+    Parameters: tmp_path - temporary Notes store.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    controller, overlay, _ = _controller(tmp_path, notes=["task"])
+    controller.open_for_trigger(ecodes.KEY_DOWN)
+    controller.handle(_event(HELP_KEYCODE), shift_down=set())
+    controller.handle(_event(HELP_SEARCH_KEYCODE), shift_down=set(), ctrl_down=True)
+    _type(controller, "cli worktrees")
+    _wait_help_render(controller)
+    assert "Ctrl+↑ / Ctrl+↓" in overlay.last_update()
+    print(None)

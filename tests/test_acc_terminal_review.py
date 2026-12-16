@@ -74,7 +74,7 @@ def test_acc_review_walks_non_vibe_repositories(monkeypatch):
     assert open_review.call_args.args == (candidates[0],)
     controller._push_acc_reviewed_candidate.assert_not_called()
     open_review.call_args.kwargs["on_push"](candidates[0])
-    assert [item for item, _ in open_review.call_args.kwargs["session_plan"]] == [candidates[0], candidates[2]]
+    assert [patch.candidate for patch in open_review.call_args.kwargs["session_plan"].patches] == [candidates[0], candidates[2]]
     open_review.call_args.kwargs["on_push"](candidates[2])
     assert [call.args[0] for call in controller._push_acc_reviewed_candidate.call_args_list] == [
         candidates[0], candidates[2],
@@ -381,4 +381,86 @@ def test_one_cli_overlay(cli_review):
     review.handle_key(ecodes.KEY_ENTER)
     assert [item.branch_name for item in submitted] == ["alpha", "beta"]
     assert not review.active
+    print(None)
+
+
+def test_cli_switch_and_approve_out_of_order(cli_review, tmp_path):
+    """Route both control arrows and submit only the visibly reviewed revision.
+    Parameters: cli_review - two pinned diffs; tmp_path - isolated router root.
+    Returns: None.
+    """
+    print(f"cli_review={cli_review} tmp_path={tmp_path}")
+    from evdev import ecodes
+    from tests.test_event_router_notes import _event, _router
+
+    review, overlay, submitted = cli_review
+    router, _ = _router(tmp_path)
+    router._review = review
+    review.handle_key(ecodes.KEY_RIGHT)
+    router.route(_event(ecodes.KEY_LEFTCTRL, 1))
+    for key, expected, absent in (
+        (ecodes.KEY_DOWN, "orange", "violet"),
+        (ecodes.KEY_UP, "violet", "orange"),
+        (ecodes.KEY_UP, "orange", "violet"),
+    ):
+        router.route(_event(key, 1))
+        router.route(_event(key, 0))
+        text = overlay.last_text()
+        assert expected in text and absent not in text and "private-peer" not in text
+        assert "Total left · 1 commit" in text
+    router.route(_event(ecodes.KEY_LEFTCTRL, 0))
+    review.handle_key(ecodes.KEY_ENTER)
+    assert submitted == []
+    review.handle_key(ecodes.KEY_RIGHT)
+    review.handle_key(ecodes.KEY_ENTER)
+    assert [item.branch_name for item in submitted] == ["beta"]
+    assert "violet" in overlay.last_text() and "orange" not in overlay.last_text()
+    review.handle_key(ecodes.KEY_ENTER)
+    assert [item.branch_name for item in submitted] == ["beta", "alpha"]
+    print(None)
+
+
+def test_cli_scoped_switch(tmp_path):
+    """Exercise exact CLI worktrees in the completion reviewer.
+    Parameters: tmp_path - temporary session directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    from dataclasses import replace
+    from evdev import ecodes
+    from tests.test_code_review_controller import _controller, _workspace
+
+    review, overlay, _, repo, *_ = _controller(tmp_path)
+    first, second = tmp_path / "left", tmp_path / "right"
+    session = replace(review.session_provider()[0], tmux_name="acc-one",
+                      review_worktrees=(str(first), str(second)))
+    review.session_provider = lambda: [session]
+    repo.completion_workspaces = {path: _workspace(path) for path in (first, second)}
+    review.open_for_title("acc-one", tmux_name="acc-one")
+    for key, path in ((ecodes.KEY_DOWN, second), (ecodes.KEY_UP, first)):
+        review.handle_key(key, ctrl_down=True)
+        assert review.workspace.root == path
+        assert str(path) in overlay.last_text()
+    review.handle_key(ecodes.KEY_ESC)
+    print(None)
+
+
+def test_cli_switch_worker_cannot_reopen_after_escape(cli_review):
+    """Leave input available while the new range is loading and ignore late results.
+    Parameters: cli_review - active real Git review.
+    Returns: None.
+    """
+    print(f"cli_review={cli_review}")
+    from evdev import ecodes
+
+    review, overlay, submitted = cli_review
+    pending = []
+    review.submit = pending.append
+    review.handle_key(ecodes.KEY_DOWN, ctrl_down=True)
+    assert review.loading and len(pending) == 1
+    review.handle_key(ecodes.KEY_ENTER)
+    review.handle_key(ecodes.KEY_ESC)
+    pending.pop()()
+    assert not review.active and not submitted
+    assert [call[0] for call in overlay.calls if call[0] in ("show", "hide")] == ["show", "hide"]
     print(None)
