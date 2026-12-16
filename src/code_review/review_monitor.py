@@ -1,14 +1,11 @@
 """Choose the monitor the code-review overlay is placed on.
 
-By default (``auto``) the review overlay opens on a detected vertical
-(portrait) monitor so a tall diff shows more lines at once; when no vertical
-monitor is connected the review stays on the configured primary monitor.
-``PHRASE_AUTOMATION_REVIEW_MONITOR`` overrides the choice:
-
-- ``auto`` (default) — vertical monitor when detected, else primary.
-- ``vertical`` — force the vertical monitor when one is connected, else the
-  primary fallback.
-- ``primary`` — always keep the review on the primary monitor.
+By default the review overlay stays on the configured primary monitor, exactly
+as before. ``PHRASE_AUTOMATION_REVIEW_MONITOR=vertical`` opts into opening the
+review on a detected vertical (portrait) monitor so a tall diff shows more
+lines at once; when no vertical monitor is connected it falls back to the
+primary monitor. ``primary`` (the default) always keeps the review on the
+primary monitor.
 
 Set the variable during installation
 (``PHRASE_AUTOMATION_REVIEW_MONITOR=primary bash install.sh``, or answer the
@@ -50,18 +47,15 @@ from ..notes.xrandr_current import (
 #: Environment variable overriding the review-overlay monitor choice.
 REVIEW_MONITOR_ENV = "PHRASE_AUTOMATION_REVIEW_MONITOR"
 
-#: Default mode: vertical monitor when detected, else primary.
-REVIEW_MONITOR_AUTO = "auto"
-#: Force the vertical monitor when one is connected (primary fallback).
-REVIEW_MONITOR_VERTICAL = "vertical"
-#: Always keep the review overlay on the primary monitor.
+#: Default mode: always keep the review overlay on the primary monitor.
 REVIEW_MONITOR_PRIMARY = "primary"
+#: Opt-in: use the vertical monitor when one is connected (primary fallback).
+REVIEW_MONITOR_VERTICAL = "vertical"
 
 #: All accepted mode values.
 REVIEW_MONITOR_MODES = (
-    REVIEW_MONITOR_AUTO,
-    REVIEW_MONITOR_VERTICAL,
     REVIEW_MONITOR_PRIMARY,
+    REVIEW_MONITOR_VERTICAL,
 )
 
 #: Seconds the cached RandR query may take before it is abandoned.
@@ -93,18 +87,18 @@ def parse_review_monitor_mode(
 
     Parameters: environ - environment mapping (defaults to ``os.environ``);
         logger - optional centralized project logger for invalid values.
-    Returns: ``auto``, ``vertical`` or ``primary``; unknown or empty values
-        fall back to ``auto``.
+    Returns: ``primary`` (the default when unset or unrecognized) or
+        ``vertical``.
     """
     env = os.environ if environ is None else environ
     print(f"environ={env.get(REVIEW_MONITOR_ENV)!r} logger={logger}")
     raw = (env.get(REVIEW_MONITOR_ENV) or "").strip().lower()
-    mode = raw if raw in REVIEW_MONITOR_MODES else REVIEW_MONITOR_AUTO
+    mode = raw if raw in REVIEW_MONITOR_MODES else REVIEW_MONITOR_PRIMARY
     if raw and mode != raw and logger is not None:
         logger.warn(
             "review_monitor.py:invalid_review_monitor_mode",
             value=raw,
-            fallback=REVIEW_MONITOR_AUTO,
+            fallback=REVIEW_MONITOR_PRIMARY,
         )
     print(mode)
     return mode

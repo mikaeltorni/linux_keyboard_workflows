@@ -42,13 +42,13 @@ write_review_monitor_env() {
   printf 'parameters=none\n'
   local value="${PHRASE_AUTOMATION_REVIEW_MONITOR:-}"
   case "$value" in
-    auto|vertical|primary) ;;
+    primary|vertical) ;;
     "")
       printf '0\n'
       return 0
       ;;
     *)
-      pa_log "Ignoring invalid PHRASE_AUTOMATION_REVIEW_MONITOR='$value' (expected auto, vertical or primary)."
+      pa_log "Ignoring invalid PHRASE_AUTOMATION_REVIEW_MONITOR='$value' (expected primary or vertical)."
       printf '0\n'
       return 0
       ;;

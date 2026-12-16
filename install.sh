@@ -621,7 +621,7 @@ configure_api_commands() {
 ###############################################################################
 # Resolve the review-overlay monitor placement: PHRASE_AUTOMATION_REVIEW_MONITOR
 # override, an interactive prompt on the controlling terminal, or the default
-# `auto` (vertical monitor when detected, otherwise primary). The value is
+# `primary` (always the primary monitor; `vertical` opts into the vertical monitor). The value is
 # forwarded to install_tmux_autostart.sh explicitly because run_as_target
 # rebuilds a minimal environment; that script persists it in
 # ~/.config/phrase-automation/env, which the user service loads via its
@@ -631,15 +631,15 @@ configure_review_monitor_setting() {
   printf 'parameters=none\n'
   local value="${PHRASE_AUTOMATION_REVIEW_MONITOR:-}"
   if [ -z "$value" ] && { exec 3<>/dev/tty; } 2>/dev/null; then
-    printf 'Review overlay monitor: auto (vertical monitor when detected, else primary), vertical, or primary [auto]: ' >&3
+    printf 'Review overlay monitor: primary (default) or vertical (use the vertical monitor when detected) [primary]: ' >&3
     IFS= read -r value <&3
     exec 3>&-
   fi
   case "$value" in
-    "") value="auto" ;;
-    auto|vertical|primary) ;;
+    "") value="primary" ;;
+    primary|vertical) ;;
     *)
-      msg "ERROR: PHRASE_AUTOMATION_REVIEW_MONITOR must be auto, vertical or primary (got '$value')"
+      msg "ERROR: PHRASE_AUTOMATION_REVIEW_MONITOR must be primary or vertical (got '$value')"
       printf '2\n' >&2
       return 2
       ;;
