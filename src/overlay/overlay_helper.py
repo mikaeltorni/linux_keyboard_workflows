@@ -62,7 +62,7 @@ try:  # pragma: no cover - import-path shim
         hover_opacity,
     )
     from .overlay_window import SequenceOverlayWindow
-    from .review_button import CODE_REVIEW_OVERLAY_COLOR
+    from .review_button import CODE_REVIEW_OVERLAY_COLOR, review_inset
     from .text_protocol import unescape_overlay_text
 except ImportError:  # pragma: no cover - direct-script execution
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -75,7 +75,7 @@ except ImportError:  # pragma: no cover - direct-script execution
         hover_opacity,
     )
     from src.overlay.overlay_window import SequenceOverlayWindow
-    from src.overlay.review_button import CODE_REVIEW_OVERLAY_COLOR
+    from src.overlay.review_button import CODE_REVIEW_OVERLAY_COLOR, review_inset
     from src.overlay.text_protocol import unescape_overlay_text
 
 # How often the helper samples the pointer to decide hover dimming. The window
@@ -475,7 +475,7 @@ class OverlayHelper:
 
         Parameters: self - instance receiving the operation;
         center - focused window center, optionally followed by width and height
-        Returns: the anchor monitor rectangle, or None when unavailable.
+        Returns: placement bounds inset for reviews, or None when unavailable.
         """
         print(f"self={object.__repr__(self)} center={center}")
         geometry = self._monitor_rect_at_point(center) if center is not None else None
@@ -489,7 +489,7 @@ class OverlayHelper:
             return
         if getattr(self, "_review", False) and self._position == "center":
             x, y, width, height = geometry
-            dx, dy = (width + 9) // 10, (height + 9) // 10
+            dx, dy = review_inset(width), review_inset(height)
             geometry = (x + dx, y + dy, max(1, width - 2 * dx), max(1, height - 2 * dy))
             self._window.set_review_limits(geometry[2:])
         elif hasattr(self._window, "set_review_limits"):

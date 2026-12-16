@@ -8,6 +8,17 @@ CODE_REVIEW_OVERLAY_COLOR = "rgba(44, 30, 65, 0.97)"
 EDITOR_BUTTON = "[ Open repository · Ctrl+Shift+E ]   Super+J return"
 
 
+def review_inset(pixels: int) -> int:
+    """Round a tenth of one monitor dimension up to a whole pixel.
+    Parameters: pixels - monitor width or height.
+    Returns: space reserved on each opposite edge.
+    """
+    print(f"{pixels=}")
+    result = (pixels + 9) // 10
+    print(result)
+    return result
+
+
 def review_address(runtime: str) -> str:
     """Identify this desktop's review listener.
     Parameters: runtime - session runtime directory.

@@ -30,7 +30,7 @@ from ..notes.job_panel import JobCoordinator
 from ..notes.job_queue import KIND_TASK_COMPLETE, KIND_REPO_PUSH
 from ..notes.stack_review_policy import stack_review_required
 from ..notes.xrandr_current import cached_monitor_geometry, xrandr_current_argv
-from ..overlay.review_button import CODE_REVIEW_OVERLAY_COLOR, EDITOR_BUTTON
+from ..overlay.review_button import CODE_REVIEW_OVERLAY_COLOR, EDITOR_BUTTON, review_inset
 from ..overlay.notes_display import (
     REVIEW_ADDED_ROW_MARKER,
     REVIEW_CONTEXT_ROW_MARKER,
@@ -137,7 +137,7 @@ WINDOW_NOTE_ACTION_SPECS: dict[str, WindowNoteActionSpec] = {
         allows_push=False,
     ),
 }
-# Fallback/floor when the screen height is unknown (probe pending or headless).
+# Fallback when the screen height is unknown (probe pending or headless).
 MAX_VISIBLE_DIFF_ROWS = 24
 # Estimated vertical advance of one overlay monospace row in pixels, including
 # label padding, at the default overlay font. Deliberately slightly generous so
@@ -145,7 +145,9 @@ MAX_VISIBLE_DIFF_ROWS = 24
 DIFF_ROW_PIXELS = 22
 # Rows reserved for non-diff chrome: header, task description, worktree scope,
 # branch/path, file summary, more-lines counters, footer hints, and margins.
-REVIEW_CHROME_ROWS = 11
+REVIEW_CHROME_ROWS = 15
+# Label and viewport borders, padding and a possible horizontal scrollbar.
+REVIEW_PADDING_PX = 40
 # Lines skipped per Ctrl+↑/↓ press or Ctrl+wheel notch while browsing a diff.
 FAST_SCROLL_LINES = 10
 # Monospace column budgets for the full-height diff and its right-side map.
@@ -162,21 +164,19 @@ RouteDecision = tuple[bool, None, None]
 
 
 def visible_diff_rows_for_height(screen_height_px: int | None) -> int:
-    """Return the diff row budget that fills the screen without overflowing.
-
-    Args:
-        screen_height_px: Root desktop height in pixels, or ``None`` when the
-            probe has not completed (or failed, e.g. headless test runs).
-
-    Returns:
-        Row count derived from the screen height, never below the legacy
-        :data:`MAX_VISIBLE_DIFF_ROWS` fallback so small or unknown screens keep
-        the previous behavior.
+    """Fit default-size rows within the inset viewport, falling back only without geometry.
+    Parameters: screen_height_px - primary monitor height or None before discovery.
+    Returns: number of diff lines on each page.
     """
+    print(f"{screen_height_px=}")
     if not screen_height_px or screen_height_px <= 0:
+        print(MAX_VISIBLE_DIFF_ROWS)
         return MAX_VISIBLE_DIFF_ROWS
-    rows = screen_height_px // DIFF_ROW_PIXELS - REVIEW_CHROME_ROWS
-    return max(rows, MAX_VISIBLE_DIFF_ROWS)
+    height = screen_height_px - 2 * review_inset(screen_height_px)
+    rows = (height - REVIEW_PADDING_PX) // DIFF_ROW_PIXELS - REVIEW_CHROME_ROWS
+    result = max(rows, 1)
+    print(result)
+    return result
 
 
 def probe_screen_height_px(logger=None) -> int | None:
