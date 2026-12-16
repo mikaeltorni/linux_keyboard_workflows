@@ -74,12 +74,12 @@ def test_acc_review_walks_non_vibe_repositories(monkeypatch):
     assert open_review.call_args.args == (candidates[0],)
     controller._push_acc_reviewed_candidate.assert_not_called()
     open_review.call_args.kwargs["on_push"](candidates[0])
-    assert open_review.call_args.args == (candidates[2],)
+    assert [item for item, _ in open_review.call_args.kwargs["session_plan"]] == [candidates[0], candidates[2]]
     open_review.call_args.kwargs["on_push"](candidates[2])
     assert [call.args[0] for call in controller._push_acc_reviewed_candidate.call_args_list] == [
         candidates[0], candidates[2],
     ]
-    assert open_review.call_count == 2
+    assert open_review.call_count == 1
     print(None)
 
 
@@ -306,4 +306,79 @@ def test_desktop_review_reopens_with_runtime_logger(tmp_path, monkeypatch, first
         if action == first:
             assert any("monitor_source=primary" in call.args[-1] for call in sink.log.call_args_list)
             probe.side_effect = ValueError("unreadable monitor geometry")
+    print(None)
+
+
+@pytest.fixture
+def cli_review(tmp_path, monkeypatch):
+    """Open two pinned worktrees with identical file names from one ACC frame.
+    Parameters: tmp_path - isolated Git root; monkeypatch - replace desktop status reads.
+    Returns: reviewer, overlay and captured submissions.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    import subprocess
+    from src.code_review.repository import GitReviewRepository
+    from src.hotkey import notes_mode_push as module
+    from tests.test_code_review_controller import _controller
+
+    source, remote = tmp_path / "source", tmp_path / "remote"
+    source.mkdir()
+    remote.mkdir()
+    _git(source, "init", "-b", "main")
+    _git(remote, "init", "--bare", "-b", "main")
+    _git(source, "config", "user.name", "Test")
+    _git(source, "config", "user.email", "test@example.com")
+    _git(source, "commit", "--allow-empty", "-m", "base")
+    _git(source, "remote", "add", "origin", str(remote))
+    _git(source, "push", "-u", "origin", "main")
+    paths = []
+    for name, value in (("alpha", "violet"), ("beta", "orange"), ("other", "private-peer")):
+        path = tmp_path / name
+        _git(source, "worktree", "add", "-b", name, str(path))
+        (path / "color.txt").write_text(value + "\n")
+        _git(path, "add", "color.txt")
+        _git(path, "commit", "-m", f"update {name}")
+        paths.append(str(path))
+    monkeypatch.setattr(module, "read_published_snapshot", lambda: {"entries": [
+        {"tmux_name": "acc-peer", "review_worktrees": paths[2:]},
+        {"tmux_name": "acc-selected", "review_worktrees": paths[:2]},
+    ]})
+    monkeypatch.setattr(module, "snapshot_is_fresh", lambda _: True)
+    reviewer, overlay, *_ = _controller(tmp_path)
+    reviewer.repository = GitReviewRepository()
+    notes = NotesPushMixin()
+    notes.active = False
+    notes.review_controller = reviewer
+    notes._unpushed_push_runner = subprocess.run
+    notes._unpushed_push_thread_runner = lambda work: work()
+    notes._acc_candidate_is_vibe = lambda _: False
+    submitted = []
+    notes._push_acc_reviewed_candidate = submitted.append
+    notes.open_acc_session_review("acc-selected")
+    result = reviewer, overlay, submitted
+    print(result)
+    return result
+
+
+def test_one_cli_overlay(cli_review):
+    """Advance without hiding or opening another review window.
+    Parameters: cli_review - isolated terminal review.
+    Returns: None.
+    """
+    print(f"cli_review={cli_review}")
+    from evdev import ecodes
+
+    review, overlay, submitted = cli_review
+    assert "violet" in overlay.last_text() and "orange" not in overlay.last_text()
+    review.handle_key(ecodes.KEY_RIGHT)
+    review.handle_key(ecodes.KEY_ENTER)
+    assert [item.branch_name for item in submitted] == ["alpha"]
+    assert "orange" in overlay.last_text() and "violet" not in overlay.last_text()
+    assert [call[0] for call in overlay.calls if call[0] in ("show", "hide")] == ["show"]
+    review.handle_key(ecodes.KEY_ENTER)
+    assert len(submitted) == 1
+    review.handle_key(ecodes.KEY_RIGHT)
+    review.handle_key(ecodes.KEY_ENTER)
+    assert [item.branch_name for item in submitted] == ["alpha", "beta"]
+    assert not review.active
     print(None)

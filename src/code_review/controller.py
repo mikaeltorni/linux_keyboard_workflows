@@ -39,7 +39,7 @@ from ..overlay.notes_display import (
     text_display_width,
 )
 from . import editor_changes
-from .progress import Totals, progress_row
+from .progress import ReviewPlan, Totals, progress_row
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
 from .models import (
@@ -723,16 +723,18 @@ class CodeReviewController:
         closes_task: bool = False,
         batch_position: tuple[int, int] | None = None,
         following: Totals = Totals(),
+        session_plan: ReviewPlan = (),
     ) -> RouteDecision:
         """Open the exact committed patch on the shared review worker.
 
         Parameters: self - review controller; candidate - pinned push range;
             on_push - callback for the approved target; on_reviewed - callback for the reviewed range;
             on_close - restore the caller on exit; closes_task - submitting also closes the initiating CLI;
-            batch_position - optional current and total queued patch counts; following - later workload.
+            batch_position - optional current and total queued patch counts; following - later workload;
+            session_plan - ordered ranges for one terminal, including the first candidate.
         Returns: the key routing decision after scheduling the review.
         """
-        print(f"self={object.__repr__(self)} candidate={candidate} on_push={on_push} on_reviewed={on_reviewed} on_close={on_close} closes_task={closes_task} batch_position={batch_position} following={following}")
+        print(f"self={object.__repr__(self)} candidate={candidate.repo_path} on_push={on_push} on_reviewed={on_reviewed} on_close={on_close} closes_task={closes_task} batch_position={batch_position} following={following} session_plan={len(session_plan)}")
         with self._lock:
             self._cancel_vibe_result_timer()
             self.preparing_open = False
@@ -741,47 +743,11 @@ class CodeReviewController:
             self._push_review = True
             self._push_closes_task = closes_task
             self._batch_position = batch_position
-            self._following = following
-            self._select_push_candidate(candidate)
+            self._session_plan = session_plan
             self._push_on_project = on_push
             self._push_on_reviewed = on_reviewed
             self._push_on_close = on_close
-            self._push_review_notified = False
-            self.sessions = [
-                ReviewSession(
-                    token=f"push:{candidate.repo_path}:{candidate.branch_name or 'HEAD'}",
-                    note_id="",
-                    project_path=candidate.repo_path,
-                    project_name=candidate.project_name,
-                    kind="push",
-                    instance_number=0,
-                    task_description="",
-                )
-            ]
-            self.session_index = 0
-            self.active = True
-            self.loading = True
-            self.accepting = False
-            self.confirm_accept = False
-            self._confirm_completion = False
-            self._completion_review = False
-            self._required_close = False
-            self._completion_on_close = None
-            self.pending_completion = None
-            self.pending_vibe_complete = None
-            self._included_vibe = False
-            self._vibe_confirm_ui = False
-            self._vibe_confirm_center = None
-            self._vibe_result_visible = False
-            self.workspace = None
-            self.reviewed_files.clear()
-            self.visited_pages.clear()
-            self._review_notice = ""
-            self.message = "Loading committed branch diff…"
-            # Leave the previous frame visible until the next diff or load error replaces it.
-            if not batch_position or batch_position[0] == 1:
-                self._present(reopen=True)
-            self._queue_unpushed_load(candidate)
+            self._load_push_candidate(candidate, following, reopen=not batch_position or batch_position[0] == 1)
         self._log(
             "open_unpushed_project",
             project=candidate.project_name,
@@ -791,6 +757,53 @@ class CodeReviewController:
         )
         print(False, None, None)
         return False, None, None
+
+    def _load_push_candidate(self, candidate: UnpushedPushCandidate, following: Totals, *, reopen: bool) -> None:
+        """Reset patch-specific state and load one pinned range in this overlay.
+        Parameters: self - review controller; candidate - selected range; following - remaining totals;
+            reopen - show the overlay for a new review.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} candidate={candidate.repo_path} following={following} reopen={reopen}")
+        self._following = following
+        self._select_push_candidate(candidate)
+        self._push_review_notified = False
+        self.sessions = [
+            ReviewSession(
+                token=f"push:{candidate.repo_path}:{candidate.branch_name or 'HEAD'}",
+                note_id="",
+                project_path=candidate.repo_path,
+                project_name=candidate.project_name,
+                kind="push",
+                instance_number=0,
+                task_description="",
+            )
+        ]
+        self.session_index = 0
+        self.active = True
+        self.loading = True
+        self.accepting = False
+        self.confirm_accept = False
+        self._confirm_completion = False
+        self._completion_review = False
+        self._required_close = False
+        self._completion_on_close = None
+        self.pending_completion = None
+        self.pending_vibe_complete = None
+        self._included_vibe = False
+        self._vibe_confirm_ui = False
+        self._vibe_confirm_center = None
+        self._vibe_result_visible = False
+        self.workspace = None
+        self.reviewed_files.clear()
+        self.visited_pages.clear()
+        self._review_notice = ""
+        self.message = "Loading committed branch diff…"
+        # Leave the previous frame visible until the next diff or load error replaces it.
+        if reopen:
+            self._present(reopen=True)
+        self._queue_unpushed_load(candidate)
+        print(None)
 
     def open_for_title(self, title: str, *, tmux_name: str = "") -> RouteDecision:
         """Resolve §+0 on a worker and open review or the vibe confirmation.
@@ -1415,6 +1428,7 @@ class CodeReviewController:
                 if self._push_review
                 else self._completion_on_close
             )
+            self._session_plan = ()
             self._push_review = False
             self._push_candidate = None
             self._push_on_project = None
@@ -2092,7 +2106,13 @@ class CodeReviewController:
         self._queue_load(self.sessions[self.session_index].project_path)
 
     def _switch_worktree(self, offset: int) -> None:
+        """Select a linked checkout and schedule its diff.
+        Parameters: self - review controller; offset - signed movement in checkout order.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} offset={offset}")
         if self.workspace is None or len(self.workspace.worktrees) < 2:
+            print(None)
             return
         worktrees = self.workspace.worktrees
         self.worktree_index = (self.worktree_index + offset) % len(worktrees)
@@ -2104,6 +2124,7 @@ class CodeReviewController:
         self.message = "Loading linked worktree diff…"
         self._present()
         self._queue_load(target.path)
+        print(None)
 
     def _advance_or_accept(self) -> None:
         """Review one fully seen file and advance to the next unchecked file.
@@ -2664,7 +2685,11 @@ class CodeReviewController:
         self._notify_unpushed_reviewed()
         candidate = self._push_candidate
         callback = self._push_on_project
-        if self._batch_position and candidate is not None and callback is not None:
+        if len(self._session_plan) > 1 and candidate is not None and callback is not None:
+            self._session_plan = self._session_plan[1:]
+            callback(candidate)
+            self._load_push_candidate(*self._session_plan[0], reopen=False)
+        elif self._batch_position and candidate is not None and callback is not None:
             # Opening the next patch advances the load generation under this same RLock.
             generation = self._generation
             callback(candidate)
