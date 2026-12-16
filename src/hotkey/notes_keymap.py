@@ -317,6 +317,9 @@ UNPUSHED_OVERVIEW_KEYCODE = ecodes.KEY_U
 # P is unused in that menu and unshifted on Nordic layouts; browse P is unchanged.
 # Super+J jumps back from an editor. Plain J and Ctrl+J remain available.
 REVIEW_RETURN_KEYCODE = ecodes.KEY_J
+# Ctrl arrows follow the vertical order of the terminal's review worktrees.
+REVIEW_WORKTREE_DIRECTIONS = {ecodes.KEY_UP: -1, ecodes.KEY_DOWN: 1}
+
 REVIEW_PUSH_KEYCODE = ecodes.KEY_P
 # Tab cycles commit subjects without moving the diff selection.
 REVIEW_SUBJECT_KEYCODE = ecodes.KEY_TAB

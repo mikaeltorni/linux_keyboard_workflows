@@ -39,7 +39,8 @@ from ..overlay.notes_display import (
     text_display_width,
 )
 from . import editor_changes
-from .progress import ReviewPlan, Totals, progress_row
+from .progress import Totals, progress_row
+from .session_review import SessionReview
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
 from .models import (
@@ -253,6 +254,7 @@ class CodeReviewController:
     apply_reviewed_note: Callable[[str, str, str], object] | None = None
     _close_push_candidate: UnpushedPushCandidate | None = None
     _close_push_reviewed = False
+    _session_plan: SessionReview | None = None
 
     def __init__(
         self,
@@ -723,7 +725,7 @@ class CodeReviewController:
         closes_task: bool = False,
         batch_position: tuple[int, int] | None = None,
         following: Totals = Totals(),
-        session_plan: ReviewPlan = (),
+        session_plan: SessionReview | None = None,
     ) -> RouteDecision:
         """Open the exact committed patch on the shared review worker.
 
@@ -734,7 +736,7 @@ class CodeReviewController:
             session_plan - ordered ranges for one terminal, including the first candidate.
         Returns: the key routing decision after scheduling the review.
         """
-        print(f"self={object.__repr__(self)} candidate={candidate.repo_path} on_push={on_push} on_reviewed={on_reviewed} on_close={on_close} closes_task={closes_task} batch_position={batch_position} following={following} session_plan={len(session_plan)}")
+        print(f"self={object.__repr__(self)} candidate={candidate.repo_path} on_push={on_push} on_reviewed={on_reviewed} on_close={on_close} closes_task={closes_task} batch_position={batch_position} following={following} session_plan={object.__repr__(session_plan) if session_plan else None}")
         with self._lock:
             self._cancel_vibe_result_timer()
             self.preparing_open = False
@@ -765,6 +767,7 @@ class CodeReviewController:
         Returns: None.
         """
         print(f"self={object.__repr__(self)} candidate={candidate.repo_path} following={following} reopen={reopen}")
+        self._edits = self._baseline = None
         self._following = following
         self._select_push_candidate(candidate)
         self._push_review_notified = False
@@ -1428,7 +1431,7 @@ class CodeReviewController:
                 if self._push_review
                 else self._completion_on_close
             )
-            self._session_plan = ()
+            self._session_plan = None
             self._push_review = False
             self._push_candidate = None
             self._push_on_project = None
@@ -1517,6 +1520,7 @@ class CodeReviewController:
         # hotkey.__init__ imports this controller; resolve the catalog lazily.
         from ..hotkey.notes_keymap import (
             REVIEW_CLOSE_KEYCODE, REVIEW_PUBLISHED_KEYCODE, REVIEW_PUSH_KEYCODE, REVIEW_SUBJECT_KEYCODE,
+            REVIEW_WORKTREE_DIRECTIONS,
         )
 
         with self._lock:
@@ -1671,8 +1675,9 @@ class CodeReviewController:
                 self._skip_review()
                 print(False, None, None)
                 return False, None, None
-            if ctrl_down and alt_down and code in (ecodes.KEY_UP, ecodes.KEY_DOWN):
-                self._switch_worktree(-1 if code == ecodes.KEY_UP else 1)
+            if (ctrl_down and code in REVIEW_WORKTREE_DIRECTIONS
+                    and (alt_down or (not shift_down and self._multiple_cli_worktrees()))):
+                self._switch_worktree(REVIEW_WORKTREE_DIRECTIONS[code])
                 print(False, None, None)
                 return False, None, None
             if alt_down and code in (ecodes.KEY_UP, ecodes.KEY_DOWN):
@@ -1923,7 +1928,7 @@ class CodeReviewController:
         Parameters: self - controller; generation - request; requested - path; workspace - diff; restore - position; session_index - selected session.
         Returns: None.
         """
-        print(f"{self=} {generation=} {requested=} {workspace=} {restore=} {session_index=}")
+        print(f"{self=} {generation=} {requested=} workspace={workspace.root} {restore=} {session_index=}")
         baseline = None
         push_candidate = None
         if workspace.reviewed_head and not workspace.files and self.job_coordinator is not None:
@@ -1970,6 +1975,14 @@ class CodeReviewController:
                     self._close_push_candidate = push_candidate
                     self._close_push_reviewed = push_candidate is not None
                 self.message = self._close_confirmation_text(session)
+            if self._push_review and self._session_plan:
+                patch = self._session_plan.patches[self._session_plan.index]
+                if patch.candidate == self._push_candidate:
+                    restore = patch.position
+                    self.confirm_accept = patch.ready
+                    self._push_review_notified = patch.notified
+                    # A save while viewing another checkout still needs the editor check.
+                    self._baseline = patch.baseline or baseline
             if restore and restore.worktree_path == str(requested):
                 self.reviewed_files = set(restore.reviewed_files)
                 restored_pages = {path: set(pages) for path, pages in restore.visited_pages}
@@ -2105,25 +2118,70 @@ class CodeReviewController:
         self._present()
         self._queue_load(self.sessions[self.session_index].project_path)
 
+    def _multiple_cli_worktrees(self) -> bool:
+        """Check whether the current CLI owns multiple selectable ranges.
+        Parameters: self - review controller.
+        Returns: whether Ctrl arrows should switch checkouts.
+        """
+        print(f"self={object.__repr__(self)}")
+        if self._push_review:
+            result = bool(self._session_plan and len(self._session_plan.patches) > 1)
+        else:
+            result = bool(self._completion_review and self.sessions and
+                          len(self.sessions[self.session_index].review_worktrees or ()) > 1)
+        result = result and not self._edits
+        print(result)
+        return result
+
+    def _navigation_hint(self) -> str:
+        """Show the Ctrl arrow action for the current review.
+        Parameters: self - review controller.
+        Returns: navigation legend.
+        """
+        print(f"self={object.__repr__(self)}")
+        result = REVIEW_NAVIGATION
+        if self._multiple_cli_worktrees():
+            result = result.replace("Ctrl+↑/↓ ×10", "Ctrl+↑/↓ worktrees")
+        print(result)
+        return result
+
     def _switch_worktree(self, offset: int) -> None:
         """Select a linked checkout and schedule its diff.
         Parameters: self - review controller; offset - signed movement in checkout order.
         Returns: None.
         """
         print(f"self={object.__repr__(self)} offset={offset}")
+        if self._push_review:
+            if self._multiple_cli_worktrees():
+                plan = self._session_plan
+                if self.workspace is not None:
+                    plan.patches[plan.index].baseline = self._baseline
+                    plan.remember(self._push_candidate, self.workspace, self._position(),
+                                  self.confirm_accept, self._push_review_notified)
+                self._load_push_candidate(*plan.select(offset), reopen=False)
+            print(None)
+            return
         if self.workspace is None or len(self.workspace.worktrees) < 2:
             print(None)
             return
         worktrees = self.workspace.worktrees
         self.worktree_index = (self.worktree_index + offset) % len(worktrees)
         target = worktrees[self.worktree_index]
+        self.confirm_accept = False
+        if self._multiple_cli_worktrees():
+            session = self.sessions[self.session_index]
+            self.sessions[self.session_index] = replace(session, project_path=str(target.path))
         self.reviewed_files.clear()
         self.visited_pages.clear()
         self._review_notice = ""
         self.loading = True
         self.message = "Loading linked worktree diff…"
         self._present()
-        self._queue_load(target.path)
+        if self._required_close and self._multiple_cli_worktrees():
+            self.workspace = None
+            self._queue_initial_load()
+        else:
+            self._queue_load(target.path)
         print(None)
 
     def _advance_or_accept(self) -> None:
@@ -2685,10 +2743,9 @@ class CodeReviewController:
         self._notify_unpushed_reviewed()
         candidate = self._push_candidate
         callback = self._push_on_project
-        if len(self._session_plan) > 1 and candidate is not None and callback is not None:
-            self._session_plan = self._session_plan[1:]
+        if self._session_plan and len(self._session_plan.patches) > 1 and candidate is not None and callback is not None:
             callback(candidate)
-            self._load_push_candidate(*self._session_plan[0], reopen=False)
+            self._load_push_candidate(*self._session_plan.select(0, submitted=True), reopen=False)
         elif self._batch_position and candidate is not None and callback is not None:
             # Opening the next patch advances the load generation under this same RLock.
             generation = self._generation
@@ -3959,7 +4016,7 @@ class CodeReviewController:
         else:
             lines.extend(
                 [
-                    REVIEW_NAVIGATION,
+                    self._navigation_hint(),
                     self._review_action_hint() + "    Alt+↑/↓ sessions · Ctrl+Alt+↑/↓ worktrees    Esc close",
                 ]
             )
@@ -4008,7 +4065,7 @@ class CodeReviewController:
             print(result)
             return result
         branch = candidate.branch_name or "HEAD"
-        title = "Single review"
+        title = "CLI review" if self._multiple_cli_worktrees() else "Single review"
         if self._batch_position:
             current, total = self._batch_position
             title = f"Queued review {current}/{total}"
@@ -4049,7 +4106,7 @@ class CodeReviewController:
                     lines.append(REVIEW_HUNK_ROW_MARKER + "✓ all files reviewed · Enter push this branch · ← menu")
             else:
                 lines.extend([
-                    REVIEW_NAVIGATION,
+                    self._navigation_hint(),
                     self._review_action_hint() + "    Enter after all files are checked    "
                     + ("Esc end review" if self._batch_position else "← menu · Esc close"),
                 ])
