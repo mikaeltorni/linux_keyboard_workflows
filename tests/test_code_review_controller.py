@@ -2547,3 +2547,43 @@ def test_review_pages_use_inset_height(tmp_path, height, capacity):
     controller.handle_key(ecodes.KEY_PAGEUP)
     assert controller.line_index == 0
     print(None)
+
+
+def test_open_for_title_anchors_to_focused_window_not_vertical_monitor(tmp_path, monkeypatch):
+    """F4 on a focused console stays on that window's monitor, not the vertical one.
+
+    Parameters: tmp_path - isolated fixture directory; monkeypatch - pytest
+        fixture stubbing the review-monitor probe with a vertical target.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    target = ReviewTarget((3840, 120, 1080, 1920), (4380, 1080), "auto", "vertical")
+    monkeypatch.setattr(controller_module, "probe_review_target", lambda **kwargs: target)
+    controller, overlay, *_ = _controller(tmp_path)
+    controller.focused_window_center_provider = lambda: (400, 300)
+
+    decision = controller.open_for_title("first - Demo - no worktree")
+
+    assert decision == (False, None, None)
+    assert ("center_at", 400, 300) in overlay.calls
+    assert ("center_at", 4380, 1080) not in overlay.calls
+    print(overlay.calls)
+
+
+def test_open_for_title_without_window_probe_keeps_primary(tmp_path, monkeypatch):
+    """F4 with an unknown focused-window geometry falls back to the primary monitor.
+
+    Parameters: tmp_path - isolated fixture directory; monkeypatch - pytest
+        fixture stubbing the review-monitor probe with a vertical target.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    target = ReviewTarget((3840, 120, 1080, 1920), (4380, 1080), "auto", "vertical")
+    monkeypatch.setattr(controller_module, "probe_review_target", lambda **kwargs: target)
+    controller, overlay, *_ = _controller(tmp_path)
+
+    controller.open_for_title("first - Demo - no worktree")
+
+    assert not any(call[0] == "center_at" for call in overlay.calls)
+    assert any(call[0] == "show" for call in overlay.calls)
+    print(overlay.calls)
