@@ -131,6 +131,7 @@ def live_title_worktree_sessions(lister=None) -> dict[str, str]:
     Returns: map from worktree directory name to tmux session name, parsed from
         live ACC window titles.
     """
+    print(f"lister={lister}")
     from .agent_worktree_sessions import parse_session_title
 
     if lister is None:
@@ -138,7 +139,6 @@ def live_title_worktree_sessions(lister=None) -> dict[str, str]:
 
         lister = default_list_tmux_window_titles
     titles = lister() or {}
-    print(f"titles={object.__repr__(titles)}")
     result: dict[str, str] = {}
     for session_name in sorted(titles):
         record = parse_session_title(session_name, titles[session_name])
@@ -160,10 +160,12 @@ _REGISTRY_CACHE: dict[str, tuple[float, dict[str, dict]]] = {}
 def default_notes_path() -> Path:
     """Return the live notes document path for this app.
 
+    Parameters: none.
     Returns: the ``PHRASE_AUTOMATION_NOTES_FILE`` override when set, else the
         project's ``.notes-session/notes.json`` when present, else the
         project-root ``notes.json``.
     """
+    print("parameters=none")
     import os
 
     override = os.environ.get(PHRASE_AUTOMATION_NOTES_FILE_ENV)
@@ -187,10 +189,10 @@ def notes_worktree_owners(notes_path: Path | None = None) -> dict[str, tuple[str
         ``agent_task`` title names that worktree. Results are cached by file
         mtime so repeated panel refreshes stay cheap.
     """
+    print(f"notes_path={notes_path}")
     from .agent_worktree_sessions import worktree_name_from_title
 
     path = notes_path or default_notes_path()
-    print(f"notes_path={notes_path}")
     try:
         mtime = path.stat().st_mtime
     except OSError:
@@ -231,22 +233,30 @@ def _registry_sessions(state_dir: Path | None) -> dict[str, dict]:
         state directory.
     Returns: map from session id to its registry record.
     """
+    print(f"state_dir={state_dir}")
     path = (state_dir or default_state_dir()) / REGISTRY_RELATIVE
     try:
         mtime = path.stat().st_mtime
     except OSError:
-        return {}
+        result: dict[str, dict] = {}
+        print(result)
+        return result
     key = str(path)
     cached = _REGISTRY_CACHE.get(key)
     if cached is not None and cached[0] == mtime:
-        return cached[1]
+        result = cached[1]
+        print(result)
+        return result
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return {}
+        result = {}
+        print(result)
+        return result
     sessions = payload.get("sessions") if isinstance(payload, dict) else None
     result = sessions if isinstance(sessions, dict) else {}
     _REGISTRY_CACHE[key] = (mtime, result)
+    print(result)
     return result
 
 
