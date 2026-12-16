@@ -1163,3 +1163,44 @@ def test_review_insets_and_reset():
     helper.handle_line("SHOW CENTER")
     assert limits[-1] is None
     print(None)
+
+
+def test_review_fills_inset_viewport(monkeypatch):
+    """Keep the viewport fixed for short and oversized review content.
+    Parameters: monkeypatch - restore headless policy stubs.
+    Returns: None.
+    """
+    print(f"{monkeypatch=}")
+    from unittest.mock import Mock
+    from types import SimpleNamespace
+    monkeypatch.setattr(OverlayHelperModule.Gtk, "PolicyType", SimpleNamespace(AUTOMATIC=1, NEVER=0), raising=False)
+    window = SequenceOverlayWindow.__new__(SequenceOverlayWindow)
+    window._window = Mock()
+    window._scrolled = Mock()
+    for size in ((3072, 1728), (1535, 863)):
+        window._window.get_preferred_size.return_value = (None, SimpleNamespace(width=480, height=240))
+        window.set_review_limits(size)
+        window._apply_sticky_size()
+        window._window.set_size_request.assert_called_with(*size)
+        assert (window.preferred_width(), window.preferred_height()) == size
+    window.set_review_limits(None)
+    window._window.set_size_request.assert_called_with(-1, -1)
+    print(None)
+
+
+def test_review_text_never_gets_a_font_size_override():
+    """Preserve default typography even for an oversized incoming frame.
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    from types import SimpleNamespace
+    from src.overlay.notes_display import REVIEW_CONTEXT_ROW_MARKER
+
+    overlay = _make_reusable_overlay()
+    overlay._review_limits = (1092, 614)
+    overlay._label.get_layout = lambda: SimpleNamespace(get_pixel_size=lambda: (2100, 1800))
+    overlay.set_text(REVIEW_CONTEXT_ROW_MARKER + "review content")
+    assert "review content" in overlay._label.markup
+    assert "size=" not in overlay._label.markup
+    print(None)

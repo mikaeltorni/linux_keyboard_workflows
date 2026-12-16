@@ -412,18 +412,6 @@ class SequenceOverlayWindow:
             self._label.set_markup(markup)
         else:
             self._label.set_text(plain_text)
-        if limits:
-            # Measure the actual Pango layout, including fallback fonts. Keep
-            # the code and map together even on portrait and scaled monitors.
-            width, height = limits
-            scale = 100
-            while scale > 1:
-                w, h = self._label.get_layout().get_pixel_size()
-                ratio = min((width - 20) / max(w, 1), (height - 12) / max(h, 1))
-                if ratio >= 1:
-                    break
-                scale = max(1, int(scale * ratio))
-                self._label.set_markup(f'<span size="{scale}%">{markup}</span>')
         self._content_width_px = self._measure_content_width(plain_text)
 
         if self._viewport_width_px is not None:
@@ -698,6 +686,8 @@ class SequenceOverlayWindow:
         if set_request is not None:
             set_request(-1, -1)
         self._window.hide()
+        if getattr(self, "_review_limits", None):
+            self.set_review_limits(None)
         self._drain_gtk_events()
         print(None)
 
@@ -948,25 +938,20 @@ class SequenceOverlayWindow:
         return result
 
     def set_review_limits(self, limits: tuple[int, int] | None) -> None:
-        """Bound the natural popup size while a centered review owns it.
+        """Fill the inset rectangle without overriding a subsequent history viewport.
         Parameters: self - GTK window; limits - inset width and height or None after review.
         Returns: None.
         """
         print(f"self={object.__repr__(self)} limits={limits}")
-        if limits != getattr(self, "_review_limits", None):
+        previous = getattr(self, "_review_limits", None)
+        if limits != previous:
             self._review_limits = limits
-            self._sticky_size = None
-            self._scrolled.set_max_content_height(limits[1] if limits else -1)
-            scrolling = limits or getattr(self, "_fixed_size", None)
-            self._scrolled.set_policy(Gtk.PolicyType.AUTOMATIC,
-                                      Gtk.PolicyType.AUTOMATIC if scrolling else Gtk.PolicyType.NEVER)
-            self._apply_wrap_request()
-            if limits:
-                self._window.resize(1, 1)
+            if limits or getattr(self, "_fixed_size", None) == previous:
+                self.set_viewport_size(limits)
         print(None)
 
     def set_viewport_size(self, size: tuple[int, int] | None) -> None:
-        """Set a fixed viewport for history or restore natural overlay sizing.
+        """Set a fixed history or review viewport, or restore natural overlay sizing.
 
         Parameters: self - GTK overlay; size - positive width/height, or None to reset.
         Returns: None.

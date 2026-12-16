@@ -2447,3 +2447,23 @@ def test_review_during_monitor_startup(tmp_path, cancel):
         assert controller.sessions == [target]
         assert controller.workspace.files == repository.workspace.files
     print(None)
+
+
+@pytest.mark.parametrize("height,capacity", [(2160, 61), (1080, 22), (768, 11)])
+def test_review_pages_use_inset_height(tmp_path, height, capacity):
+    """Move the first overflowing line onto a new page without skipping it.
+    Parameters: tmp_path - checkout; height - monitor pixels; capacity - available diff rows.
+    Returns: None.
+    """
+    print(f"{tmp_path=} {height=} {capacity=}")
+    controller, overlay, _, repository, *_ = _controller(tmp_path)
+    controller._screen_height_px = height
+    repository.workspace = _paged_workspace(tmp_path, line_count=capacity + 1)
+    controller.open()
+    assert "page 1/2" in overlay.last_text()
+    controller.handle_key(ecodes.KEY_PAGEDOWN)
+    assert controller.line_index == capacity
+    assert "page 2/2" in overlay.last_text()
+    controller.handle_key(ecodes.KEY_PAGEUP)
+    assert controller.line_index == 0
+    print(None)
