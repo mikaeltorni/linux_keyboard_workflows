@@ -3469,7 +3469,11 @@ class CodeReviewController:
         return expected.issubset(self.visited_pages.get(file.path, set()))
 
     def _show_next_unvisited_page(self) -> None:
-        """Open the first unseen page and explain why review cannot advance."""
+        """Open the first unseen page and explain why review cannot advance.
+        Parameters: self - active review and its tracked page visits.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         file = self._file()
         visited = self.visited_pages.get(file.path, set())
         unseen = next(
@@ -3477,6 +3481,7 @@ class CodeReviewController:
             None,
         )
         if unseen is None:
+            print(None)
             return
         self.line_index = min(
             unseen * self._visible_diff_rows(),
@@ -3493,6 +3498,7 @@ class CodeReviewController:
             seen=seen,
             pages=total,
         )
+        print(None)
 
     def _position(self) -> ReviewPosition | None:
         """Capture current state in memory without touching the filesystem."""
