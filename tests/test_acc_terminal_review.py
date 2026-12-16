@@ -441,6 +441,7 @@ def test_cli_scoped_switch(tmp_path):
         review.handle_key(key, ctrl_down=True)
         assert review.workspace.root == path
         assert str(path) in overlay.last_text()
+        assert " │ " in next(row for row in overlay.last_text().splitlines() if f"▶ {path.name}" in row)
     review.handle_key(ecodes.KEY_ESC)
     print(None)
 
@@ -463,4 +464,87 @@ def test_cli_switch_worker_cannot_reopen_after_escape(cli_review):
     pending.pop()()
     assert not review.active and not submitted
     assert [call[0] for call in overlay.calls if call[0] in ("show", "hide")] == ["show", "hide"]
+    print(None)
+
+
+def test_cli_worktree_sidebar(cli_review):
+    """Check the rendered right column stays aligned and follows the selected diff.
+    Parameters: cli_review - active two-worktree overlay.
+    Returns: None.
+    """
+    print(f"cli_review={cli_review}")
+    from evdev import ecodes
+    from src.overlay.notes_display import format_notes_overlay_text, notes_overlay_markup
+
+    review, overlay, _ = cli_review
+    for index, name in enumerate(("alpha", "beta"), start=1):
+        plain, _ = notes_overlay_markup(format_notes_overlay_text(overlay.last_text(), 220))
+        rows = plain.splitlines()
+        header = next(row for row in rows if "REVIEW MAP" in row)
+        column = header.index("REVIEW MAP")
+        cells = [row[column:].strip() for row in rows if row[column - 3:column] == " │ "]
+        start = next(i for i, cell in enumerate(cells) if cell.startswith("WORKTREES"))
+        assert f"{index}/2" in cells[start] and "Ctrl+↑/↓" in cells[start]
+        assert cells[start + 1].endswith("alpha")
+        assert cells[start + 2].startswith("────")
+        assert cells[start + 3].endswith("beta")
+        assert cells[start + 4].startswith("────")
+        assert f"▶ {name}" in cells
+        assert "private-peer" not in plain and "other" not in cells
+        review.handle_key(ecodes.KEY_DOWN, ctrl_down=True)
+    print(None)
+
+
+def test_long_cli_sidebar_keeps_selected_duplicate_visible(tmp_path):
+    """Distinguish same-name tasks and keep the last entry and file map on screen.
+    Parameters: tmp_path - isolated session directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    from dataclasses import replace
+    from evdev import ecodes
+    from tests.test_code_review_controller import _controller, _workspace
+
+    review, overlay, _, repo, *_ = _controller(tmp_path)
+    paths = [tmp_path / f"repo-{i:03}" / "task" for i in range(120)]
+    session = replace(review.session_provider()[0], tmux_name="acc-many",
+                      review_worktrees=tuple(map(str, paths)))
+    review.session_provider = lambda: [session]
+    repo.completion_workspaces = {path: _workspace(path) for path in paths}
+    review.open_for_title("acc-many", tmux_name="acc-many")
+    review.handle_key(ecodes.KEY_UP, ctrl_down=True)
+    frame = overlay.last_text()
+    assert "WORKTREES 120/120" in frame and "▶ repo-119/task" in frame
+    assert "repo-118/task" in frame and "repo-000/task" not in frame
+    assert "REVIEW MAP" in frame and "src/a.py" in frame
+    review.handle_key(ecodes.KEY_ESC)
+    print(None)
+
+
+def test_cli_failed_load_keeps_sidebar_and_escape_route(tmp_path):
+    """Allow leaving a missing checkout without approving or closing the session.
+    Parameters: tmp_path - isolated scoped worktrees.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    from dataclasses import replace
+    from evdev import ecodes
+    from tests.test_code_review_controller import _controller, _workspace
+
+    review, overlay, _, repo, _, completed = _controller(tmp_path)
+    paths = (tmp_path / "good", tmp_path / "missing")
+    session = replace(review.session_provider()[0], tmux_name="acc-load",
+                      review_worktrees=tuple(map(str, paths)))
+    review.session_provider = lambda: [session]
+    repo.load_completion_workspace = Mock(side_effect=[
+        _workspace(paths[0]), OSError("missing checkout"), _workspace(paths[0]),
+    ])
+    review.open_for_title("acc-load", tmux_name="acc-load")
+    review.handle_key(ecodes.KEY_DOWN, ctrl_down=True)
+    assert "missing checkout" in overlay.last_text() and "▶ missing" in overlay.last_text()
+    review.handle_key(ecodes.KEY_ENTER)
+    assert review.workspace is None and not completed
+    review.handle_key(ecodes.KEY_UP, ctrl_down=True)
+    assert review.workspace.root == paths[0] and "▶ good" in overlay.last_text()
+    review.handle_key(ecodes.KEY_ESC)
     print(None)
