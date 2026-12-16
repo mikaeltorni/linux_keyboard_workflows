@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+from types import SimpleNamespace
 
 import pytest
 
@@ -237,11 +238,13 @@ def pin_notes_desktop_geometry(monkeypatch):
     monkeypatch.setenv("PHRASE_AUTOMATION_COMPLETION_MAX_CHARS", "400")
     monkeypatch.setattr("src.hotkey.notes_mode_hints._COMPLETION_MAX_LINE_CACHE", None)
     monkeypatch.setattr("src.hotkey.notes_mode_browse.current_workspace", lambda **kwargs: 1)
-    # Controller tests use their fixed row budget; probe tests inject stdout
-    # into the standalone function. Never start a real monitor query worker.
+    # Controller tests use their fixed row budget; probe tests inject their own
+    # target into the module-level resolver. Never start a real monitor query.
     monkeypatch.setattr(
-        "src.code_review.controller.CodeReviewController._probe_screen_height",
-        lambda self: None,
+        "src.code_review.controller.probe_review_target",
+        lambda **kwargs: SimpleNamespace(
+            geometry=None, anchor_center=None, mode="auto", source="probe-failed"
+        ),
     )
 
 

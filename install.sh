@@ -619,8 +619,40 @@ configure_api_commands() {
 ###############################################################################
 # User-level setup: Python package install + tmux service
 ###############################################################################
+# Resolve the review-overlay monitor placement: PHRASE_AUTOMATION_REVIEW_MONITOR
+# override, an interactive prompt on the controlling terminal, or the default
+# `auto` (vertical monitor when detected, otherwise primary). The value is
+# forwarded to install_tmux_autostart.sh explicitly because run_as_target
+# rebuilds a minimal environment; that script persists it in
+# ~/.config/phrase-automation/env, which the user service loads via its
+# EnvironmentFile line, so it can also be edited after installation.
+# Parameters: none. Returns: 0 on success, 2 on an invalid override value.
+configure_review_monitor_setting() {
+  printf 'parameters=none\n'
+  local value="${PHRASE_AUTOMATION_REVIEW_MONITOR:-}"
+  if [ -z "$value" ] && { exec 3<>/dev/tty; } 2>/dev/null; then
+    printf 'Review overlay monitor: auto (vertical monitor when detected, else primary), vertical, or primary [auto]: ' >&3
+    IFS= read -r value <&3
+    exec 3>&-
+  fi
+  case "$value" in
+    "") value="auto" ;;
+    auto|vertical|primary) ;;
+    *)
+      msg "ERROR: PHRASE_AUTOMATION_REVIEW_MONITOR must be auto, vertical or primary (got '$value')"
+      printf '2\n' >&2
+      return 2
+      ;;
+  esac
+  PHRASE_AUTOMATION_REVIEW_MONITOR="$value"
+  export PHRASE_AUTOMATION_REVIEW_MONITOR
+  msg "Review overlay monitor placement: $value"
+  printf '0\n'
+}
+
 configure_user_setup() {
   msg "Setting up Linux Keyboard Workflows for user $TARGET_USER..."
+  configure_review_monitor_setting
 
   local uv_bin="$TARGET_HOME/.local/bin/uv"
   if [ -x "$uv_bin" ]; then
@@ -643,7 +675,8 @@ configure_user_setup() {
   # Set up tmux service autostart
   if [ -f "$PROJECT_DIR/src/install_tmux_autostart.sh" ]; then
     msg "Installing tmux autostup service..."
-    run_as_target bash "$PROJECT_DIR/src/install_tmux_autostart.sh" || {
+    run_as_target env "PHRASE_AUTOMATION_REVIEW_MONITOR=${PHRASE_AUTOMATION_REVIEW_MONITOR:-}" \
+      bash "$PROJECT_DIR/src/install_tmux_autostart.sh" || {
       msg "WARN: tmux autostart setup failed (continuing)"
     }
   else

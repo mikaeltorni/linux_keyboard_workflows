@@ -13,7 +13,12 @@ import pytest
 from evdev import ecodes
 
 import src.code_review.controller as controller_module
-from src.code_review.controller import CODE_REVIEW_OVERLAY_COLOR, CodeReviewController
+from src.code_review.controller import (
+    CODE_REVIEW_OVERLAY_COLOR,
+    CodeReviewController,
+    visible_diff_rows_for_height,
+)
+from src.code_review.review_monitor import REVIEW_MONITOR_ENV, ReviewTarget
 from src.code_review.models import (
     DiffFile,
     DiffLine,
@@ -400,20 +405,95 @@ def test_shift_page_keys_keep_hunk_navigation_while_plain_keys_page(tmp_path):
     assert controller.line_index == 24
 
 
-def test_screen_height_probe_prefers_primary_overlay_monitor(monkeypatch):
-    output = """Screen 0: current 5760 x 2160
-HDMI-1 connected 1920x1080+3840+0 (normal)
-DP-1 connected primary 3840x2160+0+0 (normal)
-"""
-    calls = []
+def test_probe_review_target_caches_primary_height_without_vertical(tmp_path, monkeypatch):
+    """The probe caches the target geometry height as the diff row budget.
 
-    def run(argv, **_kwargs):
-        calls.append(argv)
-        return SimpleNamespace(stdout=output)
+    Parameters: tmp_path - isolated fixture directory; monkeypatch - pytest
+        fixture replacing the module-level probe with a fixed primary target.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    monkeypatch.delenv(REVIEW_MONITOR_ENV, raising=False)
+    target = ReviewTarget((0, 0, 3840, 2160), None, "auto", "primary")
+    monkeypatch.setattr(controller_module, "probe_review_target", lambda **kwargs: target)
+    controller, *_ = _controller(tmp_path)
+    controller._probe_review_target()
+    with controller._lock:
+        assert controller._review_target is target
+    assert controller._screen_height_px == 2160
+    print(controller._screen_height_px)
 
-    monkeypatch.setattr(controller_module.subprocess, "run", run)
-    assert controller_module.probe_screen_height_px() == 2160
-    assert calls == [["xrandr", "--current", "--query"]]
+
+def test_probe_review_target_uses_vertical_monitor_height(tmp_path, monkeypatch):
+    """A vertical target drives the row budget from the vertical height.
+
+    Parameters: tmp_path - isolated fixture directory; monkeypatch - pytest
+        fixture replacing the module-level probe with a fixed vertical target.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    target = ReviewTarget((3840, 120, 1080, 1920), (4380, 1080), "auto", "vertical")
+    monkeypatch.setattr(controller_module, "probe_review_target", lambda **kwargs: target)
+    controller, *_ = _controller(tmp_path)
+    controller._probe_review_target()
+    assert controller._screen_height_px == 1920
+    assert controller._visible_diff_rows() == visible_diff_rows_for_height(1920)
+    print(controller._visible_diff_rows())
+
+
+def test_present_anchors_review_overlay_on_vertical_monitor(tmp_path, monkeypatch):
+    """Opening review arms CENTER_AT at the vertical monitor centre before show.
+
+    Parameters: tmp_path - isolated fixture directory; monkeypatch - pytest
+        fixture replacing the module-level probe with a fixed vertical target.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    target = ReviewTarget((3840, 120, 1080, 1920), (4380, 1080), "auto", "vertical")
+    monkeypatch.setattr(controller_module, "probe_review_target", lambda **kwargs: target)
+    controller, overlay, *_ = _controller(tmp_path)
+    controller.open()
+    assert ("center_at", 4380, 1080) in overlay.calls
+    center_index = next(i for i, call in enumerate(overlay.calls) if call[0] == "center_at")
+    show_index = next(i for i, call in enumerate(overlay.calls) if call[0] == "show")
+    assert center_index < show_index
+    print(overlay.calls)
+
+
+def test_present_stays_on_primary_monitor_when_mode_is_primary(tmp_path, monkeypatch):
+    """primary mode arms no anchor so the helper keeps the primary monitor.
+
+    Parameters: tmp_path - isolated fixture directory; monkeypatch - pytest
+        fixture setting the env var and stubbing the probe with a primary target.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    monkeypatch.setenv(REVIEW_MONITOR_ENV, "primary")
+    target = ReviewTarget((0, 0, 3840, 2160), None, "primary", "primary")
+    monkeypatch.setattr(controller_module, "probe_review_target", lambda **kwargs: target)
+    controller, overlay, *_ = _controller(tmp_path)
+    controller.open()
+    assert not any(call[0] == "center_at" for call in overlay.calls)
+    assert any(call[0] == "show" for call in overlay.calls)
+    print(overlay.calls)
+
+
+def test_present_stays_on_primary_when_probe_failed(tmp_path, monkeypatch):
+    """A failed probe arms no anchor; placement falls back to the primary monitor.
+
+    Parameters: tmp_path - isolated fixture directory; monkeypatch - pytest
+        fixture stubbing the probe with a failed target.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    monkeypatch.delenv(REVIEW_MONITOR_ENV, raising=False)
+    target = ReviewTarget(None, None, "auto", "probe-failed")
+    monkeypatch.setattr(controller_module, "probe_review_target", lambda **kwargs: target)
+    controller, overlay, *_ = _controller(tmp_path)
+    controller.open()
+    assert not any(call[0] == "center_at" for call in overlay.calls)
+    assert controller._screen_height_px is None
+    print(overlay.calls)
 
 
 def test_review_map_tracks_seen_pages_and_current_file_in_right_column(tmp_path):
