@@ -284,9 +284,46 @@ def test_f4_reviews_only_recorded_worktrees_across_repositories(tmp_path, with_e
             controller.handle_key(ecodes.KEY_RIGHT)
             controller.handle_key(ecodes.KEY_ENTER)
             assert completed == []
+        controller.handle_key(ecodes.KEY_ENTER)
+        assert completed == ["note-1"]
     else:
         assert repository.completion_loads == []
-        assert "No edited worktrees" in overlay.last_text()
-    controller.handle_key(ecodes.KEY_ENTER)
-    assert completed == ["note-1"]
+        assert completed == ["note-1"]
+        assert not controller.active
+        assert controller.pending_completion is None
+        assert not any(call[0] in {"show", "update"} for call in overlay.calls)
+    print(None)
+
+
+@pytest.mark.parametrize("tmux_name", ["", "acc-selected"])
+@pytest.mark.parametrize("linked_note", [True, False])
+def test_no_edit_close_skips_overlay_and_closes_normally(tmp_path, tmux_name, linked_note):
+    """F4 and taskbar close finish no-edit sessions immediately without showing review.
+
+    Parameters: tmp_path - isolated review paths; tmux_name - hovered target or empty focused title;
+        linked_note - whether the session owns an in-progress note.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} tmux_name={tmux_name} linked_note={linked_note}")
+    controller, overlay, _state, repository, _cursor, completed = _controller(tmp_path)
+    controller.close_session = Mock(return_value=True)
+    session = controller.session_provider()[0]
+    session = replace(
+        session,
+        note_id="note-1" if linked_note else "",
+        tmux_name="acc-selected",
+        review_worktrees=(),
+    )
+    controller.session_provider = lambda: [session]
+    controller.open_for_title("first - Demo - feature/review", tmux_name=tmux_name)
+    assert not controller.active
+    assert controller.pending_completion is None
+    assert repository.completion_loads == []
+    assert not any(call[0] in {"show", "update"} for call in overlay.calls)
+    if linked_note:
+        assert completed == ["note-1"]
+        assert controller.close_session.mock_calls == []
+    else:
+        assert completed == []
+        assert controller.close_session.mock_calls == [call("acc-selected")]
     print(None)
