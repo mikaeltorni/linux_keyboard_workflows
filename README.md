@@ -452,8 +452,10 @@ checkouts recorded as edited by that exact session. When the terminal shows
 an outgoing commit count, click the **top-right activity and Git status box**
 to open the same review. **F4** and the Notes finish action use the same list,
 including edits in several repositories. With no recorded edits,
-**F3** reports that there is nothing to open and **F4** offers
-to close without a Git review. A branch push review waits if the proposed range
+**F3** reports that there is nothing to open, while **F4** or the taskbar's
+**Alt+click → Close and mark Done** closes the session immediately through the
+normal completion path without showing a review or confirmation overlay. A
+branch push review waits if the proposed range
 would include inherited commits outside the task's own history. For other In
 Progress tasks, review uses the worktrees linked to the task's note. The diff shows one
 worktree at a time; switching worktrees stays within that task's set, even when
