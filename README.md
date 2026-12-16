@@ -456,12 +456,26 @@ including edits in several repositories. With no recorded edits,
 **Alt+click → Close and mark Done** closes the session immediately through the
 normal completion path without showing a review or confirmation overlay. A
 branch push review waits if the proposed range
-would include inherited commits outside the task's own history. For other In
-Progress tasks, review uses the worktrees linked to the task's note. The diff shows one
-worktree at a time; switching worktrees stays within that task's set, even when
-the repository has other linked checkouts. The **Review worktrees N/M** header
-lists every worktree in scope and marks the active one with **▶**. Long lists
-wrap, with the diff area adjusting to the added indicator rows.
+would include inherited commits outside the task's own history.
+
+When one CLI has several eligible worktrees, **F3** keeps them in one window.
+The right-hand **WORKTREES** list separates checkout names with horizontal
+lines. **▶** marks the checkout whose diff is on the left. Long lists follow
+the selection. If names repeat, the list includes parent directories.
+
+- **Ctrl+↑** selects the previous checkout and **Ctrl+↓** selects the next.
+  Both wrap around. The same shortcuts work during a multi-worktree **F4**
+  review. With only one checkout, Ctrl+↑/↓ still scrolls ten lines.
+- Switching alone never approves a change. In committed review, each checkout
+  keeps its own file, page and review progress while the window is open.
+  For example, checking `app.py` in one checkout leaves it unchecked in another.
+- After checking the selected patch with **Right**, press **Enter** to request
+  its push. The next pending patch appears in place. **Esc** exits without
+  submitting the remaining patches.
+
+For other In Progress tasks, review uses the worktrees linked to the task's
+note. The **Review worktrees N/M** header lists those checkouts and marks
+the active one with **▶**.
 
 The review shows one changed file at a time with old/new line numbers, green
 added lines, red removed lines, dim context, cyan hunk headers, and unchanged
@@ -477,12 +491,13 @@ of its height above and below, rounding margins up to whole pixels. The
 window stays fixed and the font stays at its default size. Extra diff rows
 continue on the next page. Use **PgDn** and **PgUp** to move between pages.
 
-In **F3** single review and **right-click** queue review, the header shows
+In **F3** session review and **right-click** queue review, the header shows
 the branch and push destination. **Tab** cycles through the available commit
 subjects one line at a time without moving the diff.
 
 The filename and its +/− counts sit immediately above the code. The file,
-page and line numbers line up with the **Review map** heading. Short diffs
+page and line numbers line up with the top of the right column. The
+**Review map** sits below the worktree list when present. Short diffs
 shrink to fit the code and file list. Longer diffs keep the same height as
 you page through a file. The highlighted line only follows the code cursor.
 
@@ -492,13 +507,20 @@ you have seen every page. Pressing **Right** again checks the file.
 
 - **Current patch** shows its commits and full line delta, followed by the
   unchecked file count and the additions and deletions still to review.
-- **Total left** on the right includes the current patch and later patches in
+- **Total left** on the right includes the current patch and other pending patches in
   this review. Checking a file removes its lines from both remaining counts.
   The patch's commits leave the total together when its last file is checked.
   For example, two patches containing three commits each start at six commits
   left. If Git cannot measure a later patch, the delta reads **Δ unavailable**.
 - A local worktree review shows file and line progress without a commit count.
   Binary files count toward file progress and contribute no lines.
+
+To verify the screen data with synthetic Git worktrees, run
+`python -m pytest -q tests/test_acc_terminal_review.py`. The optional
+`python -m pytest -q -s tests/eval_cli_review.py` uses a signed-in Codex CLI
+to send three synthetic screens to GPT-6 Luna at low effort. It compares
+the selected worktree, filename and added text with fixed expectations.
+Run evidence stays under the ignored `tmp/cli-review-*/` directory.
 
 The right-side **Review map** shows the reviewed file count, each file’s line
 delta and page coverage. Pending files stay neutral gray. Files marked reviewed
