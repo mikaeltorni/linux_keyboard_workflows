@@ -823,3 +823,66 @@ def test_editor_commit_replaces_merged_delivery_with_exact_task_range(deliveries
     assert _git(primary, "rev-parse", "HEAD") == second
     assert _git(remote, "rev-parse", "refs/heads/master") == base
     print(None)
+
+
+@pytest.mark.parametrize("kind", ["direct", "wrapped", "untracked", "mixed", "edited"])
+def test_queued_release_import(deliveries, kind):
+    """Filter fetched release integrations before opening the queued patches.
+    Parameters: deliveries - local Git fixture; kind - import or local control topology.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries} kind={kind}")
+    from src.notes.default_branch_review import record_default_review
+    from src.notes.default_review_queue import (
+        advance_review_push_queue, queued_review_candidates, request_review_push, review_push_job,
+    )
+
+    primary, remote, earlier, later, base, first, second = deliveries
+    git = lambda *args: _git(primary, *args)
+    git("switch", "-c", "vendor", base)
+    (primary / "vendor").write_text("release\n")
+    git("add", "vendor")
+    git("commit", "-m", "upstream")
+    if kind != "untracked":
+        git("tag", "-a", "v1", "-m", "release")
+        git("update-ref", "refs/remotes/upstream/releases/v1", "v1")
+    git("switch", "master")
+    if kind != "direct":
+        git("switch", "-c", "integration")
+    git("merge", "--no-ff", "vendor", "-m", "release")
+    if kind != "direct":
+        if kind == "mixed":
+            (primary / "cli").write_text("local\n")
+            git("add", "cli")
+            git("commit", "-m", "local")
+        git("switch", "master")
+        git("merge", "--no-ff", "--no-commit", "integration")
+        if kind == "edited":
+            (primary / "edit").write_text("resolve\n")
+            git("add", "edit")
+        git("commit", "-m", "release")
+    integration = git("rev-parse", "HEAD")
+    (primary / "next").write_text("next\n")
+    git("add", "next")
+    git("commit", "-m", "next")
+    tip = git("rev-parse", "HEAD")
+    latest, = build_session_review_candidates((primary,))
+    assert request_review_push(latest).startswith("Queued")
+    patches = queued_review_candidates(str(primary))
+    job = review_push_job(str(primary), ())
+    assert job.review_blockers == tuple(item.review_head for item in patches)
+    patches = queued_review_candidates(str(primary), snapshot=job)
+    assert all(item.queued_request_heads == (tip,) for item in patches)
+    expected = [first, second]
+    if kind not in ("direct", "wrapped"):
+        expected.append(integration)
+    assert [item.review_head for item in patches] == expected
+    if kind in ("mixed", "edited"):
+        patch = patches[-1]
+        assert git("diff", "--name-only", patch.review_base, patch.review_head) == ("cli" if kind == "mixed" else "edit")
+    assert not advance_review_push_queue(str(primary))
+    assert _git(remote, "rev-parse", "master") == base
+    for patch in patches:
+        assert record_default_review(patch)
+    assert advance_review_push_queue(str(primary)) == tip
+    print(None)

@@ -209,19 +209,60 @@ def group_worktree_deliveries(
     return result
 
 
+def _release_bases(default: DefaultBranch, deliveries, *, runner) -> dict[str, str]:
+    """Identify release-only tips and the import baseline of mixed deliveries.
+    Parameters: default - pinned destination; deliveries - parent and tip pairs; runner - Git runner.
+    Returns: tips mapped to themselves for imports or to the merge preceding local edits.
+    """
+    print(f"default={default} deliveries={deliveries} runner={runner}")
+    git = partial(_run_git, runner, default.path)
+    # Release refs can point at annotated tags or directly at commits.
+    refs = git(["for-each-ref", "--format=%(objectname) %(*objectname)",
+                "refs/remotes/upstream/releases/"])
+    releases = {line.split()[-1] for line in refs.splitlines() if line.strip()}
+    result = {}
+    if releases and deliveries:
+        parents = {tip: base for base, tip in deliveries}
+        rows = git(["show", "--no-patch", "--format=%H %T %P", *parents])
+        for row in rows.splitlines():
+            fields = row.split()
+            if len(fields) != 4:
+                continue
+            tip, tree, base, side = fields
+            if parents.get(tip) != base:
+                continue
+            if side in releases:
+                result[tip] = tip
+                continue
+            # A task may merge the release before its own --no-ff delivery.
+            # Require the exact same fork base so earlier local work stays visible.
+            inner = git(["log", "-1", "--first-parent", "--merges", "--format=%H %T %P",
+                         f"{base}..{side}"]).split()
+            if len(inner) == 4 and inner[2] == base and inner[3] in releases:
+                result[tip] = tip if inner[0] == side and inner[1] == tree else inner[0]
+    print(result)
+    return result
+
+
 def build_delivery_candidate(
     default: DefaultBranch, path: str, branch: str, base: str, head: str,
     merged: bool, *, runner,
 ) -> UnpushedPushCandidate | None:
-    """Describe a pinned range without selecting another checkout or revision.
+    """Describe a pinned range after excluding any verified release baseline.
 
     Parameters: default - push destination; path - checkout for showing the diff;
         branch - checkout label; base - diff parent; head - diff tip;
         merged - whether the range represents an integrated update; runner - Git runner.
-    Returns: the pinned review candidate, or None when Git cannot read its history.
+    Returns: the local patch, or None for release-only or unreadable history.
     """
     print(f"default={default} path={path} branch={branch} base={base} head={head} merged={merged} runner={runner}")
     git = partial(_run_git, runner, path)
+    if merged:
+        imported = _release_bases(default, ((base, head),), runner=runner).get(head)
+        if imported == head:
+            print(None)
+            return None
+        base = imported or base
     raw = git(["log", "-40", "--format=%h%x09%s", f"{base}..{head}"])
     commits = tuple(UnpushedCommit(*line.split("\t", 1)) for line in raw.splitlines() if "\t" in line)
     count = git(["rev-list", "--count", f"{base}..{head}"])
@@ -277,7 +318,7 @@ def delivery_review_commits(
     """Verify all first-parent updates inside an approved review range.
 
     Parameters: default - pinned default branch; candidate - reviewed immutable range; runner - Git runner.
-    Returns: covered integration tips, or an empty tuple if the base and head do not line up.
+    Returns: covered tips for a first-parent range or a verified mixed release delivery, otherwise empty.
     """
     print(f"default={default} candidate={candidate} runner={runner}")
     git = partial(_run_git, runner, default.path)
@@ -290,6 +331,12 @@ def delivery_review_commits(
             git(["rev-parse", f"{history[0]}^1"]) == candidate.review_base
         ):
             result = history
+        elif candidate.review_base != candidate.delivery_head:
+            # A mixed delivery is shown relative to its verified release merge.
+            tip = candidate.delivery_head
+            parent = git(["rev-parse", f"{tip}^1"])
+            if parent and _release_bases(default, ((parent, tip),), runner=runner).get(tip) == candidate.review_base:
+                result = (tip,)
     print(result)
     return result
 
@@ -317,7 +364,7 @@ def record_default_review(candidate: UnpushedPushCandidate, *, runner=subprocess
 
 
 def missing_default_reviews(default: DefaultBranch, through: str, *, runner) -> tuple[str, ...] | None:
-    """Find unreviewed updates in the prefix ending at the requested delivery.
+    """Find unreviewed local updates in the prefix ending at the requested delivery.
 
     Parameters: default - pinned default branch; through - requested delivery commit;
         runner - Git subprocess runner.
@@ -333,8 +380,10 @@ def missing_default_reviews(default: DefaultBranch, through: str, *, runner) -> 
         if ref == f"{prefix}{oid}"
     }
     missing = []
-    for _, commit in default_deliveries(default, runner=runner):
-        if commit not in approved:
+    deliveries = default_deliveries(default, runner=runner)
+    imports = _release_bases(default, deliveries, runner=runner)
+    for _, commit in deliveries:
+        if commit not in approved and imports.get(commit) != commit:
             missing.append(commit)
         if commit == through:
             result = tuple(missing)
