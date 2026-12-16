@@ -88,8 +88,9 @@ class JobPanel(BaseComponent):
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
+        queue_jobs = self.queue.snapshot()
         with self._timer_lock:
-            jobs = (*self.queue.snapshot(), *self.review_push_jobs.values())
+            jobs = (*queue_jobs, *self.review_push_jobs.values())
         body = format_job_panel(jobs)
         if self.overlay is None:
             print(None)
@@ -106,7 +107,7 @@ class JobPanel(BaseComponent):
             print(None)
             return
         queue_active = self.queue.has_active()
-        terminal = any(job.status in _TERMINAL for job in jobs)
+        terminal = any(job.status in _TERMINAL for job in queue_jobs)
         self.logger.info("job_panel.py:refresh", jobs=len(jobs), active=queue_active, surface="taskbar")
         if not queue_active and terminal:
             self._schedule_hide()
@@ -124,20 +125,22 @@ class JobPanel(BaseComponent):
         print(result)
         return result
 
-    def sync_review_push(self, primary: str, *, publishing: bool = False) -> bool:
+    def sync_review_push(self, primary: str, *, publishing: bool = False, runner=None) -> bool:
         """Refresh one persistent review job from Git on a background worker.
 
-        Parameters: self - jobs presenter; primary - owning checkout; publishing - queue advance currently running.
+        Parameters: self - jobs presenter; primary - owning checkout;
+            publishing - queue advance currently running; runner - optional Git subprocess runner.
         Returns: whether the repository still has a saved request.
         """
-        print(f"self={object.__repr__(self)} primary={primary} publishing={publishing}")
+        print(f"self={object.__repr__(self)} primary={primary} publishing={publishing} runner={runner}")
         from dataclasses import replace
         from ..agent_monitor.published_status import read_published_snapshot, snapshot_is_fresh
         from .default_review_queue import review_push_job
 
         snapshot = read_published_snapshot()
-        job = review_push_job(primary, snapshot.get("entries", ()) if snapshot_is_fresh(snapshot) else ())
-        if job is not None and publishing:
+        entries = snapshot.get("entries", ()) if snapshot_is_fresh(snapshot) else ()
+        job = review_push_job(primary, entries) if runner is None else review_push_job(primary, entries, runner=runner)
+        if job is not None and publishing and job.status != STATUS_FAILED:
             job = replace(job, status="running", message="Checking reviewed deliveries…")
         with self._timer_lock:
             previous = self.review_push_jobs.get(primary)

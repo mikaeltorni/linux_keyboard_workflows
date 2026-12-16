@@ -118,6 +118,63 @@ def default_deliveries(branch: DefaultBranch, *, runner) -> tuple[tuple[str, str
     return result
 
 
+def is_default_diverged(branch: DefaultBranch, *, runner) -> bool:
+    """Return whether local default history diverged from its remote-tracking ref.
+
+    Parameters: branch - pinned default branch; runner - Git subprocess runner.
+    Returns: True when local default commits cannot fast-forward from ``branch.published`` along first-parent history.
+    """
+    print(f"branch={branch} runner={runner}")
+    result = (
+        branch.head != branch.published
+        and not is_ancestor(branch.path, branch.head, branch.published, runner=runner)
+        and not default_deliveries(branch, runner=runner)
+    )
+    print(result)
+    return result
+
+
+def _is_remote_rejected_error(stderr: str) -> bool:
+    """Check whether Git rejected a push because the remote ref moved or diverged.
+
+    Parameters: stderr - captured standard error from ``git push``.
+    Returns: True when stderr indicates stale lease info or non-fast-forward rejection.
+    """
+    print(f"stderr={stderr!r}")
+    lowered = (stderr or "").lower()
+    result = any(
+        marker in lowered
+        for marker in ("stale info", "fetch first", "non-fast-forward", "[rejected]")
+    )
+    print(result)
+    return result
+
+
+def refresh_default_tracking(default: DefaultBranch, *, runner) -> DefaultBranch | None:
+    """Update only the remote-tracking ref for the pinned default branch.
+
+    Parameters: default - pinned default branch; runner - Git subprocess runner.
+    Returns: refreshed DefaultBranch snapshot, or None when fetch fails.
+    """
+    print(f"default={default} runner={runner}")
+    result = None
+    try:
+        completed = runner(
+            [
+                "git", "fetch", "--no-tags", "--",
+                default.remote, f"+{default.ref}:{default.tracking_ref}",
+            ],
+            cwd=default.path, capture_output=True, check=False,
+            text=True, timeout=_PUSH_TIMEOUT_SECONDS,
+        )
+        if completed.returncode == 0:
+            result = read_default_branch(default.path, runner=runner)
+    except (OSError, subprocess.SubprocessError):
+        result = None
+    print(result)
+    return result
+
+
 def build_default_review(path: str, primary: str, *, runner) -> UnpushedPushCandidate | None:
     """Build the selected worktree diff and pin the commit it delivered.
 
@@ -431,10 +488,18 @@ def publish_reviewed_prefix(default: DefaultBranch, tip: str, *, runner) -> tupl
                 "--", default.remote, f"{tip}:{default.ref}",
             ], cwd=default.path, capture_output=True, check=False,
                text=True, timeout=_PUSH_TIMEOUT_SECONDS)
-            result = (
-                (True, "ok") if completed.returncode == 0 else
-                (False, "Git push failed. Refresh the default branch and retry.")
-            )
+            if completed.returncode == 0:
+                result = (True, "ok")
+            elif _is_remote_rejected_error(getattr(completed, "stderr", "")):
+                refreshed = refresh_default_tracking(default, runner=runner)
+                if refreshed is not None and is_ancestor(refreshed.path, tip, refreshed.published, runner=runner):
+                    result = (True, "Already published")
+                elif refreshed is not None and is_default_diverged(refreshed, runner=runner):
+                    result = (False, f"Diverged from {default.remote}/{default.branch} — rebase before pushing")
+                else:
+                    result = (False, f"Remote {default.remote}/{default.branch} changed. Refresh the default branch and retry.")
+            else:
+                result = (False, "Git push failed. Refresh the default branch and retry.")
         except (OSError, subprocess.SubprocessError) as error:
             result = (False, f"Git push failed ({type(error).__name__})")
     print(result)

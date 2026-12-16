@@ -912,3 +912,111 @@ def test_push_review_skips_untracked_scratch(deliveries):
     assert subprocess.run(["git", "cat-file", "-e", blob], cwd=later).returncode != 0
     assert _git(later, "status", "--short") == "?? tmp/"
     print(None)
+
+
+def test_diverged_remote_surfaces_failed_job_and_stops_push_retries(deliveries, tmp_path):
+    """Refresh stale tracking ref on rejection, report divergence as failed, and skip futile pushes.
+
+    Parameters: deliveries - isolated origin, default branch and worktrees; tmp_path - scratch dir for remote push.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries} tmp_path={tmp_path}")
+    import subprocess
+    from src.notes.default_review_queue import advance_review_push_queue, request_review_push, review_push_job
+    from src.notes.job_queue import STATUS_FAILED
+
+    primary, remote, earlier, _later, base, _earlier_merge, _later_merge = deliveries
+    candidate, = build_session_review_candidates((earlier,))
+    request_review_push(candidate, publish=False)
+
+    # Simulate an out-of-band push to origin/master (like chore: ignore root tmp)
+    # without updating primary's refs/remotes/origin/master tracking ref.
+    side = tmp_path / "side"
+    _git(tmp_path, "clone", str(remote), str(side))
+    _git(side, "config", "user.name", "Test")
+    _git(side, "config", "user.email", "test@example.com")
+    (side / ".gitignore").write_text("tmp/\n")
+    _git(side, "add", ".gitignore")
+    _git(side, "commit", "-m", "chore: ignore root tmp directory")
+    _git(side, "push", "origin", "HEAD:refs/heads/master")
+    remote_tip = _git(remote, "rev-parse", "refs/heads/master")
+    assert _git(primary, "rev-parse", "refs/remotes/origin/master") == base
+
+    assert advance_review_push_queue(str(primary)) == ""
+    assert _git(primary, "rev-parse", "refs/remotes/origin/master") == remote_tip
+    job = review_push_job(str(primary), ())
+    assert job is not None
+    assert job.status == STATUS_FAILED
+    assert "Diverged from origin/master" in job.message
+
+    push_calls = []
+
+    def tracking_runner(command, **kwargs):
+        """Record any git push invocations after divergence is already known.
+
+        Parameters: command - argv list; kwargs - subprocess options.
+        Returns: subprocess CompletedProcess result.
+        """
+        print(f"command={command} kwargs={kwargs}")
+        if "push" in command:
+            push_calls.append(command)
+        result = subprocess.run(command, **kwargs)
+        print(result)
+        return result
+
+    assert advance_review_push_queue(str(primary), runner=tracking_runner) == ""
+    assert push_calls == []
+    print(None)
+
+
+def test_stale_tracking_ref_prunes_published_and_orphaned_merged_requests(deliveries, tmp_path):
+    """Prune already-published refs after remote refresh and drop orphaned merged refs after reset.
+
+    Parameters: deliveries - isolated origin, default branch and worktrees; tmp_path - scratch dir.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries} tmp_path={tmp_path}")
+    from src.notes.default_review_queue import advance_review_push_queue, request_review_push, review_push_job
+
+    primary, remote, earlier, later, base, earlier_merge, later_merge = deliveries
+    earlier_cand, = build_session_review_candidates((earlier,))
+    request_review_push(earlier_cand, publish=False)
+
+    # Publish earlier_merge directly by URL so primary's refs/remotes/origin/master stays stale.
+    _git(primary, "push", str(remote), f"{earlier_merge}:refs/heads/master")
+    assert _git(primary, "rev-parse", "refs/remotes/origin/master") == base
+
+    assert advance_review_push_queue(str(primary)) == earlier_merge
+    assert _git(primary, "rev-parse", "refs/remotes/origin/master") == earlier_merge
+    assert review_push_job(str(primary), ()) is None
+
+    # Queue later_merge, then rewind master back to earlier_merge so later_merge is orphaned.
+    later_cand, = build_session_review_candidates((later,))
+    request_review_push(later_cand, publish=False)
+    assert review_push_job(str(primary), ()) is not None
+    _git(primary, "reset", "--hard", earlier_merge)
+    assert review_push_job(str(primary), ()) is None
+    assert advance_review_push_queue(str(primary)) == ""
+    assert _git(primary, "for-each-ref", "refs/acc/push/") == ""
+    print(None)
+
+
+def test_unmerged_worktree_request_reports_waiting_for_worktree_merge(deliveries):
+    """Distinguish an unmerged worktree request from a publish-ready merged request.
+
+    Parameters: deliveries - isolated origin, default branch and worktrees.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    from src.notes.default_review_queue import request_review_push, review_push_job
+    from src.notes.job_queue import STATUS_QUEUED
+
+    primary, _remote, earlier, _later, base, _earlier_merge, _later_merge = deliveries
+    _git(primary, "reset", "--hard", base)
+    candidate, = build_session_review_candidates((earlier,))
+    request_review_push(candidate, publish=False)
+    job = review_push_job(str(primary), ())
+    assert job is not None
+    assert job.status == STATUS_QUEUED
+    assert job.message == "Waiting for worktree merge"
+    print(None)
