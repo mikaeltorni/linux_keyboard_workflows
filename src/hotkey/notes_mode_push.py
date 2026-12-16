@@ -277,7 +277,7 @@ class NotesPushMixin:
                     if getattr(item, "delivery_repo", "") or not self._acc_candidate_is_vibe(item)
                 )
                 if eligible:
-                    self._open_next_acc_review(review_plan(eligible, self._unpushed_push_runner))
+                    self._open_acc_review(review_plan(eligible, self._unpushed_push_runner))
                 elif (not candidates and not self.active
                       and not self.review_controller.active
                       and not self.review_controller.preparing_open):
@@ -306,18 +306,21 @@ class NotesPushMixin:
         print(result)
         return result
 
-    def _open_next_acc_review(self, candidates: ReviewPlan) -> None:
-        """Reuse the purple review overlay for the next eligible session branch.
+    def _open_acc_review(self, candidates: ReviewPlan) -> None:
+        """Open the eligible session branches in one review overlay.
 
         Parameters: self - notes controller; candidates - session patches paired with later totals.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} candidates={candidates}")
+        print(f"self={object.__repr__(self)} candidates={len(candidates)}")
         if candidates and not self.active and not self.review_controller.active:
             current, following = candidates[0]
             self.review_controller.open_for_unpushed_project(
                 current, following=following,
-                on_push=lambda item: self._after_acc_review(item, candidates[1:]),
+                session_plan=candidates,
+                on_push=lambda item: self._unpushed_push_thread_runner(
+                    lambda: self._push_acc_reviewed_candidate(item)
+                ),
                 on_reviewed=self._record_acc_review,
                 on_close=lambda: None,
             )
@@ -349,17 +352,6 @@ class NotesPushMixin:
 
         if getattr(candidate, "delivery_head", ""):
             self._unpushed_push_thread_runner(work)
-        print(None)
-
-    def _after_acc_review(self, candidate: UnpushedPushCandidate, remaining) -> None:
-        """Queue this approved branch and open the next diff in the same terminal.
-
-        Parameters: self - notes controller; candidate - user-reviewed target; remaining - next targets.
-        Returns: None.
-        """
-        print(f"self={object.__repr__(self)} candidate={candidate} remaining={remaining}")
-        self._unpushed_push_thread_runner(lambda: self._push_acc_reviewed_candidate(candidate))
-        self._open_next_acc_review(remaining)
         print(None)
 
     def _push_acc_reviewed_candidate(self, candidate: UnpushedPushCandidate) -> None:
