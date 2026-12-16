@@ -157,9 +157,11 @@ login-started processes recover Mutter's current user-owned Xauthority file
 from `XDG_RUNTIME_DIR`. The runner exports the same recovered cookie before the
 main process starts, keeping `xrandr`-derived notes sizing available after a
 reboot. The overlay is always centred on the configured primary monitor rather
-than monitor enumeration order. When no display or PyGObject interpreter is
-present the pipeline transparently uses a no-op overlay, so nothing breaks
-headlessly.
+than monitor enumeration order — except the code-review overlay, which opens
+on a detected vertical monitor by default (see
+[Worktree Code Review](#worktree-code-review--right)). When no display or
+PyGObject interpreter is present the pipeline transparently uses a no-op
+overlay, so nothing breaks headlessly.
 
 Overlay module layout (`src/overlay/`):
 
@@ -432,6 +434,19 @@ both legacy `wt-` names and the worktree skill's
 Git scanning, editor launches, OpenRouter,
 staging, and committing all run on background workers; none can block the single
 grabbed-input event loop.
+
+The review overlay opens on a detected **vertical (portrait) monitor** by
+default, so a tall diff shows more lines at once; when no vertical monitor is
+connected it stays on the configured primary monitor, and the diff row budget
+follows the selected monitor's height. `PHRASE_AUTOMATION_REVIEW_MONITOR` changes
+this: `auto` (default) is the behavior above, `vertical` forces the vertical
+monitor when one is connected (primary fallback), and `primary` always keeps
+the review on the primary monitor. During installation, answer the installer
+prompt or run `PHRASE_AUTOMATION_REVIEW_MONITOR=primary bash install.sh`;
+afterwards, add or edit the variable in `~/.config/phrase-automation/env` (loaded
+through the `phrase-automation-tmux` user service's `EnvironmentFile` line) and
+apply it with `systemctl --user daemon-reload && systemctl --user restart
+phrase-automation-tmux.service`.
 
 For a tracked ACC session, **F3** reviews committed changes in the linked
 checkouts recorded as edited by that exact session. **F4** and the Notes finish
