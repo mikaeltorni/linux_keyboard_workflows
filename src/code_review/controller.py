@@ -2092,7 +2092,13 @@ class CodeReviewController:
         self._queue_load(self.sessions[self.session_index].project_path)
 
     def _switch_worktree(self, offset: int) -> None:
+        """Select a linked checkout and schedule its diff.
+        Parameters: self - review controller; offset - signed movement in checkout order.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} offset={offset}")
         if self.workspace is None or len(self.workspace.worktrees) < 2:
+            print(None)
             return
         worktrees = self.workspace.worktrees
         self.worktree_index = (self.worktree_index + offset) % len(worktrees)
@@ -2104,6 +2110,7 @@ class CodeReviewController:
         self.message = "Loading linked worktree diff…"
         self._present()
         self._queue_load(target.path)
+        print(None)
 
     def _advance_or_accept(self) -> None:
         """Review one fully seen file and advance to the next unchecked file.
