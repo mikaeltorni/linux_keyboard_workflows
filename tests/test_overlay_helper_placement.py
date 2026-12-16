@@ -1135,3 +1135,31 @@ def test_history_background_fills_the_fixed_viewport(monkeypatch):
     window.set_color(None)
     window._scrolled.get_style_context().remove_provider.assert_called_with(provider)
     print(None)
+
+
+def test_review_insets_and_reset():
+    """Limit centered review on an offset odd monitor, then restore other overlays.
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    from src.code_review.controller import CODE_REVIEW_OVERLAY_COLOR
+
+    locator = FakeLocator()
+    locator.overlay_monitor_rect = lambda: (-1921, 200, 1921, 1081)
+    locator.locate_overlay_monitor_center = lambda: CaretPosition(-961, 740, centered=True)
+    window = FakeWindow(preferred_width=1535, preferred_height=863)
+    limits = []
+    window.set_review_limits = limits.append
+    helper = OverlayHelper(window=window, locator=locator)
+    helper.handle_line(f"COLOR {CODE_REVIEW_OVERLAY_COLOR}")
+    helper.handle_line("SHOW CENTER")
+    for title in ("Single review", "Queued review 2/35"):
+        helper.handle_line(f"UPDATE {title}")
+        assert limits[-1] == (1535, 863)
+        assert window.moves[-1] == (-1728, 309)
+    helper.handle_line("HIDE")
+    helper.handle_line("COLOR default")
+    helper.handle_line("SHOW CENTER")
+    assert limits[-1] is None
+    print(None)
