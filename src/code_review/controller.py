@@ -162,21 +162,18 @@ RouteDecision = tuple[bool, None, None]
 
 
 def visible_diff_rows_for_height(screen_height_px: int | None) -> int:
-    """Return the diff row budget that fills the screen without overflowing.
-
-    Args:
-        screen_height_px: Root desktop height in pixels, or ``None`` when the
-            probe has not completed (or failed, e.g. headless test runs).
-
-    Returns:
-        Row count derived from the screen height, never below the legacy
-        :data:`MAX_VISIBLE_DIFF_ROWS` fallback so small or unknown screens keep
-        the previous behavior.
+    """Compute the page capacity with a minimum fallback.
+    Parameters: screen_height_px - primary monitor height or None before discovery.
+    Returns: number of diff lines on each page.
     """
+    print(f"{screen_height_px=}")
     if not screen_height_px or screen_height_px <= 0:
+        print(MAX_VISIBLE_DIFF_ROWS)
         return MAX_VISIBLE_DIFF_ROWS
     rows = screen_height_px // DIFF_ROW_PIXELS - REVIEW_CHROME_ROWS
-    return max(rows, MAX_VISIBLE_DIFF_ROWS)
+    result = max(rows, MAX_VISIBLE_DIFF_ROWS)
+    print(result)
+    return result
 
 
 def probe_screen_height_px(logger=None) -> int | None:
