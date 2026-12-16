@@ -3,6 +3,8 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 from src.hotkey.notes_mode_push import NotesPushMixin
 
 
@@ -241,4 +243,67 @@ def test_badge_without_branch_destination_opens_exact_task(monkeypatch):
     controller.open_acc_session_review("selected")
     controller.review_controller.open_for_title.assert_called_once_with("acc-selected", tmux_name="acc-selected")
     controller.review_controller.open_for_unpushed_project.assert_not_called()
+    print(None)
+
+
+@pytest.mark.parametrize("first", ["taskbar", "age_box"])
+def test_desktop_review_reopens_with_runtime_logger(tmp_path, monkeypatch, first):
+    """Render the selected task from either desktop action and allow another after Escape.
+
+    Parameters: tmp_path - isolated task and notes directory; monkeypatch - desktop dependencies;
+        first - action used before cancelling and trying the other entry point.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch} first={first}")
+    from evdev import ecodes
+
+    from src.code_review.controller import CodeReviewController
+    from src.code_review.models import ReviewSession
+    from src.code_review.review_monitor import ReviewTarget
+    from src.debug_logger import DebugLogger
+    from src.hotkey import notes_mode_push
+    from tests.test_code_review_controller import _Overlay, _Repository, _State, _workspace
+    from tests.test_event_router_notes import _router
+
+    target = ReviewTarget((0, 0, 3840, 2160), None, "primary", "primary")
+    probe = Mock(return_value=target)
+    monkeypatch.setattr("src.code_review.controller.probe_review_target", probe)
+    sink = Mock()
+    monkeypatch.setattr("src.debug_logger.get_logger", lambda *args, **kwargs: sink)
+    selected = ReviewSession("one", "note-1", str(tmp_path), "Demo", "codex", 1, "same",
+                             tmux_name="acc-selected", review_worktrees=(str(tmp_path),))
+    other = ReviewSession("two", "note-2", str(tmp_path), "Demo", "codex", 2, "same",
+                          tmux_name="acc-other", review_worktrees=())
+    row = {"tmux_name": "acc-selected", "note_id": "note-1", "review_worktrees": [str(tmp_path)]}
+    monkeypatch.setattr(notes_mode_push, "read_published_snapshot", lambda: {"entries": [row]})
+    monkeypatch.setattr(notes_mode_push, "snapshot_is_fresh", lambda _: True)
+    # A checkout without a branch push destination uses the shared task reviewer.
+    monkeypatch.setattr(notes_mode_push, "build_session_review_candidates", lambda *args, **kwargs: ())
+    overlay = _Overlay()
+    completed = Mock()
+    review = CodeReviewController(
+        overlay=overlay, repository=_Repository(_workspace(tmp_path)), state_store=_State(),
+        session_provider=lambda: [other, selected], complete_note=completed,
+        logger=DebugLogger(console_output=False), submit=lambda work: work(),
+    )
+    router, _ = _router(tmp_path)
+    router._review = router._notes.review_controller = review
+    router._notes._unpushed_push_thread_runner = lambda work: work()
+    actions = {
+        "taskbar": lambda: router.open_acc_session_close("acc-selected"),
+        "age_box": lambda: router.open_acc_session_review("note-1"),
+    }
+    second = "taskbar" if first == "age_box" else "age_box"
+    for action in (first, second):
+        actions[action]()
+        assert review.active and not review.loading
+        assert review.sessions == [selected]
+        assert "src/a.py" in overlay.last_text()
+        review.handle_key(ecodes.KEY_ESC)
+        assert not review.active
+        completed.assert_not_called()
+        overlay.calls.clear()
+        if action == first:
+            assert any("monitor_source=primary" in call.args[-1] for call in sink.log.call_args_list)
+            probe.side_effect = ValueError("unreadable monitor geometry")
     print(None)
