@@ -3644,7 +3644,12 @@ class CodeReviewController:
 
     @staticmethod
     def _fit_diff_column(row: str) -> str:
-        """Fit one marked diff row beside the review map without wrapping."""
+        """Fit one marked diff row beside the review map without wrapping.
+
+        Parameters: row - one marked diff row.
+        Returns: padded or shortened left column.
+        """
+        print(f"row={row}")
         markers = {
             REVIEW_ADDED_ROW_MARKER,
             REVIEW_REMOVED_ROW_MARKER,
@@ -3655,29 +3660,45 @@ class CodeReviewController:
         body = row[1:] if marker else row
         if len(body) > REVIEW_DIFF_COLUMN_CHARS:
             body = body[: REVIEW_DIFF_COLUMN_CHARS - 1] + "…"
-        return marker + body.ljust(REVIEW_DIFF_COLUMN_CHARS)
+        result = marker + body.ljust(REVIEW_DIFF_COLUMN_CHARS)
+        print(result)
+        return result
 
     def _render_page_with_map(self, file: DiffFile) -> list[str]:
-        """Render the fixed diff page and page-coverage map as two columns."""
+        """Render the fixed diff page and page-coverage map as two columns.
+
+        Parameters: self - active controller; file - selected file.
+        Returns: paired diff and map rows.
+        """
+        print(f"self={object.__repr__(self)} file={file}")
         left = self._render_fixed_page(file)
         right = self._review_map_lines()
-        return [
+        result = [
             f"{self._fit_diff_column(diff_row)} │ {map_row}"
             for diff_row, map_row in zip(left, right)
         ]
+        print(result)
+        return result
 
     def _file_page_header(self, file: DiffFile) -> str:
-        """Return the file/page/line status row shared by review variants."""
+        """Return the file/page/line status row shared by review variants.
+
+        Parameters: self - active controller; file - selected file.
+        Returns: file navigation and change summary.
+        """
+        print(f"self={object.__repr__(self)} file={file}")
         _start, _end, page, page_count = self._page_metrics(file)
         line_count = len(file.lines)
         line = min(self.line_index + 1, line_count) if line_count else 0
         reviewed = " · reviewed ✓" if file.path in self.reviewed_files else ""
         status = " · DELETED" if file.status == "deleted" else ""
-        return (
+        result = (
             f"file {self.file_index + 1}/{len(self.workspace.files)} · "  # type: ignore[union-attr]
             f"page {page + 1}/{page_count} · line {line}/{line_count} · {file.path} "
             f"· +{file.additions} -{file.deletions}{status}{reviewed}"
         )
+        print(result)
+        return result
 
     def _review_worktree_indicator(self) -> list[str]:
         """Name every checkout in the review scope and mark the active one."""
