@@ -4310,6 +4310,16 @@ def notes_overlay_markup(display_text: str, *, trace: bool = True) -> tuple[str,
         # preserved in plain and wrapped in a Pango span of the run's own color
         # in markup below.
         plain, _fg_tokens = _split_fg_segments(plain)
+        # Keep the map outside the code selection. The two cursors move independently.
+        map_text = map_markup = ""
+        if marker in REVIEW_ROW_TEXT_COLORS and _fg_tokens:
+            token, cell, tint = _fg_tokens[-1]
+            suffix = " │ " + token
+            if plain.endswith(suffix) and tint in (REVIEW_PENDING_TEXT_COLOR, REVIEW_REVIEWED_TEXT_COLOR):
+                _fg_tokens.pop()
+                plain = plain.removesuffix(suffix)
+                map_text = " │ " + cell
+                map_markup = " │ " + _colored(escape(cell), tint)
         color = _MARKER_COLORS.get(marker) if marker else None
         struck = marker == DONE_ROW_MARKER
         if project_hex:
@@ -4475,8 +4485,8 @@ def notes_overlay_markup(display_text: str, *, trace: bool = True) -> tuple[str,
                 f'background_alpha="{DEADLINE_BG_ALPHA}">'
                 f"{markup}</span>"
             )
-        plain_lines.append(plain)
-        markup_lines.append(markup)
+        plain_lines.append(plain + map_text)
+        markup_lines.append(markup + map_markup)
     result = "\n".join(plain_lines), "\n".join(markup_lines)
     if trace:
         print(result)
