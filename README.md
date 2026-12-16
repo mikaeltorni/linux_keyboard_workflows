@@ -1123,7 +1123,16 @@ Each list shows a session once, even when it owns several commits.
 The panel uses live worktree assignments and saved workflow and note
 information with ACC’s window ID ledger. If no number can be resolved,
 the repository name stays visible and an unidentified blocker appears as
-`Waiting for review`. Git revisions remain internal to the review queue.
+`Waiting for review`. When all deliveries are already reviewed, rows
+distinguish `Waiting to publish`, `Waiting for worktree merge`, and
+failed diverged branches (`Diverged from <remote>/<branch> — rebase before
+pushing`). On a rejected push, the queue refreshes only the remote-tracking
+ref, prunes already-published or orphaned merged requests, and flags
+diverged default branches as failed instead of retrying indefinitely.
+Right-clicking the queued indicator opens each repository's earliest
+unreviewed deliveries first so approved prefixes push gradually, and when
+no blockers await review it advances ready pushes and reports any diverged
+or unmerged repositories. Git revisions remain internal to the review queue.
 
 The indicator shows
 results for five seconds after all jobs
