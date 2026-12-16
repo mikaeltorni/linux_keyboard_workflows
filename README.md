@@ -1135,7 +1135,11 @@ diverged default branches as failed instead of retrying indefinitely.
 Right-clicking the queued indicator opens each repository's earliest
 unreviewed deliveries first so approved prefixes push gradually, and when
 no blockers await review it advances ready pushes and reports any diverged
-or unmerged repositories. Git revisions remain internal to the review queue.
+or unmerged repositories. **Alt+Right-click** (or **Right-Alt/AltGr+click**)
+on the indicator clears failed jobs — removing failed transient rows from the
+job queue and deleting diverged `refs/acc/push/` requests while preserving
+`refs/acc/review/` approvals and active queued jobs. Git revisions remain
+internal to the review queue.
 
 The indicator shows
 results for five seconds after all jobs
