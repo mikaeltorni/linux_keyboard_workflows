@@ -448,9 +448,11 @@ apply it with `systemctl --user daemon-reload && systemctl --user restart
 phrase-automation-tmux.service`.
 
 For a tracked ACC session, **F3** reviews committed changes in the linked
-checkouts recorded as edited by that exact session. **F4** and the Notes finish
-action use the same list, including edits in several repositories. With no
-recorded edits, **F3** reports that there is nothing to open and **F4** offers
+checkouts recorded as edited by that exact session. When the terminal shows
+an outgoing commit count, click the **top-right activity and Git status box**
+to open the same review. **F4** and the Notes finish action use the same list,
+including edits in several repositories. With no recorded edits,
+**F3** reports that there is nothing to open and **F4** offers
 to close without a Git review. A branch push review waits if the proposed range
 would include inherited commits outside the task's own history. For other In
 Progress tasks, review uses the worktrees linked to the task's note. The diff shows one
@@ -520,10 +522,10 @@ are excluded.
 If you press **F4** or choose **Close and mark Done** while the keyboard app
 starts, the review waits up to 30 seconds for the first live session list.
 **Esc** cancels the request. If the list stays unavailable, close the message
-and retry. The red **REVIEW** button can also open the selected terminal’s
-task diff when its recorded edits have no eligible push target, even while the
-outgoing count is still loading. Opening the diff does not approve or push
-commits. The usual close confirmation still applies to this fallback.
+and retry. If the selected terminal has recorded edits but no branch push
+target, **F3** can still open the task diff while the outgoing count is loading.
+Opening the diff does not approve or push commits. The usual close confirmation
+still applies to this fallback.
 
 **F4** also finds directly launched ACC terminals after their agent turn has
 finished, as long as the exact registered tmux session remains live. The focused
@@ -583,8 +585,10 @@ completion-only path does not commit, push, or mark code as reviewed; other Git
 errors still block completion. The move appears in the taskbar jobs indicator.
 
 Focused **F4** matches the task's note identity or exact AI title before project
-name hints. The taskbar's **Close and mark Done** targets the selected registered
-tmux session directly. If the launcher and the background process scan both
+name hints. To finish a task from the taskbar, hold **Left Alt**, left-click
+its tile, then choose **Close and mark Done**. This opens review for that
+registered tmux session. **Esc** cancels without closing the CLI or moving
+the task to Done. If the launcher and the background process scan both
 report the same live launch, they appear as one review target. Conflicting
 matches stay unselected so completion cannot affect another task.
 
@@ -607,9 +611,9 @@ repository.
   action and **Esc** cancels. An unavailable stack diff also requires this
   explicit bypass. Bypassing the review leaves Git changes in place and grants
   no publishing approval.
-- **F3** or the terminal's **REVIEW** badge opens the current worktree's committed
-  diff. On the final F4 or taskbar close screen, **Enter** saves the approved
-  push request and closes the initiating session. If the integrated patch
+- **F3** or a click on the terminal’s outgoing commit count opens the selected
+  session’s committed diff. On the final F4 or taskbar close screen, **Enter**
+  saves the approved push request and closes the initiating session. If the patch
   differs from the close review, Enter first opens that exact patch for approval.
   **P** on the close screen requests a push while leaving the session open.
   **C** closes the session without requesting a push.
