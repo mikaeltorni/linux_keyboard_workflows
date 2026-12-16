@@ -2123,13 +2123,12 @@ def test_taskbar_close_resolves_one_live_launch(tmp_path, observation):
     )
     controller.session_provider = lambda: [replace(session, review_worktrees=()) for session in sessions]
     controller.open_for_title(name, tmux_name=name)
-    controller.job_coordinator.enqueue.assert_not_called()
     if observation in {"duplicate", "scan-only"}:
         assert [session.token for session in controller.sessions] == [
             "codex-42-turn" if observation == "duplicate" else "scan-42-start"
         ]
-        assert "No edited worktrees recorded for this session" in overlay.last_text()
-        controller.handle_key(ecodes.KEY_ENTER)
+        assert not any(call[0] in {"show", "update"} for call in overlay.calls)
+        assert not controller.active
         controller.job_coordinator.enqueue.assert_called_once()
         controller.job_coordinator.enqueue.call_args.kwargs["work"](Mock())
         controller.apply_reviewed_note.assert_called_once_with("complete", "note-1", name)

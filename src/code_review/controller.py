@@ -1309,7 +1309,10 @@ class CodeReviewController:
 
         Unlike :meth:`open`, the caller supplies the exact session instead of
         requesting a global scan. Accepting asks before moving the linked
-        feature to Done because completion closes its tmux session.
+        feature to Done because completion closes its tmux session. A single
+        session with no edited worktrees skips the overlay and completes or
+        closes immediately for the normal review/close action; other window
+        actions still confirm first.
 
         Parameters: self - review controller; generation - current request id;
             sessions - exact sessions to review;
@@ -1368,10 +1371,15 @@ class CodeReviewController:
             if len(self.sessions) == 1 and self.sessions[0].review_worktrees == ():
                 session = self.sessions[0]
                 self.loading = False
-                self._completion_without_review = True
-                self.pending_completion = (session.note_id, "", "", "No edited worktrees")
-                self.message = f"No edited worktrees recorded for this session.\n{self._close_confirmation_text(session)}"
-                self._present(reopen=True)
+                if window_action == WINDOW_ACTION_COMPLETE:
+                    result = self._complete_scoped_session(
+                        session, result_label="No edited worktrees", silent=True,
+                    )
+                else:
+                    self._completion_without_review = True
+                    self.pending_completion = (session.note_id, "", "", "No edited worktrees")
+                    self.message = f"No edited worktrees recorded for this session.\n{self._close_confirmation_text(session)}"
+                    self._present(reopen=True)
             else:
                 self._present(reopen=True)
                 if self.sessions:
@@ -2940,36 +2948,11 @@ class CodeReviewController:
                 )
                 print(False, None, None)
                 return False, None, None
-            if not note_id:
-                tmux_name = self.sessions[self.session_index].tmux_name
-                result = self.close()
-                if tmux_name.startswith("acc-"):
-                    self._submit(partial(self.close_session, tmux_name), name="review-close-session")
-                print(result)
-                return result
-            if self.job_coordinator is not None:
-                result = self._queue_note_completion(
-                    [note_id], session.task_description or session.project_name, tmux_name=tmux_name,
-                )
-                print(result)
-                return result
-            self.pending_completion = None
-            self.accepting = True
-            self.message = "Moving the feature to Done…"
-            self._present()
-            self._submit(
-                lambda: self._complete_pending_note(
-                    note_id,
-                    commit,
-                    subject,
-                    result_label=result_label,
-                    tmux_name=tmux_name,
-                ),
-                name="phrase-automation-review-complete-note",
+            result = self._complete_scoped_session(
+                session, commit=commit, subject=subject, result_label=result_label,
             )
-            self._log("pending_completion_confirmed", note_id=note_id)
-            print(False, None, None)
-            return False, None, None
+            print(result)
+            return result
         if code in (ecodes.KEY_LEFT, ecodes.KEY_BACKSPACE, ecodes.KEY_ESC):
             self.pending_completion = None
             self._close_push_candidate = None
@@ -2988,6 +2971,58 @@ class CodeReviewController:
             return False, None, None
         print(False, None, None)
         return False, None, None
+
+    def _complete_scoped_session(
+        self,
+        session: ReviewSession,
+        *,
+        commit: str = "",
+        subject: str = "",
+        result_label: str = "",
+        silent: bool = False,
+    ) -> RouteDecision:
+        """Complete or close one reviewed session after its confirmation.
+
+        Parameters: self - review controller; session - selected session; commit - reviewed revision;
+            subject - review summary; result_label - acceptance label; silent - close without presenting progress or result.
+        Returns: key routing decision after scheduling completion or closing.
+        """
+        print(f"self={object.__repr__(self)} session={session} commit={commit} subject={subject} result_label={result_label} silent={silent}")
+        if not session.note_id:
+            result = self.close()
+            if session.tmux_name.startswith("acc-"):
+                self._submit(partial(self.close_session, session.tmux_name), name="review-close-session")
+            print(result)
+            return result
+        tmux_name = session.tmux_name if self._required_close else ""
+        if self.job_coordinator is not None:
+            result = self._queue_note_completion(
+                [session.note_id], session.task_description or session.project_name,
+                tmux_name=tmux_name,
+            )
+            print(result)
+            return result
+        self.pending_completion = None
+        if silent:
+            result = self.close()
+        else:
+            self.accepting = True
+            self.message = "Moving the feature to Done…"
+            self._present()
+            result = (False, None, None)
+        self._submit(
+            lambda: self._complete_pending_note(
+                session.note_id,
+                commit,
+                subject,
+                result_label=result_label,
+                tmux_name=tmux_name,
+            ),
+            name="phrase-automation-review-complete-note",
+        )
+        self._log("pending_completion_confirmed", note_id=session.note_id)
+        print(result)
+        return result
 
     def _queue_note_completion(
         self, note_ids: list[str], display: str, *, tmux_name: str = "",
@@ -3105,7 +3140,14 @@ class CodeReviewController:
         note_error: str,
         result_label: str = "Committed",
     ) -> None:
-        """Render the commit result and accurately report linked-note movement."""
+        """Render the commit result and accurately report linked-note movement.
+
+        Parameters: self - review controller; commit - reviewed revision; subject - review summary;
+            linked_note - whether a note was linked; note_completed - whether the task moved to Done;
+            note_error - completion error text; result_label - acceptance label.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} commit={commit} subject={subject} linked_note={linked_note} note_completed={note_completed} note_error={note_error} result_label={result_label}")
         if note_error:
             note_result = f"Commit succeeded, but moving the linked feature to Done failed: {note_error}"
         elif note_completed:
@@ -3128,8 +3170,10 @@ class CodeReviewController:
                 f"✓ {result_label} {commit[:12]}\n{subject}\n{note_result} "
                 "Esc closes; Alt+↑/↓ reviews another session."
             )
-            self._present()
+            if self.active:
+                self._present()
         self._log("accept_complete", commit=commit, subject=subject)
+        print(None)
 
     def _apply_accept_error(self, error: Exception) -> None:
         with self._lock:
