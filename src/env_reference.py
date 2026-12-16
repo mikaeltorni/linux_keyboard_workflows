@@ -93,6 +93,16 @@ _BEHAVIOR: dict[str, str] = {
         "monitor number (1-6) treated as the main monitor when a project has no "
         "monitor of its own; unset auto-detects the desktop's primary monitor"
     ),
+    "PHRASE_AUTOMATION_REVIEW_MONITOR": (
+        "code-review overlay monitor: 'auto' (default) opens the review on a "
+        "detected vertical monitor and otherwise stays on the primary monitor, "
+        "'vertical' forces the vertical monitor when one is connected (primary "
+        "fallback), 'primary' always keeps the review on the primary monitor; "
+        "set it during installation or later in "
+        "~/.config/phrase-automation/env, which the phrase-automation-tmux "
+        "user service loads through its EnvironmentFile line (restart the "
+        "service to apply a post-install edit)"
+    ),
     "PHRASE_AUTOMATION_LIST_ROWS": (
         "number of visible rows in the notes/command list (minimum 1; default: auto-sized)"
     ),

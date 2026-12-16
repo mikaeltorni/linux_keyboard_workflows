@@ -34,6 +34,37 @@ resolve_service_project_dir() {
 
 SERVICE_PROJECT_DIR="$(resolve_service_project_dir)"
 
+# Persist the review-monitor choice in the user-editable env file that the
+# service loads through its EnvironmentFile line, so it survives reboots and
+# can be changed after installation with a plain edit plus a service restart.
+# Parameters: none. Returns: 0 (invalid or empty values are skipped with a log).
+write_review_monitor_env() {
+  printf 'parameters=none\n'
+  local value="${PHRASE_AUTOMATION_REVIEW_MONITOR:-}"
+  case "$value" in
+    auto|vertical|primary) ;;
+    "")
+      printf '0\n'
+      return 0
+      ;;
+    *)
+      pa_log "Ignoring invalid PHRASE_AUTOMATION_REVIEW_MONITOR='$value' (expected auto, vertical or primary)."
+      printf '0\n'
+      return 0
+      ;;
+  esac
+  local env_dir="$HOME/.config/phrase-automation"
+  local env_file="$env_dir/env"
+  mkdir -p "$env_dir"
+  touch "$env_file"
+  local tmp_file="$env_file.tmp"
+  awk -F= -v key="PHRASE_AUTOMATION_REVIEW_MONITOR" '$1 != key' "$env_file" >"$tmp_file"
+  printf '%s=%s\n' "PHRASE_AUTOMATION_REVIEW_MONITOR" "$value" >>"$tmp_file"
+  mv "$tmp_file" "$env_file"
+  pa_log "Saved PHRASE_AUTOMATION_REVIEW_MONITOR=$value to $env_file"
+  printf '0\n'
+}
+
 # Write the user systemd unit that supervises the tmux session.
 write_service_file() {
   mkdir -p "$SERVICE_DIR"
@@ -47,6 +78,7 @@ Wants=graphical-session.target
 Type=simple
 Environment=PHRASE_AUTOMATION_PROJECT_DIR=${SERVICE_PROJECT_DIR}
 Environment=PHRASE_AUTOMATION_TMUX_SESSION=${TMUX_SESSION}
+EnvironmentFile=-%h/.config/phrase-automation/env
 ExecStart=/usr/bin/env bash ${SERVICE_PROJECT_DIR}/src/phrase_automation_tmux_supervisor.sh
 ExecStop=-/usr/bin/tmux kill-session -t ${TMUX_SESSION}
 Restart=always
@@ -121,6 +153,7 @@ install_autostart() {
     pa_log "Installing reboot service from primary checkout ${SERVICE_PROJECT_DIR}."
   fi
   make_runtime_scripts_executable
+  write_review_monitor_env
   write_service_file
   enable_user_service
   enable_linger_if_available

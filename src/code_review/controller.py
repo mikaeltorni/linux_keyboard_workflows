@@ -29,7 +29,6 @@ from ..notes.project_unpushed import (
 from ..notes.job_panel import JobCoordinator
 from ..notes.job_queue import KIND_TASK_COMPLETE, KIND_REPO_PUSH
 from ..notes.stack_review_policy import stack_review_required
-from ..notes.xrandr_current import cached_monitor_geometry, xrandr_current_argv
 from ..overlay.review_button import CODE_REVIEW_OVERLAY_COLOR, EDITOR_BUTTON, review_inset
 from ..overlay.notes_display import (
     REVIEW_ADDED_ROW_MARKER,
@@ -42,6 +41,7 @@ from ..overlay.notes_display import (
 from . import editor_changes
 from .progress import Totals, progress_row
 from .commit_message import OpenRouterCommitMessageGenerator
+from .review_monitor import ReviewTarget, probe_review_target
 from .models import (
     DiffFile,
     DiffLine,
@@ -178,31 +178,6 @@ def visible_diff_rows_for_height(screen_height_px: int | None) -> int:
     print(result)
     return result
 
-
-def probe_screen_height_px(logger=None) -> int | None:
-    """Return the primary overlay monitor height in pixels, or ``None``.
-
-    Read cached output geometry, preferring the primary output and falling
-    back to the first active output. Avoid the root desktop bounding box and
-    hardware-probing monitor-enumeration requests. Failure uses the fixed budget.
-
-    Args:
-        logger: Optional centralized project logger for query failures.
-    """
-    try:
-        output = subprocess.run(
-            xrandr_current_argv("--query"),
-            capture_output=True,
-            text=True,
-            timeout=2.0,
-            check=True,
-        ).stdout
-        geometry = cached_monitor_geometry(output or "", fallback=True)
-        return geometry[3] if geometry else None
-    except (OSError, subprocess.SubprocessError) as error:
-        if logger is not None:
-            logger.warn("code_review/controller.py:screen_height_probe_failed", error=str(error))
-        return None
 
 
 def _session_vibe_keys(session: ReviewSession) -> set[str]:
@@ -437,21 +412,41 @@ class CodeReviewController:
         # window (which blanks it and reads as flashing) on every repaint.
         self._overlay_presented = False
         # Screen height cached off-thread so ``_render`` (hotkey thread) never
-        # blocks on the xrandr subprocess; until the probe lands the row budget
+        # blocks on the RandR probe; until the probe lands the row budget
         # falls back to :data:`MAX_VISIBLE_DIFF_ROWS`.
         self._screen_height_px: int | None = None
+        # Resolved review-monitor placement (geometry plus the optional CENTER_AT
+        # anchor). Refreshed off-thread at init and on every review open so a
+        # plugged/unplugged vertical monitor is picked up without blocking input.
+        self._review_target: ReviewTarget | None = None
         threading.Thread(
-            target=self._probe_screen_height,
-            name="phrase-automation-review-screen-probe",
+            target=self._probe_review_target,
+            name="phrase-automation-review-monitor-probe",
             daemon=True,
         ).start()
 
-    def _probe_screen_height(self) -> None:
-        """Cache the desktop height for the fullscreen diff row budget."""
-        height = probe_screen_height_px(logger=self.logger)
+    def _probe_review_target(self) -> None:
+        """Cache the review monitor target for placement and the row budget.
+
+        Parameters: self - review controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        target = probe_review_target(logger=self.logger)
         with self._lock:
-            self._screen_height_px = height
-        self._log("screen_height_probed", height=height)
+            self._review_target = target
+            # A failed probe keeps the last known height (falling back to
+            # MAX_VISIBLE_DIFF_ROWS only when no probe ever succeeded).
+            if target.geometry is not None:
+                self._screen_height_px = target.geometry[3]
+        self._log(
+            "review_target_probed",
+            mode=target.mode,
+            source=target.source,
+            geometry=target.geometry,
+            anchor=target.anchor_center,
+        )
+        print(None)
 
     def _visible_diff_rows(self) -> int:
         """Return the current diff row budget for the overlay window."""
@@ -505,6 +500,10 @@ class CodeReviewController:
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
+        # Runs on the open worker (never the hotkey thread), so the cached
+        # RandR query can run synchronously and pick up layout changes before
+        # the first review frame is placed.
+        self._probe_review_target()
         while True:
             with self._lock:
                 request = self._open_request
@@ -3977,12 +3976,24 @@ class CodeReviewController:
             reopen - force first-frame setup; vibe_confirm - use confirmation chrome;
             after - callback invoked after the overlay is hidden.
         Returns: None.
+
+        Normal (non-vibe) review centres on the resolved review monitor: the
+        detected vertical monitor when ``PHRASE_AUTOMATION_REVIEW_MONITOR``
+        allows it, otherwise no anchor is armed and the overlay helper keeps
+        its configured-primary-monitor placement.
         """
         print(f"self={object.__repr__(self)} visible={visible} reopen={reopen} vibe_confirm={vibe_confirm} after={after}")
         self._presentation_generation += 1
         generation = self._presentation_generation
         use_vibe = bool(vibe_confirm or self._vibe_confirm_ui)
-        center = self._vibe_confirm_center if use_vibe else None
+        if use_vibe:
+            center = self._vibe_confirm_center
+        else:
+            # Non-vibe review anchors to the resolved review monitor: the
+            # detected vertical monitor by default, or none (helper stays on
+            # the primary monitor) when the mode/fallback selects primary.
+            target = self._review_target
+            center = target.anchor_center if target is not None else None
         color = (
             WINDOW_NOTE_ACTION_SPECS[self._window_action].color
             if use_vibe
