@@ -432,7 +432,14 @@ class CodeReviewController:
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        target = probe_review_target(logger=self.logger)
+        try:
+            target = probe_review_target(logger=self.logger)
+        except Exception as error:
+            # Placement is optional. Keep the last target so a failed refresh
+            # cannot strand the review worker with keyboard input bypassed.
+            self._log("review_target_failed", level="warn", error=type(error).__name__)
+            print(None)
+            return
         with self._lock:
             self._review_target = target
             # A failed probe keeps the last known height (falling back to
@@ -442,7 +449,7 @@ class CodeReviewController:
         self._log(
             "review_target_probed",
             mode=target.mode,
-            source=target.source,
+            monitor_source=target.source,
             geometry=target.geometry,
             anchor=target.anchor_center,
         )
