@@ -51,6 +51,7 @@ class ReviewWorkspace:
     viewing_published: bool = False
     review_base: str = ""
     reviewed_head: str = ""
+    reviewed_paths: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

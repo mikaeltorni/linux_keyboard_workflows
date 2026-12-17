@@ -155,7 +155,7 @@ class GitReviewRepository:
 
         Parameters: self - review repository; path - exact task checkout;
             base_ref - exact integration baseline when selected, otherwise inferred.
-        Returns: remaining task changes, a worktree snapshot, and provable published history.
+        Returns: remaining changes, a snapshot, and verified reviewed paths or published history.
         """
         print(f"self={self}, path={path} base_ref={base_ref}")
         try:
@@ -184,6 +184,7 @@ class GitReviewRepository:
             head if published_ref or no_task_commits else self._completion_base(root, branch, worktrees)
         )
         reviewed_head = ""
+        task_base = base
         if not base_ref and base != head and worktrees and root != worktrees[0].path:
             base = reviewed_task_base(str(worktrees[0].path), base, head, runner=self._runner)
             if base == head:
@@ -204,6 +205,10 @@ class GitReviewRepository:
             if relative not in tracked_paths:
                 files.append(self._untracked_file(root, relative))
         files.sort(key=lambda item: item.path)
+        reviewed_paths = ()
+        if reviewed_head and not files:
+            names = self._git(root, "diff", "--name-only", "-z", "--find-renames", task_base, head, "--")
+            reviewed_paths = tuple(filter(None, names.split("\0")))
         published_files = (
             self._published_task_files(root, branch, head, published_ref)
             if published_ref and not files else ()
@@ -218,8 +223,9 @@ class GitReviewRepository:
             published_files=published_files,
             review_base=base,
             reviewed_head=reviewed_head,
+            reviewed_paths=reviewed_paths,
         )
-        print(result)
+        print(f"root={root} snapshot={result.snapshot} files={len(files)} reviewed_paths={reviewed_paths}")
         return result
 
     def _published_primary_ref(self, root: Path, primary_branch: str, head: str) -> str:

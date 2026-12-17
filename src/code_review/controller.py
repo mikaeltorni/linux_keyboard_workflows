@@ -258,6 +258,8 @@ class CodeReviewController:
     _close_push_reviewed = False
     _session_plan: SessionReview | None = None
     _scope_files: dict[Path, tuple[str, ...] | None] | None = None
+    _scope_progress: dict[Path, tuple[str, str, ReviewPosition]] | None = None
+    _scope_verified: set[Path] | None = None
 
     def __init__(
         self,
@@ -1374,6 +1376,8 @@ class CodeReviewController:
             self._close_push_candidate = None
             self._accepted_worktrees = set()
             self._scope_files = {}
+            self._scope_progress = {}
+            self._scope_verified = set()
             self.workspace = None
             self.sessions = [
                 replace(session, project_path=session.review_worktrees[0])
@@ -1453,6 +1457,8 @@ class CodeReviewController:
             )
             self._session_plan = None
             self._scope_files = None
+            self._scope_progress = None
+            self._scope_verified = None
             self._push_review = False
             self._push_candidate = None
             self._push_on_project = None
@@ -1816,6 +1822,22 @@ class CodeReviewController:
         print(result)
         return result
 
+    def _index_scope(self, path: Path, workspace: ReviewWorkspace | None) -> None:
+        """Store file labels and verified prior reviews without enabling submission.
+        Parameters: self - review controller; path - checkout; workspace - loaded diff or failed read.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} path={path} workspace={workspace.root if workspace else None}")
+        self._scope_verified.discard(path)
+        if workspace is None:
+            self._scope_files[path] = None
+        elif workspace.reviewed_paths and not workspace.files:
+            self._scope_files[path] = workspace.reviewed_paths
+            self._scope_verified.add(path)
+        else:
+            self._scope_files[path] = tuple(file.path for file in workspace.files or workspace.published_files)
+        print(None)
+
     def _queue_scope_files(self, paths: tuple[str, ...]) -> None:
         """Index sibling task files using the same Git baseline as the selected checkout.
         Parameters: self - review controller; paths - exact ACC session roots.
@@ -1839,12 +1861,11 @@ class CodeReviewController:
                         continue
                 try:
                     workspace = self._load_selected_review(path, True, required)
-                    names = tuple(file.path for file in workspace.files or workspace.published_files)
                 except Exception:
-                    names = None
+                    workspace = None
                 with self._lock:
                     if inventory is self._scope_files and self.active and path not in inventory:
-                        inventory[path] = names
+                        self._index_scope(path, workspace)
                         self._present()
             print(None)
 
@@ -2008,7 +2029,7 @@ class CodeReviewController:
             self._edits = None
             if self._completion_review:
                 if self._scope_files is not None:
-                    self._scope_files[requested] = tuple(file.path for file in workspace.files or workspace.published_files)
+                    self._index_scope(requested, workspace)
                 workspace = replace(
                     workspace,
                     worktrees=self._task_review_worktrees(workspace),
@@ -2050,6 +2071,15 @@ class CodeReviewController:
                     self._push_review_notified = patch.notified
                     # A save while viewing another checkout still needs the editor check.
                     self._baseline = patch.baseline or baseline
+            if self._completion_review and self._multiple_cli_worktrees() and self._scope_progress is not None:
+                saved = self._scope_progress.pop(requested, None)
+                if saved and workspace.snapshot and saved[:2] == (workspace.snapshot, workspace.review_base):
+                    restore = saved[2]
+                    self.confirm_accept = bool(workspace.files) and all(
+                        file.path in restore.reviewed_files for file in workspace.files
+                    )
+                elif saved and self._accepted_worktrees is not None:
+                    self._accepted_worktrees.discard(str(requested))
             if restore and restore.worktree_path == str(requested):
                 self.reviewed_files = set(restore.reviewed_files)
                 restored_pages = {path: set(pages) for path, pages in restore.visited_pages}
@@ -2212,6 +2242,19 @@ class CodeReviewController:
         print(result)
         return result
 
+    def _remember_scoped_review(self) -> None:
+        """Bind the current task checklist to its checkout and Git snapshot.
+        Parameters: self - review controller before leaving a scoped diff.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        workspace = self.workspace
+        if workspace and not workspace.viewing_published and self._scope_progress is not None:
+            position = self._position()
+            if position:
+                self._scope_progress[workspace.root] = (workspace.snapshot, workspace.review_base, position)
+        print(None)
+
     def _switch_worktree(self, offset: int) -> None:
         """Select a linked checkout and schedule its diff.
         Parameters: self - review controller; offset - signed movement in checkout order.
@@ -2230,6 +2273,7 @@ class CodeReviewController:
             return
         scoped = self._multiple_cli_worktrees()
         if scoped:
+            self._remember_scoped_review()
             session = self.sessions[self.session_index]
             paths = session.review_worktrees
             self.worktree_index = (paths.index(session.project_path) + offset) % len(paths)
@@ -2911,6 +2955,8 @@ class CodeReviewController:
         if not next_path:
             print(False)
             return False
+        self._remember_scoped_review()
+        self.confirm_accept = False
         self.sessions[self.session_index] = replace(session, project_path=next_path)
         self.reviewed_files.clear()
         self.visited_pages.clear()
@@ -3837,13 +3883,24 @@ class CodeReviewController:
                 paths = tuple(Path(item.candidate.repo_path) for item in self._session_plan.patches)
                 selected = self._session_plan.index
                 inventory = {Path(p.candidate.repo_path): p.paths for p in self._session_plan.patches}
+                checked = {
+                    Path(p.candidate.repo_path): set(p.position.reviewed_files)
+                    for p in self._session_plan.patches if p.position
+                }
             else:
                 session = self.sessions[self.session_index]
                 paths = tuple(map(Path, session.review_worktrees))
                 selected = session.review_worktrees.index(session.project_path)
                 inventory = self._scope_files or {}
+                checked = {path: set(saved[2].reviewed_files)
+                           for path, saved in (self._scope_progress or {}).items()}
+                for path in self._scope_verified or ():
+                    checked[path] = set(inventory[path])
+            if active_rows and self.workspace:
+                inventory = {**inventory, paths[selected]: tuple(file.path for file in self.workspace.files)}
+                checked[paths[selected]] = self.reviewed_files
             rows = worktree_rows(paths, selected, REVIEW_MAP_COLUMN_CHARS,
-                                 self._visible_diff_rows() + 1, inventory, active_rows or [])
+                                 self._visible_diff_rows() + 1, inventory, active_rows or [], checked)
         print(rows)
         return rows
 
