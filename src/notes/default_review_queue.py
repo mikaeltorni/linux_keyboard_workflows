@@ -28,6 +28,7 @@ from .default_branch_review import (
     publish_reviewed_prefix,
     read_default_branch,
     record_default_review,
+    review_targets,
 )
 from .project_worktrees import list_worktree_records
 from .job_queue import BackgroundJob, KIND_REPO_PUSH, STATUS_FAILED, STATUS_QUEUED
@@ -754,21 +755,30 @@ def next_queued_review(primary: str, *, runner=subprocess.run) -> UnpushedPushCa
 def queued_review_candidates(
     primary: str, *, first_only: bool = False, snapshot: BackgroundJob | None = None, runner=subprocess.run,
 ) -> tuple[UnpushedPushCandidate, ...]:
-    """Resolve missing integrations oldest first for a saved push.
+    """Resolve saved blockers or discovered default deliveries in snapshot order.
 
     Parameters: primary - owning checkout; first_only - resolve only the F5 target; snapshot - original jobs row; runner - Git runner.
     Returns: exact committed ranges in publication order.
     """
     print(f"primary={primary} first_only={first_only} snapshot={snapshot} runner={runner}")
-    default, requests, blockers = _pending_review_state(primary, runner=runner)
-    if snapshot is not None and default is not None:
-        if request_prefix(default) != snapshot.review_destination or not set(requests).intersection(snapshot.review_requests):
+    if snapshot and snapshot.review_head:
+        default = read_default_branch(primary, runner=runner)
+        if default is None or request_prefix(default) != snapshot.review_destination:
             print(())
             return ()
-        blockers = tuple(tip for tip in blockers if tip in snapshot.review_blockers)
+        current = review_targets(default, snapshot.review_requests, runner)
+        blockers = tuple(tip for tip in current if tip in snapshot.review_blockers)
+    else:
+        default, requests, blockers = _pending_review_state(primary, runner=runner)
+        if snapshot is not None and default is not None:
+            if request_prefix(default) != snapshot.review_destination or not set(requests).intersection(snapshot.review_requests):
+                print(())
+                return ()
+            blockers = tuple(tip for tip in blockers if tip in snapshot.review_blockers)
     candidates = []
     if default is not None and blockers:
         parents = {tip: base for base, tip in default_deliveries(default, runner=runner)}
+        verified = approved_default_reviews(default, runner=runner) if snapshot and snapshot.review_head else set()
         for blocker in blockers:
             path, branch = delivery_checkout(default, blocker, runner=runner)
             candidate = build_delivery_candidate(
@@ -777,7 +787,8 @@ def queued_review_candidates(
             if candidate is None:
                 break
             if snapshot is not None:
-                candidate = replace(candidate, queued_request_heads=snapshot.review_requests)
+                candidate = replace(candidate, queued_request_heads=snapshot.review_requests,
+                                    delivery_already_reviewed=blocker in verified)
             candidates.append(candidate)
             if first_only:
                 break

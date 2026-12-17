@@ -47,6 +47,20 @@ from .notes_mode_constants import (
 )
 
 
+def review_summary(parts):
+    """Keep the most actionable blockers visible in the corner toast.
+    Parameters: parts - repository notices in queue order.
+    Returns: compact text with the number of further rows in the panel.
+    """
+    print(f"parts={parts}")
+    ordered = sorted(parts, key=lambda text: "conflict" not in text.lower())
+    result = " · ".join(ordered[:3])
+    if len(ordered) > 3:
+        result += f" (+{len(ordered) - 3} more in Jobs)"
+    print(result)
+    return result
+
+
 class NotesPushMixin:
     """Unpushed-commit push flow mixed into the notes controller."""
 
@@ -81,10 +95,12 @@ class NotesPushMixin:
             cleared = panel.clear_failed_queue_jobs() if panel is not None else 0
             for path in paths:
                 try:
-                    if clear_failed_review_push_requests(path, runner=self._unpushed_push_runner):
-                        cleared += 1
+                    removed = clear_failed_review_push_requests(path, runner=self._unpushed_push_runner)
                     if panel is not None:
-                        panel.sync_review_push(path, runner=self._unpushed_push_runner)
+                        removed = not panel.sync_review_push(
+                            path, runner=self._unpushed_push_runner, dismiss=True,
+                        ) or removed
+                    cleared += int(removed)
                 except Exception:
                     continue
             if cleared:
@@ -120,16 +136,26 @@ class NotesPushMixin:
         """
         print(f"self={object.__repr__(self)} rows={rows}")
         try:
+            panel = self.job_coordinator.panel
+            panel.sync_review_batch(
+                [path for path, job in rows if getattr(job, "review_destination", "")], runner=self._unpushed_push_runner,
+            )
+            # Refresh status, but never expand the clicked request or delivery set.
+            current = dict(panel.review_order())
+            rows = [(path, job) for path, job in rows if path in current]
             candidates = tuple(
-                item for path, job in rows
+                item for path, job in rows if getattr(current[path], "status", None) != STATUS_FAILED
                 for item in queued_review_candidates(path, snapshot=job, runner=self._unpushed_push_runner)
             )
             if candidates:
-                skipped = [Path(path).name for path, job in rows if getattr(job, "status", None) == STATUS_FAILED]
-                if skipped:
-                    self._notify_unpushed_push(
-                        f"Skipped diverged repositories in this review: {', '.join(skipped)}"
-                    )
+                warnings = [
+                    f"{Path(path).name}: {current[path].message}" for path, _ in rows
+                    if getattr(current[path], "status", None) == STATUS_FAILED
+                    or "conflict" in getattr(current[path], "message", "").lower()
+                    or "refresh failed" in getattr(current[path], "message", "").lower()
+                ]
+                if warnings:
+                    self._notify_unpushed_push("Review warnings — " + review_summary(warnings))
                 self._open_queued_patch(review_plan(candidates, self._unpushed_push_runner), len(candidates))
             else:
                 self._notify_unpushed_push(self._resolve_empty_review_queue(rows))
@@ -145,38 +171,22 @@ class NotesPushMixin:
         """
         print(f"self={object.__repr__(self)} rows={rows}")
         panel = self.job_coordinator.panel if self.job_coordinator else None
-        published = []
-        diverged = []
-        waiting_merge = []
-        for path, _job in rows:
-            try:
-                tip = advance_review_push_queue(path, runner=self._unpushed_push_runner)
-                if tip:
-                    published.append(Path(path).name)
-                if panel is not None:
-                    panel.sync_review_push(path, runner=self._unpushed_push_runner)
-                    updated = panel.review_push_jobs.get(path)
-                    if updated is not None:
-                        if updated.status == STATUS_FAILED:
-                            diverged.append(Path(path).name)
-                        elif "worktree merge" in updated.message.lower():
-                            waiting_merge.append(Path(path).name)
-            except Exception:
-                continue
         parts = []
-        if published:
-            parts.append(f"Published {len(published)} queued repo(s)")
-        if diverged:
-            preview = ", ".join(diverged[:5])
-            extra = f" (+{len(diverged) - 5} more)" if len(diverged) > 5 else ""
-            parts.append(
-                f"Push blocked — {len(diverged)} repo(s) diverged from remote (rebase needed): {preview}{extra}"
-            )
-        if waiting_merge:
-            preview = ", ".join(waiting_merge[:5])
-            extra = f" (+{len(waiting_merge) - 5} more)" if len(waiting_merge) > 5 else ""
-            parts.append(f"Waiting for worktree merge in {len(waiting_merge)} repo(s): {preview}{extra}")
-        result = " · ".join(parts) if parts else "No queued patches are ready for review."
+        for path, job in rows:
+            try:
+                if job.review_requests and job.status != STATUS_FAILED and advance_review_push_queue(
+                    path, allowed=job.review_requests, runner=self._unpushed_push_runner,
+                ):
+                    parts.append(f"Published {Path(path).name}")
+                if panel is not None:
+                    if job.review_requests and job.status != STATUS_FAILED:
+                        panel.sync_review_push(path, runner=self._unpushed_push_runner)
+                    updated = panel.review_push_jobs.get(path)
+                    if updated:
+                        parts.append(f"{Path(path).name}: {updated.message}")
+            except Exception:
+                parts.append(f"Could not check {Path(path).name}")
+        result = review_summary(parts) if parts else "No queued patches are ready for review."
         print(result)
         return result
 

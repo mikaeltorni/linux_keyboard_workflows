@@ -81,6 +81,8 @@ class BackgroundJob:
     review_requests: tuple[str, ...] = ()
     review_blockers: tuple[str, ...] = ()
     review_destination: str = ""
+    review_head: str = ""
+    review_published: str = ""
 
 
 @dataclass(frozen=True)

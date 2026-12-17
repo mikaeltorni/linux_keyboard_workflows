@@ -1983,6 +1983,11 @@ class CodeReviewController:
                     self._close_push_candidate = push_candidate
                     self._close_push_reviewed = push_candidate is not None
                 self.message = self._close_confirmation_text(session)
+            if (self._push_review and self._batch_position and self._push_candidate
+                    and self._push_candidate.delivery_already_reviewed):
+                self.reviewed_files = {file.path for file in workspace.files}
+                self.confirm_accept = True
+                self.message = "Already reviewed · confirm publication"
             if self._push_review and self._session_plan:
                 patch = self._session_plan.patches[self._session_plan.index]
                 if patch.candidate == self._push_candidate:

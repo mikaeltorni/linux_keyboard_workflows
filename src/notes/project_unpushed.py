@@ -972,6 +972,7 @@ class UnpushedPushCandidate:
     delivery_repo: str = ""
     delivery_head: str = ""
     queued_request_heads: tuple[str, ...] | None = None
+    delivery_already_reviewed: bool = False
 
     @property
     def push_key(self) -> str:
