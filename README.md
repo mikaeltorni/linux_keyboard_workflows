@@ -458,20 +458,26 @@ normal completion path without showing a review or confirmation overlay. A
 branch push review waits if the proposed range
 would include inherited commits outside the task's own history.
 
-When one CLI has several eligible worktrees, **F3** keeps them in one window.
-The right-hand **WORKTREES** list separates checkout names with horizontal
-lines. **▶** marks the checkout whose diff is on the left. Long lists follow
-the selection. If names repeat, the list includes parent directories.
+When one CLI has several worktrees, **F3** and **F4** group the files in a
+single **WORKTREES** box on the right. Each checkout has its own file list
+directly beneath its name. Horizontal lines separate checkouts. **▶** points
+to the checkout and file shown on the left. Long lists follow the selection.
+If checkout names repeat, the list includes parent directories.
 
+- **Right** visits the next unseen page. After you have
+  seen every page, **Right** checks the file and advances to the next file in that
+  checkout. When every file has a **✓**, the checkout name gets a **✓** too.
 - **Ctrl+↑** selects the previous checkout and **Ctrl+↓** selects the next.
-  Both wrap around. The same shortcuts work during a multi-worktree **F4**
-  review. With only one checkout, Ctrl+↑/↓ still scrolls ten lines.
-- Switching alone never approves a change. In committed review, each checkout
-  keeps its own file, page and review progress while the window is open.
-  For example, checking `app.py` in one checkout leaves it unchecked in another.
-- After checking the selected patch with **Right**, press **Enter** to request
-  its push. The next pending patch appears in place. **Esc** exits without
-  submitting the remaining patches.
+  Both wrap around. With only one checkout, Ctrl+↑/↓ still scrolls ten lines.
+  Switching preserves progress for unchanged diffs while the window is open.
+  Checking `README.md` in one checkout leaves the others untouched.
+- **F3** can show committed changes marked **review only** when Git can
+  verify the branch starting point but the range is ineligible for a push.
+  Checkmarks on these ranges stay in the window and grant no approval.
+  For an eligible patch, press **Enter** after checking its files to request
+  a push. **Esc** exits without submitting the remaining patches.
+- **F4** also shows checked filenames for previously completed worktrees when
+  Git verifies that the review still covers the current changes.
 
 For other In Progress tasks, review uses the worktrees linked to the task's
 note. The **Review worktrees N/M** header lists those checkouts and marks
@@ -492,12 +498,12 @@ window stays fixed and the font stays at its default size. Extra diff rows
 continue on the next page. Use **PgDn** and **PgUp** to move between pages.
 
 In **F3** session review and **right-click** queue review, the header shows
-the branch and push destination. **Tab** cycles through the available commit
+the branch and push destination or **review only**. **Tab** cycles through commit
 subjects one line at a time without moving the diff.
 
 The filename and its +/− counts sit immediately above the code. The file,
-page and line numbers line up with the top of the right column. The
-**Review map** sits below the worktree list when present. Short diffs
+page and line numbers line up with the top of the right column. In grouped
+reviews the **Review map** is part of the **WORKTREES** box. Short diffs
 shrink to fit the code and file list. Longer diffs keep the same height as
 you page through a file. The highlighted line only follows the code cursor.
 
@@ -522,8 +528,8 @@ to send three synthetic screens to GPT-6 Luna at low effort. It compares
 the selected worktree, filename and added text with fixed expectations.
 Run evidence stays under the ignored `tmp/cli-review-*/` directory.
 
-The right-side **Review map** shows the reviewed file count, each file’s line
-delta and page coverage. Pending files stay neutral gray. Files marked reviewed
+The right-side **Review map** shows line counts and page coverage for files
+in the selected checkout. Pending files stay neutral gray. Files marked reviewed
 with **Right** stay lavender with a **✓**. These status colors never inherit
 green/red from adjacent added/removed lines when navigating. **● / ○** indicate
 seen/unseen pages; viewing every page is required before marking a file reviewed,
@@ -583,8 +589,9 @@ The cases use temporary notes and injected session/window operations.
 - **Page Up / Page Down** — move between fixed diff pages; **Shift+Page Up /
   Shift+Page Down** jumps to the previous/next diff hunk.
 - **Left** — return to the previous file (or cancel the final acceptance prompt).
-- **Right** — mark the current file reviewed and advance. On the final file it
-  opens a confirmation; only **Enter** accepts. Right never commits or confirms
+- **Right** — visit unseen pages, then check the current file and advance.
+  On the last file, **Enter** accepts when confirmation is available.
+  Right never commits or confirms
   moving a task to Done in the side menu. Right in the In Progress notes list
   keeps its existing behavior.
 - **Ctrl+Enter (focused F4 task review)** — skip the review and immediately
