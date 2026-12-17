@@ -667,10 +667,20 @@ close review. The published diff is read-only and carries no push approval.
 Creating a worktree from a pending delivery does not assign that delivery to
 the new task.
 
-Approved pushes are saved as Git refs before the task closes. The **Background
-jobs** indicator reloads them on startup and lists them as queued until they
-can publish. Its menu lists blocking ACC terminal IDs and Codex accounts when
-available, with delivery commit IDs for blockers without a live terminal.
+The **Background jobs** indicator restores explicit push requests from Git
+refs and also checks unpublished default-branch history at startup and roughly
+once a minute. It scans primary checkouts in the MT stack, Notes projects and
+ACC activity roots directly under the projects directory. Outside the stack,
+hidden and Vibe projects are excluded. Discovery needs a known default branch
+and a configured destination with a local tracking ref. Saved side branches
+appear only through explicit worktree requests.
+
+**Review unpublished changes** includes deliveries without a saved push
+request. The queue reuses approvals for the exact commits and destination.
+If only the push request is missing, **Reviewed · confirm push** opens the
+last approved delivery ready for **P** or **Enter**. Submitting publishes
+the approved history through that point. **Esc** leaves it local. Discovery
+alone never grants permission to push.
 
 With the ACC model status extension active, **right-click the queued count**
 (for example, **4 queued**) to review the current push queue in the centered
@@ -678,8 +688,11 @@ overlay. Left-click opens the usual job details. Review starts with the bottom
 repository and works upward. Within each repository the oldest blocking
 delivery comes first. The counter in the overlay counts patches, so it can
 differ from the number of jobs. Requests waiting for a merge stay queued.
-If local and remote history have diverged, a notice names the repositories
-skipped by the batch. Their unreviewed changes still appear on close.
+The worker fetches the default tracking ref for outstanding work on the first
+scan, about every five minutes and before opening a batch. If a fetch fails,
+the panel warns that the remote could not be refreshed and uses local refs.
+Diverged repositories are skipped and listed as failed. Check the jobs menu
+for the full list. Changes arriving during a batch wait for the next review.
 
 The queue skips upstream release imports before loading diffs or counting
 commits. Git must have the exact release commit under
@@ -1161,8 +1174,11 @@ information with ACC’s window ID ledger. If no number can be resolved,
 the repository name stays visible and an unidentified blocker appears as
 `Waiting for review`. When all deliveries are already reviewed, rows
 distinguish `Waiting to publish`, `Waiting for worktree merge`, and
-failed diverged branches (`Diverged from <remote>/<branch> — rebase before
-pushing`). On a rejected push, the queue refreshes only the remote-tracking
+failed diverged branches (`Diverged from <remote>/<branch>`).
+`Worktree merge conflict` means Git detected a conflict between the reviewed
+commit and the local default branch. The panel can show both blockers at
+once. Resolve them separately before publishing. The check leaves staged
+and working files untouched. On a rejected push, the queue refreshes only the remote-tracking
 ref, prunes already-published or orphaned merged requests, and flags
 diverged default branches as failed instead of retrying indefinitely.
 Right-clicking the queued indicator opens each repository's earliest
@@ -1171,8 +1187,9 @@ no blockers await review it advances ready pushes and reports any diverged
 or unmerged repositories. **Alt+Right-click** (or **Right-Alt/AltGr+click**)
 on the indicator clears failed jobs — removing failed transient rows from the
 job queue and deleting diverged `refs/acc/push/` requests while preserving
-`refs/acc/review/` approvals and active queued jobs. Git revisions remain
-internal to the review queue.
+`refs/acc/review/` approvals and active queued jobs. A dismissed divergence
+stays hidden until either branch changes, a new request arrives or the app
+restarts. Clearing jobs does not merge or publish changes.
 
 The indicator shows
 results for five seconds after all jobs
