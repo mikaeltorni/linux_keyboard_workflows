@@ -1,11 +1,7 @@
 """Choose the monitor the code-review overlay is placed on.
 
-By default the review overlay stays on the configured primary monitor, exactly
-as before. ``PHRASE_AUTOMATION_REVIEW_MONITOR=vertical`` opts into opening the
-review on a detected vertical (portrait) monitor so a tall diff shows more
-lines at once; when no vertical monitor is connected it falls back to the
-primary monitor. ``primary`` (the default) always keeps the review on the
-primary monitor.
+Prefer the tallest portrait monitor and fall back to the primary monitor.
+Set PHRASE_AUTOMATION_REVIEW_MONITOR=primary to keep reviews on primary.
 
 Set the variable during installation
 (``PHRASE_AUTOMATION_REVIEW_MONITOR=primary bash install.sh``, or answer the
@@ -34,6 +30,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+from pathlib import Path
 from collections.abc import Callable, Mapping
 from typing import NamedTuple
 
@@ -47,9 +44,9 @@ from ..notes.xrandr_current import (
 #: Environment variable overriding the review-overlay monitor choice.
 REVIEW_MONITOR_ENV = "PHRASE_AUTOMATION_REVIEW_MONITOR"
 
-#: Default mode: always keep the review overlay on the primary monitor.
+#: Override: always keep the review overlay on the primary monitor.
 REVIEW_MONITOR_PRIMARY = "primary"
-#: Opt-in: use the vertical monitor when one is connected (primary fallback).
+#: Default: use the vertical monitor when one is connected (primary fallback).
 REVIEW_MONITOR_VERTICAL = "vertical"
 
 #: All accepted mode values.
@@ -78,6 +75,25 @@ class ReviewTarget(NamedTuple):
     source: str
 
 
+def _saved_review_mode() -> str:
+    """Read the installer preference even when tmux omitted the service environment.
+    Parameters: none.
+    Returns: the last saved value or an empty string when unavailable.
+    """
+    print("parameters=none")
+    path = Path.home() / ".config/phrase-automation/env"
+    value = ""
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            key, separator, setting = line.partition("=")
+            if separator and key.strip() == REVIEW_MONITOR_ENV:
+                value = setting.strip().strip("'\"")
+    except (OSError, UnicodeError):
+        pass
+    print(value)
+    return value
+
+
 def parse_review_monitor_mode(
     environ: Mapping[str, str] | None = None,
     *,
@@ -87,12 +103,14 @@ def parse_review_monitor_mode(
 
     Parameters: environ - environment mapping (defaults to ``os.environ``);
         logger - optional centralized project logger for invalid values.
-    Returns: ``primary`` (the default when unset or unrecognized) or
-        ``vertical``.
+    Returns: vertical by default, primary for explicit or invalid overrides.
     """
+    print(f"environ={None if environ is None else environ.get(REVIEW_MONITOR_ENV)!r} logger={logger}")
     env = os.environ if environ is None else environ
-    print(f"environ={env.get(REVIEW_MONITOR_ENV)!r} logger={logger}")
-    raw = (env.get(REVIEW_MONITOR_ENV) or "").strip().lower()
+    setting = env.get(REVIEW_MONITOR_ENV)
+    if setting is None and environ is None:
+        setting = _saved_review_mode()
+    raw = (setting or "").strip().lower() or REVIEW_MONITOR_VERTICAL
     mode = raw if raw in REVIEW_MONITOR_MODES else REVIEW_MONITOR_PRIMARY
     if raw and mode != raw and logger is not None:
         logger.warn(
@@ -162,7 +180,7 @@ def probe_review_target(
         and source; a failed probe yields ``None`` geometry/anchor so the
         overlay helper keeps its primary-monitor placement.
     """
-    print(f"environ={environ} run={run} logger={logger}")
+    print(f"environ={None if environ is None else environ.get(REVIEW_MONITOR_ENV)!r} run={run} logger={logger}")
     mode = parse_review_monitor_mode(environ, logger=logger)
     try:
         output = run(

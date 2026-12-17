@@ -2548,28 +2548,41 @@ def test_review_pages_use_inset_height(tmp_path, height, capacity):
     print(None)
 
 
-def test_open_for_title_defaults_to_primary_monitor(tmp_path, monkeypatch):
-    """F4 review stays on the primary monitor unless vertical mode is enabled.
-
-    Parameters: tmp_path - isolated fixture directory; monkeypatch - pytest
-        fixture clearing the env var and stubbing the probe with a primary target.
+def test_open_for_title_respects_saved_monitor(tmp_path, monkeypatch):
+    """Check F4 placement before and after a saved primary override.
+    Parameters: tmp_path - isolated home and state; monkeypatch - display and environment isolation.
     Returns: None.
     """
     print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    from tests.test_review_monitor import VERTICAL_PRESENT, _fake_run
+    from src.code_review.review_monitor import probe_review_target
+
+    monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.delenv(REVIEW_MONITOR_ENV, raising=False)
-    target = ReviewTarget((0, 0, 3840, 2160), None, "primary", "primary")
-    monkeypatch.setattr(controller_module, "probe_review_target", lambda **kwargs: target)
+    displays = VERTICAL_PRESENT.replace("1080x1920", "2160x3840")
+    monkeypatch.setattr(
+        controller_module, "probe_review_target",
+        lambda **kw: probe_review_target(run=_fake_run(displays), **kw),
+    )
     controller, overlay, *_ = _controller(tmp_path)
-
-    decision = controller.open_for_title("first - Demo - no worktree")
-
-    assert decision == (False, None, None)
+    assert controller.open_for_title("first - Demo - no worktree") == (False, None, None)
+    assert ("center_at", 4920, 2040) in overlay.calls
+    assert controller._screen_height_px == 3840
+    portrait_rows = controller._visible_diff_rows()
+    controller.close()
+    env = tmp_path / ".config/phrase-automation/env"
+    env.parent.mkdir(parents=True, exist_ok=True)
+    env.write_text("OTHER=value\nPHRASE_AUTOMATION_REVIEW_MONITOR=primary\n")
+    overlay.calls.clear()
+    controller.open_for_title("first - Demo - no worktree")
     assert not any(call[0] == "center_at" for call in overlay.calls)
     assert any(call[0] == "show" for call in overlay.calls)
-    print(overlay.calls)
+    assert controller._screen_height_px == 2160
+    assert portrait_rows > controller._visible_diff_rows()
+    print(None)
 
 
-def test_open_for_title_uses_vertical_monitor_only_in_vertical_mode(tmp_path, monkeypatch):
+def test_open_for_title_uses_vertical_monitor_in_vertical_mode(tmp_path, monkeypatch):
     """With vertical mode enabled, F4 review anchors to the vertical monitor.
 
     Parameters: tmp_path - isolated fixture directory; monkeypatch - pytest
@@ -2585,4 +2598,4 @@ def test_open_for_title_uses_vertical_monitor_only_in_vertical_mode(tmp_path, mo
     controller.open_for_title("first - Demo - no worktree")
 
     assert ("center_at", 4380, 1080) in overlay.calls
-    print(overlay.calls)
+    print(None)

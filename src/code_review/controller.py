@@ -168,7 +168,7 @@ RouteDecision = tuple[bool, None, None]
 
 def visible_diff_rows_for_height(screen_height_px: int | None) -> int:
     """Fit default-size rows within the inset viewport, falling back only without geometry.
-    Parameters: screen_height_px - primary monitor height or None before discovery.
+    Parameters: screen_height_px - selected monitor height or None before discovery.
     Returns: number of diff lines on each page.
     """
     print(f"{screen_height_px=}")
@@ -4312,7 +4312,7 @@ class CodeReviewController:
         Returns: None.
 
         Normal (non-vibe) review centres on the resolved review monitor when
-        ``PHRASE_AUTOMATION_REVIEW_MONITOR=vertical`` selects a detected
+        the default or explicit vertical mode selects a detected
         vertical monitor; otherwise no anchor is armed and the overlay helper
         keeps its configured-primary-monitor placement.
         """
@@ -4324,7 +4324,7 @@ class CodeReviewController:
             center = self._vibe_confirm_center
         else:
             # Review anchors to the resolved review monitor only when the
-            # vertical monitor is explicitly enabled; otherwise no anchor is
+            # vertical monitor is selected; otherwise no anchor is
             # armed and the helper keeps its primary-monitor placement.
             target = self._review_target
             center = target.anchor_center if target is not None else None
