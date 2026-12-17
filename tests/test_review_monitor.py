@@ -1,12 +1,8 @@
-"""Tests for review-overlay monitor selection.
-
-The code-review overlay stays on the configured primary monitor by default;
-``PHRASE_AUTOMATION_REVIEW_MONITOR=vertical`` opts into opening it on a
-detected vertical (portrait) monitor so a tall diff shows more lines, with
-the primary monitor as the fallback.
-"""
+"""Tests for review-overlay monitor selection."""
 
 import subprocess
+
+import pytest
 from types import SimpleNamespace
 
 from src.code_review import review_monitor
@@ -43,6 +39,17 @@ DP-4 connected 1440x2560+4920+0 (normal) 320mm x 570mm
 """
 
 
+@pytest.fixture(autouse=True)
+def isolated_monitor_home(tmp_path, monkeypatch):
+    """Keep local monitor preferences out of simulated display tests.
+    Parameters: tmp_path - isolated home; monkeypatch - temporary environment.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    print(None)
+
+
 def _fake_run(stdout="", error=None, calls=None):
     """Build a subprocess.run replacement returning canned xrandr output.
 
@@ -70,8 +77,8 @@ def _fake_run(stdout="", error=None, calls=None):
     return run
 
 
-def test_parse_mode_defaults_to_primary_when_unset(monkeypatch):
-    """Unset env var keeps the review on the primary monitor (the safe default).
+def test_parse_mode_defaults_to_vertical_when_unset(monkeypatch):
+    """An unset preference selects portrait when available.
 
     Parameters: monkeypatch - pytest fixture clearing the variable.
     Returns: None.
@@ -79,7 +86,7 @@ def test_parse_mode_defaults_to_primary_when_unset(monkeypatch):
     print(f"monkeypatch={monkeypatch}")
     monkeypatch.delenv(REVIEW_MONITOR_ENV, raising=False)
     mode = parse_review_monitor_mode()
-    assert mode == REVIEW_MONITOR_PRIMARY
+    assert mode == REVIEW_MONITOR_VERTICAL
     print(None)
 
 
@@ -167,8 +174,8 @@ def test_review_target_center_is_the_geometry_middle():
     print(None)
 
 
-def test_probe_default_stays_on_primary_even_with_vertical_present(monkeypatch):
-    """Default mode keeps the primary monitor; no anchor is armed.
+def test_probe_default_uses_portrait(monkeypatch):
+    """Use the portrait display by default.
 
     Parameters: monkeypatch - fixture clearing env and stubbing subprocess.
     Returns: None.
@@ -178,10 +185,10 @@ def test_probe_default_stays_on_primary_even_with_vertical_present(monkeypatch):
     calls = []
     target = probe_review_target(run=_fake_run(VERTICAL_PRESENT, calls=calls))
     assert calls == [["xrandr", "--current", "--query"]]
-    assert target.mode == REVIEW_MONITOR_PRIMARY
-    assert target.source == "primary"
-    assert target.geometry == (0, 0, 3840, 2160)
-    assert target.anchor_center is None
+    assert target.mode == REVIEW_MONITOR_VERTICAL
+    assert target.source == "vertical"
+    assert target.geometry == (3840, 120, 1080, 1920)
+    assert target.anchor_center == (4380, 1080)
     print(None)
 
 
@@ -245,7 +252,7 @@ def test_probe_failure_keeps_primary_fallback(monkeypatch):
     assert target.geometry is None
     assert target.anchor_center is None
     assert target.source == "probe-failed"
-    assert target.mode == REVIEW_MONITOR_PRIMARY
+    assert target.mode == REVIEW_MONITOR_VERTICAL
     print(None)
 
 

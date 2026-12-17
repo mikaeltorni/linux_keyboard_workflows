@@ -251,3 +251,19 @@ def test_unset_review_monitor_leaves_env_file_untouched(tmp_path):
         encoding="utf-8"
     )
     print("ok")
+
+
+def test_review_installer_default_and_override():
+    """Exercise the installer's unattended choice and explicit override.
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    for value, expected in [("", "vertical"), ("primary", "primary"), ("vertical", "vertical")]:
+        result = subprocess.run(
+            ["bash", "-c", 'source ./install.sh; configure_review_monitor_setting; echo "$PHRASE_AUTOMATION_REVIEW_MONITOR"'],
+            cwd=PROJECT_ROOT, env={**os.environ, "PHRASE_AUTOMATION_REVIEW_MONITOR": value},
+            start_new_session=True, capture_output=True, text=True, check=True,
+        )
+        assert result.stdout.splitlines()[-1] == expected, value
+    print(None)
