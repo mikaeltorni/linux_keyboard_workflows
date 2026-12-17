@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 import subprocess
 
-from ..notes.project_diffstat import _parse_numstat
 from ..notes.project_unpushed import UnpushedPushCandidate
 from ..overlay.notes_display import (
     DIFF_ADD_FG_MARKER, DIFF_ADD_FG_END, DIFF_DEL_FG_MARKER, DIFF_DEL_FG_END,
@@ -37,7 +36,7 @@ def review_plan(candidates, runner) -> ReviewPlan:
         item = candidates[index]
         pairs.append((item, following))
         if index:
-            delta = patch_totals(item, runner)
+            delta, _ = patch_inventory(item, runner)
             following = Totals(following.commits + delta.commits,
                                following.additions + delta.additions,
                                following.deletions + delta.deletions,
@@ -47,24 +46,47 @@ def review_plan(candidates, runner) -> ReviewPlan:
     return result
 
 
-def patch_totals(item, runner) -> Totals:
+def _parse_inventory(raw: str) -> tuple[int, int, tuple[str, ...]]:
+    """Read NUL-delimited numstat records including rename destinations.
+    Parameters: raw - output of Git diff --numstat -z.
+    Returns: added lines, removed lines and sorted display paths.
+    """
+    print(f"raw={len(raw)} chars")
+    added = removed = 0
+    paths = []
+    fields = iter(raw.removesuffix("\0").split("\0") if raw else ())
+    for entry in fields:
+        plus, minus, name = entry.split("\t", 2)
+        if not name:
+            next(fields)  # old name
+            name = next(fields)
+        paths.append(name)
+        if plus != "-":
+            added += int(plus)
+            removed += int(minus)
+    result = added, removed, tuple(sorted(paths))
+    print(result)
+    return result
+
+
+def patch_inventory(item, runner) -> tuple[Totals, tuple[str, ...] | None]:
     """Measure one pinned patch on the scan worker.
-    Parameters: item - branch candidate; runner - Git subprocess runner.
-    Returns: patch counts with explicit availability of the line statistics.
+    Parameters: item - branch range; runner - Git subprocess runner.
+    Returns: patch counts and paths, or unavailable counts and None on failure.
     """
     print(f"item={item.repo_path} runner={runner}")
     commits = getattr(item, "count", 0)
-    result = Totals(commits, available=False)
+    result = Totals(commits, available=False), None
     if getattr(item, "review_head", "") and item.review_base:
         try:
             diff = runner(
                 ["git", "diff", "--no-ext-diff", "--no-color", "--find-renames",
-                 "--numstat", f"{item.review_base}..{item.review_head}", "--"],
+                 "--numstat", "-z", f"{item.review_base}..{item.review_head}", "--"],
                 cwd=item.repo_path, capture_output=True, text=True, check=True, timeout=5,
             )
-            delta = _parse_numstat(diff.stdout)
-            result = Totals(commits, delta.added, delta.removed)
-        except (OSError, ValueError, subprocess.SubprocessError):
+            added, removed, paths = _parse_inventory(diff.stdout)
+            result = Totals(commits, added, removed), paths
+        except (OSError, ValueError, StopIteration, subprocess.SubprocessError):
             pass
     print(result)
     return result

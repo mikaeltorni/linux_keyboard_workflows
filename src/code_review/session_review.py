@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from .editor_changes import Snapshot
+from .local_range import LocalRange
 from .models import ReviewPosition
 from .progress import Totals
 from ..notes.project_unpushed import UnpushedPushCandidate
@@ -12,8 +13,9 @@ from ..notes.project_unpushed import UnpushedPushCandidate
 class SessionPatch:
     """One checkout's pinned range and independent in-memory review state."""
 
-    candidate: UnpushedPushCandidate
+    candidate: UnpushedPushCandidate | LocalRange
     remaining: Totals
+    paths: tuple[str, ...] | None
     position: ReviewPosition | None = None
     baseline: Snapshot | None = None
     ready: bool = False
@@ -27,7 +29,7 @@ class SessionReview:
     patches: list[SessionPatch]
     index: int = 0
 
-    def select(self, offset: int, *, submitted: bool = False) -> tuple[UnpushedPushCandidate, Totals]:
+    def select(self, offset: int, *, submitted: bool = False) -> tuple[UnpushedPushCandidate | LocalRange, Totals]:
         """Move relative to the selected patch, dropping it only after submission.
         Parameters: self - open review; offset - signed movement; submitted - remove approved patch.
         Returns: selected range and combined workload of the other pending ranges.
@@ -56,6 +58,7 @@ class SessionReview:
               f"position={position} ready={ready} notified={notified}")
         patch = self.patches[self.index]
         patch.candidate = candidate
+        patch.paths = tuple(file.path for file in workspace.files)
         patch.position = position
         patch.ready = ready
         patch.notified = notified

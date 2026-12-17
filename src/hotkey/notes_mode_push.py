@@ -16,7 +16,9 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from threading import Lock
 
-from ..code_review.progress import ReviewPlan, patch_totals, review_plan
+from ..code_review.progress import ReviewPlan, patch_inventory, review_plan
+from ..code_review.local_range import LocalRange, local_range
+from ..notes.stack_review_policy import stack_review_required
 from ..code_review.session_review import SessionPatch, SessionReview
 from ..agent_monitor.published_status import edited_worktrees, read_published_snapshot, snapshot_is_fresh
 from ..notes.default_branch_review import record_default_review
@@ -283,10 +285,7 @@ class NotesPushMixin:
                 candidates = build_session_review_candidates(
                     paths, runner=self._unpushed_push_runner, exact_checkout=True,
                 )
-                eligible = tuple(
-                    item for item in candidates
-                    if getattr(item, "delivery_repo", "") or not self._acc_candidate_is_vibe(item)
-                )
+                eligible = self._session_ranges(paths, candidates)
                 if eligible:
                     self._open_acc_review(eligible)
                 elif (not candidates and not self.active
@@ -301,13 +300,35 @@ class NotesPushMixin:
             self._acc_review_scan_pending = False
         print(None)
 
-    def _acc_candidate_is_vibe(self, candidate: UnpushedPushCandidate) -> bool:
+    def _session_ranges(self, paths, candidates):
+        """Keep session order and include verifiable local ranges without enabling pushes.
+        Parameters: self - Notes controller; paths - exact ACC edit scope; candidates - pushable ranges.
+        Returns: eligible committed reviews for this CLI.
+        """
+        print(f"self={object.__repr__(self)} paths={paths} candidates={len(candidates)}")
+        by_path = {item.repo_path: item for item in candidates}
+        ranges = []
+        for path in paths:
+            item = by_path.get(path)
+            if item is None and len(paths) > 1:
+                item = local_range(path, self._unpushed_push_runner)
+            if item is None:
+                continue
+            if (getattr(item, "delivery_repo", "") or
+                    (isinstance(item, LocalRange) and stack_review_required(path)) or
+                    not self._acc_candidate_is_vibe(item)):
+                ranges.append(item)
+        result = tuple(ranges)
+        print([item.repo_path for item in result])
+        return result
+
+    def _acc_candidate_is_vibe(self, candidate: UnpushedPushCandidate | LocalRange) -> bool:
         """Read the repository's current vibe preference without touching Notes data.
 
         Parameters: self - notes controller; candidate - selected repository branch.
         Returns: whether all project tags for that repository enable vibe mode.
         """
-        print(f"self={object.__repr__(self)} candidate={candidate}")
+        print(f"self={object.__repr__(self)} candidate={candidate.repo_path}")
         repo = primary_review_checkout(candidate.repo_path, runner=self._unpushed_push_runner)
         matches = [
             project for project in read_projects_safe(self.store)
@@ -317,7 +338,7 @@ class NotesPushMixin:
         print(result)
         return result
 
-    def _open_acc_review(self, candidates: tuple[UnpushedPushCandidate, ...]) -> None:
+    def _open_acc_review(self, candidates: tuple[UnpushedPushCandidate | LocalRange, ...]) -> None:
         """Open the eligible session branches in one review overlay.
 
         Parameters: self - notes controller; candidates - eligible pinned session patches.
@@ -325,7 +346,7 @@ class NotesPushMixin:
         """
         print(f"self={object.__repr__(self)} candidates={len(candidates)}")
         plan = SessionReview([
-            SessionPatch(item, patch_totals(item, self._unpushed_push_runner))
+            SessionPatch(item, *patch_inventory(item, self._unpushed_push_runner))
             for item in candidates
         ])
         if candidates and not self.active and not self.review_controller.active:

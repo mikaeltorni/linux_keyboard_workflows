@@ -480,15 +480,19 @@ def test_cli_worktree_sidebar(cli_review):
     for index, name in enumerate(("alpha", "beta"), start=1):
         plain, _ = notes_overlay_markup(format_notes_overlay_text(overlay.last_text(), 220))
         rows = plain.splitlines()
-        header = next(row for row in rows if "REVIEW MAP" in row)
-        column = header.index("REVIEW MAP")
+        header = next(row for row in rows if "WORKTREES" in row)
+        column = header.index("WORKTREES")
         cells = [row[column:].strip() for row in rows if row[column - 3:column] == " │ "]
         start = next(i for i, cell in enumerate(cells) if cell.startswith("WORKTREES"))
         assert f"{index}/2" in cells[start] and "Ctrl+↑/↓" in cells[start]
         assert cells[start + 1].endswith("alpha")
-        assert cells[start + 2].startswith("────")
-        assert cells[start + 3].endswith("beta")
-        assert cells[start + 4].startswith("────")
+        assert "color.txt" in cells[start + 2]
+        assert cells[start + 3].startswith("────")
+        assert cells[start + 4].endswith("beta")
+        assert "color.txt" in cells[start + 5]
+        assert cells[start + 6].startswith("────")
+        assert plain.count("color.txt") == 3  # filename header plus both groups
+        assert "+1 -0" in cells[start + (2 if index == 1 else 5)]
         assert f"▶ {name}" in cells
         assert "private-peer" not in plain and "other" not in cells
         review.handle_key(ecodes.KEY_DOWN, ctrl_down=True)
@@ -517,6 +521,8 @@ def test_long_cli_sidebar_keeps_selected_duplicate_visible(tmp_path):
     assert "WORKTREES 120/120" in frame and "▶ repo-119/task" in frame
     assert "repo-118/task" in frame and "repo-000/task" not in frame
     assert "REVIEW MAP" in frame and "src/a.py" in frame
+    previous = frame.split("repo-118/task", 1)[1].split("repo-119/task", 1)[0]
+    assert "src/a.py" in previous and "src/b.py" in previous
     review.handle_key(ecodes.KEY_ESC)
     print(None)
 
@@ -536,9 +542,18 @@ def test_cli_failed_load_keeps_sidebar_and_escape_route(tmp_path):
     session = replace(review.session_provider()[0], tmux_name="acc-load",
                       review_worktrees=tuple(map(str, paths)))
     review.session_provider = lambda: [session]
-    repo.load_completion_workspace = Mock(side_effect=[
-        _workspace(paths[0]), OSError("missing checkout"), _workspace(paths[0]),
-    ])
+    repo.load_completion_workspace = lambda path: (
+        _workspace(path) if path == paths[0] else missing()
+    )
+
+    def missing():
+        """Fail every attempt to read the absent checkout.
+        Parameters: none.
+        Returns: never.
+        """
+        print("parameters=none")
+        raise OSError("missing checkout")
+
     review.open_for_title("acc-load", tmux_name="acc-load")
     review.handle_key(ecodes.KEY_DOWN, ctrl_down=True)
     assert "missing checkout" in overlay.last_text() and "▶ missing" in overlay.last_text()
@@ -547,4 +562,39 @@ def test_cli_failed_load_keeps_sidebar_and_escape_route(tmp_path):
     review.handle_key(ecodes.KEY_UP, ctrl_down=True)
     assert review.workspace.root == paths[0] and "▶ good" in overlay.last_text()
     review.handle_key(ecodes.KEY_ESC)
+    print(None)
+
+
+def test_mixed_cli_includes_published_files_without_push(cli_review, tmp_path):
+    """Show committed task files even if only one checkout has a push target.
+    Parameters: cli_review - active isolated session; tmp_path - local Git roots.
+    Returns: None.
+    """
+    print(f"cli_review={cli_review} tmp_path={tmp_path}")
+    from evdev import ecodes
+    import subprocess
+
+    review, overlay, submitted = cli_review
+    review.close()
+    _git(tmp_path / "alpha", "push", "origin", "alpha")
+    notes = NotesPushMixin()
+    notes.active = False
+    notes.review_controller = review
+    notes._unpushed_push_runner = subprocess.run
+    notes._unpushed_push_thread_runner = lambda work: work()
+    notes._acc_candidate_is_vibe = lambda _: False
+    notes._record_acc_review = Mock()
+    notes._push_acc_reviewed_candidate = submitted.append
+    notes.open_acc_session_review("acc-selected")
+    assert "WORKTREES 1/2" in overlay.last_text()
+    assert "violet" in overlay.last_text() and "review only" in overlay.last_text()
+    for key in (ecodes.KEY_RIGHT, ecodes.KEY_ENTER, ecodes.KEY_P):
+        review.handle_key(key)
+    assert review.active and not submitted
+    notes._record_acc_review.assert_not_called()
+    review.handle_key(ecodes.KEY_DOWN, ctrl_down=True)
+    assert "orange" in overlay.last_text()
+    review.handle_key(ecodes.KEY_RIGHT)
+    review.handle_key(ecodes.KEY_ENTER)
+    assert [item.branch_name for item in submitted] == ["beta"]
     print(None)
