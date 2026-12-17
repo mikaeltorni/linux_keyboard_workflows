@@ -2566,7 +2566,7 @@ def test_open_for_title_defaults_to_primary_monitor(tmp_path, monkeypatch):
     assert decision == (False, None, None)
     assert not any(call[0] == "center_at" for call in overlay.calls)
     assert any(call[0] == "show" for call in overlay.calls)
-    print(overlay.calls)
+    print(None)
 
 
 def test_open_for_title_uses_vertical_monitor_only_in_vertical_mode(tmp_path, monkeypatch):
@@ -2585,4 +2585,4 @@ def test_open_for_title_uses_vertical_monitor_only_in_vertical_mode(tmp_path, mo
     controller.open_for_title("first - Demo - no worktree")
 
     assert ("center_at", 4380, 1080) in overlay.calls
-    print(overlay.calls)
+    print(None)

@@ -53,11 +53,18 @@ def _fake_run(stdout="", error=None, calls=None):
     print(f"stdout={stdout!r} error={error!r} calls={calls!r}")
 
     def run(argv, **_kwargs):
+        """Simulate a monitor query.
+        Parameters: argv - command arguments; _kwargs - subprocess options.
+        Returns: canned process output.
+        """
+        print(f"argv={argv} _kwargs={_kwargs}")
         if calls is not None:
             calls.append(argv)
         if error is not None:
             raise error
-        return SimpleNamespace(stdout=stdout)
+        result = SimpleNamespace(stdout=stdout)
+        print(result)
+        return result
 
     print(run)
     return run
@@ -73,7 +80,7 @@ def test_parse_mode_defaults_to_primary_when_unset(monkeypatch):
     monkeypatch.delenv(REVIEW_MONITOR_ENV, raising=False)
     mode = parse_review_monitor_mode()
     assert mode == REVIEW_MONITOR_PRIMARY
-    print(mode)
+    print(None)
 
 
 def test_parse_mode_accepts_known_values_case_insensitively(monkeypatch):
@@ -89,7 +96,7 @@ def test_parse_mode_accepts_known_values_case_insensitively(monkeypatch):
     ]:
         monkeypatch.setenv(REVIEW_MONITOR_ENV, raw)
         assert parse_review_monitor_mode() == expected
-    print("ok")
+    print(None)
 
 
 def test_parse_mode_falls_back_to_primary_on_unknown_value(monkeypatch):
@@ -102,7 +109,7 @@ def test_parse_mode_falls_back_to_primary_on_unknown_value(monkeypatch):
     for raw in ("sideways", "auto"):
         monkeypatch.setenv(REVIEW_MONITOR_ENV, raw)
         assert parse_review_monitor_mode() == REVIEW_MONITOR_PRIMARY
-    print(REVIEW_MONITOR_PRIMARY)
+    print(None)
 
 
 def test_cached_connected_outputs_lists_active_outputs(monkeypatch):
@@ -118,7 +125,7 @@ def test_cached_connected_outputs_lists_active_outputs(monkeypatch):
         ConnectedOutput("DP-3", False, 3840, 120, 1080, 1920),
         ConnectedOutput("HDMI-1", False, 1920, 1080, 1920, 1080),
     ]
-    print(outputs)
+    print(None)
 
 
 def test_is_vertical_output_compares_height_to_width():
@@ -131,7 +138,7 @@ def test_is_vertical_output_compares_height_to_width():
     assert is_vertical_output(ConnectedOutput("DP-3", False, 3840, 120, 1080, 1920))
     assert not is_vertical_output(ConnectedOutput("DP-1", True, 0, 0, 3840, 2160))
     assert not is_vertical_output(ConnectedOutput("SQ", False, 0, 0, 1000, 1000))
-    print("ok")
+    print(None)
 
 
 def test_select_vertical_output_prefers_the_tallest():
@@ -145,7 +152,7 @@ def test_select_vertical_output_prefers_the_tallest():
     selected = select_vertical_output(outputs)
     assert selected == ConnectedOutput("DP-4", False, 4920, 0, 1440, 2560)
     assert select_vertical_output(cached_connected_outputs(LANDSCAPE_ONLY)) is None
-    print(selected)
+    print(None)
 
 
 def test_review_target_center_is_the_geometry_middle():
@@ -157,7 +164,7 @@ def test_review_target_center_is_the_geometry_middle():
     print("parameters=none")
     center = review_target_center((3840, 120, 1080, 1920))
     assert center == (3840 + 1080 // 2, 120 + 1920 // 2)
-    print(center)
+    print(None)
 
 
 def test_probe_default_stays_on_primary_even_with_vertical_present(monkeypatch):
@@ -175,7 +182,7 @@ def test_probe_default_stays_on_primary_even_with_vertical_present(monkeypatch):
     assert target.source == "primary"
     assert target.geometry == (0, 0, 3840, 2160)
     assert target.anchor_center is None
-    print(target)
+    print(None)
 
 
 def test_probe_vertical_mode_uses_vertical_monitor(monkeypatch):
@@ -191,7 +198,7 @@ def test_probe_vertical_mode_uses_vertical_monitor(monkeypatch):
     assert target.source == "vertical"
     assert target.geometry == (3840, 120, 1080, 1920)
     assert target.anchor_center == (4380, 1080)
-    print(target)
+    print(None)
 
 
 def test_probe_primary_mode_always_stays_on_primary(monkeypatch):
@@ -207,7 +214,7 @@ def test_probe_primary_mode_always_stays_on_primary(monkeypatch):
     assert target.source == "primary"
     assert target.geometry == (0, 0, 3840, 2160)
     assert target.anchor_center is None
-    print(target)
+    print(None)
 
 
 def test_probe_vertical_mode_falls_back_to_primary_without_vertical(monkeypatch):
@@ -223,7 +230,7 @@ def test_probe_vertical_mode_falls_back_to_primary_without_vertical(monkeypatch)
     assert target.source == "primary"
     assert target.geometry == (0, 0, 3840, 2160)
     assert target.anchor_center is None
-    print(target)
+    print(None)
 
 
 def test_probe_failure_keeps_primary_fallback(monkeypatch):
@@ -239,7 +246,7 @@ def test_probe_failure_keeps_primary_fallback(monkeypatch):
     assert target.anchor_center is None
     assert target.source == "probe-failed"
     assert target.mode == REVIEW_MONITOR_PRIMARY
-    print(target)
+    print(None)
 
 
 def test_probe_treats_subprocess_failure_like_missing_xrandr(monkeypatch):
@@ -254,7 +261,7 @@ def test_probe_treats_subprocess_failure_like_missing_xrandr(monkeypatch):
     target = probe_review_target(run=_fake_run(error=error))
     assert target.geometry is None
     assert target.anchor_center is None
-    print(target)
+    print(None)
 
 
 def test_review_monitor_env_constant_matches_drift_guard_name():
@@ -266,7 +273,7 @@ def test_review_monitor_env_constant_matches_drift_guard_name():
     print("parameters=none")
     assert REVIEW_MONITOR_ENV == "PHRASE_AUTOMATION_REVIEW_MONITOR"
     assert review_monitor.REVIEW_MONITOR_ENV == REVIEW_MONITOR_ENV
-    print(REVIEW_MONITOR_ENV)
+    print(None)
 
 
 def test_review_target_fields():
@@ -279,4 +286,4 @@ def test_review_target_fields():
     target = ReviewTarget((0, 0, 3840, 2160), None, REVIEW_MONITOR_PRIMARY, "primary")
     assert target.geometry == (0, 0, 3840, 2160)
     assert target.anchor_center is None
-    print(target)
+    print(None)

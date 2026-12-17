@@ -90,8 +90,8 @@ def parse_review_monitor_mode(
     Returns: ``primary`` (the default when unset or unrecognized) or
         ``vertical``.
     """
+    print(f"environ={None if environ is None else environ.get(REVIEW_MONITOR_ENV)!r} logger={logger}")
     env = os.environ if environ is None else environ
-    print(f"environ={env.get(REVIEW_MONITOR_ENV)!r} logger={logger}")
     raw = (env.get(REVIEW_MONITOR_ENV) or "").strip().lower()
     mode = raw if raw in REVIEW_MONITOR_MODES else REVIEW_MONITOR_PRIMARY
     if raw and mode != raw and logger is not None:
@@ -162,7 +162,7 @@ def probe_review_target(
         and source; a failed probe yields ``None`` geometry/anchor so the
         overlay helper keeps its primary-monitor placement.
     """
-    print(f"environ={environ} run={run} logger={logger}")
+    print(f"environ={None if environ is None else environ.get(REVIEW_MONITOR_ENV)!r} run={run} logger={logger}")
     mode = parse_review_monitor_mode(environ, logger=logger)
     try:
         output = run(
