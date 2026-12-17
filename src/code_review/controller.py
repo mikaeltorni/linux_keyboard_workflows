@@ -280,8 +280,7 @@ class CodeReviewController:
     ):
         """Initialize review collaborators and empty UI state.
 
-        Args:
-            overlay: Shared overlay controller.
+        Parameters: self - review controller; overlay - shared overlay controller.
             session_provider: Cached, I/O-free live session snapshot provider.
             repository: Git worktree/diff service used only on workers.
             state_store: Persistent Cursor handoff position store.
@@ -309,7 +308,14 @@ class CodeReviewController:
             focused_window_center_provider: Optional ``(x, y)`` centre of the
                 focused kitty window for the green vibe confirm placement.
             logger: Central project logger.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)} overlay={overlay} session_provider={session_provider} "
+              f"repository={repository} state_store={state_store} commit_message_generator={commit_message_generator} "
+              f"cursor_launcher={cursor_launcher} complete_note={complete_note} archive_note={archive_note} "
+              f"delete_note={delete_note} todo_note={todo_note} job_coordinator={job_coordinator} submit={submit} "
+              f"vibe_project_provider={vibe_project_provider} resolve_note_ids_for_title={resolve_note_ids_for_title} "
+              f"focused_window_center_provider={focused_window_center_provider} logger={logger}")
         self.overlay = overlay
         self.session_provider = session_provider or (lambda: [])
         self.repository = repository or GitReviewRepository()
@@ -427,6 +433,7 @@ class CodeReviewController:
             name="phrase-automation-review-monitor-probe",
             daemon=True,
         ).start()
+        print(None)
 
     def _probe_review_target(self) -> None:
         """Cache the review monitor target for placement and the row budget.
