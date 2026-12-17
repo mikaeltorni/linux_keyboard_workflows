@@ -58,13 +58,12 @@ class JobPanel(BaseComponent):
     ):
         """Initialize the panel presenter.
 
-        Args:
-            overlay: Dedicated taskbar controller (own GTK process), or None
-                to keep queue state without drawing.
-            queue: Shared job queue to render.
-            dismiss_seconds: Auto-hide delay after every job is terminal.
-            logger: Centralized project logger.
+        Parameters: self - presenter; overlay - optional taskbar renderer; queue - shared jobs;
+            dismiss_seconds - delay after termination; logger - project diagnostics.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)} overlay={overlay} queue={queue} "
+              f"dismiss_seconds={dismiss_seconds} logger={logger}")
         super().__init__(logger)
         self.overlay = overlay
         self.queue = queue
@@ -76,6 +75,7 @@ class JobPanel(BaseComponent):
             "job_panel.py_JobPanel.__init__",
             has_overlay=overlay is not None,
         )
+        print(None)
 
     def refresh(self) -> None:
         """Publish the queue snapshot to the taskbar and time out finished jobs.
