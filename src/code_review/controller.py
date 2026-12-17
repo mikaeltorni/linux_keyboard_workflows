@@ -41,6 +41,7 @@ from ..overlay.notes_display import (
 from . import editor_changes
 from .progress import Totals, progress_row
 from .session_review import SessionReview
+from .local_range import LocalRange
 from .worktree_sidebar import worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
@@ -256,6 +257,7 @@ class CodeReviewController:
     _close_push_candidate: UnpushedPushCandidate | None = None
     _close_push_reviewed = False
     _session_plan: SessionReview | None = None
+    _scope_files: dict[Path, tuple[str, ...] | None] | None = None
 
     def __init__(
         self,
@@ -377,7 +379,7 @@ class CodeReviewController:
         # callbacks so this controller owns diff navigation while the notes
         # controller owns queueing and result reporting.
         self._push_review = False
-        self._push_candidate: UnpushedPushCandidate | None = None
+        self._push_candidate: UnpushedPushCandidate | LocalRange | None = None
         self._push_on_project: Callable[[UnpushedPushCandidate], object] | None = None
         self._push_on_reviewed: Callable[[UnpushedPushCandidate], object] | None = None
         self._push_on_close: Callable[[], object] | None = None
@@ -732,7 +734,7 @@ class CodeReviewController:
 
     def open_for_unpushed_project(
         self,
-        candidate: UnpushedPushCandidate,
+        candidate: UnpushedPushCandidate | LocalRange,
         *,
         on_push: Callable[[UnpushedPushCandidate], object],
         on_reviewed: Callable[[UnpushedPushCandidate], object],
@@ -744,7 +746,7 @@ class CodeReviewController:
     ) -> RouteDecision:
         """Open the exact committed patch on the shared review worker.
 
-        Parameters: self - review controller; candidate - pinned push range;
+        Parameters: self - review controller; candidate - pinned push or review-only range;
             on_push - callback for the approved target; on_reviewed - callback for the reviewed range;
             on_close - restore the caller on exit; closes_task - submitting also closes the initiating CLI;
             batch_position - optional current and total queued patch counts; following - later workload;
@@ -775,7 +777,7 @@ class CodeReviewController:
         print(False, None, None)
         return False, None, None
 
-    def _load_push_candidate(self, candidate: UnpushedPushCandidate, following: Totals, *, reopen: bool) -> None:
+    def _load_push_candidate(self, candidate: UnpushedPushCandidate | LocalRange, following: Totals, *, reopen: bool) -> None:
         """Reset patch-specific state and load one pinned range in this overlay.
         Parameters: self - review controller; candidate - selected range; following - remaining totals;
             reopen - show the overlay for a new review.
@@ -1352,7 +1354,7 @@ class CodeReviewController:
             required_close - enforce review for a stack session; window_action - confirmed note operation.
         Returns: a decision swallowing the review shortcut.
         """
-        print(f"self={object.__repr__(self)} generation={generation} sessions={sessions} origin={origin} empty_message={empty_message} on_close={on_close} vibe_names={vibe_names} required_close={required_close} window_action={window_action}")
+        print(f"self={object.__repr__(self)} generation={generation} sessions={len(sessions)} origin={origin} empty_message={len(empty_message)} chars on_close={on_close} vibe_names={vibe_names} required_close={required_close} window_action={window_action}")
         result = (False, None, None)
         with self._lock:
             if generation != self._generation:
@@ -1371,6 +1373,7 @@ class CodeReviewController:
             self._window_action = window_action
             self._close_push_candidate = None
             self._accepted_worktrees = set()
+            self._scope_files = {}
             self.workspace = None
             self.sessions = [
                 replace(session, project_path=session.review_worktrees[0])
@@ -1415,6 +1418,8 @@ class CodeReviewController:
                 self._present(reopen=True)
                 if self.sessions:
                     self._queue_initial_load()
+                    if self._multiple_cli_worktrees():
+                        self._queue_scope_files(self.sessions[self.session_index].review_worktrees)
             self.preparing_open = False
         self._log("open_scoped", origin=origin, sessions=len(self.sessions))
         print(result)
@@ -1447,6 +1452,7 @@ class CodeReviewController:
                 else self._completion_on_close
             )
             self._session_plan = None
+            self._scope_files = None
             self._push_review = False
             self._push_candidate = None
             self._push_on_project = None
@@ -1601,7 +1607,11 @@ class CodeReviewController:
                     print(result)
                     return result
                 enter = code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER)
-                ordered = bool(ordered_candidate and ordered_candidate.delivery_repo)
+                if isinstance(ordered_candidate, LocalRange) and (enter or code == REVIEW_PUSH_KEYCODE):
+                    print(False, None, None)
+                    return False, None, None
+                ordered = bool(ordered_candidate and not isinstance(ordered_candidate, LocalRange)
+                               and ordered_candidate.delivery_repo)
                 if enter and ordered and (ctrl_down or alt_down or shift_down):
                     print(False, None, None)
                     return False, None, None
@@ -1806,6 +1816,41 @@ class CodeReviewController:
         print(result)
         return result
 
+    def _queue_scope_files(self, paths: tuple[str, ...]) -> None:
+        """Index sibling task files using the same Git baseline as the selected checkout.
+        Parameters: self - review controller; paths - exact ACC session roots.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} paths={paths}")
+        inventory = self._scope_files
+        required = self._required_close
+
+        def scan() -> None:
+            """Publish names only while this review still owns the checklist.
+            Parameters: none.
+            Returns: None.
+            """
+            print("parameters=none")
+            for path in map(Path, paths[1:]):
+                with self._lock:
+                    if inventory is not self._scope_files or not self.active:
+                        break
+                    if path in inventory:
+                        continue
+                try:
+                    workspace = self._load_selected_review(path, True, required)
+                    names = tuple(file.path for file in workspace.files or workspace.published_files)
+                except Exception:
+                    names = None
+                with self._lock:
+                    if inventory is self._scope_files and self.active and path not in inventory:
+                        inventory[path] = names
+                        self._present()
+            print(None)
+
+        self._submit(scan, name="review-scope-files")
+        print(None)
+
     def _queue_initial_load(self) -> None:
         """Load the selected worktree and restore safe navigation state on a worker.
 
@@ -1893,13 +1938,13 @@ class CodeReviewController:
 
         self._submit(work, name="phrase-automation-review-load")
 
-    def _queue_unpushed_load(self, candidate: UnpushedPushCandidate) -> None:
-        """Load one candidate's outgoing branch diff on a background worker.
+    def _queue_unpushed_load(self, candidate: UnpushedPushCandidate | LocalRange) -> None:
+        """Load a pinned outgoing or local branch diff on a background worker.
 
-        Parameters: self - review controller; candidate - selected push review range.
+        Parameters: self - review controller; candidate - selected committed review range.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} candidate={candidate}")
+        print(f"self={object.__repr__(self)} candidate={candidate.repo_path}")
         self._completion_without_review = False
         self._generation += 1
         generation = self._generation
@@ -1962,6 +2007,8 @@ class CodeReviewController:
             self._baseline = baseline
             self._edits = None
             if self._completion_review:
+                if self._scope_files is not None:
+                    self._scope_files[requested] = tuple(file.path for file in workspace.files or workspace.published_files)
                 workspace = replace(
                     workspace,
                     worktrees=self._task_review_worktrees(workspace),
@@ -3292,6 +3339,9 @@ class CodeReviewController:
         Returns: None.
         """
         print(f"{self=} {push=}")
+        if isinstance(self._push_candidate, LocalRange):
+            print(None)
+            return
         if self.accepting:
             self._push_after_check |= push
         elif self._baseline:
@@ -3538,6 +3588,7 @@ class CodeReviewController:
         print(f"{self=}")
         with self._lock:
             if (self.active and not self._edits and self.workspace and self.workspace.files
+                    and not isinstance(self._push_candidate, LocalRange)
                     and not self.workspace.viewing_published
                     and not (self.loading or self.accepting or self.pending_completion or self._vibe_confirm_ui)):
                 self._open_cursor()
@@ -3769,23 +3820,25 @@ class CodeReviewController:
             ranges.append(str(start) if start == previous else f"{start}-{previous}")
         return f"seen {','.join(ranges) or 'none'}"
 
-    def _cli_sidebar(self) -> list[str]:
-        """Get the selected CLI's right-column cells, reserving room for the file map.
-        Parameters: self - review controller.
+    def _cli_sidebar(self, active_rows: list[str] | None = None) -> list[str]:
+        """Group the active checklist with other files from this CLI.
+        Parameters: self - review controller; active_rows - selected checkout coverage cells.
         Returns: marked rows for a multi-worktree review.
         """
-        print(f"self={object.__repr__(self)}")
+        print(f"self={object.__repr__(self)} active_rows={active_rows}")
         rows = []
         if self._multiple_cli_worktrees():
             if self._push_review:
                 paths = tuple(Path(item.candidate.repo_path) for item in self._session_plan.patches)
                 selected = self._session_plan.index
+                inventory = {Path(p.candidate.repo_path): p.paths for p in self._session_plan.patches}
             else:
                 session = self.sessions[self.session_index]
                 paths = tuple(map(Path, session.review_worktrees))
                 selected = session.review_worktrees.index(session.project_path)
-            height = max(5, self._visible_diff_rows() // 2)
-            rows = worktree_rows(paths, selected, REVIEW_MAP_COLUMN_CHARS, height)
+                inventory = self._scope_files or {}
+            rows = worktree_rows(paths, selected, REVIEW_MAP_COLUMN_CHARS,
+                                 self._visible_diff_rows() + 1, inventory, active_rows or [])
         print(rows)
         return rows
 
@@ -3808,8 +3861,10 @@ class CodeReviewController:
         print(f"self={object.__repr__(self)}")
         assert self.workspace is not None
         files = self.workspace.files
-        sidebar = self._cli_sidebar()
-        page_size = max(1, self._visible_diff_rows() - len(sidebar))
+        grouped = self._multiple_cli_worktrees()
+        page_size = self._visible_diff_rows()
+        if grouped:
+            page_size = max(1, page_size - 5)  # heading, group and one neighboring file
         done = sum(file.path in self.reviewed_files for file in files)
         lines = [format_review_map_text(
             f"REVIEW MAP   ✓ {done}/{len(files)} reviewed    ● seen  ○ unseen"
@@ -3837,12 +3892,14 @@ class CodeReviewController:
                 f"{pointer}{reviewed} {index + 1:02} {self._short_review_path(file.path, width=24):<24} "
                 f"{delta:>11}  {len(visited)}/{page_count} {coverage}"
             )
+            if grouped:
+                row = "    " + row
             if len(row) > REVIEW_MAP_COLUMN_CHARS:
                 row = row[: REVIEW_MAP_COLUMN_CHARS - 1] + "…"
             lines.append(format_review_map_text(row, reviewed=file.path in self.reviewed_files))
         if end < len(files):
             lines.append(format_review_map_text(f"↓ {len(files) - end} files"))
-        result = sidebar + lines[:page_size]
+        result = self._cli_sidebar(lines[1:page_size + 1]) if grouped else lines[:page_size]
         print(result)
         return result
 
@@ -4080,17 +4137,17 @@ class CodeReviewController:
         print(f"review_chars={len(result)}")
         return result
 
-    def _select_push_candidate(self, candidate: UnpushedPushCandidate) -> None:
+    def _select_push_candidate(self, candidate: UnpushedPushCandidate | LocalRange) -> None:
         """Reset the log preview when opening or reloading a committed patch.
         Parameters: self - review controller; candidate - current range and subjects.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} candidate={candidate}")
+        print(f"self={object.__repr__(self)} candidate={candidate.repo_path}")
         self._push_candidate = candidate
         self._subject_page = 0
         self._subject_pages = []
         width = REVIEW_DIFF_COLUMN_CHARS - 32
-        for item in candidate.commits:
+        for item in (() if isinstance(candidate, LocalRange) else candidate.commits):
             text = f"{item.sha} {item.subject}"
             self._subject_pages.extend(text[i:i + width] for i in range(0, len(text), width))
         print(None)
@@ -4123,9 +4180,11 @@ class CodeReviewController:
         if self._batch_position:
             current, total = self._batch_position
             title = f"Queued review {current}/{total}"
+        local = isinstance(candidate, LocalRange)
+        destination = "review only" if local else f"→ {candidate.display_target}"
         lines = [
-            f"{title} · {candidate.project_name}     {branch} → {candidate.display_target}",
-            REVIEW_CONTEXT_ROW_MARKER + f"{candidate.identity} · {candidate.repo_path}",
+            f"{title} · {candidate.project_name}     {branch} {destination}",
+            REVIEW_CONTEXT_ROW_MARKER + (candidate.repo_path if local else f"{candidate.identity} · {candidate.repo_path}"),
         ]
         if self._subject_pages:
             pages = len(self._subject_pages)
@@ -4148,10 +4207,15 @@ class CodeReviewController:
                 lines.extend(self._standalone_sidebar())
             else:
                 lines.extend(self._render_page_with_map())
-                lines.extend(("", EDITOR_BUTTON))
+                if not local:
+                    lines.extend(("", EDITOR_BUTTON))
             if self._review_notice:
                 lines.append(self._review_notice)
-            if ready:
+            if local:
+                if not ready:
+                    lines.extend([self._navigation_hint(), self._review_action_hint()])
+                lines.append("Local commits · review only · Esc close")
+            elif ready:
                 if self._push_closes_task:
                     lines.append(REVIEW_HUNK_ROW_MARKER + "✓ reviewed · P / Enter = push or queue and close task · Esc = cancel")
                 elif self._batch_position:
