@@ -339,29 +339,78 @@ class VibeAutoPush:
         self.thread.start()
         print(None)
 
-    def run(self):
-        """Poll authorized push requests and vibe projects until stopped.
+    def review_roots(self):
+        """Collect primary project roots, skipping hidden and automatic projects outside the stack.
+        Parameters: self - service using the effective Notes catalog.
+        Returns: unique primary checkout paths.
+        """
+        print(f"self={object.__repr__(self)}")
+        from ..agent_monitor.tracker_state import default_state_dir
 
+        stack = set(stack_review_projects())
+        root = Path(os.environ.get("MT_STACK_PROJECTS_DIR") or Path.home() / "projects").resolve()
+        paths = set()
+        excluded = set()
+        for project in read_projects_safe(self.store):
+            if project.path:
+                path = Path(project.path).expanduser().resolve()
+                if project.hidden or project.vibe:
+                    excluded.add(path)
+                else:
+                    paths.add(path)
+        try:
+            activity = json.loads((default_state_dir() / "daily_activity.json").read_text())
+            roots = activity.get("commit_roots") if isinstance(activity, dict) else None
+            if isinstance(roots, list):
+                for raw in roots:
+                    if isinstance(raw, str) and Path(raw).is_absolute() and Path(raw).resolve().parent == root:
+                        paths.add(Path(raw).resolve())
+        except (OSError, ValueError):
+            pass
+        result = sorted(str(path) for path in stack | (paths - excluded) if (path / ".git").is_dir())
+        print(result)
+        return result
+
+    def scan_reviews(self, refresh):
+        """Update review rows without granting permission to push discovered changes.
+        Parameters: self - service; refresh - fetch outstanding destinations on this pass.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} refresh={refresh}")
+        panel = self.coordinator.panel
+        roots = self.review_roots()
+        if panel is not None:
+            panel.discard_missing_reviews(roots)
+            panel.sync_review_batch(roots, discover=True, refresh_remote=refresh)
+        for primary in roots:
+            if self.stop_event.is_set():
+                break
+            # Advance only saved Git requests, including obsolete ones the panel no longer displays.
+            previous = panel.review_push_jobs.get(primary) if panel is not None else None
+            published = advance_review_push_queue(primary)
+            if panel is not None and (published or (previous and previous.review_requests)):
+                panel.sync_review_push(primary, discover=True)
+        print(None)
+
+    def run(self):
+        """Poll authorized pushes and discover missing review rows on the worker.
         Parameters: self - service instance.
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        panel = self.coordinator.panel
+        next_refresh = 0.0
         while not self.stop_event.is_set():
             try:
-                for path in stack_review_projects():
-                    if (path / ".git").exists():
-                        primary = str(path)
-                        if panel is not None:
-                            panel.sync_review_push(primary, publishing=True)
-                        try:
-                            advance_review_push_queue(primary)
-                        finally:
-                            if panel is not None:
-                                panel.sync_review_push(primary)
+                refresh = time.monotonic() >= next_refresh
+                self.scan_reviews(refresh)
+                if refresh:
+                    next_refresh = time.monotonic() + 300
+            except Exception as error:
+                print(f"review reconciliation failed: {type(error).__name__}")
+            try:
                 self.poll()
             except Exception as error:
-                print(f"vibe auto push poll failed: {error}")
+                print(f"vibe auto push poll failed: {type(error).__name__}")
             self.stop_event.wait(POLL_SECONDS)
         print(None)
 

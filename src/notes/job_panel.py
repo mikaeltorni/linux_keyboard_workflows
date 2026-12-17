@@ -22,6 +22,8 @@ Usage:
 from __future__ import annotations
 
 import threading
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
@@ -58,17 +60,17 @@ class JobPanel(BaseComponent):
     ):
         """Initialize the panel presenter.
 
-        Args:
-            overlay: Dedicated taskbar controller (own GTK process), or None
-                to keep queue state without drawing.
-            queue: Shared job queue to render.
-            dismiss_seconds: Auto-hide delay after every job is terminal.
-            logger: Centralized project logger.
+        Parameters: self - presenter; overlay - optional taskbar renderer; queue - shared jobs;
+            dismiss_seconds - delay after termination; logger - project diagnostics.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)} overlay={overlay} queue={queue} "
+              f"dismiss_seconds={dismiss_seconds} logger={logger}")
         super().__init__(logger)
         self.overlay = overlay
         self.queue = queue
         self.review_push_jobs = {}
+        self._dismissed_reviews = {}
         self.dismiss_seconds = max(float(dismiss_seconds), 0.5)
         self._hide_timer: threading.Timer | None = None
         self._timer_lock = threading.Lock()
@@ -76,6 +78,7 @@ class JobPanel(BaseComponent):
             "job_panel.py_JobPanel.__init__",
             has_overlay=overlay is not None,
         )
+        print(None)
 
     def refresh(self) -> None:
         """Publish the queue snapshot to the taskbar and time out finished jobs.
@@ -153,34 +156,88 @@ class JobPanel(BaseComponent):
         print(removed)
         return removed
 
-    def sync_review_push(self, primary: str, *, publishing: bool = False, runner=None) -> bool:
-        """Refresh one persistent review job from Git on a background worker.
-
-        Parameters: self - jobs presenter; primary - owning checkout;
-            publishing - queue advance currently running; runner - optional Git subprocess runner.
-        Returns: whether the repository still has a saved request.
+    def discard_missing_reviews(self, roots):
+        """Remove disappeared discovery rows while preserving explicit requests.
+        Parameters: self - jobs presenter; roots - currently configured primary paths.
+        Returns: None.
         """
-        print(f"self={object.__repr__(self)} primary={primary} publishing={publishing} runner={runner}")
+        print(f"self={object.__repr__(self)} roots={roots}")
+        with self._timer_lock:
+            stale = [path for path, job in self.review_push_jobs.items()
+                     if job.review_head and not job.review_requests and path not in roots]
+            for path in stale:
+                del self.review_push_jobs[path]
+        if stale:
+            self.refresh()
+        print(None)
+
+    def sync_review_push(
+        self, primary: str, *, publishing: bool = False, runner=None, discover=False, dismiss=False,
+    ) -> bool:
+        """Refresh one persistent review job from Git on a background worker.
+        Parameters: self - jobs presenter; primary - owning checkout; publishing - queue advance running;
+            runner - Git runner; discover - include default history; dismiss - hide unchanged failed history.
+        Returns: whether the repository still has a visible job.
+        """
+        print(f"self={object.__repr__(self)} primary={primary} publishing={publishing} "
+              f"runner={runner} discover={discover} dismiss={dismiss}")
+        self.sync_review_batch([primary], runner=runner, discover=discover, refresh_remote=False,
+                               publishing=publishing, dismiss=dismiss)
+        with self._timer_lock:
+            result = primary in self.review_push_jobs
+        print(result)
+        return result
+
+    def sync_review_batch(
+        self, paths, *, runner=None, discover=False, refresh_remote=True, publishing=False, dismiss=False,
+    ):
+        """Read Git in parallel and update the panel once, preserving newer concurrent submissions.
+        Parameters: self - presenter; paths - primary roots; runner - Git runner; discover - scan default tips;
+            refresh_remote - fetch outstanding destinations; publishing - show progress; dismiss - clear failures.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} paths={paths} runner={runner} discover={discover} "
+              f"refresh_remote={refresh_remote} publishing={publishing} dismiss={dismiss}")
         from dataclasses import replace
         from ..agent_monitor.published_status import read_published_snapshot, snapshot_is_fresh
-        from .default_review_queue import review_push_job
+        from .review_reconciliation import reconcile_review_job
 
         snapshot = read_published_snapshot()
         entries = snapshot.get("entries", ()) if snapshot_is_fresh(snapshot) else ()
-        job = review_push_job(primary, entries) if runner is None else review_push_job(primary, entries, runner=runner)
-        if job is not None and publishing and job.status != STATUS_FAILED:
-            job = replace(job, status="running", message="Checking reviewed deliveries…")
+        before = dict(self.review_order())
+        scan = lambda path: reconcile_review_job(
+            path, entries, discover=discover or bool(path in before and before[path].review_head),
+            refresh=refresh_remote, runner=runner or subprocess.run,
+        )
+        if len(paths) > 1:
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                results = list(pool.map(scan, paths))
+        else:
+            results = list(map(scan, paths))
+        changed = False
         with self._timer_lock:
-            previous = self.review_push_jobs.get(primary)
-            if job is None:
-                self.review_push_jobs.pop(primary, None)
-            else:
-                self.review_push_jobs[primary] = job
-        if previous != job:
+            for primary, job in zip(paths, results):
+                previous = self.review_push_jobs.get(primary)
+                if previous != before.get(primary):
+                    continue
+                if job and publishing and job.status != STATUS_FAILED:
+                    job = replace(job, status="running", message="Checking reviewed deliveries…")
+                if job and job.status == STATUS_FAILED and not job.review_requests:
+                    key = (job.review_destination, job.review_head, job.review_published)
+                    if dismiss:
+                        self._dismissed_reviews[primary] = key
+                    if self._dismissed_reviews.get(primary) == key:
+                        job = None
+                elif job or discover:
+                    self._dismissed_reviews.pop(primary, None)
+                if job is None:
+                    self.review_push_jobs.pop(primary, None)
+                else:
+                    self.review_push_jobs[primary] = job
+                changed |= previous != job
+        if changed:
             self.refresh()
-        result = job is not None
-        print(result)
-        return result
+        print(None)
 
     def stop(self) -> None:
         """Cancel timers and shut down the overlay helper if present."""

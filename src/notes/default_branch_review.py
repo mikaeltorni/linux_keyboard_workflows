@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import subprocess
 from dataclasses import dataclass
 from functools import partial
@@ -161,11 +162,11 @@ def refresh_default_tracking(default: DefaultBranch, *, runner) -> DefaultBranch
     try:
         completed = runner(
             [
-                "git", "fetch", "--no-tags", "--",
+                "git", "fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--",
                 default.remote, f"+{default.ref}:{default.tracking_ref}",
             ],
             cwd=default.path, capture_output=True, check=False,
-            text=True, timeout=_PUSH_TIMEOUT_SECONDS,
+            text=True, timeout=12, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
         )
         if completed.returncode == 0:
             result = read_default_branch(default.path, runner=runner)
@@ -463,6 +464,41 @@ def approved_session_delivery(path: Path, head: str, *, runner=subprocess.run) -
     return result
 
 
+def reviewable_tips(default, deliveries, *, runner):
+    """Exclude verified upstream release imports from the ordered review set.
+    Parameters: default - destination; deliveries - parent and tip pairs; runner - Git runner.
+    Returns: ordered integration tips needing local approval.
+    """
+    print(f"default={default} deliveries={deliveries} runner={runner}")
+    imports = _release_bases(default, deliveries, runner=runner)
+    result = tuple(tip for _, tip in deliveries if imports.get(tip) != tip)
+    print(result)
+    return result
+
+
+def review_targets(default, requests, runner):
+    """Select missing reviews and the last approved delivery without a push request.
+    Parameters: default - pinned branch; requests - saved request heads; runner - Git runner.
+    Returns: ordered integration tips needing review or explicit publication.
+    """
+    print(f"default={default} requests={requests} runner={runner}")
+    deliveries = default_deliveries(default, runner=runner)
+    local = reviewable_tips(default, deliveries, runner=runner)
+    approved = approved_default_reviews(default, runner=runner)
+    targets = [tip for tip in local if tip not in approved]
+    if local and local[-1] in approved and local[-1] not in requests:
+        # A saved worktree request may already authorize this integration.
+        parent = next(base for base, tip in deliveries if tip == local[-1])
+        covered = any(is_ancestor(default.path, oid, local[-1], runner=runner)
+                      and not is_ancestor(default.path, oid, parent, runner=runner)
+                      for oid in requests)
+        if not covered:
+            targets.append(local[-1])
+    result = tuple(targets)
+    print(result)
+    return result
+
+
 def missing_default_reviews(default: DefaultBranch, through: str, *, runner) -> tuple[str, ...] | None:
     """Find unreviewed local updates in the prefix ending at the requested delivery.
 
@@ -474,9 +510,9 @@ def missing_default_reviews(default: DefaultBranch, through: str, *, runner) -> 
     approved = approved_default_reviews(default, runner=runner)
     missing = []
     deliveries = default_deliveries(default, runner=runner)
-    imports = _release_bases(default, deliveries, runner=runner)
+    local = set(reviewable_tips(default, deliveries, runner=runner))
     for _, commit in deliveries:
-        if commit not in approved and imports.get(commit) != commit:
+        if commit not in approved and commit in local:
             missing.append(commit)
         if commit == through:
             result = tuple(missing)
