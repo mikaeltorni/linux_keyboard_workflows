@@ -598,3 +598,80 @@ def test_mixed_cli_includes_published_files_without_push(cli_review, tmp_path):
     review.handle_key(ecodes.KEY_ENTER)
     assert [item.branch_name for item in submitted] == ["beta"]
     print(None)
+
+
+def _group_cells(overlay, name):
+    """Read one checkout's rendered header and file rows in the right column.
+    Parameters: overlay - recorded review frames; name - checkout label.
+    Returns: header and file cells without formatting markers.
+    """
+    print(f"overlay={overlay} name={name}")
+    from src.overlay.notes_display import format_notes_overlay_text, notes_overlay_markup
+
+    plain, _ = notes_overlay_markup(format_notes_overlay_text(overlay.last_text(), 220))
+    cells = [row.rpartition(" │ ")[2].strip() for row in plain.splitlines() if " │ " in row]
+    start = next(i for i, cell in enumerate(cells) if cell.endswith(name))
+    end = next(i for i in range(start, len(cells)) if cells[i].startswith("────"))
+    result = cells[start:end]
+    print(result)
+    return result
+
+
+def test_right_marks_only_selected_committed_worktree(cli_review):
+    """Keep checks on the reviewed checkout when the next one has the same file.
+    Parameters: cli_review - real Git review with color.txt in two worktrees.
+    Returns: None.
+    """
+    print(f"cli_review={cli_review}")
+    from evdev import ecodes
+
+    review, overlay, submitted = cli_review
+    review.handle_key(ecodes.KEY_RIGHT)
+    for key in (None, ecodes.KEY_DOWN, ecodes.KEY_UP):
+        if key:
+            review.handle_key(key, ctrl_down=True)
+        alpha = _group_cells(overlay, "alpha")
+        beta = _group_cells(overlay, "beta")
+        assert len(alpha) == len(beta) == 2
+        assert all("✓" in cell for cell in alpha)
+        assert all("✓" not in cell for cell in beta)
+        assert "color.txt" in alpha[1] and "color.txt" in beta[1]
+    assert not submitted
+    print(None)
+
+
+def test_scoped_right_traversal_and_revision_guard(tmp_path):
+    """Check files in order, keep per-checkout marks and drop stale checks on reload.
+    Parameters: tmp_path - isolated completion worktrees.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    from dataclasses import replace
+    from evdev import ecodes
+    from tests.test_code_review_controller import _controller, _workspace
+
+    review, overlay, _, repo, _, completed = _controller(tmp_path)
+    left, right = tmp_path / "left", tmp_path / "right"
+    session = replace(review.session_provider()[0], tmux_name="acc-files",
+                      review_worktrees=(str(left), str(right)))
+    review.session_provider = lambda: [session]
+    repo.completion_workspaces = {path: _workspace(path) for path in (left, right)}
+    review.open_for_title("acc-files", tmux_name="acc-files")
+    review.handle_key(ecodes.KEY_RIGHT)
+    title, first, second = _group_cells(overlay, "left")
+    assert "✓" not in title and "✓" in first and "src/a.py" in first
+    assert "▶" in second and "src/b.py" in second and "✓" not in second
+    review.handle_key(ecodes.KEY_DOWN, ctrl_down=True)
+    assert ["✓" in cell for cell in _group_cells(overlay, "left")] == [False, True, False]
+    review.handle_key(ecodes.KEY_UP, ctrl_down=True)
+    assert "▶" in _group_cells(overlay, "left")[2]
+    review.handle_key(ecodes.KEY_RIGHT)
+    assert all("✓" in cell for cell in _group_cells(overlay, "left"))
+    review.handle_key(ecodes.KEY_DOWN, ctrl_down=True)
+    assert all("✓" in cell for cell in _group_cells(overlay, "left"))
+    assert not any("✓" in cell for cell in _group_cells(overlay, "right"))
+    repo.completion_workspaces[left] = replace(_workspace(left), snapshot="changed")
+    review.handle_key(ecodes.KEY_UP, ctrl_down=True)
+    assert not any("✓" in cell for cell in _group_cells(overlay, "left"))
+    assert not review.confirm_accept and not completed
+    print(None)

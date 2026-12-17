@@ -22,14 +22,15 @@ def _fit(label: str, width: int) -> str:
 
 
 def worktree_rows(paths: tuple[Path, ...], selected: int, width: int, height: int,
-                  inventories, active_rows: list[str]) -> list[str]:
+                  inventories, active_rows: list[str], checked: dict[Path, set[str]]) -> list[str]:
     """Keep the active checklist visible with neighboring groups in session order.
     Parameters: paths - checkout roots; selected - active index; width - column cells;
-        height - total row budget; inventories - paths by checkout; active_rows - current file coverage.
+        height - total row budget; inventories - paths by checkout; active_rows - current file coverage;
+        checked - explicitly reviewed file paths by checkout.
     Returns: grouped, marked review map cells.
     """
     print(f"paths={paths} selected={selected} width={width} height={height} "
-          f"inventories={inventories} active_rows={active_rows}")
+          f"inventories={inventories} active_rows={active_rows} checked={checked}")
     labels = [path.name for path in paths]
     depth = 1
     while len(set(labels)) < len(paths) and depth < max(len(path.parts) for path in paths):
@@ -45,11 +46,14 @@ def worktree_rows(paths: tuple[Path, ...], selected: int, width: int, height: in
             continue
         path = paths[index]
         pointer = "▶ " if index == selected else "  "
-        title = format_review_map_text(pointer + _fit(labels[index], width - 2))
+        files = inventories.get(path)
+        reviewed = checked.get(path, set())
+        complete = bool(files) and reviewed.issuperset(files)
+        prefix = pointer + ("✓ " if complete else "")
+        title = format_review_map_text(prefix + _fit(labels[index], width - len(prefix)), reviewed=complete)
         if index == selected and active_rows:
             rows = active_rows
         else:
-            files = inventories.get(path)
             if not files:
                 status = "Loading…" if path not in inventories else (
                     "Unavailable" if files is None else "No pending changes"
@@ -57,8 +61,12 @@ def worktree_rows(paths: tuple[Path, ...], selected: int, width: int, height: in
                 rows = [format_review_map_text("    " + status)]
             else:
                 limit = max(1, remaining - 2)
-                rows = [format_review_map_text("    " + _fit(name, width - 4))
-                        for name in files[:limit]]
+                rows = []
+                for name in files[:limit]:
+                    mark = "    ✓ " if name in reviewed else "    "
+                    rows.append(format_review_map_text(
+                        mark + _fit(name, width - len(mark)), reviewed=name in reviewed,
+                    ))
                 if len(files) > limit:
                     rows[-1] = format_review_map_text(f"    … {len(files) - limit + 1} more files")
         groups[index] = [title, *rows, rule]

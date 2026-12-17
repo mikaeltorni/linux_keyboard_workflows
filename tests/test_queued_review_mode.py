@@ -453,6 +453,11 @@ def test_close_reuses_only_verified_reviews_across_worktrees(deliveries):
     close.open_for_title("Task", tmux_name="acc-task")
     assert close.pending_completion is None
     assert close.workspace.root == later
+    from tests.test_acc_terminal_review import _group_cells
+    earlier_cells = _group_cells(overlay, earlier.name)
+    assert len(earlier_cells) == 2 and "earlier.txt" in earlier_cells[1]
+    assert all("✓" in cell for cell in earlier_cells)
+    assert not any("✓" in cell for cell in _group_cells(overlay, later.name))
     assert [item.path for item in close.workspace.files] == ["later.txt"]
     close.handle_key(ecodes.KEY_ESC)
     assert _git(remote, "rev-parse", "master") == base
