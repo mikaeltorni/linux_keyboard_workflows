@@ -157,8 +157,8 @@ login-started processes recover Mutter's current user-owned Xauthority file
 from `XDG_RUNTIME_DIR`. The runner exports the same recovered cookie before the
 main process starts, keeping `xrandr`-derived notes sizing available after a
 reboot. The overlay is always centred on the configured primary monitor rather
-than monitor enumeration order — except the code-review overlay, which can
-open on a detected vertical monitor when `PHRASE_AUTOMATION_REVIEW_MONITOR=vertical`
+than monitor enumeration order — except the code-review overlay, which
+prefers the tallest portrait display by default
 (see [Worktree Code Review](#worktree-code-review--right)). When no display or
 PyGObject interpreter is present the pipeline transparently uses a no-op
 overlay, so nothing breaks headlessly.
@@ -435,17 +435,19 @@ Git scanning, editor launches, OpenRouter,
 staging, and committing all run on background workers; none can block the single
 grabbed-input event loop.
 
-The review overlay stays on the configured primary monitor by default. Set
-`PHRASE_AUTOMATION_REVIEW_MONITOR=vertical` to open it on a detected **vertical
-(portrait) monitor** instead, so a tall diff shows more lines at once (the
-primary monitor remains the fallback when no vertical monitor is connected, and
-the diff row budget follows the selected monitor's height); `primary` (the
-default) always keeps the review on the primary monitor. During installation,
-answer the installer prompt or run `PHRASE_AUTOMATION_REVIEW_MONITOR=vertical bash install.sh`;
-afterwards, add or edit the variable in `~/.config/phrase-automation/env` (loaded
-through the `phrase-automation-tmux` user service's `EnvironmentFile` line) and
-apply it with `systemctl --user daemon-reload && systemctl --user restart
-phrase-automation-tmux.service`.
+F4 and other code reviews open on the tallest active portrait display by
+default. The number of diff rows follows its height. With no portrait
+display, review opens on the primary monitor.
+
+To always use the primary monitor, choose `primary` at the installer prompt
+or run `PHRASE_AUTOMATION_REVIEW_MONITOR=primary bash install.sh`. Choose
+`vertical` to restore automatic portrait selection.
+
+After installation, set `PHRASE_AUTOMATION_REVIEW_MONITOR=primary` or
+`PHRASE_AUTOMATION_REVIEW_MONITOR=vertical` in
+`~/.config/phrase-automation/env`. Reopen review to pick up the file change.
+An explicit process environment value takes precedence. If the running app
+inherited the old setting, update it there too and relaunch the app.
 
 For a tracked ACC session, **F3** reviews committed changes in the linked
 checkouts recorded as edited by that exact session. When the terminal shows
