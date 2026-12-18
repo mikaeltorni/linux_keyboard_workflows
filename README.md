@@ -499,8 +499,8 @@ The editor snapshot skips new files under the checkout’s root `tmp/` directory
 so build artifacts do not delay review. Files already in HEAD remain covered.
 Keep new source files outside that scratch directory.
 
-Both review modes reserve 10% of the monitor width on each side and 10%
-of its height above and below, rounding margins up to whole pixels. The
+Both review modes reserve 2% of the full monitor width on each side and 2%
+of its height above and below, rounded to the nearest pixel. The
 window stays fixed and the font stays at its default size. Extra diff rows
 continue on the next page. Use **PgDn** and **PgUp** to move between pages.
 
