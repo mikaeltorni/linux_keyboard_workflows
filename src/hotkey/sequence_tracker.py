@@ -262,6 +262,16 @@ class HotkeySequenceTracker(BaseComponent):
         print(handled)
         return handled
 
+    def request_review_decline(self) -> None:
+        """Forward a GTK decline request to the active review.
+        Parameters: self - sequence tracker.
+        Returns: None.
+        """
+        print(f"{self=}")
+        if self._router._review is not None:
+            self._router._review.request_decline()
+        print(None)
+
     def open_review_editor(self) -> None:
         """Forward a GTK button click to the current review.
         Parameters: self - sequence tracker.

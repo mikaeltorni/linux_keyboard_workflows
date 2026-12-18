@@ -156,6 +156,14 @@ def test_repository_button_click(monkeypatch, tmp_path):
         event = SimpleNamespace(button=1, x_root=x + rect.x + 1, y_root=y + rect.y + 1)
         assert window._on_history_code_click(window._window, event)
         assert listener.recv(128) == b"review-editor"
+        from src.overlay.review_button import DECLINE_BUTTON
+        window.set_text("Review\n" + EDITOR_BUTTON + "\n" + DECLINE_BUTTON)
+        window._drain_gtk_events()
+        rect, _ = window._history_code_rectangles()[-1]
+        _, x, y = window._window.get_window().get_origin()
+        event = SimpleNamespace(button=1, x_root=x + rect.x + 1, y_root=y + rect.y + 1)
+        assert window._on_history_code_click(window._window, event)
+        assert listener.recv(128) == b"review-decline"
         window.set_text("Other view")
         assert not window._history_code_rectangles()
         window.hide()

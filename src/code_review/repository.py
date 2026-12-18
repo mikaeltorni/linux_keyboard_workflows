@@ -116,6 +116,9 @@ class GitReviewRepository:
             branch_ref = "HEAD"
             head = self._git(root, "rev-parse", "HEAD").strip()
             upstream = base_ref or self._git(root, "rev-parse", "@{upstream}").strip()
+        if base_ref:
+            # Resolve a moving upstream before displaying a reversible patch.
+            upstream = self._git(root, "rev-parse", "--verify", f"{base_ref}^{{commit}}").strip()
         if not upstream or not head:
             raise GitReviewError("selected checkout has no readable upstream range")
         patch = self._git(
@@ -137,7 +140,7 @@ class GitReviewRepository:
             snapshot=f"{upstream}:{head}",
             review_base=upstream,
         )
-        print(result)
+        print(f"root={root} snapshot={result.snapshot} files={len(files)}")
         return result
 
     def load_completion_workspace(

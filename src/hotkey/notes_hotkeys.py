@@ -685,6 +685,7 @@ HOTKEYS: tuple[Hotkey, ...] = (
     Hotkey('GIT', 'Ctrl+Shift+↑ / Ctrl+Shift+↓ (review)', 'jump to file start / end'),
     Hotkey('GIT', 'Ctrl+Shift+E (review)', 'open repository and file in Grok Build or Cursor'),
     Hotkey("GIT", f"{key_label(notes_keymap.REVIEW_AGENT_KEYCODE)} (review)", "focus the agent terminal", bindings=(("REVIEW_AGENT_KEYCODE", notes_keymap.REVIEW_AGENT_KEYCODE),)),
+    Hotkey("GIT", f"{key_label(notes_keymap.REVIEW_DECLINE_KEYCODE)} (review)", "decline file · Enter commits revert · Esc cancels", bindings=(("REVIEW_DECLINE_KEYCODE", notes_keymap.REVIEW_DECLINE_KEYCODE),)),
     Hotkey('GIT', 'Super+J', 'return to review from the editor or agent'),
     Hotkey('GIT', f'  {key_label(notes_keymap.REVIEW_PUSH_KEYCODE)} (side menu)', "push this checkout's commits without moving the task to Done", bindings=(('REVIEW_PUSH_KEYCODE', notes_keymap.REVIEW_PUSH_KEYCODE),)),
     Hotkey('GIT', '  Enter (no Git history)', 'confirm Done without Git review; Esc cancels'),

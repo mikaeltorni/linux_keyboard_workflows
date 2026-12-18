@@ -758,3 +758,35 @@ def test_agent_jump_keeps_acc_frame_identity(cli_review, monkeypatch):
     assert review.return_to_review() and "orange" in overlay.last_text()
     assert not submitted
     print(None)
+
+
+def test_decline_current_worktree_only(cli_review, tmp_path):
+    """Cancel, then decline one added file without submitting either checkout.
+    Parameters: cli_review - real F3 session; tmp_path - checkout parent.
+    Returns: None.
+    """
+    print(f"{cli_review=} {tmp_path=}")
+    from evdev import ecodes
+
+    review, overlay, submitted = cli_review
+    review.handle_key(ecodes.KEY_DOWN, ctrl_down=True)
+    root = tmp_path / "beta"
+    head = _git(root, "rev-parse", "HEAD")
+    assert "Decline file" in overlay.last_text()
+    review.handle_key(ecodes.KEY_D)
+    assert "color.txt" in overlay.last_text() and "Enter" in overlay.last_text()
+    review.handle_key(ecodes.KEY_ESC)
+    assert review.active and _git(root, "rev-parse", "HEAD") == head
+    review.request_decline()
+    jobs = []
+    review.submit = jobs.append
+    review.handle_key(ecodes.KEY_ENTER)
+    assert jobs and _git(root, "rev-parse", "HEAD") == head
+    while jobs:
+        jobs.pop(0)()
+    assert _git(root, "rev-parse", "HEAD^") == head
+    assert not (root / "color.txt").exists()
+    assert _git(root, "status", "--porcelain") == ""
+    assert (tmp_path / "alpha/color.txt").read_text() == "violet\n"
+    assert not submitted and review.active and not review.workspace.files
+    print(None)
