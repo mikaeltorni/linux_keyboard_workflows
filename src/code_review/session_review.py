@@ -62,11 +62,49 @@ class SessionReview:
         patch.position = position
         patch.ready = ready
         patch.notified = notified
-        reviewed = position.reviewed_files if position else ()
-        pending = [file for file in workspace.files if file.path not in reviewed]
-        patch.remaining = Totals(
-            candidate.count if pending else 0,
-            sum(file.additions for file in pending),
-            sum(file.deletions for file in pending),
-        )
+        if position:
+            patch.remaining = remaining_work(patch, position)
+        elif not workspace.files:
+            patch.remaining = Totals()
         print(None)
+
+    def resume(self, positions: tuple[ReviewPosition, ...]) -> None:
+        """Restore matching pinned ranges and select the most recent checkout.
+
+        Parameters: self - newly scanned plan; positions - newest committed reviews first.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} positions={len(positions)}")
+        selected = False
+        for position in positions:
+            for index, patch in enumerate(self.patches):
+                candidate = patch.candidate
+                if (candidate.repo_path != position.worktree_path
+                        or candidate.branch_name != position.branch):
+                    continue
+                if not selected:
+                    self.index = index
+                    selected = True
+                if (candidate.review_head and candidate.review_base
+                        and candidate.review_base == position.review_base
+                        and position.snapshot == f"{candidate.review_base}:{candidate.review_head}"):
+                    patch.position = position
+                    patch.remaining = remaining_work(patch, position)
+                break
+        print(None)
+
+
+def remaining_work(patch: SessionPatch, position: ReviewPosition) -> Totals:
+    """Count work still pending for a matching committed range.
+
+    Parameters: patch - pinned range and inventory; position - saved checklist.
+    Returns: outstanding commits and line totals.
+    """
+    print(f"patch={patch.candidate.repo_path} position={position}")
+    complete = patch.paths is not None and set(patch.paths) <= set(position.reviewed_files)
+    result = Totals(
+        0 if complete else patch.candidate.count,
+        position.remaining_additions, position.remaining_deletions,
+    )
+    print(result)
+    return result

@@ -56,6 +56,7 @@ from .models import (
 from .repository import CompletionReviewUnavailableError, GitReviewRepository, WorktreeChangedError
 from .sessions import match_note_ids_for_agent_title, match_sessions_for_title
 from .state import ReviewStateStore
+from .resume import initial_target, matching_position, saved_positions
 
 # Darkened green for the F4 vibe "send to done" confirm (readable white text;
 # matches the done-toast family without a bright neon fill).
@@ -258,7 +259,7 @@ class CodeReviewController:
     _close_push_reviewed = False
     _session_plan: SessionReview | None = None
     _scope_files: dict[Path, tuple[str, ...] | None] | None = None
-    _scope_progress: dict[Path, tuple[str, str, ReviewPosition]] | None = None
+    _scope_progress: dict[Path, ReviewPosition] | None = None
     _scope_verified: set[Path] | None = None
 
     def __init__(
@@ -1439,7 +1440,9 @@ class CodeReviewController:
         with self._lock:
             self._cancel_vibe_result_timer()
             self._generation += 1
-            position = None if self._push_review or self.preparing_open or self._edits else self._position()
+            position = None
+            if not (self.preparing_open or self.loading or self.accepting):
+                position = self._stage_current_review()
             self._edits = self._baseline = None
             self.preparing_open = False
             self._open_request = None
@@ -1472,7 +1475,8 @@ class CodeReviewController:
             self._present(visible=False, after=on_close)
         if position is not None:
             self._submit(
-                lambda: self._save_position_worker(position),
+                self.state_store.flush if isinstance(self.state_store, ReviewStateStore)
+                else lambda: self._save_position_worker(position),
                 name="phrase-automation-review-state-save",
             )
         self._log("close")
@@ -1853,7 +1857,8 @@ class CodeReviewController:
             Returns: None.
             """
             print("parameters=none")
-            for path in map(Path, paths[1:]):
+            positions = saved_positions(self.state_store, "task")
+            for path in map(Path, paths):
                 with self._lock:
                     if inventory is not self._scope_files or not self.active:
                         break
@@ -1866,19 +1871,23 @@ class CodeReviewController:
                 with self._lock:
                     if inventory is self._scope_files and self.active and path not in inventory:
                         self._index_scope(path, workspace)
+                        if workspace and workspace.files:
+                            saved = matching_position(positions, workspace)
+                            if saved and saved.mode and self._scope_progress is not None:
+                                self._scope_progress[path] = saved
                         self._present()
             print(None)
 
         self._submit(scan, name="review-scope-files")
         print(None)
 
-    def _queue_initial_load(self) -> None:
+    def _queue_initial_load(self, *, resume: bool = True) -> None:
         """Load the selected worktree and restore safe navigation state on a worker.
 
-        Parameters: self - review controller with the selected sessions.
+        Parameters: self - review controller with the selected sessions; resume - select last active checkout.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)}")
+        print(f"self={object.__repr__(self)} resume={resume}")
         self._completion_without_review = False
         self._generation += 1
         generation = self._generation
@@ -1893,33 +1902,10 @@ class CodeReviewController:
             Returns: None.
             """
             print("parameters=none")
-            # Legacy positions do not bind review acknowledgments to a diff.
-            restore = None if required_close else self.state_store.load()
-            session_index = 0
-            if restore is not None:
-                restored_index = next(
-                    (
-                        i
-                        for i, item in enumerate(sessions)
-                        if item.token == restore.session_token
-                    ),
-                    None,
-                )
-                if restored_index is not None:
-                    session_index = restored_index
-            requested = Path(sessions[session_index].project_path).resolve()
-            if (
-                restore is not None
-                and restore.session_token == sessions[session_index].token
-                and restore.worktree_path
-            ):
-                restored_path = Path(restore.worktree_path).resolve()
-                task_paths = {
-                    Path(session.project_path).resolve()
-                    for session in sessions
-                }
-                if not completion_review or restored_path in task_paths:
-                    requested = restored_path
+            positions = saved_positions(self.state_store, "task" if completion_review else "working")
+            if required_close:
+                positions = tuple(item for item in positions if item.mode)
+            session_index, requested = initial_target(sessions, positions if resume else (), completion_review)
             try:
                 workspace = self._load_selected_review(requested, completion_review, required_close)
             except Exception as error:
@@ -1930,7 +1916,7 @@ class CodeReviewController:
                 generation,
                 requested,
                 workspace,
-                restore=restore,
+                restore=matching_position(positions, workspace),
                 session_index=session_index,
             )
             print(None)
@@ -1948,7 +1934,6 @@ class CodeReviewController:
         self._completion_without_review = False
         self._generation += 1
         generation = self._generation
-        requested = Path(path).resolve()
         completion_review = self._completion_review
 
         def work() -> None:
@@ -1958,6 +1943,8 @@ class CodeReviewController:
             Returns: None.
             """
             print("parameters=none")
+            positions = saved_positions(self.state_store, "task" if completion_review else "working")
+            requested = Path(path).resolve()
             try:
                 workspace = (
                     self.repository.load_completion_workspace(requested)
@@ -1968,7 +1955,9 @@ class CodeReviewController:
                 self._apply_load_error(generation, error)
                 print(None)
                 return
-            self._apply_workspace(generation, requested, workspace)
+            self._apply_workspace(
+                generation, requested, workspace, restore=matching_position(positions, workspace),
+            )
             print(None)
 
         self._submit(work, name="phrase-automation-review-load")
@@ -2005,7 +1994,10 @@ class CodeReviewController:
                 self._apply_load_error(generation, error)
                 print(None)
                 return
-            self._apply_workspace(generation, requested, workspace)
+            positions = saved_positions(self.state_store, "push")
+            self._apply_workspace(
+                generation, requested, workspace, restore=matching_position(positions, workspace),
+            )
             print(None)
 
         self._submit(work, name="phrase-automation-push-review-load")
@@ -2042,6 +2034,11 @@ class CodeReviewController:
                 return
             self._baseline = baseline
             self._edits = None
+            if session_index is not None:
+                self.session_index = session_index
+                session = self.sessions[session_index]
+                if session.review_worktrees and str(requested) in session.review_worktrees:
+                    self.sessions[session_index] = replace(session, project_path=str(requested))
             if self._completion_review:
                 if self._scope_files is not None:
                     self._index_scope(requested, workspace)
@@ -2050,8 +2047,6 @@ class CodeReviewController:
                     worktrees=self._task_review_worktrees(workspace),
                 )
             self.workspace = workspace
-            if session_index is not None:
-                self.session_index = session_index
             self.loading = False
             self.message = ""
             self.worktree_index = next(
@@ -2081,21 +2076,25 @@ class CodeReviewController:
             if self._push_review and self._session_plan:
                 patch = self._session_plan.patches[self._session_plan.index]
                 if patch.candidate == self._push_candidate:
-                    restore = patch.position
-                    self.confirm_accept = patch.ready
+                    if patch.position:
+                        restore = matching_position((patch.position,), workspace)
+                    self.confirm_accept = patch.ready and restore is not None
                     self._push_review_notified = patch.notified
                     # A save while viewing another checkout still needs the editor check.
                     self._baseline = patch.baseline or baseline
             if self._completion_review and self._multiple_cli_worktrees() and self._scope_progress is not None:
                 saved = self._scope_progress.pop(requested, None)
-                if saved and workspace.snapshot and saved[:2] == (workspace.snapshot, workspace.review_base):
-                    restore = saved[2]
+                if saved:
+                    restore = matching_position((saved,), workspace)
+                    if restore is None and self._accepted_worktrees is not None:
+                        self._accepted_worktrees.discard(str(requested))
+            if restore and restore.worktree_path == str(workspace.root):
+                if restore.mode and restore.page_size != self._visible_diff_rows():
+                    restore = replace(restore, visited_pages=())
+                if restore.mode:
                     self.confirm_accept = bool(workspace.files) and all(
                         file.path in restore.reviewed_files for file in workspace.files
                     )
-                elif saved and self._accepted_worktrees is not None:
-                    self._accepted_worktrees.discard(str(requested))
-            if restore and restore.worktree_path == str(requested):
                 self.reviewed_files = set(restore.reviewed_files)
                 restored_pages = {path: set(pages) for path, pages in restore.visited_pages}
                 self.visited_pages = {
@@ -2227,7 +2226,9 @@ class CodeReviewController:
         if len(self.sessions) < 2:
             print(None)
             return
+        self._stage_current_review()
         self.session_index = (self.session_index + offset) % len(self.sessions)
+        self.confirm_accept = False
         self.reviewed_files.clear()
         self.visited_pages.clear()
         self._review_notice = ""
@@ -2265,17 +2266,28 @@ class CodeReviewController:
         print(result)
         return result
 
-    def _remember_scoped_review(self) -> None:
-        """Bind the current task checklist to its checkout and Git snapshot.
-        Parameters: self - review controller before leaving a scoped diff.
-        Returns: None.
+    def _stage_current_review(self) -> ReviewPosition | None:
+        """Hand off progress for the next load worker without input-thread I/O.
+
+        Parameters: self - controller before changing checkout.
+        Returns: captured position or None if no review can be saved.
         """
         print(f"self={object.__repr__(self)}")
-        workspace = self.workspace
-        if workspace and not workspace.viewing_published and self._scope_progress is not None:
-            position = self._position()
-            if position:
-                self._scope_progress[workspace.root] = (workspace.snapshot, workspace.review_base, position)
+        position = None if self._edits else self._position()
+        if position and isinstance(self.state_store, ReviewStateStore):
+            self.state_store.stage(position)
+        print(position)
+        return position
+
+    def _remember_scoped_review(self, position: ReviewPosition | None) -> None:
+        """Keep the current task checklist visible in the worktree sidebar.
+
+        Parameters: self - review controller; position - outgoing checkout selection.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} position={position}")
+        if position and self._scope_progress is not None:
+            self._scope_progress[Path(position.worktree_path)] = position
         print(None)
 
     def _switch_worktree(self, offset: int) -> None:
@@ -2286,23 +2298,25 @@ class CodeReviewController:
         print(f"self={object.__repr__(self)} offset={offset}")
         if self._push_review:
             if self._multiple_cli_worktrees():
+                position = self._stage_current_review()
                 plan = self._session_plan
                 if self.workspace is not None:
                     plan.patches[plan.index].baseline = self._baseline
-                    plan.remember(self._push_candidate, self.workspace, self._position(),
+                    plan.remember(self._push_candidate, self.workspace, position,
                                   self.confirm_accept, self._push_review_notified)
                 self._load_push_candidate(*plan.select(offset), reopen=False)
             print(None)
             return
         scoped = self._multiple_cli_worktrees()
         if scoped:
-            self._remember_scoped_review()
+            self._remember_scoped_review(self._stage_current_review())
             session = self.sessions[self.session_index]
             paths = session.review_worktrees
             self.worktree_index = (paths.index(session.project_path) + offset) % len(paths)
             target = paths[self.worktree_index]
             self.sessions[self.session_index] = replace(session, project_path=target)
         elif self.workspace and len(self.workspace.worktrees) > 1:
+            self._stage_current_review()
             worktrees = self.workspace.worktrees
             self.worktree_index = (self.worktree_index + offset) % len(worktrees)
             target = worktrees[self.worktree_index].path
@@ -2318,7 +2332,7 @@ class CodeReviewController:
         self.message = "Loading linked worktree diff…"
         self._present()
         if self._required_close and scoped:
-            self._queue_initial_load()
+            self._queue_initial_load(resume=False)
         else:
             self._queue_load(target)
         print(None)
@@ -2396,6 +2410,7 @@ class CodeReviewController:
         root = self._worktree_path()
         baseline = self._baseline
         full_base = self.workspace.review_base if self.workspace else ""
+        accepted = self._position()
         reviewed_snapshot = self.workspace.snapshot if self.workspace is not None else ""
         reviewed_files = self.workspace.files if self.workspace is not None else ()
         completion_review = self._completion_review
@@ -2465,6 +2480,15 @@ class CodeReviewController:
                 self._apply_accept_error(error)
                 print(None)
                 return
+            if accepted is not None and isinstance(self.state_store, ReviewStateStore):
+                try:
+                    if session.review_worktrees and completion_review and not dirty.files:
+                        # Enter may advance to another checkout before the user closes the task.
+                        self.state_store.save(accepted)
+                    else:
+                        self.state_store.discard(accepted)
+                except OSError as error:
+                    self._log("state_clear_failed", error=str(error), level="warn")
             if (session.note_id or required_close) and self._confirm_completion:
                 # Scoped entry (F4 / notes-menu Right): completing the feature
                 # also closes its tmux session, so ask before moving it to Done.
@@ -2978,7 +3002,7 @@ class CodeReviewController:
         if not next_path:
             print(False)
             return False
-        self._remember_scoped_review()
+        self._remember_scoped_review(self._position())
         self.confirm_accept = False
         self.sessions[self.session_index] = replace(session, project_path=next_path)
         self.reviewed_files.clear()
@@ -2987,7 +3011,7 @@ class CodeReviewController:
         self.workspace = None
         self.message = f"Loading next edited worktree: {next_path}"
         self._present()
-        self._queue_initial_load()
+        self._queue_initial_load(resume=False)
         print(True)
         return True
 
@@ -3039,10 +3063,6 @@ class CodeReviewController:
                 subject,
                 result_label,
             )
-            try:
-                self.state_store.clear()
-            except OSError as error:
-                self._log("state_clear_failed", error=str(error), level="warn")
             self.message = (
                 f"✓ {result_label} {commit[:12]}\n{subject}\n"
                 f"{self._close_confirmation_text(session)}"
@@ -3385,10 +3405,6 @@ class CodeReviewController:
             self.reviewed_files.clear()
             self.visited_pages.clear()
             self._review_notice = ""
-            try:
-                self.state_store.clear()
-            except OSError as error:
-                self._log("state_clear_failed", error=str(error), level="warn")
             self.message = (
                 f"✓ {result_label} {commit[:12]}\n{subject}\n{note_result} "
                 "Esc closes; Alt+↑/↓ reviews another session."
@@ -3677,7 +3693,7 @@ class CodeReviewController:
         line = self._selected_line()
         target = self._worktree_path() / self._file().path
         target_line = line.new_line or line.old_line or 1
-        position = None if self._push_review else self._position()
+        position = self._stage_current_review()
         generation = self._generation
         self._suspended_generation = generation
         self.active = False
@@ -3691,7 +3707,10 @@ class CodeReviewController:
             print(f"parameters=none")
             try:
                 if position is not None:
-                    self.state_store.save(position)
+                    if isinstance(self.state_store, ReviewStateStore):
+                        self.state_store.flush()
+                    else:
+                        self.state_store.save(position)
                 self.cursor_launcher(target, target_line)
             except Exception as error:
                 with self._lock:
@@ -3800,12 +3819,23 @@ class CodeReviewController:
         Returns: the selection or None if unavailable.
         """
         print(f"self={object.__repr__(self)}")
-        if not self.sessions or self.workspace is None or not self.workspace.files:
+        if not self.sessions or not self.workspace or not self.workspace.files or self.workspace.viewing_published:
             print(None)
             return None
+        pending = [
+            file for file in self.workspace.files if file.path not in self.reviewed_files
+        ] if self._push_review else []
         result = ReviewPosition(
             session_token=self.sessions[self.session_index].token,
-            worktree_path=str(self._worktree_path()),
+            worktree_path=str(self.workspace.root),
+            session_path=self.sessions[self.session_index].project_path,
+            mode="push" if self._push_review else "task" if self._completion_review else "working",
+            branch=self.workspace.branch,
+            snapshot=self.workspace.snapshot,
+            review_base=self.workspace.review_base,
+            page_size=self._visible_diff_rows(),
+            remaining_additions=sum(file.additions for file in pending),
+            remaining_deletions=sum(file.deletions for file in pending),
             file_path=self._file().path,
             line_index=self.line_index,
             reviewed_files=tuple(sorted(self.reviewed_files)),
@@ -3923,7 +3953,7 @@ class CodeReviewController:
                 paths = tuple(map(Path, session.review_worktrees))
                 selected = session.review_worktrees.index(session.project_path)
                 inventory = self._scope_files or {}
-                checked = {path: set(saved[2].reviewed_files)
+                checked = {path: set(saved.reviewed_files)
                            for path, saved in (self._scope_progress or {}).items()}
                 for path in self._scope_verified or ():
                     checked[path] = set(inventory[path])

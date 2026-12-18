@@ -84,3 +84,11 @@ class ReviewPosition:
     line_index: int
     reviewed_files: tuple[str, ...] = ()
     visited_pages: tuple[tuple[str, tuple[int, ...]], ...] = ()
+    mode: str = ""
+    branch: str = ""
+    snapshot: str = ""
+    review_base: str = ""
+    page_size: int = 0
+    session_path: str = ""
+    remaining_additions: int = 0
+    remaining_deletions: int = 0
