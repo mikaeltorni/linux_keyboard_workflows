@@ -261,6 +261,11 @@ Press the section/backtick key (`§`/`\``) followed by a sequence to type comman
 - `§tw` — Show Agent Command Center linked worktrees for the focused Kitty window in the § overlay: each repository identity with its worktree name and path. `T` then `W` after `§` avoids a prefix clash with `§tn`.
 - `§pam` — Attach to the Linux Keyboard Workflows tmux session.
 - `§par` — Restart the Linux Keyboard Workflows service.
+- `§cst` — Open the Mt_stack hub. The legacy installer keeps `§cm`.
+- `§camp` — Open Active Monitor Placement.
+- `§ctc` — Open the Codex token counter dependency.
+- `§cpp` — Open Programming Prompts. The `§pp` alias still works.
+- `§cseo` — Open Repository SEO Optimization. The `§seo` alias still works.
 - `§csm` — Open the system status monitor project.
 - `§ccc` — Open the Linux Codex Claude Code setup project.
 - `§clsb` — Open the Linux Coding Agents Status Bar project.
