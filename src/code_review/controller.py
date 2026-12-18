@@ -1939,6 +1939,12 @@ class CodeReviewController:
         print(None)
 
     def _queue_load(self, path: str | Path) -> None:
+        """Load the selected checkout on a worker.
+
+        Parameters: self - review controller; path - target checkout.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} path={path}")
         self._completion_without_review = False
         self._generation += 1
         generation = self._generation
@@ -1946,6 +1952,12 @@ class CodeReviewController:
         completion_review = self._completion_review
 
         def work() -> None:
+            """Run the scheduled review operation away from the input thread.
+
+            Parameters: none.
+            Returns: None.
+            """
+            print("parameters=none")
             try:
                 workspace = (
                     self.repository.load_completion_workspace(requested)
@@ -1954,10 +1966,13 @@ class CodeReviewController:
                 )
             except Exception as error:  # worker boundary; error is surfaced in UI/log
                 self._apply_load_error(generation, error)
+                print(None)
                 return
             self._apply_workspace(generation, requested, workspace)
+            print(None)
 
         self._submit(work, name="phrase-automation-review-load")
+        print(None)
 
     def _queue_unpushed_load(self, candidate: UnpushedPushCandidate | LocalRange) -> None:
         """Load a pinned outgoing or local branch diff on a background worker.
@@ -2203,7 +2218,14 @@ class CodeReviewController:
         print(None)
 
     def _switch_session(self, offset: int) -> None:
+        """Select another live session and load its checkout.
+
+        Parameters: self - review controller; offset - signed selection step.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} offset={offset}")
         if len(self.sessions) < 2:
+            print(None)
             return
         self.session_index = (self.session_index + offset) % len(self.sessions)
         self.reviewed_files.clear()
@@ -2214,6 +2236,7 @@ class CodeReviewController:
         self.message = "Loading session worktree diff…"
         self._present()
         self._queue_load(self.sessions[self.session_index].project_path)
+        print(None)
 
     def _multiple_cli_worktrees(self) -> bool:
         """Check whether the current CLI owns multiple selectable ranges.
@@ -3771,10 +3794,16 @@ class CodeReviewController:
         print(None)
 
     def _position(self) -> ReviewPosition | None:
-        """Capture current state in memory without touching the filesystem."""
+        """Capture the current review without disk access.
+
+        Parameters: self - review controller.
+        Returns: the selection or None if unavailable.
+        """
+        print(f"self={object.__repr__(self)}")
         if not self.sessions or self.workspace is None or not self.workspace.files:
+            print(None)
             return None
-        return ReviewPosition(
+        result = ReviewPosition(
             session_token=self.sessions[self.session_index].token,
             worktree_path=str(self._worktree_path()),
             file_path=self._file().path,
@@ -3785,6 +3814,8 @@ class CodeReviewController:
                 for path, pages in sorted(self.visited_pages.items())
             ),
         )
+        print(result)
+        return result
 
     def _save_position_worker(self, position: ReviewPosition) -> None:
         """Persist one captured position on a background worker."""
