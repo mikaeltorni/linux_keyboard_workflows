@@ -25,6 +25,46 @@
       "sound": "sounds/command.mp3"
     },
     {
+      "sequence": "cst",
+      "description": "Open Mt_stack project",
+      "action": "change_directory",
+      "path": "~/projects/mt_stack",
+      "project_name": "mt_stack",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "camp",
+      "description": "Open active monitor placement project",
+      "action": "change_directory",
+      "path": "~/projects/linux_active_monitor_placement",
+      "project_name": "linux_active_monitor_placement",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "ctc",
+      "description": "Open Codex token counter project",
+      "action": "change_directory",
+      "path": "~/projects/linux_codex_token_counter_dep",
+      "project_name": "linux_codex_token_counter_dep",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "cpp",
+      "description": "Open programming prompts project",
+      "action": "change_directory",
+      "path": "~/projects/programming_prompts",
+      "project_name": "programming_prompts",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
+      "sequence": "cseo",
+      "description": "Open repository SEO project",
+      "action": "change_directory",
+      "path": "~/projects/repo_seo_optimization",
+      "project_name": "repo_seo_optimization",
+      "group": "LINUX_INSTALLATION_SCRIPTS"
+    },
+    {
       "sequence": "cm",
       "description": "Open installation scripts project",
       "action": "change_directory",
