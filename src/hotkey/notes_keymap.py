@@ -315,6 +315,8 @@ UNPUSHED_PUSH_KEYCODE = ecodes.KEY_P
 UNPUSHED_OVERVIEW_KEYCODE = ecodes.KEY_U
 # A for agent while browsing a file diff.
 REVIEW_AGENT_KEYCODE = ecodes.KEY_A
+# D for decline opens a file-specific confirmation.
+REVIEW_DECLINE_KEYCODE = ecodes.KEY_D
 # Super+J returns from the editor or agent.
 REVIEW_RETURN_KEYCODE = ecodes.KEY_J
 # Ctrl arrows follow the vertical order of the terminal's review worktrees.

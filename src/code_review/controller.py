@@ -29,7 +29,7 @@ from ..notes.project_unpushed import (
 from ..notes.job_panel import JobCoordinator
 from ..notes.job_queue import KIND_TASK_COMPLETE, KIND_REPO_PUSH
 from ..notes.stack_review_policy import stack_review_required
-from ..overlay.review_button import CODE_REVIEW_OVERLAY_COLOR, EDITOR_BUTTON, review_inset
+from ..overlay.review_button import CODE_REVIEW_OVERLAY_COLOR, DECLINE_BUTTON, EDITOR_BUTTON, review_inset
 from ..overlay.notes_display import (
     REVIEW_ADDED_ROW_MARKER,
     REVIEW_CONTEXT_ROW_MARKER,
@@ -39,6 +39,7 @@ from ..overlay.notes_display import (
     text_display_width,
 )
 from . import editor_changes
+from .decline import decline_file
 from .progress import Totals, progress_row
 from .session_review import SessionReview
 from .local_range import LocalRange
@@ -1550,7 +1551,8 @@ class CodeReviewController:
         )
         # hotkey.__init__ imports this controller; resolve the catalog lazily.
         from ..hotkey.notes_keymap import (
-            REVIEW_AGENT_KEYCODE, REVIEW_CLOSE_KEYCODE, REVIEW_PUBLISHED_KEYCODE, REVIEW_PUSH_KEYCODE, REVIEW_SUBJECT_KEYCODE,
+            REVIEW_AGENT_KEYCODE, REVIEW_DECLINE_KEYCODE, REVIEW_CLOSE_KEYCODE,
+            REVIEW_PUBLISHED_KEYCODE, REVIEW_PUSH_KEYCODE, REVIEW_SUBJECT_KEYCODE,
             REVIEW_WORKTREE_DIRECTIONS,
         )
 
@@ -1561,6 +1563,20 @@ class CodeReviewController:
             if self.preparing_open:
                 if code in (ecodes.KEY_ESC, ecodes.KEY_BACKSPACE):
                     self.close()
+                print(False, None, None)
+                return False, None, None
+            if self._decline_generation == self._generation:
+                if code in (ecodes.KEY_ESC, ecodes.KEY_LEFT, ecodes.KEY_BACKSPACE):
+                    self._decline_generation = None
+                    self._present()
+                elif code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER) and not (alt_down or ctrl_down or shift_down):
+                    self._decline_generation = None
+                    self.confirm_accept = False
+                    self.accepting = True
+                    self.message = "Committing file revert…"
+                    self._present()
+                    self._submit(partial(self._commit_decline, self._generation, self.workspace,
+                                         self._baseline, self._file()), name="review-decline")
                 print(False, None, None)
                 return False, None, None
             if self._edits:
@@ -1731,6 +1747,10 @@ class CodeReviewController:
                 ):
                     self._log("empty_completion_requested", note_id=self.sessions[self.session_index].note_id)
                     self._accept()
+                print(False, None, None)
+                return False, None, None
+            if code == REVIEW_DECLINE_KEYCODE and not (alt_down or ctrl_down or shift_down):
+                self.request_decline()
                 print(False, None, None)
                 return False, None, None
             if code == REVIEW_AGENT_KEYCODE and not (alt_down or ctrl_down or shift_down):
@@ -3756,6 +3776,51 @@ class CodeReviewController:
         print(resumed)
         return resumed
 
+    _decline_generation: int | None = None
+
+    def _can_decline(self) -> bool:
+        """Gate both the clickable action and D to editable committed reviews.
+        Parameters: self - review controller.
+        Returns: whether a file can be offered for decline.
+        """
+        print(f"{self=}")
+        allowed = bool(self.active and self.workspace and self.workspace.files and self.workspace.review_base
+                       and self._baseline and self.workspace.branch == self._baseline.branch
+                       and self.workspace.review_base != self._baseline.head
+                       and not self.workspace.viewing_published and not isinstance(self._push_candidate, LocalRange)
+                       and not (self._edits or self.loading or self.accepting or self.pending_completion
+                                or self.preparing_open or self._vibe_confirm_ui))
+        print(allowed)
+        return allowed
+
+    def request_decline(self) -> None:
+        """Request confirmation from a click or keyboard without touching Git.
+        Parameters: self - review controller.
+        Returns: None.
+        """
+        print(f"{self=}")
+        with self._lock:
+            if self._can_decline():
+                self._decline_generation = self._generation
+                self._present()
+        print(None)
+
+    def _commit_decline(self, generation: int, workspace: ReviewWorkspace,
+                        before: editor_changes.Snapshot, file: DiffFile) -> None:
+        """Commit the confirmed file on the worker and renew the review range.
+        Parameters: self - controller; generation - request identity; workspace - loaded diff;
+            before - checkout baseline; file - confirmed change.
+        Returns: None.
+        """
+        print(f"{self=} {generation=} workspace={workspace.root} {before=} file={file.path}")
+        try:
+            decline_file(workspace, before, file)
+        except Exception as error:
+            self._editor_error(generation, RuntimeError(f"Cannot decline {file.path}: {error}"))
+        else:
+            self._restart_full_review(generation, before)
+        print(None)
+
     def open_editor(self) -> None:
         """Apply the same selection guards to keyboard and pointer requests.
         Parameters: self - controller.
@@ -3763,7 +3828,8 @@ class CodeReviewController:
         """
         print(f"{self=}")
         with self._lock:
-            if (self.active and not self._edits and self.workspace and self.workspace.files
+            if (self.active and self._decline_generation != self._generation
+                    and not self._edits and self.workspace and self.workspace.files
                     and not isinstance(self._push_candidate, LocalRange)
                     and not self.workspace.viewing_published
                     and not (self.loading or self.accepting or self.pending_completion or self._vibe_confirm_ui)):
@@ -4244,6 +4310,11 @@ class CodeReviewController:
             result = "Waiting for live sessions… · Esc = cancel"
             print(f"review_chars={len(result)}")
             return result
+        if self._decline_generation == self._generation:
+            result = (f"Decline {self._file().path}?\n{self.workspace.branch} · {self.workspace.root}\n"
+                      "Enter creates a commit reverting this file to the review base · Esc cancels")
+            print(f"review_chars={len(result)}")
+            return result
         if self._edits:
             result = self._render_edits()
             print(f"review_chars={len(result)}")
@@ -4320,6 +4391,8 @@ class CodeReviewController:
         ))
         lines.extend(self._render_page_with_map())
         lines.extend(("", EDITOR_BUTTON))
+        if self._can_decline():
+            lines.append(DECLINE_BUTTON)
         if self._review_notice:
             lines.append(self._review_notice)
         if self.confirm_accept:
@@ -4416,8 +4489,12 @@ class CodeReviewController:
                 lines.extend(self._standalone_sidebar())
             else:
                 lines.extend(self._render_page_with_map())
-                if not local:
+                if local:
+                    lines.append("A agent · Super+J return")
+                else:
                     lines.extend(("", EDITOR_BUTTON))
+                if self._can_decline():
+                    lines.append(DECLINE_BUTTON)
             if self._review_notice:
                 lines.append(self._review_notice)
             if local:

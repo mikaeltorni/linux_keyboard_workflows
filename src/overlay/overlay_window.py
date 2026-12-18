@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import gi
 
-from .review_button import EDITOR_BUTTON, request_editor
+from .review_button import EDITOR_BUTTON, REVIEW_ACTIONS, request_review_action
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
@@ -210,7 +210,7 @@ class SequenceOverlayWindow:
         """Measure clickable rows in window coordinates from the real layout.
 
         Parameters: self - GTK overlay window.
-        Returns: pixel rectangles paired with code contents or None for the editor button.
+        Returns: pixel rectangles paired with code contents or review button message bytes.
         """
         print(f"self={object.__repr__(self)}")
         import cairo
@@ -253,8 +253,8 @@ class SequenceOverlayWindow:
             x, y = event.x_root - origin_x, event.y_root - origin_y
             for rect, contents in self._history_code_rectangles():
                 if rect.x <= x < rect.x + rect.width and rect.y <= y < rect.y + rect.height:
-                    if contents is None:
-                        sent = request_editor()
+                    if isinstance(contents, bytes):
+                        sent = request_review_action(contents)
                         print(sent)
                         return sent
                     Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(contents, -1)
@@ -370,7 +370,8 @@ class SequenceOverlayWindow:
         """
         print(f"self={object.__repr__(self)} text=redacted chars={len(text)}")
         self._clear_history_copy_confirmation()
-        if (CODE_ROW_START in text or EDITOR_BUTTON in text) and not getattr(self, "_history_code_input_connected", False):
+        has_actions = CODE_ROW_START in text or any(label in text for label in REVIEW_ACTIONS)
+        if has_actions and not getattr(self, "_history_code_input_connected", False):
             self._window.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
             self._window.connect("button-press-event", self._on_history_code_click)
             self._label.connect("size-allocate", self._refresh_history_code_input)
@@ -401,8 +402,8 @@ class SequenceOverlayWindow:
             and (contents := split_history_code_row(row)[1]) is not None
         }
         for index, row in enumerate(wrapped_text.splitlines()):
-            if row == EDITOR_BUTTON:
-                self._history_code_rows[index] = None
+            if row in REVIEW_ACTIONS:
+                self._history_code_rows[index] = REVIEW_ACTIONS[row]
         plain_text, markup = notes_overlay_markup(wrapped_text)
         markup, self._token_meter_regions = extract_token_meter_regions(markup)
         # Use markup whenever the rendered representation differs from the

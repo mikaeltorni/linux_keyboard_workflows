@@ -27,6 +27,9 @@ def test_review_queue_socket_request(tmp_path):
         with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
             sender.sendto(b"review-queue", listener.getsockname())
         assert _read_terminal_review_request(listener) == ("review-queue", "")
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
+            sender.sendto(b"review-decline", listener.getsockname())
+        assert _read_terminal_review_request(listener) == ("review-decline", "")
     print(None)
 
 

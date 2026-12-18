@@ -22226,3 +22226,19 @@ def test_find_cli_review_arrows(tmp_path):
     _wait_help_render(controller)
     assert "Ctrl+↑ / Ctrl+↓" in overlay.last_update()
     print(None)
+
+
+def test_find_decline_file(tmp_path):
+    """Find the file revert action through F1 search.
+    Parameters: tmp_path - isolated notes directory.
+    Returns: None.
+    """
+    print(f"{tmp_path=}")
+    controller, overlay, _ = _controller(tmp_path, notes=["task"])
+    controller.open_for_trigger(ecodes.KEY_DOWN)
+    controller.handle(_event(HELP_KEYCODE), shift_down=set())
+    controller.handle(_event(HELP_SEARCH_KEYCODE), shift_down=set(), ctrl_down=True)
+    _type(controller, "decline file")
+    _wait_help_render(controller)
+    assert "D (review)" in overlay.last_update()
+    print(None)
