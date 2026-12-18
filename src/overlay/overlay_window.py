@@ -238,7 +238,7 @@ class SequenceOverlayWindow:
                         )
                         rectangles.append((rect, rows[index]))
                     iterator.next_line()
-        print(rectangles)
+        print(f"rectangle_count={len(rectangles)}")
         return rectangles
 
     def _on_history_code_click(self, window, event) -> bool:
@@ -368,7 +368,7 @@ class SequenceOverlayWindow:
         Parameters: self - GTK overlay; text - incoming overlay protocol payload.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} text={text}")
+        print(f"self={object.__repr__(self)} text=redacted chars={len(text)}")
         self._clear_history_copy_confirmation()
         if (CODE_ROW_START in text or EDITOR_BUTTON in text) and not getattr(self, "_history_code_input_connected", False):
             self._window.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
@@ -909,7 +909,7 @@ class SequenceOverlayWindow:
         Parameters: self - GTK overlay; text - complete display payload.
         Returns: wrapped prose and unaltered framed rows.
         """
-        print(f"self={object.__repr__(self)} text={text}")
+        print(f"self={object.__repr__(self)} text=redacted chars={len(text)}")
         result = text
         if text and self._max_width is not None and self._wrap_char_count is not None:
             if CODE_ROW_START in text:
@@ -934,7 +934,7 @@ class SequenceOverlayWindow:
                 result = format_notes_overlay_text(
                     text, self._wrap_char_count, measure=self._measure_markup_px,
                 )
-        print(result)
+        print(f"wrapped_chars={len(result)}")
         return result
 
     def set_review_limits(self, limits: tuple[int, int] | None) -> None:

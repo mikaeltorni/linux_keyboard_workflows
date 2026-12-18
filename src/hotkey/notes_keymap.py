@@ -313,13 +313,14 @@ UNPUSHED_PUSH_KEYCODE = ecodes.KEY_P
 # Ctrl+Shift+U opens the read-only unpushed repository overview. U is an
 # unshifted Nordic letter; this chord does not replace Ctrl+U's agent presets.
 UNPUSHED_OVERVIEW_KEYCODE = ecodes.KEY_U
-# Plain P in the review/completion side menu pushes this session's checkout.
-# P is unused in that menu and unshifted on Nordic layouts; browse P is unchanged.
-# Super+J jumps back from an editor. Plain J and Ctrl+J remain available.
+# A for agent while browsing a file diff.
+REVIEW_AGENT_KEYCODE = ecodes.KEY_A
+# Super+J returns from the editor or agent.
 REVIEW_RETURN_KEYCODE = ecodes.KEY_J
 # Ctrl arrows follow the vertical order of the terminal's review worktrees.
 REVIEW_WORKTREE_DIRECTIONS = {ecodes.KEY_UP: -1, ecodes.KEY_DOWN: 1}
 
+# Plain P in the review side menu pushes this session’s checkout.
 REVIEW_PUSH_KEYCODE = ecodes.KEY_P
 # Tab cycles commit subjects without moving the diff selection.
 REVIEW_SUBJECT_KEYCODE = ecodes.KEY_TAB

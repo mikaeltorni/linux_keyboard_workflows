@@ -1228,6 +1228,7 @@ def test_review_return_catalog():
     print("parameters=none")
     from src.hotkey.notes_hotkeys import HOTKEYS
     assert any(item.keys == "Super+J" and "return to review" in item.action for item in HOTKEYS)
+    assert any(item.keys == "A (review)" and "agent terminal" in item.action for item in HOTKEYS)
     print(None)
 
 

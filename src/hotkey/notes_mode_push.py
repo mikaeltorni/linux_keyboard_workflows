@@ -289,7 +289,7 @@ class NotesPushMixin:
                 )
                 eligible = self._session_ranges(paths, candidates)
                 if eligible:
-                    self._open_acc_review(eligible)
+                    self._open_acc_review(eligible, matches[0]["tmux_name"])
                 elif (not candidates and not self.active
                       and not self.review_controller.active
                       and not self.review_controller.preparing_open):
@@ -340,17 +340,17 @@ class NotesPushMixin:
         print(result)
         return result
 
-    def _open_acc_review(self, candidates: tuple[UnpushedPushCandidate | LocalRange, ...]) -> None:
+    def _open_acc_review(self, candidates: tuple[UnpushedPushCandidate | LocalRange, ...], tmux_name: str) -> None:
         """Open the eligible session branches in one review overlay.
 
-        Parameters: self - notes controller; candidates - eligible pinned session patches.
+        Parameters: self - notes controller; candidates - eligible pinned session patches; tmux_name - originating terminal.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} candidates={len(candidates)}")
+        print(f"self={object.__repr__(self)} candidates={len(candidates)} {tmux_name=}")
         plan = SessionReview([
             SessionPatch(item, *patch_inventory(item, self._unpushed_push_runner))
             for item in candidates
-        ])
+        ], tmux_name=tmux_name)
         if candidates and not self.active and not self.review_controller.active:
             store = getattr(self.review_controller, "state_store", None)
             if isinstance(store, ReviewStateStore):
