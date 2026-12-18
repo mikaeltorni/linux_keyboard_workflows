@@ -1066,7 +1066,7 @@ def test_history_viewport_protocol_size_is_scoped_to_one_presentation(monkeypatc
     window = FakeWindow(preferred_width=900, preferred_height=540)
     window.set_viewport_size = Mock()
     helper = OverlayHelper(window, FakeLocator())
-    monkeypatch.setattr(helper, "_monitor_rect_at_point", lambda center: (0, 0, 2400, 1600))
+    monkeypatch.setattr(helper, "_monitor_rect_at_point", lambda center, **kwargs: (0, 0, 2400, 1600))
     assert helper.handle_line("CENTER_AT 700 400 900 540") is True
     assert helper.handle_line("SHOW CENTER") is True
     assert helper.handle_line("UPDATE short history") is True
@@ -1148,7 +1148,7 @@ def test_review_insets_and_reset():
     locator = FakeLocator()
     locator.overlay_monitor_rect = lambda: (-1921, 200, 1921, 1081)
     locator.locate_overlay_monitor_center = lambda: CaretPosition(-961, 740, centered=True)
-    window = FakeWindow(preferred_width=1535, preferred_height=863)
+    window = FakeWindow(preferred_width=1845, preferred_height=1037)
     limits = []
     window.set_review_limits = limits.append
     helper = OverlayHelper(window=window, locator=locator)
@@ -1156,8 +1156,8 @@ def test_review_insets_and_reset():
     helper.handle_line("SHOW CENTER")
     for title in ("Single review", "Queued review 2/35"):
         helper.handle_line(f"UPDATE {title}")
-        assert limits[-1] == (1535, 863)
-        assert window.moves[-1] == (-1728, 309)
+        assert limits[-1] == (1845, 1037)
+        assert window.moves[-1] == (-1883, 222)
     helper.handle_line("HIDE")
     helper.handle_line("COLOR default")
     helper.handle_line("SHOW CENTER")
@@ -1177,7 +1177,7 @@ def test_review_fills_inset_viewport(monkeypatch):
     window = SequenceOverlayWindow.__new__(SequenceOverlayWindow)
     window._window = Mock()
     window._scrolled = Mock()
-    for size in ((3072, 1728), (1535, 863)):
+    for size in ((3686, 2074), (1845, 1037)):
         window._window.get_preferred_size.return_value = (None, SimpleNamespace(width=480, height=240))
         window.set_review_limits(size)
         window._apply_sticky_size()
@@ -1203,4 +1203,43 @@ def test_review_text_never_gets_a_font_size_override():
     overlay.set_text(REVIEW_CONTEXT_ROW_MARKER + "review content")
     assert "review content" in overlay._label.markup
     assert "size=" not in overlay._label.markup
+    print(None)
+
+
+@pytest.mark.parametrize("anchored", [True, False])
+def test_review_uses_full_screen_with_panel(monkeypatch, anchored):
+    """Measure all four margins against display pixels including the desktop panel.
+    Parameters: monkeypatch - restore GDK display; anchored - explicitly target portrait or use primary.
+    Returns: None.
+    """
+    print(f"{monkeypatch=} {anchored=}")
+    from types import SimpleNamespace
+    from src.overlay.review_button import CODE_REVIEW_OVERLAY_COLOR
+
+    screen = SimpleNamespace(x=3840, y=1544, width=2160, height=3840)
+    area = SimpleNamespace(x=3840, y=1594, width=2160, height=3790)
+    monitor = SimpleNamespace(get_geometry=lambda: screen, get_workarea=lambda: area)
+    display = SimpleNamespace(get_monitor_at_point=lambda x, y: monitor)
+    monkeypatch.setattr(OverlayHelperModule.Gdk, "Display",
+                        SimpleNamespace(get_default=lambda: display), raising=False)
+    locator = FakeLocator()
+    locator.overlay_monitor_rect = lambda: (3840, 1594, 2160, 3790)
+    locator.locate_overlay_monitor_center = lambda: CaretPosition(4920, 3489, centered=True)
+    window = FakeWindow(preferred_width=2074, preferred_height=3686)
+    limits = []
+    window.set_review_limits = limits.append
+    helper = OverlayHelper(window, locator)
+    if anchored:
+        helper.handle_line("CENTER_AT 4920 3464")
+    helper.handle_line(f"COLOR {CODE_REVIEW_OVERLAY_COLOR}")
+    helper.handle_line("SHOW CENTER")
+    helper.handle_line("UPDATE Review")
+    assert limits[-1] == (2074, 3686)
+    assert window.moves[-1] == (3883, 1621)
+    helper.handle_line("HIDE")
+    helper.handle_line("COLOR default")
+    helper.handle_line("CENTER_AT 4920 1594")
+    helper.handle_line("SHOW CENTER")
+    assert limits[-1] is None
+    assert window.moves[-1][1] == 1594
     print(None)

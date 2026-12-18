@@ -9,12 +9,12 @@ EDITOR_BUTTON = "[ Open repository · Ctrl+Shift+E ]   Super+J return"
 
 
 def review_inset(pixels: int) -> int:
-    """Round a tenth of one monitor dimension up to a whole pixel.
+    """Round two percent of one monitor dimension to the nearest pixel.
     Parameters: pixels - monitor width or height.
     Returns: space reserved on each opposite edge.
     """
     print(f"{pixels=}")
-    result = (pixels + 9) // 10
+    result = (pixels + 25) // 50
     print(result)
     return result
 
