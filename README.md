@@ -266,6 +266,8 @@ Press the section/backtick key (`§`/`\``) followed by a sequence to type comman
 - `§ctc` — Open the Codex token counter dependency.
 - `§cpp` — Open Programming Prompts. The `§pp` alias still works.
 - `§cseo` — Open Repository SEO Optimization. The `§seo` alias still works.
+- `§cwh` and `§cdr` — Open Whisper Speech to Text and Discord Rich Presence.
+- `§cdv`, `§cbmj` and `§cch` — Open the dummy Vibe, MENOJALKA and chess analysis projects. Their previous aliases still work.
 - `§csm` — Open the system status monitor project.
 - `§ccc` — Open the Linux Codex Claude Code setup project.
 - `§clsb` — Open the Linux Coding Agents Status Bar project.
@@ -2222,6 +2224,17 @@ appear in `in_progress_notes` with their original text, project tag, harness,
 model, and reasoning effort. Resume and commit-only launcher variants do not
 create duplicate notes. The exact `commit` completion path moves a linked note
 to `done_notes`.
+
+If a terminal launch fails or its session closes, the Notes monitor can return
+the prompt to Todo. It checks the note ID against a fresh ACC snapshot and live
+tmux sessions for at least two minutes. Incomplete readings interrupt the check.
+A saved session that has not yet been seen live stays available for restoration.
+
+Only new `pa add-in-progress` rows participate. A collection move clears the
+launch marker. Manual, benched, transferred and watched tasks stay in place.
+Before recovery, Notes backs up the document under
+`$XDG_STATE_HOME/phrase-automation/note-backups` (normally in `~/.local/state`).
+Recovery preserves the task ID and does not complete the task or close a window.
 
 Notes-menu launches pass the existing In Progress note ID to ACC. The new
 terminal drops inherited agent ownership markers so ACC keeps that link instead
