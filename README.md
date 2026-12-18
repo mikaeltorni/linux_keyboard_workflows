@@ -899,6 +899,19 @@ cached launch metadata and structured tool calls; it never edits notes.
   selected task.
 - **Enter** — in task review, keeps the review open and never opens Cursor. Once
   every file and page has been reviewed, it performs the finish/accept action.
+- **A** — suspend the file review and focus the agent’s Kitty window so you
+  can type a follow-up. **F3** keeps the originating ACC terminal across
+  worktrees. Other reviews use the selected session or a unique live match
+  for the checkout. If the window is unavailable, the review stays open.
+  Press **Super+J** to return.
+- **Decline file** or **D** — check the filename, branch and checkout, then
+  press **Enter** to create a local commit restoring just that file to the
+  start of the reviewed range. **Esc**, **Backspace** or **←** cancels.
+  This removes an added file, restores a deleted file or undoes a rename.
+  Other staged changes stay staged. Review refreshes without pushing.
+  Decline applies to committed changes on the checked-out branch. A changed
+  revision or local edits to the selected file block the revert. Working-tree
+  only reviews, published history and review-only ranges have no decline button.
 - **Open repository** or **Ctrl+Shift+E** — hide the review and open the
   selected Git checkout and file at the highlighted line. Grok Build
   (`grok-build`) takes precedence over `cursor`. The editor uses the full
