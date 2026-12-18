@@ -254,6 +254,7 @@ class HotkeyInterceptorBuilder(BaseComponent):
                 workflow_notifier=workflow_notifier,
             )
             if agent_monitor is not None:
+                agent_monitor.terminal_store = notes_in_progress_store
                 if review_controller is not None:
                     ready = threading.Event()
                     agent_monitor.review_sessions_ready = ready

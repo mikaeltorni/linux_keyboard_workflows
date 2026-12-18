@@ -1599,6 +1599,7 @@ class NotesStore(BaseComponent):
         note: str,
         *,
         dedupe: bool = False,
+        terminal_launch: bool = False,
         deadline: str | datetime | None = None,
         event_date: str | datetime | None = None,
         event_end: str | datetime | None = None,
@@ -1630,6 +1631,7 @@ class NotesStore(BaseComponent):
             night_mode - overnight mode; cannot_one_agent - multi-agent requirement;
             schedule_duration - relative delay.
             note: Note text to normalize and persist.
+            terminal_launch: Track this CLI-created row until its first collection move.
             dedupe: Remove an existing note with the same text before appending.
             detect_duplicates: When ``True`` (the default, so the check runs on
                 every note write), scan the active task lists for the notes
@@ -1665,7 +1667,7 @@ class NotesStore(BaseComponent):
 
         Returns: True when a non-blank note was stored, otherwise False.
         """
-        print(f"self={object.__repr__(self)} note=<private> {dedupe=} {deadline=} {event_date=} "
+        print(f"self={object.__repr__(self)} note=<private> {terminal_launch=} {dedupe=} {deadline=} {event_date=} "
               f"{event_end=} {recurrence=} {notify_before=} {notify=} {priority=} {pinned=} "
               f"{project=} {daily=} {tags=} {agent_harness=} {agent_model=} {agent_effort=} "
               f"{dispatch_skills=} {night_mode=} {cannot_one_agent=} {schedule_duration=} "
@@ -1731,6 +1733,8 @@ class NotesStore(BaseComponent):
                     )
                 )
             )
+            if terminal_launch and self.collection == "in_progress_notes":
+                notes[-1]["terminal_launch"] = True
             if self.max_entries is not None and len(notes) > self.max_entries:
                 notes = notes[-self.max_entries :]
             document[self.collection] = notes
@@ -2128,6 +2132,23 @@ class NotesStore(BaseComponent):
             target_collection=target_collection,
         )
         return moved
+
+    def terminal_launch_ids(self) -> set[str]:
+        """Read only active CLI launches that have never changed collection.
+        Parameters: self - source notes store.
+        Returns: IDs eligible for abandoned-launch recovery.
+        """
+        print(f"self={object.__repr__(self)}", file=sys.stderr)
+        result = set()
+        if self.collection == "in_progress_notes":
+            with self._lock:
+                result = {
+                    row["id"] for row in self._read_document()[self.collection]
+                    if row.get("terminal_launch") is True and not row.get("benched")
+                    and not row.get("agent_transferred") and not row.get("watched_acc_session_id")
+                }
+        print(result, file=sys.stderr)
+        return result
 
     def move_by_id(
         self,
@@ -5736,6 +5757,7 @@ class NotesStore(BaseComponent):
             return None
         target = _note_entry_from_value(raw)
         moved = {**raw, **asdict(target)}
+        moved.pop("terminal_launch", None)
         document[self.collection] = [
             value for value in document[self.collection] if value["id"] != target.id
         ]

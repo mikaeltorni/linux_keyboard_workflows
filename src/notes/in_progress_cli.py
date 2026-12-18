@@ -1160,6 +1160,7 @@ def add_in_progress_note(
             agent_model=model,
             agent_effort=effort,
             note_id=note_id,
+            terminal_launch=True,
             # Always-on similarity check on creation: logs the closest existing
             # notes with their similarity values (and warns above the duplicate
             # threshold) without ever dropping the note (AGENTS.md "Notes Data
