@@ -2528,7 +2528,7 @@ def test_review_during_monitor_startup(tmp_path, cancel):
     print(None)
 
 
-@pytest.mark.parametrize("height,capacity", [(2160, 61), (1080, 22), (768, 11)])
+@pytest.mark.parametrize("height,capacity", [(3840, 150), (2160, 77), (1080, 30), (768, 16)])
 def test_review_pages_use_inset_height(tmp_path, height, capacity):
     """Move the first overflowing line onto a new page without skipping it.
     Parameters: tmp_path - checkout; height - monitor pixels; capacity - available diff rows.
