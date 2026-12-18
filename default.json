@@ -382,6 +382,48 @@
       "group": "LINUX_INSTALLATION_SCRIPTS"
     },
     {
+      "sequence": "cwh",
+      "description": "Open linux_whisper_speech_to_text directory",
+      "action": "change_directory",
+      "path": "~/projects/linux_whisper_speech_to_text",
+      "project_name": "linux_whisper_speech_to_text"
+    },
+    {
+      "sequence": "lwstt",
+      "description": "Open linux_whisper_speech_to_text directory",
+      "action": "change_directory",
+      "path": "~/projects/linux_whisper_speech_to_text",
+      "project_name": "linux_whisper_speech_to_text"
+    },
+    {
+      "sequence": "cdr",
+      "description": "Open linux_discord_rich_presence directory",
+      "action": "change_directory",
+      "path": "~/projects/linux_discord_rich_presence",
+      "project_name": "linux_discord_rich_presence"
+    },
+    {
+      "sequence": "cdv",
+      "description": "Open dummy_vibe_random_code directory",
+      "action": "change_directory",
+      "path": "~/projects/dummy_vibe_random_code",
+      "project_name": "dummy_vibe_random_code"
+    },
+    {
+      "sequence": "cbmj",
+      "description": "Open MENOJALKA directory",
+      "action": "change_directory",
+      "path": "~/projects/MENOJALKA",
+      "project_name": "MENOJALKA"
+    },
+    {
+      "sequence": "cch",
+      "description": "Open chess_llm_analysis_tools directory",
+      "action": "change_directory",
+      "path": "~/projects/chess_llm_analysis_tools",
+      "project_name": "chess_llm_analysis_tools"
+    },
+    {
       "sequence": "kwad",
       "description": "Open webar-demo directory",
       "action": "change_directory",
