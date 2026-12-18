@@ -384,6 +384,29 @@ def test_one_cli_overlay(cli_review):
     print(None)
 
 
+def test_right_arrow_advances_to_next_cli_worktree(cli_review):
+    """Advance across both checked worktrees with Right, then finish the last with Enter.
+
+    Parameters: cli_review - isolated two-worktree terminal review.
+    Returns: None.
+    """
+    print(f"cli_review={cli_review}")
+    from evdev import ecodes
+
+    review, overlay, submitted = cli_review
+    review.handle_key(ecodes.KEY_RIGHT)
+    assert not submitted
+    review.handle_key(ecodes.KEY_RIGHT)
+    assert [item.branch_name for item in submitted] == ["alpha"]
+    assert "orange" in overlay.last_text() and "violet" not in overlay.last_text()
+    review.handle_key(ecodes.KEY_RIGHT)
+    assert [item.branch_name for item in submitted] == ["alpha"]
+    review.handle_key(ecodes.KEY_ENTER)
+    assert [item.branch_name for item in submitted] == ["alpha", "beta"]
+    assert not review.active
+    print(None)
+
+
 def test_cli_switch_and_approve_out_of_order(cli_review, tmp_path):
     """Route both control arrows and submit only the visibly reviewed revision.
     Parameters: cli_review - two pinned diffs; tmp_path - isolated router root.
@@ -592,7 +615,7 @@ def test_mixed_cli_includes_published_files_without_push(cli_review, tmp_path):
         review.handle_key(key)
     assert review.active and not submitted
     notes._record_acc_review.assert_not_called()
-    review.handle_key(ecodes.KEY_DOWN, ctrl_down=True)
+    review.handle_key(ecodes.KEY_RIGHT)
     assert "orange" in overlay.last_text()
     review.handle_key(ecodes.KEY_RIGHT)
     review.handle_key(ecodes.KEY_ENTER)
@@ -674,4 +697,41 @@ def test_scoped_right_traversal_and_revision_guard(tmp_path):
     review.handle_key(ecodes.KEY_UP, ctrl_down=True)
     assert not any("✓" in cell for cell in _group_cells(overlay, "left"))
     assert not review.confirm_accept and not completed
+    print(None)
+
+
+def test_right_arrow_advances_to_next_completion_worktree(tmp_path):
+    """Advance with Right after checking each worktree; Enter still finishes the last.
+
+    Parameters: tmp_path - isolated completion worktrees.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    from dataclasses import replace
+    from evdev import ecodes
+    from tests.test_code_review_controller import _controller, _workspace
+
+    review, overlay, _, repo, _, completed = _controller(tmp_path)
+    left, right = tmp_path / "left", tmp_path / "right"
+    session = replace(review.session_provider()[0], tmux_name="acc-files",
+                      review_worktrees=(str(left), str(right)))
+    review.session_provider = lambda: [session]
+    repo.completion_workspaces = {path: _workspace(path) for path in (left, right)}
+    review.open_for_title("acc-files", tmux_name="acc-files")
+    for _ in range(2):
+        review.handle_key(ecodes.KEY_RIGHT)
+    assert review.workspace.root == left and review.confirm_accept
+    review.handle_key(ecodes.KEY_RIGHT)
+    assert review.workspace.root == right and not review.confirm_accept
+    assert not completed and review.pending_completion is None
+    for _ in range(2):
+        review.handle_key(ecodes.KEY_RIGHT)
+    assert review.workspace.root == right and review.confirm_accept
+    review.handle_key(ecodes.KEY_RIGHT)
+    assert review.workspace.root == right and review.confirm_accept
+    assert review.pending_completion is None and not completed
+    review.handle_key(ecodes.KEY_ENTER)
+    assert review.pending_completion is not None and not completed
+    review.handle_key(ecodes.KEY_ENTER)
+    assert completed == ["note-1"]
     print(None)
