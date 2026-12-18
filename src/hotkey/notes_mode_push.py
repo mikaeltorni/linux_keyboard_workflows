@@ -19,6 +19,8 @@ from threading import Lock
 from ..code_review.progress import ReviewPlan, patch_inventory, review_plan
 from ..code_review.local_range import LocalRange, local_range
 from ..notes.stack_review_policy import stack_review_required
+from ..code_review.resume import saved_positions
+from ..code_review.state import ReviewStateStore
 from ..code_review.session_review import SessionPatch, SessionReview
 from ..agent_monitor.published_status import edited_worktrees, read_published_snapshot, snapshot_is_fresh
 from ..notes.default_branch_review import record_default_review
@@ -350,6 +352,9 @@ class NotesPushMixin:
             for item in candidates
         ])
         if candidates and not self.active and not self.review_controller.active:
+            store = getattr(self.review_controller, "state_store", None)
+            if isinstance(store, ReviewStateStore):
+                plan.resume(saved_positions(store, "push"))
             current, following = plan.select(0)
             self.review_controller.open_for_unpushed_project(
                 current, following=following,
