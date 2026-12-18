@@ -474,6 +474,8 @@ If checkout names repeat, the list includes parent directories.
 - **Right** visits the next unseen page. After you have
   seen every page, **Right** checks the file and advances to the next file in that
   checkout. When every file has a **✓**, the checkout name gets a **✓** too.
+  Press **Right** again to advance straight to the next worktree and keep
+  reviewing. On the final worktree, **Enter** finishes the review.
 - **Ctrl+↑** selects the previous checkout and **Ctrl+↓** selects the next.
   Both wrap around. With only one checkout, Ctrl+↑/↓ still scrolls ten lines.
   Switching preserves progress for unchanged diffs while the window is open.
@@ -482,7 +484,8 @@ If checkout names repeat, the list includes parent directories.
   verify the branch starting point but the range is ineligible for a push.
   Checkmarks on these ranges stay in the window and grant no approval.
   For an eligible patch, press **Enter** after checking its files to request
-  a push. **Esc** exits without submitting the remaining patches.
+  a push, or keep pressing **Right** to request the current patch and move to
+  the next worktree. **Esc** exits without submitting the remaining patches.
 - **F4** also shows checked filenames for previously completed worktrees when
   Git verifies that the review still covers the current changes.
 
@@ -597,7 +600,8 @@ The cases use temporary notes and injected session/window operations.
   Shift+Page Down** jumps to the previous/next diff hunk.
 - **Left** — return to the previous file (or cancel the final acceptance prompt).
 - **Right** — visit unseen pages, then check the current file and advance.
-  On the last file, **Enter** accepts when confirmation is available.
+  On the last file, another **Right** advances to the next worktree; on the
+  final worktree, **Enter** accepts when confirmation is available.
   Right never commits or confirms
   moving a task to Done in the side menu. Right in the In Progress notes list
   keeps its existing behavior.
