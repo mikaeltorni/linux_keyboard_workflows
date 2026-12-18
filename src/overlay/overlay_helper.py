@@ -511,32 +511,42 @@ class OverlayHelper:
     def _monitor_rect_at_point(
         center: CaretPosition,
     ) -> Optional[tuple[int, int, int, int]]:
-        """Resolve the work area containing a focused-window center using GDK."""
+        """Resolve the work area containing a focused-window center using GDK.
+        Parameters: center - point on the desired monitor.
+        Returns: monitor work area or None if lookup fails.
+        """
+        print(f"{center=}")
         display_type = getattr(Gdk, "Display", None)
         get_default = getattr(display_type, "get_default", None)
         if get_default is None:
+            print(None)
             return None
         try:
             display = get_default()
             if display is None:
+                print(None)
                 return None
             monitor = display.get_monitor_at_point(int(center.x), int(center.y))
             if monitor is None:
+                print(None)
                 return None
             get_workarea = getattr(monitor, "get_workarea", None)
             rect = get_workarea() if get_workarea is not None else None
             if rect is None or int(rect.width) <= 0 or int(rect.height) <= 0:
                 rect = monitor.get_geometry()
-            return (
+            result = (
                 int(rect.x),
                 int(rect.y),
                 max(int(rect.width), 1),
                 max(int(rect.height), 1),
             )
+            print(result)
+            return result
         except Exception as error:
             # GDK monitor APIs vary with the active backend; callers fall back
             # to the configured primary monitor when focused lookup is absent.
             _debug(f"focused monitor lookup failed: {type(error).__name__}: {error}")
+            print(None)
             return None
 
     def _move_to_position(
