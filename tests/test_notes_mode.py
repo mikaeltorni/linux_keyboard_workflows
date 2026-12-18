@@ -9683,7 +9683,8 @@ def test_bare_nordic_dead_key_opens_selected_note_codex_override_picker(
         print(result)
         return result
 
-    monkeypatch.setattr("src.hotkey.notes_mode_codex_instance.registered_codex_instances", registered_accounts)
+    monkeypatch.setattr("src.notes.codex_accounts.registered_codex_instances", registered_accounts)
+    monkeypatch.setattr("src.notes.codex_accounts.restricted_codex_instances", lambda: frozenset())
     controller, overlay, store = _controller(tmp_path, notes=["ship it"])
     store.update_text_and_metadata_at(
         0,

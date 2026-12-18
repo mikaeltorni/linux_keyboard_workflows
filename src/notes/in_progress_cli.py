@@ -13,6 +13,7 @@ import os
 import random
 import re
 import subprocess
+import sys
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -1114,8 +1115,7 @@ def add_in_progress_note(
     so the new note is not hidden by a project/harness/model/effort selection
     that omits its tags (see :func:`_ensure_terminal_note_visible`).
 
-    Args:
-        text: Original user prompt before ACC-specific enrichment.
+    Parameters: text: Original user prompt before ACC-specific enrichment.
         project_dir: Phrase Automation root used for storage resolution.
         harness: Terminal front-end such as ``ca``, ``oa``, or ``cca``.
         project_path: Launch directory used to match a project tag.
@@ -1127,12 +1127,13 @@ def add_in_progress_note(
         confirm_add_project: Deprecated alias for ``prompt_project_identifier``.
         random_color: Optional RGB factory for newly accepted projects.
 
-    Returns:
-        A mapping containing the stable ``note_id``, the exact ``notes_file``,
+    Returns: A mapping containing the stable ``note_id``, the exact ``notes_file``,
         and ``similar_notes``: the ranked closest existing notes as
         ``score``/``collection``/``text`` mappings (most similar first, empty
         when nothing comparable was stored).
     """
+    print(f"text=<private> {project_dir=} {harness=} {project_path=} {model=} {effort=} "
+          f"{logger=} {prompt_project_identifier=} {confirm_add_project=} {random_color=}", file=sys.stderr)
     active_logger = logger or DebugLogger(console_output=False)
     root = resolve_project_dir(project_dir)
     notes_path, store = _resolve_notes_storage(root, logger=active_logger)
@@ -1159,6 +1160,7 @@ def add_in_progress_note(
             agent_model=model,
             agent_effort=effort,
             note_id=note_id,
+            terminal_launch=True,
             # Always-on similarity check on creation: logs the closest existing
             # notes with their similarity values (and warns above the duplicate
             # threshold) without ever dropping the note (AGENTS.md "Notes Data
@@ -1193,11 +1195,13 @@ def add_in_progress_note(
         similar_count=len(similar),
         similar=similar,
     )
-    return {
+    result = {
         "note_id": note_id if stored else None,
         "notes_file": str(notes_path),
         "similar_notes": similar,
     }
+    print(f"note_id={result['note_id']} notes_file={notes_path} similar_notes=<private>", file=sys.stderr)
+    return result
 
 
 def mark_in_progress_done(

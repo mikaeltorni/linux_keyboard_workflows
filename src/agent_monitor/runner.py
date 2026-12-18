@@ -34,6 +34,7 @@ from .model_probe import (
     session_kind_from_tmux_name,
 )
 from .phase_memory import PhaseMemory
+from .terminal_recovery import TerminalRecovery
 from .published_status import (
     edited_worktrees, load_published_note_statuses, merge_published_statuses,
     published_snapshot_path, read_published_snapshot, snapshot_is_fresh,
@@ -135,6 +136,8 @@ class AgentMonitorRunner(BaseComponent):
     """
 
     review_sessions_ready: threading.Event | None = None
+    terminal_store = None
+    _terminal_recovery: TerminalRecovery | None = None
 
     def __init__(
         self,
@@ -332,7 +335,7 @@ class AgentMonitorRunner(BaseComponent):
             Parameters: session_name - exact tmux pane identity; pane_text - captured output.
             Returns: None.
             """
-            print(f"session_name={session_name} pane_text={pane_text}")
+            print(f"session_name={session_name} pane_text=<private>")
             pane_texts[session_name] = pane_text
             kind = session_kind_from_tmux_name(session_name)
             observed = observe_agent_model(kind, pane_text)
@@ -354,7 +357,7 @@ class AgentMonitorRunner(BaseComponent):
             self._cached_pane_models = dict(pane_models)
             self._cached_pane_texts = dict(pane_texts)
             self._cached_tmux_writes = dict(tmux_writes)
-            self._cached_tmux_titles = dict(tmux_titles)
+            self._cached_tmux_titles = dict(tmux_titles or {})
             self._cached_live_tmux = live_tmux
         else:
             pane_models = {
@@ -474,6 +477,15 @@ class AgentMonitorRunner(BaseComponent):
         # whose tmux session is gone so a DONE note does not fall back to blank.
         mapped = self._apply_phase_memory(mapped, pane_texts=pane_texts, now=reference)
         changed = self._apply_snapshot(mapped, reference)
+        if self.terminal_store is not None and refresh_panes:
+            if self._terminal_recovery is None:
+                self._terminal_recovery = TerminalRecovery()
+            recovered = self._terminal_recovery.observe(
+                self.terminal_store, snapshot, live_tmux if tmux_titles is not None else None,
+                registry, set(session_by_note),
+                now or datetime.now(timezone.utc),
+            )
+            changed = changed or bool(recovered)
         # Kitty outlines are owned by ACC's tracker process — never apply here
         # so a PA reload cannot clear or stop refreshing edge frames.
         self._sync_kitty_outlines(mapped)
