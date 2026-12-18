@@ -2337,6 +2337,38 @@ class CodeReviewController:
             self._queue_load(target)
         print(None)
 
+    def _advance_completed_worktree(self) -> bool:
+        """Leave a fully checked worktree when another remains to review.
+
+        Parameters: self - review controller with the current worktree confirmed.
+        Returns: whether a transition to the next worktree was started.
+        """
+        print(f"self={object.__repr__(self)}")
+        if self._edits or not self._multiple_cli_worktrees():
+            print(False)
+            return False
+        if self._push_review:
+            if isinstance(self._push_candidate, LocalRange):
+                self._switch_worktree(1)
+                print(True)
+                return True
+            self._check_push_approval(push=True)
+            print(True)
+            return True
+        session = self.sessions[self.session_index]
+        accepted = self._accepted_worktrees or set()
+        current = str(self.workspace.root) if self.workspace else ""
+        remaining = [
+            path for path in (session.review_worktrees or ())
+            if path not in accepted and path != current
+        ]
+        if not remaining:
+            print(False)
+            return False
+        self._accept()
+        print(True)
+        return True
+
     def _advance_or_accept(self) -> None:
         """Review one fully seen file and advance to the next unchecked file.
 
@@ -2344,7 +2376,11 @@ class CodeReviewController:
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        if self.workspace is None or not self.workspace.files or self.confirm_accept:
+        if self.workspace is None or not self.workspace.files:
+            print(None)
+            return
+        if self.confirm_accept:
+            self._advance_completed_worktree()
             print(None)
             return
         if not self._current_file_pages_complete():
