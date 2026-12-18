@@ -32,7 +32,7 @@ def git(root: Path, *args: str, index=None, data=None) -> bytes:
     Parameters: root - checkout; args - Git arguments; index - private index; data - patch bytes.
     Returns: raw command output.
     """
-    print(f"{root=} {args=} {index=} {data=}")
+    print(f"{root=} {args=} {index=} data_bytes={len(data) if data is not None else None}")
     env = dict(os.environ, GIT_LITERAL_PATHSPECS="1")
     if index:
         env["GIT_INDEX_FILE"] = str(index)
@@ -43,7 +43,7 @@ def git(root: Path, *args: str, index=None, data=None) -> bytes:
         ).stdout
     except subprocess.CalledProcessError as error:
         raise GitReviewError(error.stderr.decode(errors="replace").strip() or "Git operation failed") from error
-    print(result)
+    print(f"output_bytes={len(result)}")
     return result
 
 
