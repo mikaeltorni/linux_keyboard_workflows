@@ -476,15 +476,27 @@ If checkout names repeat, the list includes parent directories.
   checkout. When every file has a **✓**, the checkout name gets a **✓** too.
 - **Ctrl+↑** selects the previous checkout and **Ctrl+↓** selects the next.
   Both wrap around. With only one checkout, Ctrl+↑/↓ still scrolls ten lines.
-  Switching preserves progress for unchanged diffs while the window is open.
   Checking `README.md` in one checkout leaves the others untouched.
 - **F3** can show committed changes marked **review only** when Git can
   verify the branch starting point but the range is ineligible for a push.
-  Checkmarks on these ranges stay in the window and grant no approval.
+  Checkmarks on these ranges grant no approval.
   For an eligible patch, press **Enter** after checking its files to request
   a push. **Esc** exits without submitting the remaining patches.
 - **F4** also shows checked filenames for previously completed worktrees when
   Git verifies that the review still covers the current changes.
+
+Switching worktrees or sessions, opening the editor, and closing with **Esc**
+save the selected file, line, visited pages and checked files for each checkout.
+Reopen **F3** or **F4** to resume the last checkout still in scope, even after
+an app restart. For example, check a file in one checkout, press **Ctrl+↓**
+to read another, then press **Esc**. Reopening shows the second checkout with
+the first checkout’s checkmarks still visible in **WORKTREES**.
+
+The reviewer keeps committed ranges, task reviews and **§+Right** working
+changes separate in `${XDG_STATE_HOME:-~/.local/state}/phrase-automation/code-review.json`.
+A changed branch, revision or diff base starts a fresh checklist for that
+checkout. If the page height changes, revisit unfinished pages. Restoring
+progress never submits a push or closes a task.
 
 For other In Progress tasks, review uses the worktrees linked to the task's
 note. The **Review worktrees N/M** header lists those checkouts and marks
