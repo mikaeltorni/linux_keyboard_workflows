@@ -332,7 +332,7 @@ class AgentMonitorRunner(BaseComponent):
             Parameters: session_name - exact tmux pane identity; pane_text - captured output.
             Returns: None.
             """
-            print(f"session_name={session_name} pane_text={pane_text}")
+            print(f"session_name={session_name} pane_text=<private>")
             pane_texts[session_name] = pane_text
             kind = session_kind_from_tmux_name(session_name)
             observed = observe_agent_model(kind, pane_text)

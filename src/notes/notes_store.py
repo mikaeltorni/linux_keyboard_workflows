@@ -56,6 +56,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import sys
 import tempfile
 import threading
 import uuid
@@ -1624,7 +1625,10 @@ class NotesStore(BaseComponent):
     ) -> bool:
         """Normalize and append a note with optional compose-time metadata.
 
-        Args:
+        Parameters: self - target collection store; event_end - event finish;
+            agent_harness - launcher; agent_model - model choice; agent_effort - reasoning level;
+            night_mode - overnight mode; cannot_one_agent - multi-agent requirement;
+            schedule_duration - relative delay.
             note: Note text to normalize and persist.
             dedupe: Remove an existing note with the same text before appending.
             detect_duplicates: When ``True`` (the default, so the check runs on
@@ -1659,9 +1663,14 @@ class NotesStore(BaseComponent):
             images: Private copied-image filenames attached to the new card.
             note_id: Optional caller-supplied stable id for external linkage.
 
-        Returns:
-            True when a non-blank note was stored, otherwise False.
+        Returns: True when a non-blank note was stored, otherwise False.
         """
+        print(f"self={object.__repr__(self)} note=<private> {dedupe=} {deadline=} {event_date=} "
+              f"{event_end=} {recurrence=} {notify_before=} {notify=} {priority=} {pinned=} "
+              f"{project=} {daily=} {tags=} {agent_harness=} {agent_model=} {agent_effort=} "
+              f"{dispatch_skills=} {night_mode=} {cannot_one_agent=} {schedule_duration=} "
+              f"images=<private> {note_id=} {multiline=} {detect_duplicates=} {duplicate_threshold=}",
+              file=sys.stderr)
         normalized = self._normalize(note, multiline=multiline)
         normalized_deadline = _normalize_deadline(deadline)
         normalized_event_date = _normalize_event_date(event_date)
@@ -1685,6 +1694,7 @@ class NotesStore(BaseComponent):
             "notes_store.py_add", collection=self.collection, note=normalized, dedupe=dedupe
         )
         if not normalized:
+            print(False, file=sys.stderr)
             return False
         with self._lock:
             document = self._read_document()
@@ -1731,6 +1741,7 @@ class NotesStore(BaseComponent):
             else []
         )
         self._record_change("Add note")
+        print(True, file=sys.stderr)
         return True
 
     def update_text_and_metadata_at(
@@ -5708,12 +5719,20 @@ class NotesStore(BaseComponent):
         target_cap: int | None,
         clear_schedule: bool,
     ) -> NoteEntry | None:
-        """Move one raw document entry while the caller holds the path lock."""
+        """Move one raw document entry while the caller holds the path lock.
+
+        Parameters: self - source store; document - locked data; note_id - stable ID;
+            target_collection - destination; target_cap - retention limit; clear_schedule - consume timer.
+        Returns: the moved note or None when absent.
+        """
+        print(f"self={object.__repr__(self)} document=<private> {note_id=} {target_collection=} "
+              f"{target_cap=} {clear_schedule=}", file=sys.stderr)
         raw = next(
             (dict(value) for value in document[self.collection] if value["id"] == note_id),
             None,
         )
         if raw is None:
+            print(None, file=sys.stderr)
             return None
         target = _note_entry_from_value(raw)
         moved = {**raw, **asdict(target)}
@@ -5736,7 +5755,9 @@ class NotesStore(BaseComponent):
         document[target_collection].append(moved)
         if target_cap is not None and len(document[target_collection]) > target_cap:
             document[target_collection] = document[target_collection][-target_cap:]
-        return _note_entry_from_value(moved)
+        result = _note_entry_from_value(moved)
+        print(f"moved={result.id} content=<private>", file=sys.stderr)
+        return result
 
     def _replace(self, document: dict[str, Any], updated: NoteEntry) -> None:
         """Replace one note by stable id inside this store's collection."""
