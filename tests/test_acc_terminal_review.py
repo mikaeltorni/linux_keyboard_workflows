@@ -735,3 +735,26 @@ def test_right_arrow_advances_to_next_completion_worktree(tmp_path):
     review.handle_key(ecodes.KEY_ENTER)
     assert completed == ["note-1"]
     print(None)
+
+
+def test_agent_jump_keeps_acc_frame_identity(cli_review, monkeypatch):
+    """Use the F3 terminal across worktrees even without a cached monitor row.
+    Parameters: cli_review - real linked worktrees; monkeypatch - desktop stubs.
+    Returns: None.
+    """
+    print(f"{cli_review=} {monkeypatch=}")
+    from evdev import ecodes
+
+    review, overlay, submitted = cli_review
+    calls = []
+    monkeypatch.setattr("src.notes.workspace_runtime.resolve_tmux_kitty_platform_window_id",
+                        lambda name, **kw: calls.append(name) or 37)
+    monkeypatch.setattr("src.notes.workspace_monitor_placement.activate_window",
+                        lambda window, **kw: calls.append(window) or True)
+    review.handle_key(ecodes.KEY_DOWN, ctrl_down=True)
+    assert "orange" in overlay.last_text()
+    review.handle_key(ecodes.KEY_A)
+    assert calls == ["acc-selected", "37"]
+    assert review.return_to_review() and "orange" in overlay.last_text()
+    assert not submitted
+    print(None)

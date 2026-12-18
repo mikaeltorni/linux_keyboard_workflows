@@ -1550,7 +1550,7 @@ class CodeReviewController:
         )
         # hotkey.__init__ imports this controller; resolve the catalog lazily.
         from ..hotkey.notes_keymap import (
-            REVIEW_CLOSE_KEYCODE, REVIEW_PUBLISHED_KEYCODE, REVIEW_PUSH_KEYCODE, REVIEW_SUBJECT_KEYCODE,
+            REVIEW_AGENT_KEYCODE, REVIEW_CLOSE_KEYCODE, REVIEW_PUBLISHED_KEYCODE, REVIEW_PUSH_KEYCODE, REVIEW_SUBJECT_KEYCODE,
             REVIEW_WORKTREE_DIRECTIONS,
         )
 
@@ -1731,6 +1731,10 @@ class CodeReviewController:
                 ):
                     self._log("empty_completion_requested", note_id=self.sessions[self.session_index].note_id)
                     self._accept()
+                print(False, None, None)
+                return False, None, None
+            if code == REVIEW_AGENT_KEYCODE and not (alt_down or ctrl_down or shift_down):
+                self._jump_to_agent()
                 print(False, None, None)
                 return False, None, None
             if alt_down and code in (ecodes.KEY_LEFT, ecodes.KEY_RIGHT):
@@ -2913,23 +2917,69 @@ class CodeReviewController:
         Returns: None.
         """
         print(f"self={object.__repr__(self)} candidate={candidate}")
+        self._focus_agent(Path(candidate.repo_path), "")
+        print(None)
+
+    def _focus_agent(self, root: Path, preferred: str, *, frame: str = "") -> bool:
+        """Activate a live owner of the displayed checkout without title matching.
+        Parameters: self - review controller; root - displayed Git root; preferred - selected tmux identity; frame - exact ACC review source.
+        Returns: whether the matching terminal was activated.
+        """
+        print(f"{self=} {root=} {preferred=} {frame=}")
         from ..notes.workspace_monitor_placement import activate_window
         from ..notes.workspace_runtime import resolve_tmux_kitty_platform_window_id
 
-        path = Path(candidate.repo_path).resolve()
-        names = {
-            session.tmux_name for session in self.session_provider()
-            if session.tmux_name.startswith("acc-") and any(
-                Path(checkout).resolve() == path for checkout in (
-                    session.review_worktrees if session.review_worktrees is not None
-                    else (session.project_path,) if session.project_path else ()
+        name = frame
+        if not name:
+            path = root.resolve()
+            names = {
+                session.tmux_name for session in self.session_provider()
+                if session.tmux_name.startswith("acc-") and any(
+                    Path(checkout).resolve() == path for checkout in (
+                        session.review_worktrees if session.review_worktrees is not None
+                        else (session.project_path,) if session.project_path else ()
+                    )
                 )
-            )
-        }
-        if len(names) == 1:
-            window = resolve_tmux_kitty_platform_window_id(next(iter(names)), logger=self.logger)
-            if window:
-                activate_window(str(window), logger=self.logger)
+            }
+            name = preferred if preferred in names else ""
+            if not preferred and len(names) == 1:
+                name = next(iter(names))
+        window = name and resolve_tmux_kitty_platform_window_id(name, logger=self.logger)
+        focused = bool(window and activate_window(str(window), logger=self.logger))
+        print(focused)
+        return focused
+
+    def _jump_to_agent(self) -> None:
+        """Release keyboard capture for prompting and restore review on failure.
+        Parameters: self - controller with an active file.
+        Returns: None.
+        """
+        print(f"{self=}")
+        root = self.workspace.root
+        preferred = self.sessions[self.session_index].tmux_name if self.sessions else ""
+        frame = self._session_plan.tmux_name if self._push_review and self._session_plan else ""
+        generation = self._generation
+        self._suspended_generation = generation
+        self.active = False
+        self._present(visible=False)
+
+        def work() -> None:
+            """Resolve the live window off the input thread.
+            Parameters: none.
+            Returns: None.
+            """
+            print("parameters=none")
+            try:
+                focused = self._focus_agent(root, preferred, frame=frame)
+            except Exception:
+                focused = False
+            with self._lock:
+                if not focused and self._suspended_generation == generation == self._generation:
+                    self._review_notice = "Cannot focus a unique live agent for this worktree."
+                    self.return_to_review()
+            print(None)
+
+        self._submit(work, name="review-focus-agent")
         print(None)
 
     def _request_unpushed_push(self) -> None:
@@ -3688,7 +3738,7 @@ class CodeReviewController:
     _suspended_generation: int | None = None
 
     def return_to_review(self) -> bool:
-        """Reopen only the exact review suspended by the editor action.
+        """Reopen only the exact review suspended for the editor or agent.
         Parameters: self - controller holding the review selection and callbacks.
         Returns: whether a suspended review resumed.
         """

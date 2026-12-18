@@ -28,6 +28,7 @@ class SessionReview:
 
     patches: list[SessionPatch]
     index: int = 0
+    tmux_name: str = ""
 
     def select(self, offset: int, *, submitted: bool = False) -> tuple[UnpushedPushCandidate | LocalRange, Totals]:
         """Move relative to the selected patch, dropping it only after submission.

@@ -5,7 +5,7 @@ import os
 import socket
 
 CODE_REVIEW_OVERLAY_COLOR = "rgba(44, 30, 65, 0.97)"
-EDITOR_BUTTON = "[ Open repository · Ctrl+Shift+E ]   Super+J return"
+EDITOR_BUTTON = "[ Open repository · Ctrl+Shift+E ]   A agent · Super+J return"
 
 
 def review_inset(pixels: int) -> int:
