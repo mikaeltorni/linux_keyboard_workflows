@@ -285,6 +285,29 @@ def _emit_log(logger: Any, level: str, source: str, **fields: Any) -> None:
         logger.log(getattr(logging, level.upper(), logging.INFO), message)
 
 
+def _chat_payload(model, cleaned_system, cleaned_user, max_tokens, temperature, provider_reasoning):
+    """Prepare a chat request without overriding mandatory model reasoning.
+    Parameters: model - slug, cleaned_system - instructions, cleaned_user - private input,
+        max_tokens - output ceiling, temperature - sampling setting, provider_reasoning - use provider defaults.
+    Returns: JSON-ready request fields.
+    """
+    print(f"{model=} cleaned_system=<private> cleaned_user=<private> {max_tokens=} "
+          f"{temperature=} {provider_reasoning=}")
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": cleaned_system},
+            {"role": "user", "content": cleaned_user},
+        ],
+        "max_tokens": max(1, int(max_tokens)),
+        "temperature": float(temperature),
+    }
+    if not provider_reasoning:
+        payload["reasoning"] = {"enabled": False}
+    print("payload=<private>")
+    return payload
+
+
 class OpenRouterClient:
     """Generate shell commands for a natural-language prompt via OpenRouter."""
 
@@ -319,6 +342,7 @@ class OpenRouterClient:
         temperature: float = 0.2,
         event: str = "generate_text",
         model: str | None = None,
+        provider_reasoning: bool = False,
     ) -> TextResult:
         """Request plain text through the shared OpenRouter transport.
 
@@ -327,11 +351,11 @@ class OpenRouterClient:
 
         Parameters: self - configured client, system_prompt - instructions, user_prompt - context,
             max_tokens - output limit, temperature - sampling setting, event - diagnostic name,
-            model - optional request model.
+            model - optional request model, provider_reasoning - leave reasoning to the endpoint.
         Returns: TextResult with the private reply or failure status.
         """
         print(f"self={object.__repr__(self)} system_prompt=<private> user_prompt=<private> "
-              f"{max_tokens=} {temperature=} {event=} {model=}")
+              f"{max_tokens=} {temperature=} {event=} {model=} {provider_reasoning=}")
         cleaned_system = (system_prompt or "").strip()
         cleaned_user = (user_prompt or "").strip()
         if not cleaned_system or not cleaned_user:
@@ -360,16 +384,8 @@ class OpenRouterClient:
             print(f"status={outcome.status} text=<private length={len(outcome.text)}> detail=<private>")
             return outcome
 
-        payload = {
-            "model": resolved_model,
-            "messages": [
-                {"role": "system", "content": cleaned_system},
-                {"role": "user", "content": cleaned_user},
-            ],
-            "max_tokens": max(1, int(max_tokens)),
-            "temperature": float(temperature),
-            "reasoning": {"enabled": False},
-        }
+        payload = _chat_payload(resolved_model, cleaned_system, cleaned_user, max_tokens,
+                                temperature, provider_reasoning)
         data = json.dumps(payload).encode("utf-8")
         req = request.Request(OPENROUTER_ENDPOINT, data=data, method="POST")
         req.add_header("Authorization", f"Bearer {key}")

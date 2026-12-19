@@ -57,22 +57,23 @@ def tmux_name_for_kitty_pid(
     kitty_pid: int,
     window_id: int = 0,
     *,
+    prefix: str = "acc-codex-",
     run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
     which: Callable[[str], str | None] | None = None,
     environ_provider: Callable[[int], Mapping[str, str]] = environ_from_pid,
 ) -> str:
-    """Resolve a Kitty process/window to its attached ACC Codex tmux session.
+    """Resolve a Kitty process/window to its attached ACC tmux session.
 
     The outer Kitty title is intentionally not an identifier: ACC publishes a
     human task title there. Tmux clients retain ``KITTY_PID`` and ``WINDOWID``
     in ``/proc/<client_pid>/environ``, so one bounded ``list-clients`` query can
     identify the exact focused session without scanning or mutating panes.
 
-    Parameters: kitty_pid - Kitty process, window_id - optional X11 window,
+    Parameters: kitty_pid - Kitty process, window_id - optional X11 window, prefix - harness filter,
         run - subprocess runner, which - executable lookup, environ_provider - client metadata reader.
-    Returns: unique acc-codex-* session name or an empty string.
+    Returns: unique matching session name or an empty string.
     """
-    print(f"{kitty_pid=} {window_id=} {run=} {which=} {environ_provider=}")
+    print(f"{kitty_pid=} {window_id=} {prefix=} {run=} {which=} {environ_provider=}")
     if kitty_pid <= 0:
         print("")
         return ""
@@ -108,7 +109,7 @@ def tmux_name_for_kitty_pid(
         if not separator or not client_pid_text.isdigit():
             continue
         session_name = session_name.strip()
-        if not session_name.startswith("acc-codex-"):
+        if not session_name.startswith(prefix):
             continue
         client_env = environ_provider(int(client_pid_text))
         if client_env.get("KITTY_PID") != str(kitty_pid):
