@@ -44,11 +44,24 @@ _logger = get_logger("overlay_window", "overlay_window.log")
 # CSS controlling the translucent box. Kept here so the visual style lives in
 # one place and can be tuned without touching layout code.
 _OVERLAY_CSS = b"""
-.phrase-overlay-box {
+.phrase-overlay-box, .phrase-review-frame {
     background-color: rgba(20, 20, 20, 0.78);
-    color: #f5f5f5;
     border-radius: 8px;
+}
+.phrase-overlay-box {
     border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.phrase-review-frame {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.phrase-review-frame scrolledwindow undershoot {
+    box-shadow: none;
+    border: none;
+    background-color: transparent;
+    background-image: none;
+}
+.phrase-overlay-box, .phrase-review-text {
+    color: #f5f5f5;
     padding: 4px 8px;
     font-family: monospace;
     font-size: 13pt;
@@ -140,6 +153,7 @@ class SequenceOverlayWindow:
         stack = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         stack.pack_start(scrolled, True, True, 0)
         stack.pack_end(self._review_footer, False, True, 0)
+        self._review_stack = stack
         overlay.add(stack)
 
         # Italic sync-status badge floating in the top-right corner. Kept hidden
@@ -177,7 +191,7 @@ class SequenceOverlayWindow:
         footer.set_line_wrap(True)
         footer.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
         footer.set_max_width_chars(1)
-        footer.get_style_context().add_class("phrase-overlay-box")
+        footer.get_style_context().add_class("phrase-review-text")
         footer.connect("size-allocate", self._refresh_history_code_input)
         print(footer)
         return footer
@@ -644,9 +658,9 @@ class SequenceOverlayWindow:
 
         """
         print(f"self={object.__repr__(self)} color={color}")
-        footer = getattr(self, "_review_footer", None)
-        if footer is not None and self._color_provider is not None:
-            footer.get_style_context().remove_provider(self._color_provider)
+        stack = getattr(self, "_review_stack", None)
+        if stack is not None and self._color_provider is not None:
+            stack.get_style_context().remove_provider(self._color_provider)
         if not color:
             context = self._label.get_style_context()
             if self._color_provider is not None:
@@ -658,7 +672,7 @@ class SequenceOverlayWindow:
             return
 
         provider = Gtk.CssProvider()
-        css = ".phrase-overlay-box { background-color: %s; }" % color
+        css = ".phrase-overlay-box, .phrase-review-frame { background-color: %s; }" % color
         try:
             provider.load_from_data(css.encode("utf-8"))
         except Exception:
@@ -673,8 +687,8 @@ class SequenceOverlayWindow:
             self._color_provider = None
         context.add_provider(provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
         self._scrolled.get_style_context().add_provider(provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
-        if footer is not None:
-            footer.get_style_context().add_provider(provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+        if stack is not None:
+            stack.get_style_context().add_provider(provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
         self._color_provider = provider
         self._last_color = color
         print(None)
@@ -1033,6 +1047,18 @@ class SequenceOverlayWindow:
         previous = getattr(self, "_review_limits", None)
         if limits != previous:
             self._review_limits = limits
+            if hasattr(self, "_review_stack"):
+                frame = self._review_stack.get_style_context()
+                body = self._label.get_style_context()
+                if limits:
+                    frame.add_class("phrase-review-frame")
+                    body.remove_class("phrase-overlay-box")
+                    body.add_class("phrase-review-text")
+                else:
+                    frame.remove_class("phrase-review-frame")
+                    body.remove_class("phrase-review-text")
+                    body.add_class("phrase-overlay-box")
+                    self._review_footer.hide()
             if limits or getattr(self, "_fixed_size", None) == previous:
                 self.set_viewport_size(limits)
         print(None)
@@ -1051,7 +1077,7 @@ class SequenceOverlayWindow:
         self._scrolled.set_policy(Gtk.PolicyType.AUTOMATIC,
                                   Gtk.PolicyType.AUTOMATIC if size else Gtk.PolicyType.NEVER)
         context = self._scrolled.get_style_context()
-        if size is not None:
+        if size is not None and not getattr(self, "_review_limits", None):
             context.add_class("phrase-overlay-box")
         else:
             context.remove_class("phrase-overlay-box")
