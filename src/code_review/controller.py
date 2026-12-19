@@ -43,7 +43,7 @@ from ..overlay.notes_display import (
 )
 from . import editor_changes
 from .decline import decline_file
-from .progress import Totals, progress_row
+from .progress import Totals, external_summary, progress_row
 from .session_review import SessionReview
 from .local_range import LocalRange
 from .completion_scope import CompletionScope, settled
@@ -1810,15 +1810,16 @@ class CodeReviewController:
         print(False, None, None)
         return False, None, None
 
-    def _published_step(self) -> bool:
-        """Identify the published checkout card with a continue action.
+    def _summary_step(self) -> bool:
+        """Identify a publication or external import card with a continue action.
 
         Parameters: self - review controller with its current selection.
-        Returns: whether Right or Enter can leave the publication card.
+        Returns: whether Right or Enter can leave this summary.
         """
         print(f"self={object.__repr__(self)}")
         result = bool(
-            self._required_close and self.workspace and self.workspace.published_ref
+            self._required_close and self.workspace
+            and (self.workspace.published_ref or self.workspace.external_delta)
             and not self.workspace.files and self.pending_completion is None
             and self._multiple_cli_worktrees()
         )
@@ -1834,7 +1835,7 @@ class CodeReviewController:
         print(f"self={object.__repr__(self)} code={code} plain={plain}")
         if self.workspace is not None and self._completion_review:
             enter = code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER)
-            if self._published_step():
+            if self._summary_step():
                 if plain and (enter or code == ecodes.KEY_RIGHT):
                     self.loading = True
                     self._queue_initial_load(resume=False, continue_published=True)
@@ -1941,7 +1942,7 @@ class CodeReviewController:
                 return
             # A settled first checkout can bypass navigation only after we know
             # whether the whole scope is settled. Pending diffs display immediately.
-            scan_first = required_close and settled(workspace)
+            scan_first = required_close and settled(workspace) and not workspace.external_delta
             if scope and scan_first:
                 self._scan_scope_files(scope, siblings, positions, required_close)
             self._apply_workspace(
@@ -2171,7 +2172,7 @@ class CodeReviewController:
         self, workspace: ReviewWorkspace, push_candidate: UnpushedPushCandidate | None,
         continue_published: bool,
     ) -> bool:
-        """Keep published history selectable before moving to the next task or confirmation.
+        """Keep import summaries and published history selectable before moving to the next task or confirmation.
 
         Parameters: self - review controller; workspace - verified clean checkout;
             push_candidate - previously approved delivery; continue_published - user requested advance.
@@ -2181,6 +2182,9 @@ class CodeReviewController:
               f"push_candidate={push_candidate.repo_path if push_candidate else None} "
               f"continue_published={continue_published}")
         session = self.sessions[self.session_index]
+        if not continue_published and workspace.external_delta and self._multiple_cli_worktrees():
+            print(False)
+            return False
         if not continue_published and self._scope and self._scope.offer_history(
             workspace.root, session.review_worktrees or (), self._accepted_worktrees or set(),
         ):
@@ -2189,6 +2193,8 @@ class CodeReviewController:
         advanced = self._continue_scoped_worktree_review(session)
         if not advanced:
             label = "Already published" if workspace.published_ref else "Already reviewed"
+            if workspace.external_delta and not (workspace.published_ref or workspace.reviewed_head):
+                label = "External release accepted"
             self.pending_completion = (session.note_id, workspace.review_base, "", label)
             if self._window_action == WINDOW_ACTION_COMPLETE:
                 self._close_push_candidate = push_candidate
@@ -4404,6 +4410,7 @@ class CodeReviewController:
         if not self._multiple_cli_worktrees():
             lines.extend(self._review_worktree_indicator())
         lines.append(f"{self._worktree_branch()} · {self._worktree_path()}")
+        lines.extend(external_summary(self.workspace.external_delta))
         if self.workspace.viewing_published:
             lines.append("Published task diff (read-only)")
             lines.extend(self._render_page_with_map())
@@ -4416,7 +4423,7 @@ class CodeReviewController:
                 lines, controls, self._standalone_sidebar(), self.workspace,
                 pending=self.pending_completion is not None,
                 completion=self._completion_review and bool(session.note_id or self._required_close),
-                required=self._required_close, published_step=self._published_step(),
+                required=self._required_close, published_step=self._summary_step(),
             )
             print(f"review_chars={len(result)}")
             return result
@@ -4525,10 +4532,11 @@ class CodeReviewController:
             lines.extend(self._standalone_sidebar())
             controls.append("Esc-close")
         else:
-            lines.append("")
+            lines.extend(external_summary(self.workspace.external_delta) or [""])
+            commits = self.workspace.local_commits
             lines.append(REVIEW_HUNK_ROW_MARKER + progress_row(
                 iter(self.workspace.files), self.reviewed_files, REVIEW_DIFF_COLUMN_CHARS,
-                candidate.count, self._following,
+                candidate.count if commits is None else commits, self._following,
             ))
             ready = not self.workspace.files or self.confirm_accept
             if not self.workspace.files:

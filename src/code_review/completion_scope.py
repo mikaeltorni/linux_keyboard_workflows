@@ -7,13 +7,15 @@ from .models import ReviewWorkspace
 
 
 def settled(workspace: ReviewWorkspace) -> bool:
-    """Require a verified approval or publication and no remaining edits.
+    """Require a verified approval, publication or import and no remaining edits.
 
     Parameters: workspace - Git's current task diff and delivery evidence.
     Returns: whether the checkout needs no new approval.
     """
     print(f"workspace={workspace.root}")
-    result = not workspace.files and bool(workspace.reviewed_head or workspace.published_ref)
+    result = not workspace.files and bool(
+        workspace.reviewed_head or workspace.published_ref or workspace.external_delta
+    )
     print(result)
     return result
 

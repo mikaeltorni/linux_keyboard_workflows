@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 import subprocess
 
-from ..notes.release_imports import session_base
+from ..notes.release_imports import session_range
 from ..notes.project_unpushed import UnpushedPushCandidate
 from ..overlay.notes_display import (
     DIFF_ADD_FG_MARKER, DIFF_ADD_FG_END, DIFF_DEL_FG_MARKER, DIFF_DEL_FG_END,
@@ -47,12 +47,12 @@ def review_plan(candidates, runner) -> ReviewPlan:
     return result
 
 
-def _parse_inventory(raw: str) -> tuple[int, int, tuple[str, ...]]:
+def parse_inventory(raw: str, *, include_paths: bool = True) -> tuple[int, int, tuple[str, ...]]:
     """Read NUL-delimited numstat records including rename destinations.
-    Parameters: raw - output of Git diff --numstat -z.
-    Returns: added lines, removed lines and sorted display paths.
+    Parameters: raw - Git diff --numstat -z output; include_paths - collect paths for a local checklist.
+    Returns: added lines, removed lines and sorted display paths when requested.
     """
-    print(f"raw={len(raw)} chars")
+    print(f"raw={len(raw)} chars include_paths={include_paths}")
     added = removed = 0
     paths = []
     fields = iter(raw.removesuffix("\0").split("\0") if raw else ())
@@ -61,7 +61,8 @@ def _parse_inventory(raw: str) -> tuple[int, int, tuple[str, ...]]:
         if not name:
             next(fields)  # old name
             name = next(fields)
-        paths.append(name)
+        if include_paths:
+            paths.append(name)
         if plus != "-":
             added += int(plus)
             removed += int(minus)
@@ -80,19 +81,38 @@ def patch_inventory(item, runner) -> tuple[Totals, tuple[str, ...] | None]:
     result = Totals(commits, available=False), None
     if getattr(item, "review_head", "") and item.review_base:
         try:
-            base = session_base(item.repo_path, getattr(item, "branch_name", ""),
-                                item.review_base, item.review_head, runner)
+            base, _, local = session_range(
+                item.repo_path, getattr(item, "branch_name", ""), item.review_base, item.review_head, runner,
+            )
+            if local is not None:
+                commits = local
             diff = runner(
                 ["git", "diff", "--no-ext-diff", "--no-color", "--find-renames",
                  "--numstat", "-z", f"{base}..{item.review_head}", "--"],
                 cwd=item.repo_path, capture_output=True, text=True, check=True, timeout=5,
             )
-            added, removed, paths = _parse_inventory(diff.stdout)
+            added, removed, paths = parse_inventory(diff.stdout)
             result = Totals(commits, added, removed), paths
         except (OSError, ValueError, StopIteration, subprocess.SubprocessError):
             pass
     print(result)
     return result
+
+
+def external_summary(delta: tuple[int, int] | None) -> list[str]:
+    """Describe excluded release changes separately from pending work.
+    Parameters: delta - imported additions and deletions or no verified import.
+    Returns: zero or one review rows.
+    """
+    print(f"delta={delta}")
+    rows = []
+    if delta is not None:
+        added, removed = delta
+        total = added + removed
+        unit = "line" if total == 1 else "lines"
+        rows.append(f"Accepted {total:,} {unit} (+{added:,} -{removed:,}) from contributions external to this machine")
+    print(rows)
+    return rows
 
 
 def _delta(added: int, removed: int) -> str:
