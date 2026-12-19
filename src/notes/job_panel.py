@@ -70,7 +70,6 @@ class JobPanel(BaseComponent):
         self.overlay = overlay
         self.queue = queue
         self.review_push_jobs = {}
-        self._dismissed_reviews = {}
         self.dismiss_seconds = max(float(dismiss_seconds), 0.5)
         self._hide_timer: threading.Timer | None = None
         self._timer_lock = threading.Lock()
@@ -206,7 +205,8 @@ class JobPanel(BaseComponent):
         entries = snapshot.get("entries", ()) if snapshot_is_fresh(snapshot) else ()
         before = dict(self.review_order())
         scan = lambda path: reconcile_review_job(
-            path, entries, discover=discover or bool(path in before and before[path].review_head),
+            path, entries, discover=discover or dismiss or bool(path in before and before[path].review_head),
+            dismiss=before.get(path) if dismiss else None,
             refresh=refresh_remote, runner=runner or subprocess.run,
         )
         if len(paths) > 1:
@@ -222,14 +222,6 @@ class JobPanel(BaseComponent):
                     continue
                 if job and publishing and job.status != STATUS_FAILED:
                     job = replace(job, status="running", message="Checking reviewed deliveries…")
-                if job and job.status == STATUS_FAILED and not job.review_requests:
-                    key = (job.review_destination, job.review_head, job.review_published)
-                    if dismiss:
-                        self._dismissed_reviews[primary] = key
-                    if self._dismissed_reviews.get(primary) == key:
-                        job = None
-                elif job or discover:
-                    self._dismissed_reviews.pop(primary, None)
                 if job is None:
                     self.review_push_jobs.pop(primary, None)
                 else:
