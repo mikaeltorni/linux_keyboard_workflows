@@ -446,7 +446,8 @@ grabbed-input event loop.
 F4 and other code reviews open on the tallest active portrait display by
 default. The number of diff rows follows its height. With no portrait
 display, review opens on the primary monitor.
-The review window keeps a 2% margin on each side. The diff and hotkeys share
+The review window keeps a 2% margin on each side, including when another
+review opens on the same monitor. The diff and hotkeys share
 one frame. Hotkeys and clickable actions stay at the bottom
 while the diff scrolls above them. On narrow displays, the shortcuts wrap
 onto additional lines.
@@ -510,6 +511,11 @@ If checkout names repeat, the list includes parent directories.
   the next worktree. **Esc** exits without submitting the remaining patches.
 - **F4** also shows checked filenames for previously completed worktrees when
   Git verifies that the review still covers the current changes.
+  If consecutive merges from one task edit the same file, **F4** can reuse
+  your checks when each merge matches its task snapshot and the combined
+  diff still shows every affected path. Press **Enter** at the final prompt
+  to push or queue and close. If the push includes changes you haven't
+  reviewed, ACC shows the committed patch for approval first.
 
 Switching worktrees or sessions, opening the editor, and closing with **Esc**
 save the selected file, line, visited pages and checked files for each checkout.
