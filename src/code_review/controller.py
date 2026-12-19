@@ -46,7 +46,8 @@ from .decline import decline_file
 from .progress import Totals, progress_row
 from .session_review import SessionReview
 from .local_range import LocalRange
-from .worktree_sidebar import worktree_rows
+from .completion_scope import CompletionScope, settled
+from .worktree_sidebar import empty_review_frame, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
 from .models import (
@@ -262,9 +263,8 @@ class CodeReviewController:
     _close_push_candidate: UnpushedPushCandidate | None = None
     _close_push_reviewed = False
     _session_plan: SessionReview | None = None
-    _scope_files: dict[Path, tuple[str, ...] | None] | None = None
+    _scope: CompletionScope | None = None
     _scope_progress: dict[Path, ReviewPosition] | None = None
-    _scope_verified: set[Path] | None = None
 
     def __init__(
         self,
@@ -1380,9 +1380,8 @@ class CodeReviewController:
             self._window_action = window_action
             self._close_push_candidate = None
             self._accepted_worktrees = set()
-            self._scope_files = {}
+            self._scope = CompletionScope()
             self._scope_progress = {}
-            self._scope_verified = set()
             self.workspace = None
             self.sessions = [
                 replace(session, project_path=session.review_worktrees[0])
@@ -1427,8 +1426,6 @@ class CodeReviewController:
                 self._present(reopen=True)
                 if self.sessions:
                     self._queue_initial_load()
-                    if self._multiple_cli_worktrees():
-                        self._queue_scope_files(self.sessions[self.session_index].review_worktrees)
             self.preparing_open = False
         self._log("open_scoped", origin=origin, sessions=len(self.sessions))
         print(result)
@@ -1463,9 +1460,8 @@ class CodeReviewController:
                 else self._completion_on_close
             )
             self._session_plan = None
-            self._scope_files = None
+            self._scope = None
             self._scope_progress = None
-            self._scope_verified = None
             self._push_review = False
             self._push_candidate = None
             self._push_on_project = None
@@ -1737,17 +1733,7 @@ class CodeReviewController:
                 print(False, None, None)
                 return False, None, None
             if self.workspace is None or not self.workspace.files:
-                # A successfully loaded empty task diff has nothing left to
-                # review. Reuse acceptance's worker recheck and explicit Done
-                # confirmation; a load failure must never enter this path.
-                if (
-                    self.workspace is not None
-                    and self._completion_review
-                    and (self.sessions[self.session_index].note_id or self._required_close)
-                    and code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER)
-                ):
-                    self._log("empty_completion_requested", note_id=self.sessions[self.session_index].note_id)
-                    self._accept()
+                self._handle_empty_review(code, plain=not (ctrl_down or alt_down or shift_down))
                 print(False, None, None)
                 return False, None, None
             if code == REVIEW_DECLINE_KEYCODE and not (alt_down or ctrl_down or shift_down):
@@ -1824,6 +1810,39 @@ class CodeReviewController:
         print(False, None, None)
         return False, None, None
 
+    def _published_step(self) -> bool:
+        """Identify the published checkout card with a continue action.
+
+        Parameters: self - review controller with its current selection.
+        Returns: whether Right or Enter can leave the publication card.
+        """
+        print(f"self={object.__repr__(self)}")
+        result = bool(
+            self._required_close and self.workspace and self.workspace.published_ref
+            and not self.workspace.files and self.pending_completion is None
+            and self._multiple_cli_worktrees()
+        )
+        print(result)
+        return result
+
+    def _handle_empty_review(self, code: int, *, plain: bool) -> None:
+        """Recheck empty task diffs before continuing without accepting published files.
+
+        Parameters: self - review controller; code - pressed key; plain - no modifiers held.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} code={code} plain={plain}")
+        if self.workspace is not None and self._completion_review:
+            enter = code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER)
+            if self._published_step():
+                if plain and (enter or code == ecodes.KEY_RIGHT):
+                    self.loading = True
+                    self._queue_initial_load(resume=False, continue_published=True)
+            elif enter and (self.sessions[self.session_index].note_id or self._required_close):
+                self._log("empty_completion_requested", note_id=self.sessions[self.session_index].note_id)
+                self._accept()
+        print(None)
+
     @property
     def input_passthrough(self) -> bool:
         """Return whether the visible result card must leave input untouched."""
@@ -1851,68 +1870,47 @@ class CodeReviewController:
         print(f"root={result.root} snapshot={result.snapshot} files={len(result.files)} published={len(result.published_files)}")
         return result
 
-    def _index_scope(self, path: Path, workspace: ReviewWorkspace | None) -> None:
-        """Store file labels and verified prior reviews without enabling submission.
-        Parameters: self - review controller; path - checkout; workspace - loaded diff or failed read.
+    def _scan_scope_files(
+        self, scope: CompletionScope, paths: tuple[str, ...], positions: tuple[ReviewPosition, ...],
+        required: bool,
+    ) -> None:
+        """Index sibling task files on the load worker while this review owns the checklist.
+
+        Parameters: self - review controller; scope - originating review; paths - sibling roots;
+            positions - saved task progress; required - enforce stack review.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} path={path} workspace={workspace.root if workspace else None}")
-        self._scope_verified.discard(path)
-        if workspace is None:
-            self._scope_files[path] = None
-        elif workspace.reviewed_paths and not workspace.files:
-            self._scope_files[path] = workspace.reviewed_paths
-            self._scope_verified.add(path)
-        else:
-            self._scope_files[path] = tuple(file.path for file in workspace.files or workspace.published_files)
+        print(f"self={object.__repr__(self)} scope={object.__repr__(scope)} paths={paths} "
+              f"positions={len(positions)} required={required}")
+        for path in map(Path, paths):
+            with self._lock:
+                if scope is not self._scope or not self.active:
+                    break
+                if path in scope.files:
+                    continue
+            try:
+                workspace = self._load_selected_review(path, True, required)
+            except Exception:
+                workspace = None
+            with self._lock:
+                if scope is self._scope and self.active and path not in scope.files:
+                    scope.index(path, workspace)
+                    if workspace and workspace.files:
+                        saved = matching_position(positions, workspace)
+                        if saved and saved.mode and self._scope_progress is not None:
+                            self._scope_progress[path] = saved
+                    self._present()
         print(None)
 
-    def _queue_scope_files(self, paths: tuple[str, ...]) -> None:
-        """Index sibling task files using the same Git baseline as the selected checkout.
-        Parameters: self - review controller; paths - exact ACC session roots.
-        Returns: None.
-        """
-        print(f"self={object.__repr__(self)} paths={paths}")
-        inventory = self._scope_files
-        required = self._required_close
-
-        def scan() -> None:
-            """Publish names only while this review still owns the checklist.
-            Parameters: none.
-            Returns: None.
-            """
-            print("parameters=none")
-            positions = saved_positions(self.state_store, "task")
-            for path in map(Path, paths):
-                with self._lock:
-                    if inventory is not self._scope_files or not self.active:
-                        break
-                    if path in inventory:
-                        continue
-                try:
-                    workspace = self._load_selected_review(path, True, required)
-                except Exception:
-                    workspace = None
-                with self._lock:
-                    if inventory is self._scope_files and self.active and path not in inventory:
-                        self._index_scope(path, workspace)
-                        if workspace and workspace.files:
-                            saved = matching_position(positions, workspace)
-                            if saved and saved.mode and self._scope_progress is not None:
-                                self._scope_progress[path] = saved
-                        self._present()
-            print(None)
-
-        self._submit(scan, name="review-scope-files")
-        print(None)
-
-    def _queue_initial_load(self, *, resume: bool = True) -> None:
+    def _queue_initial_load(self, *, resume: bool = True, continue_published: bool = False) -> None:
         """Load the selected worktree and restore safe navigation state on a worker.
 
-        Parameters: self - review controller with the selected sessions; resume - select last active checkout.
+        Parameters: self - review controller with the selected sessions; resume - select last active checkout;
+            continue_published - recheck a publication before leaving its history card.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} resume={resume}")
+        print(f"self={object.__repr__(self)} resume={resume} continue_published={continue_published}")
+        scope = self._scope if resume and self._multiple_cli_worktrees() else None
         self._completion_without_review = False
         self._generation += 1
         generation = self._generation
@@ -1931,19 +1929,31 @@ class CodeReviewController:
             if required_close:
                 positions = tuple(item for item in positions if item.mode)
             session_index, requested = initial_target(sessions, positions if resume else (), completion_review)
+            paths = sessions[session_index].review_worktrees or ()
+            siblings = tuple(path for path in paths if path != str(requested)) if scope else ()
             try:
                 workspace = self._load_selected_review(requested, completion_review, required_close)
             except Exception as error:
                 self._apply_load_error(generation, error)
+                if scope:
+                    self._scan_scope_files(scope, siblings, positions, required_close)
                 print(None)
                 return
+            # A settled first checkout can bypass navigation only after we know
+            # whether the whole scope is settled. Pending diffs display immediately.
+            scan_first = required_close and settled(workspace)
+            if scope and scan_first:
+                self._scan_scope_files(scope, siblings, positions, required_close)
             self._apply_workspace(
                 generation,
                 requested,
                 workspace,
                 restore=matching_position(positions, workspace),
                 session_index=session_index,
+                continue_published=continue_published,
             )
+            if scope and not scan_first:
+                self._scan_scope_files(scope, siblings, positions, required_close)
             print(None)
 
         self._submit(work, name="phrase-automation-review-initial-load")
@@ -2036,12 +2046,14 @@ class CodeReviewController:
         *,
         restore: ReviewPosition | None = None,
         session_index: int | None = None,
+        continue_published: bool = False,
     ) -> None:
         """Display the selected worktree.
-        Parameters: self - controller; generation - request; requested - path; workspace - diff; restore - position; session_index - selected session.
+        Parameters: self - controller; generation - request; requested - path; workspace - diff; restore - position; session_index - selected session;
+            continue_published - advance past revalidated published history.
         Returns: None.
         """
-        print(f"{self=} {generation=} {requested=} workspace={workspace.root} {restore=} {session_index=}")
+        print(f"{self=} {generation=} {requested=} workspace={workspace.root} {restore=} {session_index=} {continue_published=}")
         baseline = None
         push_candidate = None
         if workspace.reviewed_head and not workspace.files and self.job_coordinator is not None:
@@ -2065,8 +2077,10 @@ class CodeReviewController:
                 if session.review_worktrees and str(requested) in session.review_worktrees:
                     self.sessions[session_index] = replace(session, project_path=str(requested))
             if self._completion_review:
-                if self._scope_files is not None:
-                    self._index_scope(requested, workspace)
+                if self._scope is not None:
+                    if requested in self._scope.published and workspace.files:
+                        self._accepted_worktrees.discard(str(requested))
+                    self._scope.index(requested, workspace)
                 workspace = replace(
                     workspace,
                     worktrees=self._task_review_worktrees(workspace),
@@ -2080,19 +2094,10 @@ class CodeReviewController:
             )
             self.file_index = 0
             self.line_index = 0
-            if (self._required_close and self._completion_review and not workspace.files
-                    and (workspace.reviewed_head or workspace.published_ref)):
-                session = self.sessions[self.session_index]
-                if self._continue_scoped_worktree_review(session):
-                    print(None)
-                    return
-                # Keep the workspace for the read-only published history shortcut.
-                label = "Already published" if workspace.published_ref else "Already reviewed"
-                self.pending_completion = (session.note_id, workspace.review_base, "", label)
-                if self._window_action == WINDOW_ACTION_COMPLETE:
-                    self._close_push_candidate = push_candidate
-                    self._close_push_reviewed = push_candidate is not None
-                self.message = self._close_confirmation_text(session)
+            if (self._required_close and self._completion_review and settled(workspace)
+                    and self._advance_settled_workspace(workspace, push_candidate, continue_published)):
+                print(None)
+                return
             if (self._push_review and self._batch_position and self._push_candidate
                     and self._push_candidate.delivery_already_reviewed):
                 self.reviewed_files = {file.path for file in workspace.files}
@@ -2161,6 +2166,36 @@ class CodeReviewController:
             deleted_files=sum(file.status == "deleted" for file in workspace.files),
         )
         print(None)
+
+    def _advance_settled_workspace(
+        self, workspace: ReviewWorkspace, push_candidate: UnpushedPushCandidate | None,
+        continue_published: bool,
+    ) -> bool:
+        """Keep published history selectable before moving to the next task or confirmation.
+
+        Parameters: self - review controller; workspace - verified clean checkout;
+            push_candidate - previously approved delivery; continue_published - user requested advance.
+        Returns: whether the next checkout started loading.
+        """
+        print(f"self={object.__repr__(self)} workspace={workspace.root} "
+              f"push_candidate={push_candidate.repo_path if push_candidate else None} "
+              f"continue_published={continue_published}")
+        session = self.sessions[self.session_index]
+        if not continue_published and self._scope and self._scope.offer_history(
+            workspace.root, session.review_worktrees or (), self._accepted_worktrees or set(),
+        ):
+            print(False)
+            return False
+        advanced = self._continue_scoped_worktree_review(session)
+        if not advanced:
+            label = "Already published" if workspace.published_ref else "Already reviewed"
+            self.pending_completion = (session.note_id, workspace.review_base, "", label)
+            if self._window_action == WINDOW_ACTION_COMPLETE:
+                self._close_push_candidate = push_candidate
+                self._close_push_reviewed = push_candidate is not None
+            self.message = self._close_confirmation_text(session)
+        print(advanced)
+        return advanced
 
     def _task_review_worktrees(
         self, workspace: ReviewWorkspace
@@ -4093,6 +4128,7 @@ class CodeReviewController:
         print(f"self={object.__repr__(self)} active_rows={active_rows}")
         rows = []
         if self._multiple_cli_worktrees():
+            published = set()
             if self._push_review:
                 paths = tuple(Path(item.candidate.repo_path) for item in self._session_plan.patches)
                 selected = self._session_plan.index
@@ -4105,16 +4141,18 @@ class CodeReviewController:
                 session = self.sessions[self.session_index]
                 paths = tuple(map(Path, session.review_worktrees))
                 selected = session.review_worktrees.index(session.project_path)
-                inventory = self._scope_files or {}
+                scope = self._scope or CompletionScope()
+                inventory = scope.files
+                published = scope.published
                 checked = {path: set(saved.reviewed_files)
                            for path, saved in (self._scope_progress or {}).items()}
-                for path in self._scope_verified or ():
+                for path in scope.reviewed:
                     checked[path] = set(inventory[path])
             if active_rows and self.workspace:
                 inventory = {**inventory, paths[selected]: tuple(file.path for file in self.workspace.files)}
                 checked[paths[selected]] = self.reviewed_files
             rows = worktree_rows(paths, selected, REVIEW_MAP_COLUMN_CHARS,
-                                 self._visible_diff_rows() + 1, inventory, active_rows or [], checked)
+                                 self._visible_diff_rows() + 1, inventory, active_rows or [], checked, published)
         print(rows)
         return rows
 
@@ -4374,24 +4412,12 @@ class CodeReviewController:
             print(f"review_chars={len(result)}")
             return result
         if not self.workspace.files:
-            lines.extend(self._standalone_sidebar())
-            if not self.pending_completion:
-                lines.append("Working tree is clean.")
-                controls.append("Alt+↑/↓ sessions · Ctrl+Alt+↑/↓ worktrees · Esc-close")
-            if self.workspace.reviewed_head:
-                lines.append("Already reviewed. No changes since review.")
-            if self.workspace.published_ref:
-                lines.append(f"Already published on {self.workspace.published_ref}.")
-                if self.workspace.published_files:
-                    controls.append("H = view published diff")
-            if not self.pending_completion and self._completion_review and (session.note_id or self._required_close):
-                controls.append(
-                    "No remaining task diff · Enter continue · Ctrl+Enter skip review"
-                    if self._required_close else
-                    "No remaining task diff · Ctrl+Enter finish task without review; "
-                    "Enter confirms moving it to Done"
-                )
-            result = review_frame(lines, controls)
+            result = empty_review_frame(
+                lines, controls, self._standalone_sidebar(), self.workspace,
+                pending=self.pending_completion is not None,
+                completion=self._completion_review and bool(session.note_id or self._required_close),
+                required=self._required_close, published_step=self._published_step(),
+            )
             print(f"review_chars={len(result)}")
             return result
         lines.append(REVIEW_HUNK_ROW_MARKER + progress_row(
