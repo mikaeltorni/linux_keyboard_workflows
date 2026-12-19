@@ -694,11 +694,17 @@ a later executable-bit change brings up just the affected file. New commits,
 staged and unstaged edits, and untracked files still count. Untracked files
 under a linked checkout’s top-level `tmp/` are excluded.
 
-When a clean linked checkout has already landed on the remote default branch,
-**F4** shows where it was published. Press **H** to see its published diff if
-Git records the task’s integration or the exact fast-forward range. Use
-**Alt+Left / Alt+Right** to switch files and **H** or **Esc** to return to the
-close review. The published diff is read-only and carries no push approval.
+When a clean checkout has landed on the remote default branch, **F4** labels
+it **Published** in the worktree list. In a review with pending changes, the
+reviewer stops there and shows the remote branch. You can also select the
+checkout with **Ctrl+↑ / Ctrl+↓**.
+
+Press **H** to read the published diff when Git can identify the merge or
+exact fast-forward range. Use **Alt+Left / Alt+Right** to switch files and
+**H** or **Esc** to return. Reading history adds no checkmarks or push approval.
+When another checkout remains, press **Right** or **Enter** to continue.
+The reviewer checks Git again and shows any new local edits before advancing.
+
 Creating a worktree from a pending delivery does not assign that delivery to
 the new task.
 
