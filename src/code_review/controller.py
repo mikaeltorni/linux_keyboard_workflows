@@ -3902,13 +3902,23 @@ class CodeReviewController:
         """
         print(f"{self=}")
         with self._lock:
-            if (self.active and self._decline_generation != self._generation
-                    and not self._edits and self.workspace and self.workspace.files
-                    and not isinstance(self._push_candidate, LocalRange)
-                    and not self.workspace.viewing_published
-                    and not (self.loading or self.accepting or self.pending_completion or self._vibe_confirm_ui)):
+            if self._can_suspend_for_editor():
                 self._open_cursor()
         print(None)
+
+    def _can_suspend_for_editor(self) -> bool:
+        """Protect read-only ranges and pending review decisions from editor handoffs.
+        Parameters: self - review controller with the lock held.
+        Returns: whether the current review can be suspended safely.
+        """
+        print(f"self={object.__repr__(self)}")
+        result = bool(self.active and self._decline_generation != self._generation
+                      and not self._edits and self.workspace and self.workspace.files
+                      and not isinstance(self._push_candidate, LocalRange)
+                      and not self.workspace.viewing_published
+                      and not (self.loading or self.accepting or self.pending_completion or self._vibe_confirm_ui))
+        print(result)
+        return result
 
     def _open_cursor(self) -> None:
         """Suspend for editing.
@@ -3919,6 +3929,30 @@ class CodeReviewController:
         line = self._selected_line()
         target = self._worktree_path() / self._file().path
         target_line = line.new_line or line.old_line or 1
+        self._suspend_for_editor(target, target_line)
+        print(None)
+
+    def open_located_line(self, target: Path, target_line: int) -> bool:
+        """Save the current review before opening an independently located line.
+        Parameters: self - review, target - validated file, target_line - one-based destination.
+        Returns: whether the review took responsibility for launching the editor.
+        """
+        print(f"self={object.__repr__(self)} {target=} {target_line=}")
+        with self._lock:
+            handled = self.active
+            if handled and not self._can_suspend_for_editor():
+                raise ValueError("Finish the current review decision before opening the editor")
+            if handled:
+                self._suspend_for_editor(target, target_line)
+        print(handled)
+        return handled
+
+    def _suspend_for_editor(self, target: Path, target_line: int) -> None:
+        """Preserve the review selection independently of the editor destination.
+        Parameters: self - review, target - file to open, target_line - one-based line.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} {target=} {target_line=}")
         position = self._stage_current_review()
         generation = self._generation
         self._suspended_generation = generation
