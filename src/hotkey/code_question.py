@@ -112,7 +112,7 @@ def present(frames, source, closed):
     """
     print(f"{frames=} {source=} {closed=}")
     overlay = build_overlay_controller()
-    heading = "Find code  ·  Enter to ask OpenRouter  ·  Esc to cancel\n"
+    heading = "Find code  ·  Enter sends project code to OpenRouter  ·  Esc to cancel\n"
     try:
         if not hasattr(overlay, "present_corner_toast"):
             print(None)
@@ -141,10 +141,10 @@ def submit(question, source, overlay):
     from ..code_review.search import locate
     from time import sleep
 
-    overlay.update("Looking in current changes…")
+    overlay.update("Looking for code…")
     try:
         hit = locate(question, source)
-        message = f"{hit.path} · line {hit.line}" if hit else "No matching line in changed code"
+        message = f"{hit.path} · line {hit.line}" if hit else "No matching line found in the repository"
     except RuntimeError as error:
         message = str(error)
     except Exception:

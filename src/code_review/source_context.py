@@ -132,7 +132,8 @@ def project_context(root, workspace=None, file_index=0):
     """
     print(f"{root=} {workspace=} {file_index=}")
     inventory = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
-    files = tuple(dict.fromkeys(name for name in inventory.split("\0") if eligible(name)))
+    files = tuple(dict.fromkeys(name for name in inventory.split("\0")
+                               if eligible(name) and not (root / name).is_symlink()))
     changes = working_delta(root, workspace)
     selected = (workspace.files[file_index].path
                 if workspace and 0 <= file_index < len(workspace.files) else "")
@@ -158,4 +159,80 @@ def project_context(root, workspace=None, file_index=0):
         remaining -= len(text)
     result = Project(root, files, "\n".join(patches)[:30000], nearby)
     print(f"{result=} files={len(files)} nearby={len(nearby)}")
+    return result
+
+
+# Keep large projects within the provider window, including UTF-8 data.
+BATCH_SIZE = 600_000
+
+
+def repository_batches(project):
+    """Stream numbered files in order, splitting large files without dropping their tail.
+    Parameters: project - eligible Git inventory.
+    Returns: iterator yielding source maps and the current file count.
+    """
+    print(f"{project=}")
+    page = {}
+    used = 0
+    for index, name in enumerate(project.files, 1):
+        lines = source_lines(project.root, name)
+        for number, line in enumerate(lines, 1):
+            prefix = f"{number}:"
+            pieces = range(0, max(1, len(line)), BATCH_SIZE)
+            for offset in pieces:
+                row = prefix + line[offset:offset + BATCH_SIZE]
+                size = len(row.encode()) + 1
+                if used and used + size > BATCH_SIZE:
+                    yield {path: "\n".join(rows) for path, rows in page.items()}, index
+                    used, page = 0, {}
+                page.setdefault(name, []).append(row)
+                used += size
+    if page:
+        yield {path: "\n".join(rows) for path, rows in page.items()}, len(project.files)
+    print(None)
+
+
+def parse_lookup(reply):
+    """Decode only file reads and literal text queries.
+    Parameters: reply - model response object.
+    Returns: hashable action and arguments or None for no lookup.
+    """
+    print("reply=<private>")
+    names, query = reply.get("read"), reply.get("find")
+    result = None
+    if isinstance(names, list) and names and all(isinstance(item, str) for item in names):
+        result = ("read", tuple(dict.fromkeys(names[:6])))
+    elif isinstance(query, str) and query.strip():
+        result = ("find", query.strip().casefold())
+    print(f"action={result[0] if result else None} arguments=<private>")
+    return result
+
+
+def lookup_source(project, action):
+    """Resolve model requests only against eligible files, without executing model text.
+    Parameters: project - Git scope, action - parsed read list or literal search.
+    Returns: numbered source for the next turn.
+    """
+    print(f"{project=} action=<private>")
+    mode, operand = action
+    names = (name for name in operand if name in project.files) if mode == "read" else project.files
+    result = {}
+    remaining = FIRST_LIMIT
+    for name in names:
+        lines = source_lines(project.root, name)
+        if not lines:
+            continue
+        if mode == "find":
+            matches = [i for i, line in enumerate(lines) if operand in line.casefold()]
+            if not matches:
+                continue
+            rows = sorted({i for hit in matches[:8] for i in range(max(0, hit - 6), min(len(lines), hit + 7))})
+            text = "\n".join(f"{i + 1}:{lines[i]}" for i in rows)
+        else:
+            text = numbered(lines)
+        result[name] = text[:remaining]
+        remaining -= len(result[name])
+        if not remaining:
+            break
+    print(f"<private files={len(result)}>")
     return result

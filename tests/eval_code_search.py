@@ -5,7 +5,8 @@ import re
 from pathlib import Path
 import tempfile
 
-from src.code_review.location import Location
+import pytest
+
 from src.code_review.search import locate
 from src.hotkey.code_question import Source
 from src.openrouter_client import OpenRouterClient
@@ -33,25 +34,34 @@ class EvidenceClient(OpenRouterClient):
         return reply
 
 
-def test_real_locator(checkout):
-    """Require the independently identified CSS declaration.
-    Parameters: checkout - isolated synthetic repository.
+@pytest.mark.parametrize("question,reference,wrong,required", [
+    ("Which declaration now centers the card contents along the main axis?",
+     ("ui/card.css", 3), ("ui/card.css", 2), "changes"),
+    ("Inside save_report, where is archive_report invoked?",
+     ("routes.py", 2), ("routes.py", 1), "lookup"),
+    ("Where is the lunar_eclipse() function defined?", None, ("routes.py", 1), "repository"),
+])
+def test_real_locator(checkout, question, reference, wrong, required):
+    """Judge synthetic locations by checkout, path and line including absent symbols.
+    Parameters: checkout - synthetic repo, question - query, reference - independent target,
+        wrong - negative control, required - phase expected to run.
     Returns: None.
     """
-    print(f"{checkout=}")
+    print(f"{checkout=} {question=} {reference=} {wrong=} {required=}")
     client = EvidenceClient(logger=False)
     directory = Path("tmp")
     directory.mkdir(exist_ok=True)
     client.directory = Path(tempfile.mkdtemp(prefix="locator-", dir=directory))
     print(f"evidence={client.directory}")
-    expected = Location(checkout, "ui/card.css", 3, "justify-content: center;")
-    wrong = Location(checkout, "ui/card.css", 2, "display: flex;")
-    question = "Which declaration now centers the card contents along the main axis?"
     result = locate(question, Source(target={"worktree": str(checkout)}), client=client)
-    decisions = [candidate is not None and (candidate.root, candidate.path, candidate.line)
-                 == (expected.root, expected.path, expected.line) for candidate in (result, wrong, None)]
+    actual = (result.path, result.line) if result else None
+    phases = [json.loads(json.loads(path.read_text())["user_prompt"])["phase"]
+              for path in client.directory.glob("*/request.json")]
+    decisions = [candidate == reference for candidate in (actual, wrong, reference)]
     (client.directory / "decision.json").write_text(json.dumps({
-        "actual": repr(result), "reference": repr(expected), "decisions": decisions,
+        "actual": actual, "reference": reference, "decisions": decisions, "phases": phases,
     }))
-    assert decisions == [True, False, False]
+    assert result is None or result.root == checkout
+    assert decisions == [True, False, True]
+    assert required in phases
     print(None)
