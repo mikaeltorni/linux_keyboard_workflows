@@ -56,6 +56,7 @@ def test_question(tmp_path, monkeypatch, origin):
         assert source.window == window
     else:
         assert source.target == target
+    router.reset_after_input_loss(reason="test finished")
     print(None)
 
 
@@ -87,4 +88,113 @@ def test_cancel_and_passthrough(tmp_path, monkeypatch):
             assert not router.route(_event(keys.KEY_ESC, 1))[0]
         assert router.route(_event(keys.KEY_A, 1))[0]
         assert router.route(_event(keys.KEY_A, 0))[0]
+    print(None)
+
+
+@pytest.mark.parametrize("decision", ["open", "dismiss", "missing", "cancel", "failed"])
+def test_global_result(tmp_path, monkeypatch, decision):
+    """Offer exactly one global action without taking normal input while waiting.
+    Parameters: tmp_path - disposable store, monkeypatch - external service doubles, decision - outcome.
+    Returns: None.
+    """
+    print(f"{tmp_path=} {monkeypatch=} {decision=}")
+    from src.code_review.location import Location
+
+    router, _ = _router_with_chars(tmp_path, {keys.KEY_A: "a"})
+    monkeypatch.setattr(focus_probe, "active_kitty", FocusedKittyWindow(42, 101, "console"))
+    overlay = MagicMock()
+    monkeypatch.setattr("src.hotkey.code_question.build_overlay_controller", lambda: overlay)
+    shown, closed = threading.Event(), threading.Event()
+    entered, finish = threading.Event(), threading.Event()
+    overlay.shutdown.side_effect = closed.set
+    overlay.update.side_effect = lambda text: shown.set() if "Right Alt+Esc" in text and (
+        "card.css" in text or "No matching" in text or "unavailable" in text) else None
+    hit = Location(tmp_path, "ui/card.css", 3, "justify-content: center;")
+    launch = MagicMock()
+    monkeypatch.setattr("src.code_review.location.open_location", launch)
+
+    def locate(question, source, **kwargs):
+        """Hold the network operation until ordinary input has been checked.
+        Parameters: question - synthetic query, source - pinned identity, kwargs - worker callbacks.
+        Returns: synthetic location or missing result.
+        """
+        print(f"{question=} {source=} {kwargs=}")
+        entered.set()
+        assert finish.wait(3)
+        if decision == "failed":
+            raise RuntimeError("OpenRouter unavailable (no_key)")
+        result = None if decision == "missing" else hit
+        print(result)
+        return result
+
+    monkeypatch.setattr("src.code_review.search.locate", locate)
+    for code in (keys.KEY_F1, keys.KEY_A, keys.KEY_ENTER):
+        assert not router.route(_event(code, 1))[0]
+        assert not router.route(_event(code, 0))[0]
+    assert entered.wait(1)
+    monkeypatch.setattr(focus_probe, "active_kitty", None)
+    for value in (1, 0):
+        assert router.route(_event(keys.KEY_B, value))[0]
+    if decision != "cancel":
+        finish.set()
+        assert shown.wait(1)
+        assert overlay.present_corner_toast.call_args.kwargs["corner"] == "bottom-right"
+        if decision in ("open", "dismiss"):
+            assert "Right Alt+Enter" in overlay.update.call_args.args[0]
+    assert router.route(_event(keys.KEY_RIGHTALT, 1))[0]
+    key = keys.KEY_ENTER if decision == "open" else keys.KEY_ESC
+    for value in (1, 2, 0):
+        assert not router.route(_event(key, value))[0]
+    assert router.route(_event(keys.KEY_RIGHTALT, 0))[0]
+    assert closed.wait(1)
+    finish.set()
+    if decision == "open":
+        launch.assert_called_once_with(hit, None)
+    else:
+        launch.assert_not_called()
+    assert router.route(_event(keys.KEY_RIGHTALT, 1))[0]
+    assert router.route(_event(key, 1))[0]
+    print(None)
+
+
+def test_review_to_editor(tmp_path, monkeypatch):
+    """Run F1 through Git, the HTTP boundary, confirmation and review suspension.
+    Parameters: tmp_path - isolated review, monkeypatch - HTTP and overlay doubles.
+    Returns: None.
+    """
+    print(f"{tmp_path=} {monkeypatch=}")
+    import json
+    import subprocess
+    from tests.test_code_review_controller import _controller
+
+    root = tmp_path / "checkout"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    file = root / "card.css"
+    file.write_text("body {\n  display: flex;\n}\n")
+    controller, _, state, _, calls, _ = _controller(root)
+    controller.open()
+    router, _ = _router_with_chars(tmp_path, {keys.KEY_A: "a"})
+    router._review = controller
+    ready, closed = threading.Event(), threading.Event()
+    overlay = MagicMock()
+    overlay.update.side_effect = lambda text: ready.set() if "Right Alt+Enter" in text else None
+    overlay.shutdown.side_effect = closed.set
+    monkeypatch.setattr("src.hotkey.code_question.build_overlay_controller", lambda: overlay)
+    network = MagicMock()
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic")
+    monkeypatch.setattr("src.openrouter_client.request.urlopen", network)
+    answer = json.dumps({"path": "card.css", "line": 2, "quote": "display: flex;"})
+    network.return_value.__enter__.return_value.read.return_value = json.dumps(
+        {"choices": [{"message": {"content": answer}}]}).encode()
+    for code in (keys.KEY_F1, keys.KEY_A, keys.KEY_ENTER):
+        for value in (1, 0):
+            assert not router.route(_event(code, value))[0]
+    assert ready.wait(2)
+    assert not calls and controller.active
+    router.route(_event(keys.KEY_RIGHTALT, 1))
+    assert not router.route(_event(keys.KEY_ENTER, 1))[0]
+    assert closed.wait(2)
+    assert calls == [(file, 2)] and not controller.active
+    assert state.saved[-1].file_path == "src/a.py"
     print(None)

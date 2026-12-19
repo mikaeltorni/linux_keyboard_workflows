@@ -1,7 +1,7 @@
 """Nonblocking keyboard capture for a question about a checkout."""
 
 from dataclasses import dataclass, field
-from queue import SimpleQueue
+from queue import Empty, SimpleQueue
 from threading import Event, Thread
 
 from . import focus_probe
@@ -22,14 +22,23 @@ class Source:
 
 
 @dataclass
+class Job:
+    """One prompt, its independent renderer, and its cancellable worker."""
+
+    review: object = field(repr=False)
+    frames: SimpleQueue = field(default_factory=SimpleQueue)
+    closed: Event = field(default_factory=Event)
+    ready: bool = False
+
+
+@dataclass
 class Question:
     """Input state owned by the evdev thread. Only the worker touches GTK."""
 
     editing: bool = False
     text: str = field(default="", repr=False)
     held: set[int] = field(default_factory=set)
-    frames: SimpleQueue = field(default_factory=SimpleQueue)
-    closed: Event = field(default_factory=Event)
+    job: Job | None = None
 
     def start(self, code, target, review):
         """Begin editing only for a terminal, registered hover or open review.
@@ -51,9 +60,11 @@ class Question:
         self.editing = True
         self.text = ""
         self.held.add(code)
-        self.frames = SimpleQueue()
-        self.closed = Event()
-        Thread(target=present, args=(self.frames, source, self.closed), daemon=True).start()
+        if self.job:
+            self.job.closed.set()
+            self.job.frames.put(("cancel", None))
+        self.job = Job(review)
+        Thread(target=present, args=(self.job, source), daemon=True).start()
         return True
 
     def reset(self):
@@ -64,8 +75,10 @@ class Question:
         Silent on the input thread.
         """
         self.held.clear()
-        if self.editing:
-            self.frames.put(("cancel", ""))
+        if self.job:
+            self.job.closed.set()
+            self.job.frames.put(("cancel", None))
+            self.job = None
         self.editing = False
         self.text = ""
 
@@ -76,7 +89,8 @@ class Question:
 
         Silent on the input thread.
         """
-        if self.editing and self.closed.is_set():
+        if self.job and self.job.closed.is_set():
+            self.job = None
             self.editing = False
             self.text = ""
         code = event.code
@@ -85,70 +99,115 @@ class Question:
             self.held.discard(code)
             return consumed
         if not self.editing:
-            return event.value == 2 and code in self.held
+            if event.value == 2:
+                return code in self.held
+            action = keys.QUESTION_RESULTS.get(code)
+            if (self.job and action and modifiers.alt_down == {keys.QUESTION_MODIFIER}
+                    and not (modifiers.ctrl_pressed or modifiers.meta_pressed or modifiers.shift_down)
+                    and (action == "cancel" or self.job.ready)):
+                self.held.add(code)
+                if action == "cancel":
+                    self.job.closed.set()
+                self.job.frames.put((action, None))
+                self.job = None
+                return True
+            return False
         self.held.add(code)
         action = keys.QUESTION_KEYS.get(code)
         if action in ("cancel", "send"):
             if event.value == 1 and (action == "cancel" or self.text.strip()):
                 self.editing = False
-                self.frames.put((action, self.text.strip()))
+                self.job.frames.put((action, self.text.strip()))
                 self.text = ""
         elif action == "erase":
             self.text = self.text[:-1]
-            self.frames.put(("edit", self.text))
+            self.job.frames.put(("edit", self.text))
         elif not (modifiers.ctrl_pressed or modifiers.alt_pressed or modifiers.meta_pressed):
             char = (translator.keycode_to_shifted_char(code) if modifiers.shift_down else None)
             char = char or translator.keycode_to_char(code)
             if char and char.isprintable():
                 self.text += char.swapcase() if modifiers.caps_lock else char
-                self.frames.put(("edit", self.text))
+                self.job.frames.put(("edit", self.text))
         return True
 
 
-def present(frames, source, closed):
-    """Render a prompt without taking focus away from the session.
-    Parameters: frames - input queue, source - pinned checkout identity, closed - renderer exit flag.
+def present(job, source):
+    """Keep the non-focusing card responsive while the model runs.
+    Parameters: job - one request, source - pinned checkout identity.
     Returns: None.
     """
-    print(f"{frames=} {source=} {closed=}")
-    overlay = build_overlay_controller()
-    heading = "Find code  ·  Enter sends project code to OpenRouter  ·  Esc to cancel\n"
+    print(f"{job=} {source=}")
+    overlay = None
     try:
-        if not hasattr(overlay, "present_corner_toast"):
-            print(None)
-            return
-        overlay.present_corner_toast(heading + "Where is… ▏", corner="bottom-right",
-                                     color="rgba(22, 46, 79, 0.97)")
-        while True:
-            action, text = frames.get()
-            if action != "edit":
-                if action == "send":
-                    submit(text, source, overlay)
-                break
-            overlay.update(heading + text[-100:] + "▏")
+        overlay = build_overlay_controller()
+        if hasattr(overlay, "present_corner_toast") and not job.closed.is_set():
+            show_card(job, source, overlay)
     finally:
-        closed.set()
-        overlay.shutdown()
+        job.closed.set()
+        if overlay:
+            overlay.shutdown()
     print(None)
 
 
-def submit(question, source, overlay):
-    """Find the code on the worker and show the checked match.
-    Parameters: question - trimmed text, source - pinned identity, overlay - prompt view.
+def show_card(job, source, overlay):
+    """Process edits, search completion and one terminal action on a dedicated queue.
+    Parameters: job - request, source - pinned identity, overlay - dedicated corner view.
     Returns: None.
     """
-    print(f"question=<private length={len(question)}> {source=} {overlay=}")
-    from ..code_review.search import locate
-    from time import sleep
+    print(f"{job=} {source=} {overlay=}")
+    from ..code_review.location import open_location
 
-    overlay.update("Looking for code…")
+    heading = "Find code  ·  Enter sends project code to OpenRouter\nEsc to cancel\n"
+    dismiss = "Right Alt+Esc to close"
+    overlay.present_corner_toast(heading + "Where is… ▏", corner="bottom-right",
+                                 color="rgba(22, 46, 79, 0.97)")
+    hit = None
+    timeout = None
+    while not job.closed.is_set():
+        try:
+            action, value = job.frames.get(timeout=timeout)
+        except Empty:
+            break
+        if job.closed.is_set() or action == "cancel":
+            break
+        if action == "edit":
+            overlay.update(heading + value[-100:] + "▏")
+        elif action == "send":
+            overlay.update("Looking for code…\nRight Alt+Esc to cancel")
+            Thread(target=submit, args=(value, source, job), daemon=True).start()
+        elif action == "result":
+            hit = value
+            job.ready = True
+            overlay.update(f"Found in {hit.root.name}\n{hit.path}:{hit.line}\n"
+                           f"{hit.quote.strip()[:90]}\nRight Alt+Enter to open  ·  {dismiss}")
+        elif action == "notice":
+            overlay.update(f"{value}\n{dismiss}")
+            timeout = 15
+        elif action == "open" and hit:
+            try:
+                open_location(hit, job.review)
+            except Exception:
+                overlay.update("Cannot open this line. Check the file and review state, then ask again.")
+                job.closed.wait(5)
+            break
+    print(None)
+
+
+def submit(question, source, job):
+    """Queue a verified location or one terminal notice.
+    Parameters: question - trimmed text, source - pinned identity, job - cancellation and UI queue.
+    Returns: None.
+    """
+    print(f"question=<private length={len(question)}> {source=} {job=}")
+    from ..code_review.search import locate
+
     try:
-        hit = locate(question, source)
-        message = f"{hit.path} · line {hit.line}" if hit else "No matching line found in the repository"
+        hit = locate(question, source, cancelled=job.closed.is_set)
+        frame = ("result", hit) if hit else ("notice", "No matching line found in the repository")
     except RuntimeError as error:
-        message = str(error)
+        frame = ("notice", str(error))
     except Exception:
-        message = "Could not read the selected checkout"
-    overlay.update(message)
-    sleep(6)
+        frame = ("notice", "Could not read the selected checkout")
+    if not job.closed.is_set():
+        job.frames.put(frame)
     print(None)

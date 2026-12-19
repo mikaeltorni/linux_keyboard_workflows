@@ -79,16 +79,20 @@ def witnessed(root, sources, reply):
     return result
 
 
-def ask(client, model, data):
+def ask(client, model, data, cancelled):
     """Make one bounded request without logging private context or error bodies.
-    Parameters: client - OpenRouter transport, model - selected slug, data - quoted search evidence.
+    Parameters: client - OpenRouter transport, model - selected slug, data - quoted search evidence, cancelled - stop predicate.
     Returns: parsed reply.
     """
-    print(f"{client=} {model=} data=<private>")
+    print(f"{client=} {model=} data=<private> {cancelled=}")
+    if cancelled():
+        raise InterruptedError
     prompt = PROMPT + (LOOKUP if data.get("lookups_left") else "")
     response = client.generate_text(system_prompt=prompt, user_prompt=json.dumps(data, ensure_ascii=False),
                                     max_tokens=2048, temperature=0, model=model, event="code_search",
                                     provider_reasoning=True)
+    if cancelled():
+        raise InterruptedError
     if response.status != STATUS_OK:
         raise RuntimeError(f"OpenRouter unavailable ({response.status})")
     result = parse_reply(response.text)
@@ -119,17 +123,17 @@ def investigate(project, question, request):
     return result
 
 
-def locate(question, source, *, client=None):
+def locate(question, source, *, client=None, cancelled=lambda: False):
     """Search changes first, then model-selected files and finally one repository pass.
-    Parameters: question - private query, source - pinned terminal or review, client - optional transport.
+    Parameters: question - private query, source - pinned terminal or review, client - optional transport, cancelled - stop predicate.
     Returns: checked location or None.
     """
-    print(f"question=<private length={len(question)}> {source=} {client=}")
+    print(f"question=<private length={len(question)}> {source=} {client=} {cancelled=}")
     root = checkout_for(source)
     project = project_context(root, source.workspace, source.file_index)
     client = client or OpenRouterClient(logger=False)
     model = current_model()
-    request = lambda data: ask(client, model, data)
+    request = lambda data: ask(client, model, data, cancelled)
     data = {"phase": "changes", "question": question, "delta": project.delta, "source": project.nearby}
     reply = request(data)
     result = witnessed(root, project.nearby, reply)

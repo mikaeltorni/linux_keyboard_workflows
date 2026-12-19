@@ -588,6 +588,7 @@ def test_named_keymap_inventory_is_complete():
     ("name", "expected", "display"),
     [
         ("_VIEW_TRIGGERS", {"KEY_DOWN": (True, False), "KEY_UP": (False, False), "KEY_HOME": (True, True)}, ("§ then ↓", "§ then ↑", "§ then Home")),
+        ("QUESTION_RESULTS", {"KEY_ENTER": "open", "KEY_ESC": "cancel"}, ("Right Alt+Enter (code result)", "Right Alt+Esc (code search)")),
         ("QUESTION_KEYS", {"KEY_ENTER": "send", "KEY_KPENTER": "send", "KEY_ESC": "cancel", "KEY_BACKSPACE": "erase"}, "Enter / Esc / Backspace (code question)"),
         ("WINDOW_NOTE_ACTION_KEYCODES", {"KEY_F11": "archive", "KEY_F12": "delete", "KEY_HOME": "todo"}, ("F11 (console)", "F12 (console)", "§ then Home")),
         ("PROMPT_HISTORY_ARROW_DIRECTIONS", {"KEY_UP": -1, "KEY_DOWN": 1}, "↑ / ↓ (history)"),
