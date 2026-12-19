@@ -39,6 +39,7 @@ from ..overlay.notes_display import (
 from .bind_directory_mode import BindDirectoryModeController
 from . import notes_keymap
 from .api_command_executor import ApiCommandExecutor
+from .code_question import Question
 from .command_mode import CommandModeController
 from .focus_probe import (
     FocusProbe, xprop_active_kitty_window_center, xprop_active_kitty_window_geometry, xprop_active_kitty_window_title,
@@ -182,6 +183,7 @@ class RouteContext:
     # without an arrow press; ``None`` only before the first character. Reset to
     # ``0`` whenever the buffer changes.
     selection: int | None = None
+    question: Question = field(default_factory=Question)
 
 
 def _is_pointer_button_event(event: InputEvent) -> bool:
@@ -454,6 +456,7 @@ class EventRouter(BaseComponent):
         )
         self._close_focused_prompt_history()
         self._reset()
+        self._context.question.reset()
         self._modifiers.reset_after_input_loss()
         self._acc_hover_expiry = 0.0
 
@@ -685,6 +688,11 @@ class EventRouter(BaseComponent):
             return True, None, None
 
         self._modifiers.observe(event)
+        question = self._context.question
+        if question.editing and self._modifiers.is_forwarded_down(event.code):
+            return self._forward(event)
+        if question.consume(event, self._modifiers, self.translator):
+            return False, None, None
 
         if (
             event.value == 1
@@ -743,23 +751,7 @@ class EventRouter(BaseComponent):
         # Worktree review owns arrows while open. Releases already seen by the
         # desktop are still forwarded so no modifier can become stuck.
         if self._review is not None and self._review.active:
-            if event.value == 0:
-                if self._modifiers.is_forwarded_down(event.code):
-                    return self._forward(event)
-                return False, None, None
-            if event.value == 2 and event.code not in {
-                ecodes.KEY_UP,
-                ecodes.KEY_DOWN,
-                ecodes.KEY_PAGEUP,
-                ecodes.KEY_PAGEDOWN,
-            }:
-                return False, None, None
-            return self._review.handle_key(
-                event.code,
-                shift_down=bool(self._modifiers.shift_down),
-                ctrl_down=self._modifiers.ctrl_pressed,
-                alt_down=self._modifiers.alt_pressed,
-            )
+            return self._route_review(event)
 
         # Notes mode (browse/compose) likewise owns every key while open: it has
         # its own arrow/Enter/Backspace semantics, so it runs before the generic
@@ -826,7 +818,7 @@ class EventRouter(BaseComponent):
         if global_brain_dump is not None:
             return global_brain_dump
 
-        # Bare console function keys (F4–F12) act directly on the focused
+        # Bare console function keys (F1, F4–F12) act directly on the focused
         # terminal with no § prefix and no modifier. They run after every mode
         # that owns the whole keyboard (notes, review, …) so those keep
         # priority, and only while no § capture is active.
@@ -853,6 +845,35 @@ class EventRouter(BaseComponent):
 
         # Process captured events
         return self._handle_captured_event(event)
+
+    def _route_review(self, event):
+        """Keep review navigation and the shared question shortcut together.
+        Parameters: self - router, event - observed review key.
+        Returns: routing decision.
+
+        Silent on the input thread.
+        """
+        if event.code == notes_keymap.CODE_QUESTION_KEYCODE:
+            decision = self._maybe_handle_console_function_key(event)
+            if decision is not None:
+                return decision
+        if event.value == 0:
+            if self._modifiers.is_forwarded_down(event.code):
+                return self._forward(event)
+            return False, None, None
+        if event.value == 2 and event.code not in {
+            ecodes.KEY_UP,
+            ecodes.KEY_DOWN,
+            ecodes.KEY_PAGEUP,
+            ecodes.KEY_PAGEDOWN,
+        }:
+            return False, None, None
+        return self._review.handle_key(
+            event.code,
+            shift_down=bool(self._modifiers.shift_down),
+            ctrl_down=self._modifiers.ctrl_pressed,
+            alt_down=self._modifiers.alt_pressed,
+        )
 
     def _forward(self, event: InputEvent) -> tuple[bool, HotkeyBinding | None, list[int] | None]:
         """Forward an event and track its press/release so releases never get stuck.
@@ -2206,6 +2227,11 @@ class EventRouter(BaseComponent):
             action=action,
             keycode=event.code,
         )
+        if action == "code_question":
+            review = self._review if self._review and self._review.active else None
+            if self._context.question.start(event.code, target, review):
+                return False, None, None
+            return None
         if action == "review_title":
             decision = self._maybe_open_review_for_kitty_title(event.code, target)
             # Without a focused kitty console there is nothing to review; let

@@ -11,6 +11,7 @@ import threading
 from collections.abc import Callable, Mapping
 
 from ..base_component import BaseComponent
+from ..hotkey import focus_probe
 from ..hotkey.focus_probe import xprop_active_kitty_window, xprop_active_window_id
 from ..notes.kitty_outline import (
     PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV,
@@ -76,6 +77,7 @@ class FocusedNoteTracker(BaseComponent):
             self._active_window_id = window_id
 
         note_id: str | None = None
+        focused = None
         if window_id is not None:
             focused = xprop_active_kitty_window(run=self._run, window_id=window_id)
             if focused is not None:
@@ -84,6 +86,7 @@ class FocusedNoteTracker(BaseComponent):
                     environment.get(PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV) or ""
                 ).strip() or None
 
+        focus_probe.active_kitty = focused
         with self._lock:
             changed = note_id != self._note_id
             self._note_id = note_id

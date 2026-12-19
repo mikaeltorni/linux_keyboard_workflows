@@ -543,6 +543,7 @@ NAMED_KEYMAP_EXPECTATIONS = [
     ("FOCUSED_PROMPT_COPY_KEYCODE", "KEY_F5", "F5 (console)"),
     ("FOCUSED_PROMPT_HISTORY_KEYCODE", "KEY_F8", "F8 (console)"),
     ("STOPPED_BATCH_TRANSFER_KEYCODE", "KEY_F7", "F7 (console)"),
+    ("CODE_QUESTION_KEYCODE", "KEY_F1", "F1 (console or review)"),
     ("FOCUSED_REVIEW_KEYCODE", "KEY_F4", "F4 (console)"),
     ("FOCUSED_CODEX_INSTANCE_KEYCODE", "KEY_F9", "F9 (console)"),
     ("BIND_DIRECTORY_KEYCODE", "KEY_F10", "F10 (console)"),
@@ -587,6 +588,7 @@ def test_named_keymap_inventory_is_complete():
     ("name", "expected", "display"),
     [
         ("_VIEW_TRIGGERS", {"KEY_DOWN": (True, False), "KEY_UP": (False, False), "KEY_HOME": (True, True)}, ("§ then ↓", "§ then ↑", "§ then Home")),
+        ("QUESTION_KEYS", {"KEY_ENTER": "send", "KEY_KPENTER": "send", "KEY_ESC": "cancel", "KEY_BACKSPACE": "erase"}, "Enter / Esc / Backspace (code question)"),
         ("WINDOW_NOTE_ACTION_KEYCODES", {"KEY_F11": "archive", "KEY_F12": "delete", "KEY_HOME": "todo"}, ("F11 (console)", "F12 (console)", "§ then Home")),
         ("PROMPT_HISTORY_ARROW_DIRECTIONS", {"KEY_UP": -1, "KEY_DOWN": 1}, "↑ / ↓ (history)"),
         ("REVIEW_WORKTREE_DIRECTIONS", {"KEY_UP": -1, "KEY_DOWN": 1}, "Ctrl+↑ / Ctrl+↓ (review)"),
@@ -673,7 +675,7 @@ def test_f1_distinguishes_terminal_catalog_and_in_progress_enter():
 
 
 def test_console_function_keys_are_distinct_and_modifier_free():
-    """The bare console F-keys (F4–F12) never overlap each other or F1–F3.
+    """The bare console F-keys (F1 and F4–F12) preserve the Shell keys F2 and F3.
 
     Parameters: none.
     Returns: None.
@@ -683,6 +685,7 @@ def test_console_function_keys_are_distinct_and_modifier_free():
     from src.hotkey import notes_keymap
 
     keys = [
+        notes_keymap.CODE_QUESTION_KEYCODE,
         notes_keymap.FOCUSED_REVIEW_KEYCODE,
         notes_keymap.FOCUSED_PROMPT_COPY_KEYCODE,
         notes_keymap.FOCUSED_TRANSFER_KEYCODE,
@@ -694,10 +697,10 @@ def test_console_function_keys_are_distinct_and_modifier_free():
         ecodes.KEY_F12,
     ]
     assert len(set(keys)) == len(keys)
-    assert set(keys) == {getattr(ecodes, f"KEY_F{n}") for n in range(4, 13)}
+    assert set(keys) == {ecodes.KEY_F1} | {getattr(ecodes, f"KEY_F{n}") for n in range(4, 13)}
     actions = [notes_keymap.console_function_key_action(code) for code in keys]
     assert all(actions)
     assert len(set(actions)) == len(actions)
-    for reserved in (ecodes.KEY_F1, ecodes.KEY_F2, ecodes.KEY_F3):
+    for reserved in (ecodes.KEY_F2, ecodes.KEY_F3):
         assert notes_keymap.console_function_key_action(reserved) is None
     print(None)
