@@ -175,9 +175,10 @@ REVIEW_ROW_MARKERS = frozenset(
         REVIEW_HUNK_ROW_MARKER,
     }
 )
-# Width of the tab indent that starts a wrapped continuation row, after
-# ``expandtabs(4)`` turns the tab into spaces.
-REVIEW_WRAP_INDENT_CHARS = 4
+# Wrapped continuation rows start with this many tabulators; ``expandtabs(4)``
+# turns each tab into spaces so the column stays aligned.
+REVIEW_WRAP_TABS = 3
+REVIEW_WRAP_INDENT_CHARS = REVIEW_WRAP_TABS * 4
 REVIEW_WORKTREE_INDICATOR_WIDTH = 112
 REVIEW_NAVIGATION = (
     REVIEW_CONTEXT_ROW_MARKER + "Navigate   ↑/↓ or wheel · Ctrl+↑/↓ ×10 · Ctrl+Shift+↑/↓ top/bottom"
@@ -4309,7 +4310,7 @@ class CodeReviewController:
         A row wider than ``REVIEW_DIFF_COLUMN_CHARS`` is split into segments
         instead of being truncated: every segment but the last ends with an
         ellipsis marking the continuation, and each continuation segment starts
-        with a tab indent (expanded to spaces) after the repeated row marker.
+        with a three-tab indent (expanded to spaces) after the repeated row marker.
 
         Parameters: row - one marked diff row.
         Returns: one or more rows padded to ``REVIEW_DIFF_COLUMN_CHARS`` cells.
@@ -4326,7 +4327,7 @@ class CodeReviewController:
         remaining = body
         continuation = False
         while remaining:
-            indent = " " * REVIEW_WRAP_INDENT_CHARS if continuation else ""
+            indent = ("\t" * REVIEW_WRAP_TABS).expandtabs(4) if continuation else ""
             budget = REVIEW_DIFF_COLUMN_CHARS - len(indent)
             cut = display_width_cut(remaining, budget)
             if cut < len(remaining):

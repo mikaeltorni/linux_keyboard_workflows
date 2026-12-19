@@ -466,10 +466,11 @@ def test_review_wraps_long_lines_into_tab_indented_continuation_rows(tmp_path):
     assert segments[0].endswith("…")
     assert segments[1].endswith("…")
     assert "…" not in segments[2]
-    # Continuation rows repeat the marker and start with the tab indent.
+    # Continuation rows repeat the marker and start with the three-tab indent
+    # (12 spaces after expandtabs(4)).
     for row in segments[1:]:
         assert row[:1] == REVIEW_ADDED_ROW_MARKER
-        assert row[1:5] == "    "
+        assert row[1:13] == " " * 12
     # Rows stay within the diff column and no content is lost.
     for row in segments:
         assert text_display_width(row[1:]) <= 140
