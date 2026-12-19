@@ -1,16 +1,22 @@
 """Render background jobs in the desktop taskbar via StatusNotifierItem."""
 
 import os
+import signal
 import sys
 
 import gi
 
 gi.require_version("AyatanaAppIndicator3", "0.1")
 gi.require_version("Gtk", "3.0")
-from gi.repository import AyatanaAppIndicator3 as AppIndicator, GLib, Gtk
+from gi.repository import AyatanaAppIndicator3 as AppIndicator, Gio, GLib, Gtk
 
-from ..overlay.overlay_helper import _make_stdin_watch, install_parent_death_signal
+from ..overlay.overlay_helper import _make_stdin_watch
 from ..overlay.text_protocol import unescape_overlay_text
+
+
+_INTERFACE = "org.linuxkeyboardworkflows.Jobs"
+_PATH = "/org/linuxkeyboardworkflows/Jobs"
+_RELOAD_SECONDS = 45
 
 
 class JobIndicator:
@@ -23,6 +29,8 @@ class JobIndicator:
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
+        self.visible = False
+        self.bus = None
         self.indicator = AppIndicator.Indicator.new(
             "phrase-automation-jobs",
             "emblem-system-symbolic",
@@ -39,12 +47,21 @@ class JobIndicator:
         Parameters: self - jobs indicator; line - one raw protocol line.
         Returns: whether the helper should continue running.
         """
-        print(f"self={object.__repr__(self)} line={line}")
+        print(f"self={object.__repr__(self)} line_length={len(line)}")
         command, _, argument = line.partition(" ")
         if command == "UPDATE":
             self.update(unescape_overlay_text(argument))
         elif command == "HIDE":
             self.indicator.set_status(AppIndicator.IndicatorStatus.PASSIVE)
+        if command in ("UPDATE", "HIDE", "QUIT"):
+            self.visible = command == "UPDATE"
+            if self.bus is None and command != "QUIT":
+                try:
+                    self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+                    self.bus.emit_signal(None, _PATH, _INTERFACE, "Ready", None)
+                    self.bus.flush_sync()
+                except GLib.Error:
+                    self.bus = None
         result = command != "QUIT"
         print(result)
         return result
@@ -55,7 +72,7 @@ class JobIndicator:
         Parameters: self - jobs indicator; body - formatted job snapshot.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} body={body}")
+        print(f"self={object.__repr__(self)} body_length={len(body)}")
         header, *details = body.split("\n")
         _, _, summary = header.partition(" — ")
         self.indicator.set_label(summary, "")
@@ -68,6 +85,20 @@ class JobIndicator:
         self.indicator.set_status(AppIndicator.IndicatorStatus.ACTIVE)
         print(None)
 
+    def wait_for_replacement(self) -> None:
+        """Replace stale actions with a bounded status until the new app renders.
+        Parameters: self - previously visible notifier whose input pipe closed.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        loop = GLib.MainLoop()
+        self.bus.signal_subscribe(None, _INTERFACE, "Ready", _PATH, None,
+                                  Gio.DBusSignalFlags.NONE, lambda *_: loop.quit())
+        self.update("⚙ Background jobs — Refreshing…")
+        GLib.timeout_add_seconds(_RELOAD_SECONDS, loop.quit)
+        loop.run()
+        print(None)
+
 
 def main() -> None:
     """Connect the taskbar indicator to the shared nonblocking stdin protocol.
@@ -76,7 +107,9 @@ def main() -> None:
     Returns: None.
     """
     print("parameters=none")
-    install_parent_death_signal()
+    # tmux hangs up the entire foreground process group on app reload.
+    # The stdin watch removes itself on EOF before we wait for a successor.
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
     if Gtk.init_check()[0]:
         helper = JobIndicator()
         fd = sys.stdin.fileno()
@@ -84,6 +117,8 @@ def main() -> None:
         GLib.io_add_watch(fd, GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR,
                           _make_stdin_watch(helper, fd))
         Gtk.main()
+        if helper.visible and helper.bus is not None:
+            helper.wait_for_replacement()
     print(None)
 
 
