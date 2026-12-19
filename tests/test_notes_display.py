@@ -18,6 +18,7 @@ from src.overlay.notes_display import (
     format_age_suffix,
     pack_display_columns,
     row_display_width,
+    display_width_cut,
     text_display_width,
     split_age_suffix,
     AGENT_BRANDS,
@@ -1756,6 +1757,30 @@ def test_text_display_width_counts_double_wide_glyphs_as_two_cells():
     # Combining marks add nothing; VS16 promotes its base to emoji width.
     assert text_display_width("é") == 1
     assert text_display_width("⚑️") == 2
+
+
+def test_display_width_cut_matches_text_display_width_limits():
+    """Return the longest prefix that fits the cell budget, glyph-exact.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    assert display_width_cut("", 5) == 0
+    assert display_width_cut("abc", 3) == 3
+    assert display_width_cut("abc", 2) == 2
+    assert display_width_cut("abc", 0) == 0
+    assert display_width_cut("abc", 10) == 3
+    # Double-wide glyphs consume two cells of the budget.
+    assert display_width_cut("🔔x", 2) == 1
+    assert display_width_cut("🔔x", 3) == 2
+    assert display_width_cut("中文ab", 5) == 3
+    # Combining marks and VS16 are free (VS16 only promotes its base), so
+    # they count as characters without consuming cell budget.
+    assert display_width_cut("e\u0301b", 2) == 3
+    assert display_width_cut("\u2691\ufe0fx", 2) == 2
+    assert display_width_cut("\u2691\ufe0fx", 3) == 3
+    print(None)
 
 
 def test_age_column_accounts_for_double_wide_emoji_in_the_row():

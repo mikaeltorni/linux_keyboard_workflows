@@ -28,7 +28,12 @@ from src.code_review.models import (
     WorktreeInfo,
 )
 from src.code_review.repository import parse_unified_diff
-from src.overlay.notes_display import format_notes_overlay_text, notes_overlay_markup
+from src.overlay.notes_display import (
+    REVIEW_ADDED_ROW_MARKER,
+    format_notes_overlay_text,
+    notes_overlay_markup,
+    text_display_width,
+)
 
 
 class _Overlay:
@@ -359,6 +364,83 @@ def test_review_uses_fixed_full_height_pages_with_clear_navigation(tmp_path):
     assert "page 3/3" in last_page
     assert "line 49/55" in last_page
     assert len(last_page.splitlines()) == first_height
+
+
+def _wrapped_workspace(tmp_path, *, long_line="x" * 300, prefix_lines=24):
+    """Return a one-file workspace whose last line wraps into three rows."""
+    lines = tuple(
+        DiffLine("context", f"line {index}", index, index)
+        for index in range(1, prefix_lines + 1)
+    ) + (DiffLine("added", long_line, None, prefix_lines + 1),)
+    files = (
+        DiffFile("src/long.py", "src/long.py", "modified", lines, additions=1),
+    )
+    return ReviewWorkspace(
+        root=tmp_path,
+        branch="feature/wrap",
+        files=files,
+        worktrees=(WorktreeInfo(tmp_path, "feature/wrap"),),
+        snapshot="wrap-snapshot",
+    )
+
+
+def test_review_wraps_long_lines_into_tab_indented_continuation_rows(tmp_path):
+    """Over-long diff rows wrap with `…` markers instead of being truncated.
+
+    Parameters: tmp_path - isolated review workspace.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    long_line = "x" * 300
+    controller, overlay, _state, repository, *_ = _controller(tmp_path)
+    repository.workspace = _wrapped_workspace(tmp_path, long_line=long_line, prefix_lines=3)
+    controller.open()
+
+    text = overlay.last_text()
+    segments = [row for row in text.splitlines() if row.startswith(REVIEW_ADDED_ROW_MARKER)]
+    assert len(segments) == 3
+    # Every segment but the last keeps its marker and ends with the ellipsis
+    # that marks the continuation; the last segment ends with real content.
+    assert segments[0].endswith("…")
+    assert segments[1].endswith("…")
+    assert "…" not in segments[2]
+    # Continuation rows repeat the marker and start with the tab indent.
+    for row in segments[1:]:
+        assert row[:1] == REVIEW_ADDED_ROW_MARKER
+        assert row[1:5] == "    "
+    # Rows stay within the diff column and no content is lost.
+    for row in segments:
+        assert text_display_width(row[1:]) <= 140
+    assert sum(row.count("x") for row in segments) == 300
+    print(None)
+
+
+def test_review_pagination_counts_wrapped_rows(tmp_path):
+    """Pages slice wrapped visual rows so a wrapped tail earns its own page.
+
+    Parameters: tmp_path - isolated review workspace.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    controller, overlay, _state, repository, *_ = _controller(tmp_path)
+    repository.workspace = _wrapped_workspace(tmp_path)  # 24 short rows + 3 wrapped
+    controller.open()
+
+    file = controller._file()
+    assert controller._page_count(file) == 2
+    assert "page 1/2" in overlay.last_text()
+
+    controller.handle_key(ecodes.KEY_PAGEDOWN)
+    assert controller.line_index == 24
+    text = overlay.last_text()
+    assert "page 2/2" in text
+    assert "line 25/25" in text
+    segments = [row for row in text.splitlines() if row.startswith(REVIEW_ADDED_ROW_MARKER)]
+    assert sum(row.count("x") for row in segments) == 300
+
+    controller.handle_key(ecodes.KEY_RIGHT)
+    assert "src/long.py" in controller.reviewed_files
+    print(None)
 
 
 def test_alt_left_right_switch_files_without_marking_them_reviewed(tmp_path):
