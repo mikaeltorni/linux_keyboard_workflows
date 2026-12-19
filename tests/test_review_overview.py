@@ -93,7 +93,9 @@ def test_batch_totals(deliveries, monkeypatch):
     notes.active = False
     notes._unpushed_push_thread_runner = lambda work: work()
     notes._unpushed_push_runner = subprocess.run
-    notes._push_acc_reviewed_candidate = Mock()
+    notes._notify_unpushed_push = Mock()
+    publish = Mock()
+    monkeypatch.setattr(notes_mode_push, "advance_saved_submission", publish)
     notes.open_queued_push_review()
     assert "Queued review 1/32" in overlay.last_text()
     assert "Total left · 63 commits · +31 -1" in notes_overlay_markup(overlay.last_text())[0]
@@ -103,7 +105,7 @@ def test_batch_totals(deliveries, monkeypatch):
     assert "Queued review 2/32" in overlay.last_text()
     assert "Total left · 61 commits · +30 -1" in notes_overlay_markup(overlay.last_text())[0]
     reviewer.handle_key(ecodes.KEY_ESC)
-    notes._push_acc_reviewed_candidate.assert_called_once_with(first)
+    publish.assert_called_once_with(first, runner=subprocess.run)
     print(None)
 
 

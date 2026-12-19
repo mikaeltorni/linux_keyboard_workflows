@@ -260,3 +260,59 @@ def test_confirm_only_patch_does_not_inflate_remaining_review(deliveries):
     reviewer.handle_key(ecodes.KEY_ESC)
     assert _git(remote, "rev-parse", "master") == first
     print(None)
+
+
+def test_restart_during_batch_publication(deliveries):
+    """Keep both submissions across a restart while the network worker is paused.
+    Parameters: deliveries - managed repository with two unpublished merges.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    primary, remote, _, _, base, first, second = deliveries
+    notes, panel = scan(primary)
+    notes.open_queued_push_review()
+    workers = []
+    notes._unpushed_push_thread_runner = workers.append
+    reviewer = notes.review_controller
+    for tip in (first, second):
+        assert reviewer._push_candidate.delivery_head == tip
+        reviewer.handle_key(ecodes.KEY_RIGHT)
+        reviewer.handle_key(ecodes.KEY_P)
+    assert not reviewer.active and len(workers) == 1
+    assert _git(remote, "rev-parse", "master") == base
+    for prefix in ("refs/acc/review", "refs/acc/push"):
+        assert set(_git(primary, "for-each-ref", "--format=%(objectname)", prefix).split()) == {first, second}
+    # A new service has no access to the first process's pending callbacks.
+    _, restored = scan(primary)
+    assert _git(remote, "rev-parse", "master") == second
+    assert str(primary) not in restored.review_push_jobs
+    print(None)
+
+
+def test_batch_save_failure_stays_on_current_patch(deliveries):
+    """Defer Git off input handling and retry a failed local save before moving on.
+    Parameters: deliveries - managed repository with two unpublished merges.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    primary, remote, _, _, base, first, second = deliveries
+    notes, panel = scan(primary)
+    notes.open_queued_push_review()
+    reviewer = notes.review_controller
+    reviewer.handle_key(ecodes.KEY_RIGHT)
+    work = []
+    reviewer.submit = work.append
+    reviewer.handle_key(ecodes.KEY_P)
+    assert reviewer.accepting and not _git(primary, "for-each-ref", "refs/acc/push")
+    _git(primary, "remote", "set-url", "--push", "origin", str(primary.parent / "other"))
+    while work:
+        work.pop(0)()
+    assert "Could not save submission" in reviewer.overlay.last_text()
+    assert reviewer.active and reviewer._push_candidate.delivery_head == first
+    assert not _git(primary, "for-each-ref", "refs/acc/push", "refs/acc/review")
+    _git(primary, "remote", "set-url", "--push", "origin", str(remote))
+    reviewer.submit = lambda run: run()
+    reviewer.handle_key(ecodes.KEY_ENTER)
+    assert reviewer._push_candidate.delivery_head == second
+    assert _git(remote, "rev-parse", "master") == first
+    print(None)

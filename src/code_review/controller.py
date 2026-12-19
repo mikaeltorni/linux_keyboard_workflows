@@ -769,6 +769,7 @@ class CodeReviewController:
         batch_position: tuple[int, int] | None = None,
         following: Totals = Totals(),
         session_plan: SessionReview | None = None,
+        save_submission: Callable[[UnpushedPushCandidate], object] | None = None,
     ) -> RouteDecision:
         """Open the exact committed patch on the shared review worker.
 
@@ -776,10 +777,11 @@ class CodeReviewController:
             on_push - callback for the approved target; on_reviewed - callback for the reviewed range;
             on_close - restore the caller on exit; closes_task - submitting also closes the initiating CLI;
             batch_position - optional current and total queued patch counts; following - later workload;
-            session_plan - ordered ranges for one terminal, including the first candidate.
+            session_plan - ordered ranges for one terminal, including the first candidate;
+            save_submission - optional worker callback to persist a batch request before advancing.
         Returns: the key routing decision after scheduling the review.
         """
-        print(f"self={object.__repr__(self)} candidate={candidate.repo_path} on_push={on_push} on_reviewed={on_reviewed} on_close={on_close} closes_task={closes_task} batch_position={batch_position} following={following} session_plan={object.__repr__(session_plan) if session_plan else None}")
+        print(f"self={object.__repr__(self)} candidate={candidate.repo_path} on_push={on_push} on_reviewed={on_reviewed} on_close={on_close} closes_task={closes_task} batch_position={batch_position} following={following} session_plan={object.__repr__(session_plan) if session_plan else None} save_submission={save_submission}")
         with self._lock:
             self._cancel_vibe_result_timer()
             self.preparing_open = False
@@ -787,6 +789,7 @@ class CodeReviewController:
             self._edits = self._baseline = None
             self._push_review = True
             self._push_closes_task = closes_task
+            self._save_submission = save_submission
             self._batch_position = batch_position
             self._session_plan = session_plan
             self._push_on_project = on_push
@@ -3088,11 +3091,11 @@ class CodeReviewController:
             callback(candidate)
             self._load_push_candidate(*self._session_plan.select(0, submitted=True), reopen=False)
         elif self._batch_position and candidate is not None and callback is not None:
-            # Opening the next patch advances the load generation under this same RLock.
-            generation = self._generation
-            callback(candidate)
-            if generation == self._generation:
-                self.close()
+            self.accepting = True
+            self._submit(
+                partial(self._save_batch_request, self._generation, candidate, self._save_submission, callback),
+                name="review-save-request",
+            )
         else:
             self._push_on_close = (
                 (lambda: callback(candidate))
@@ -3106,6 +3109,31 @@ class CodeReviewController:
                 project=candidate.project_name,
                 path=candidate.repo_path,
             )
+        print(None)
+
+    def _save_batch_request(self, generation, candidate, save, advance):
+        """Hand off to the publisher only after local persistence succeeds.
+        Parameters: self - review controller; generation - original review; candidate - submitted range;
+            save - optional durable submission callback; advance - schedule publication and the next patch.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} generation={generation} candidate={candidate} save={save} advance={advance}")
+        try:
+            if save:
+                save(candidate)
+        except Exception as error:
+            with self._lock:
+                if generation == self._generation:
+                    self.accepting = False
+                    self._review_notice = f"Could not save submission: {error}"
+                    self._present()
+        else:
+            with self._lock:
+                if generation == self._generation:
+                    self.accepting = False
+                    advance(candidate)
+                    if generation == self._generation:
+                        self.close()
         print(None)
 
     def _push_review_ready(self) -> bool:
