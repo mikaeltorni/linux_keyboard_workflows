@@ -4805,6 +4805,11 @@ class CodeReviewController:
             return f"{marker}{caret}         {line.text}"
         if line.kind == "removed":
             numbers = f"{line.old_line or '':>4}{'':>4}│"
+        elif line.old_line is not None and line.old_line == line.new_line:
+            # Context rows have no additions/removals, so old and new always
+            # match: show one number instead of the duplicated pair, keeping
+            # the same width as added rows so the columns stay aligned.
+            numbers = f"{line.old_line:>4}{'':>4} │"
         else:
             numbers = f"{line.old_line or '':>4}{line.new_line or '':>4} │"
         prefix = {"added": "+", "removed": "-", "context": " "}.get(line.kind, " ")
