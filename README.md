@@ -446,7 +446,8 @@ grabbed-input event loop.
 F4 and other code reviews open on the tallest active portrait display by
 default. The number of diff rows follows its height. With no portrait
 display, review opens on the primary monitor.
-The hotkeys and clickable actions stay at the bottom of the review window
+The review window keeps a 2% margin on each side. The diff and hotkeys share
+one frame. Hotkeys and clickable actions stay at the bottom
 while the diff scrolls above them. On narrow displays, the shortcuts wrap
 onto additional lines.
 
