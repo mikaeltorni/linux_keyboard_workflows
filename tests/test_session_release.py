@@ -4,6 +4,7 @@ from dataclasses import replace
 import subprocess
 
 import pytest
+from evdev import ecodes
 
 from src.code_review.local_range import local_range
 from src.code_review.progress import patch_inventory
@@ -13,7 +14,7 @@ from tests.test_code_review_controller import _controller
 from tests.test_default_branch_review import deliveries
 
 
-@pytest.mark.parametrize("kind", ["only", "mixed", "unknown", "side", "older"])
+@pytest.mark.parametrize("kind", ["only", "mixed", "unknown", "side", "older", "published"])
 def test_session_release(deliveries, tmp_path, kind):
     """Keep local work visible in both review modes after a fetched release merge.
     Parameters: deliveries - Git repositories; tmp_path - isolated checkout parent; kind - merge layout.
@@ -54,14 +55,29 @@ def test_session_release(deliveries, tmp_path, kind):
     candidate = local_range(str(task), subprocess.run)
     review.open_for_unpushed_project(candidate, on_push=pytest.fail, on_reviewed=pytest.fail, on_close=lambda: None)
     assert [file.path for file in review.workspace.files] == expected
-    assert patch_inventory(candidate, subprocess.run)[1] == tuple(expected)
+    stats, paths = patch_inventory(candidate, subprocess.run)
+    assert paths == tuple(expected)
+    summary = "Accepted 2 lines (+2 -0) from contributions external to this machine"
+    assert (summary in overlay.last_text()) == (kind != "unknown")
+    if kind != "unknown":
+        assert stats.commits == int(kind == "mixed")
+        assert ("1 commit" if kind == "mixed" else "0 commits") in overlay.last_text()
     review.close()
     if kind == "mixed":
         (task / "dirty").write_text("unsaved\n")
         expected = ["dirty", "local"]
-    session = replace(review.session_provider()[0], tmux_name="acc-release", review_worktrees=(str(task),))
+    if kind == "published":
+        git("push", "origin", "master")
+    roots = (str(task), str(deliveries[2]))
+    session = replace(review.session_provider()[0], tmux_name="acc-release", review_worktrees=roots)
     review.session_provider = lambda: [session]
     review.open_for_title("acc-release", tmux_name="acc-release")
     assert [file.path for file in review.workspace.files] == expected
+    assert (summary in overlay.last_text()) == (kind != "unknown")
+    if kind in ("only", "published"):
+        assert "→ / Enter continue" in overlay.last_text()
+        review.handle_key(ecodes.KEY_RIGHT)
+        assert review.workspace.root == deliveries[2]
+        assert summary not in overlay.last_text()
     assert not completed
     print(None)

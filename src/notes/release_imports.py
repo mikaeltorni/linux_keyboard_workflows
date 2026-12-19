@@ -49,16 +49,18 @@ def release_bases(git, releases, deliveries):
     return result
 
 
-def session_base(path, branch, base, head, runner, *, task_start=""):
+def session_range(path, branch, base, head, runner, *, task_start=""):
     """Skip a verified release prefix without hiding earlier local commits.
     Parameters: path - checkout; branch - task branch; base - original diff base;
         head - pinned range tip; runner - Git runner; task_start - verified linked task fork.
-    Returns: the local contribution baseline.
+    Returns: local baseline, excluded import start and remaining commit count when filtered.
     """
     print(f"path={path} branch={branch} base={base} head={head} runner={runner} task_start={task_start}")
     git = partial(_run_git, runner, str(path))
     releases = release_refs(git)
     result = base
+    imported_from = ""
+    commits = None
     if releases and base != head:
         # A sibling branch importing the same release can have the release
         # itself as its merge base with main. Verify its fork independently.
@@ -79,9 +81,15 @@ def session_base(path, branch, base, head, runner, *, task_start=""):
             boundary = release_bases(git, releases, ((parent, tip),)).get(tip)
             if not boundary:
                 break
+            imported_from = imported_from or parent
             result = boundary
             if boundary != tip:
                 break
             start = tip
+        if imported_from:
+            count = git(["rev-list", "--count", f"{result}..{head}"])
+            if count.isdecimal():
+                commits = int(count)
+    result = result, imported_from, commits
     print(result)
     return result

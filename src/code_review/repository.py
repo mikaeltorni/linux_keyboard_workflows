@@ -7,7 +7,7 @@ never by the grabbed-input event thread.
 from __future__ import annotations
 
 import ast
-from functools import partial
+from functools import lru_cache, partial
 import hashlib
 import os
 from pathlib import Path
@@ -16,7 +16,7 @@ import shlex
 import stat
 import subprocess
 
-from ..notes.release_imports import session_base
+from ..notes.release_imports import session_range
 from .models import DiffFile, DiffLine, ReviewWorkspace, WorktreeInfo
 from ..notes.default_review_queue import reviewed_task_base
 from ..notes.project_unpushed import session_branch_start
@@ -122,7 +122,9 @@ class GitReviewRepository:
             upstream = self._git(root, "rev-parse", "--verify", f"{base_ref}^{{commit}}").strip()
         if not upstream or not head:
             raise GitReviewError("selected checkout has no readable upstream range")
-        local_base = session_base(root, selected_branch, upstream, head, self._runner)
+        local_base, imported_from, commits = session_range(
+            root, selected_branch, upstream, head, self._runner,
+        )
         if local_base != upstream:
             upstream, branch_ref = local_base, head
         patch = self._git(
@@ -143,8 +145,27 @@ class GitReviewRepository:
             worktrees=(WorktreeInfo(root, selected_branch),),
             snapshot=f"{upstream}:{head}",
             review_base=upstream,
+            external_delta=self._external_delta(root, imported_from, upstream),
+            local_commits=commits,
         )
         print(f"root={root} snapshot={result.snapshot} files={len(files)}")
+        return result
+
+    @lru_cache(maxsize=32)
+    def _external_delta(self, root, start, end):
+        """Measure imported lines without loading their contents.
+        Parameters: self - Git repository; root - checkout; start - import parent or empty; end - import boundary.
+        Returns: added and deleted counts or None without a release.
+        """
+        print(f"self={self} root={root} start={start} end={end}")
+        result = None
+        if start:
+            from .progress import parse_inventory
+
+            raw = self._git(root, "diff", "--no-ext-diff", "--find-renames", "--numstat", "-z", start, end, "--")
+            added, removed, _ = parse_inventory(raw, include_paths=False)
+            result = added, removed
+        print(result)
         return result
 
     def load_completion_workspace(
@@ -180,7 +201,7 @@ class GitReviewRepository:
             branch = f"detached@{self._git(root, 'rev-parse', '--short', 'HEAD').strip()}"
         worktrees = tuple(self.list_worktrees(root))
         head = self._git(root, "rev-parse", "HEAD").strip()
-        base, task_base, published_ref, reviewed_head = self._completion_range(
+        base, task_base, published_ref, reviewed_head, imported_from = self._completion_range(
             root, branch, worktrees, head, base_ref,
         )
         patch = self._git(
@@ -203,9 +224,9 @@ class GitReviewRepository:
         if reviewed_head and not files:
             names = self._git(root, "diff", "--name-only", "-z", "--find-renames", task_base, head, "--")
             reviewed_paths = tuple(filter(None, names.split("\0")))
-        published_files = (
-            self._published_task_files(root, branch, head, published_ref)
-            if published_ref and not files else ()
+        published = (
+            self._published_task_review(root, branch, head, published_ref)
+            if published_ref and not files else None
         )
         result = ReviewWorkspace(
             root=root,
@@ -214,7 +235,8 @@ class GitReviewRepository:
             worktrees=worktrees or (WorktreeInfo(root, branch),),
             snapshot=self.snapshot(root),
             published_ref=published_ref.removeprefix("refs/remotes/"),
-            published_files=published_files,
+            published_files=published.files if published else (),
+            external_delta=published.external_delta if published else self._external_delta(root, imported_from, task_base),
             review_base=base,
             reviewed_head=reviewed_head,
             reviewed_paths=reviewed_paths,
@@ -226,7 +248,7 @@ class GitReviewRepository:
         """Resolve local task history before requesting a patch.
         Parameters: self - repository; root - checkout; branch - branch label; worktrees - registered
             checkouts; head - pinned task tip; base_ref - explicit baseline or None.
-        Returns: pending base, local task base, publication ref and previously reviewed tip.
+        Returns: pending base, local task base, publication ref, reviewed tip and import start.
         """
         print(f"self={self} root={root} branch={branch} worktrees={worktrees} head={head} base_ref={base_ref}")
         published_ref = ""
@@ -242,13 +264,15 @@ class GitReviewRepository:
             head if published_ref or no_task_commits else self._completion_base(root, branch, worktrees)
         )
         reviewed_head = ""
-        base = session_base(root, branch, base, head, self._runner, task_start=task_start)
+        base, imported_from, _ = session_range(
+            root, branch, base, head, self._runner, task_start=task_start,
+        )
         task_base = base
         if not base_ref and base != head and worktrees and root != worktrees[0].path:
             base = reviewed_task_base(str(worktrees[0].path), base, head, runner=self._runner)
             if base == head:
                 reviewed_head = head
-        result = base, task_base, published_ref, reviewed_head
+        result = base, task_base, published_ref, reviewed_head, imported_from
         print(result)
         return result
 
@@ -273,14 +297,14 @@ class GitReviewRepository:
         print(result)
         return result
 
-    def _published_task_files(
+    def _published_task_review(
         self, root: Path, branch: str, head: str, published_ref: str,
-    ) -> tuple[DiffFile, ...]:
+    ) -> ReviewWorkspace | None:
         """Load the exact published integration or a provable fast-forward patch.
 
         Parameters: self - review repository; root - task checkout; branch - task branch;
             head - task tip; published_ref - primary remote-tracking ref containing that tip.
-        Returns: historical diff files or an empty tuple when the range is ambiguous.
+        Returns: historical review or None when the range is ambiguous.
         """
         print(f"self={self} root={root} branch={branch} head={head} published_ref={published_ref}")
         merges = self._git(
@@ -291,13 +315,13 @@ class GitReviewRepository:
             parts = line.split()
             if len(parts) == 3 and parts[2] == head:
                 merge, base, _task = parts
-                result = self.load_unpushed_workspace(root, branch=branch, head_ref=merge, base_ref=base).files
+                result = self.load_unpushed_workspace(root, branch=branch, head_ref=merge, base_ref=base)
                 print(result)
                 return result
         base = self._published_fast_forward_base(root, branch, head, published_ref)
         result = (
-            self.load_unpushed_workspace(root, branch=branch, head_ref=head, base_ref=base).files
-            if base else ()
+            self.load_unpushed_workspace(root, branch=branch, head_ref=head, base_ref=base)
+            if base else None
         )
         print(result)
         return result
