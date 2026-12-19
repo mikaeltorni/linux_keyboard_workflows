@@ -1629,9 +1629,7 @@ class CodeReviewController:
                 if alt_down and code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER):
                     print(False, None, None)
                     return False, None, None
-                if code in (ecodes.KEY_ESC, ecodes.KEY_BACKSPACE) or (
-                    code == ecodes.KEY_LEFT and not alt_down
-                ):
+                if code in (ecodes.KEY_ESC, ecodes.KEY_BACKSPACE):
                     result = self.close()
                     print(result)
                     return result
@@ -1850,7 +1848,7 @@ class CodeReviewController:
             self.repository.load_completion_workspace(root, **options)
             if completion else self.repository.load_workspace(root)
         )
-        print(result)
+        print(f"root={result.root} snapshot={result.snapshot} files={len(result.files)} published={len(result.published_files)}")
         return result
 
     def _index_scope(self, path: Path, workspace: ReviewWorkspace | None) -> None:
@@ -4188,7 +4186,7 @@ class CodeReviewController:
         Parameters: row - one marked diff row.
         Returns: padded or shortened left column.
         """
-        print(f"row={row}")
+        print(f"row_chars={len(row)}")
         markers = {
             REVIEW_ADDED_ROW_MARKER,
             REVIEW_REMOVED_ROW_MARKER,
@@ -4206,7 +4204,7 @@ class CodeReviewController:
             body += "…"
             width = text_display_width(body)
         result = marker + body + " " * (REVIEW_DIFF_COLUMN_CHARS - width)
-        print(result)
+        print(f"column_chars={len(result)}")
         return result
 
     def _review_action_hint(self) -> str:
@@ -4216,7 +4214,7 @@ class CodeReviewController:
         """
         print(f"self={object.__repr__(self)}")
         action = "check file" if self._current_file_pages_complete() else "next unseen page"
-        result = REVIEW_HUNK_ROW_MARKER + f"Review     → {action}"
+        result = REVIEW_HUNK_ROW_MARKER + f"Review     ← previous file · → {action}"
         print(result)
         return result
 
@@ -4237,7 +4235,7 @@ class CodeReviewController:
             cell = right[index + 1] if index + 1 < len(right) else ""
             code = self._fit_diff_column(row)
             result.append(f"{code} │ {cell}" if cell else code.rstrip())
-        print(result)
+        print(f"page_rows={len(result)}")
         return result
 
     def _file_page_header(self) -> str:
@@ -4532,12 +4530,12 @@ class CodeReviewController:
                 elif candidate.delivery_repo:
                     controls.append(REVIEW_HUNK_ROW_MARKER + "✓ reviewed · P / Enter = push or queue · Esc-close")
                 else:
-                    controls.append(REVIEW_HUNK_ROW_MARKER + "✓ all files reviewed · Enter push this branch · ← menu")
+                    controls.append(REVIEW_HUNK_ROW_MARKER + "✓ all files reviewed · Enter push this branch · Esc close")
             else:
                 controls.extend([
                     self._navigation_hint(),
                     self._review_action_hint() + "    Enter after all files are checked    "
-                    + ("Esc end review" if self._batch_position else "← menu · Esc close"),
+                    + ("Esc end review" if self._batch_position else "Esc close"),
                 ])
         result = review_frame(lines, controls)
         print(f"review_chars={len(result)}")
