@@ -325,18 +325,13 @@ class OpenRouterClient:
         This is the common dependency-free request path used by both the §ac
         shell-command generator and project-system-prompt generation.
 
-        Args:
-            system_prompt: Instruction message defining the response contract.
-            user_prompt: Task/context message supplied to the model.
-            max_tokens: Positive response-token ceiling.
-            temperature: Sampling temperature sent to OpenRouter.
-            event: Diagnostic event label distinguishing callers.
-            model: Optional per-request model override. When omitted, the
-                client/default §ac model resolution applies.
-
-        Returns:
-            A :class:`TextResult` with response text on ``STATUS_OK``.
+        Parameters: self - configured client, system_prompt - instructions, user_prompt - context,
+            max_tokens - output limit, temperature - sampling setting, event - diagnostic name,
+            model - optional request model.
+        Returns: TextResult with the private reply or failure status.
         """
+        print(f"self={object.__repr__(self)} system_prompt=<private> user_prompt=<private> "
+              f"{max_tokens=} {temperature=} {event=} {model=}")
         cleaned_system = (system_prompt or "").strip()
         cleaned_user = (user_prompt or "").strip()
         if not cleaned_system or not cleaned_user:
@@ -347,7 +342,9 @@ class OpenRouterClient:
                 event=event,
                 detail="empty prompt",
             )
-            return TextResult(STATUS_EMPTY, "", "empty prompt")
+            outcome = TextResult(STATUS_EMPTY, "", "empty prompt")
+            print(f"status={outcome.status} text=<private length={len(outcome.text)}> detail=<private>")
+            return outcome
 
         resolved_model = model or self._model or _resolve_model()
         key = (self._key or "").strip() or api_key()
@@ -359,7 +356,9 @@ class OpenRouterClient:
                 event=event,
                 detail="no OPENROUTER_API_KEY",
             )
-            return TextResult(STATUS_NO_KEY, "", "no OPENROUTER_API_KEY")
+            outcome = TextResult(STATUS_NO_KEY, "", "no OPENROUTER_API_KEY")
+            print(f"status={outcome.status} text=<private length={len(outcome.text)}> detail=<private>")
+            return outcome
 
         payload = {
             "model": resolved_model,
@@ -403,7 +402,9 @@ class OpenRouterClient:
                 http_code=exc.code,
                 status=status,
             )
-            return TextResult(status, "", f"HTTP {exc.code}: {err_body[:200]}")
+            outcome = TextResult(status, "", f"HTTP {exc.code}: {err_body[:200]}")
+            print(f"status={outcome.status} text=<private length={len(outcome.text)}> detail=<private>")
+            return outcome
         except (error.URLError, TimeoutError, OSError) as exc:
             _emit_log(
                 self.logger,
@@ -412,7 +413,9 @@ class OpenRouterClient:
                 event=event,
                 error=str(exc),
             )
-            return TextResult(STATUS_REQUEST_FAILED, "", f"request failed: {exc}")
+            outcome = TextResult(STATUS_REQUEST_FAILED, "", f"request failed: {exc}")
+            print(f"status={outcome.status} text=<private length={len(outcome.text)}> detail=<private>")
+            return outcome
 
         try:
             parsed = json.loads(body)
@@ -425,7 +428,9 @@ class OpenRouterClient:
                 event=event,
                 error=str(exc),
             )
-            return TextResult(STATUS_BAD_RESPONSE, "", f"bad response: {exc}")
+            outcome = TextResult(STATUS_BAD_RESPONSE, "", f"bad response: {exc}")
+            print(f"status={outcome.status} text=<private length={len(outcome.text)}> detail=<private>")
+            return outcome
         if not isinstance(content, str) or not content.strip():
             _emit_log(
                 self.logger,
@@ -434,7 +439,9 @@ class OpenRouterClient:
                 event=event,
                 detail="empty response",
             )
-            return TextResult(STATUS_EMPTY, "", "empty response")
+            outcome = TextResult(STATUS_EMPTY, "", "empty response")
+            print(f"status={outcome.status} text=<private length={len(outcome.text)}> detail=<private>")
+            return outcome
         _emit_log(
             self.logger,
             "info",
@@ -444,7 +451,9 @@ class OpenRouterClient:
             characters=len(content),
             phase="ok",
         )
-        return TextResult(STATUS_OK, content, "")
+        outcome = TextResult(STATUS_OK, content, "")
+        print(f"status={outcome.status} text=<private length={len(outcome.text)}> detail=<private>")
+        return outcome
 
     def generate_text_streaming(
         self,
