@@ -800,8 +800,10 @@ the full patch. Publishing a later approved change still includes the
 release in Git history.
 
 Inspect each page, press **Right** to mark each file reviewed, then **P** or
-**Enter** to submit the push. The next patch opens in the same overlay while
-approved pushes run in order in the background. Each patch needs its own
+**Enter** to submit the push. The reviewer saves the approval and push request
+in local Git refs before opening the next patch. If the save fails, the current
+patch stays open for retry. Network pushes run in the background. After a
+restart, the worker resumes saved requests and skips already approved patches. Each patch needs its own
 approval. **Esc**, **Backspace**, or **Left** ends the batch and leaves
 submitted pushes running. Agent windows stay open and tasks keep their status.
 Once those pushes finish, right-click again for new or remaining patches.
@@ -1295,8 +1297,12 @@ or unmerged repositories. **Alt+Right-click** (or **Right-Alt/AltGr+click**)
 on the indicator clears failed jobs — removing failed transient rows from the
 job queue and deleting diverged `refs/acc/push/` requests while preserving
 `refs/acc/review/` approvals and active queued jobs. A dismissed divergence
-stays hidden until either branch changes, a new request arrives or the app
-restarts. Clearing jobs does not merge or publish changes.
+stays hidden across refreshes and app restarts. A new request, a different
+destination or a change to either branch makes the failure visible again.
+The primary checkout stores the dismissed destination and branch tips locally.
+To show the failure again on the next scan, run
+`git config --local --unset phraseautomation.dismissedDivergence` in that
+checkout. Clearing jobs does not merge or publish changes.
 
 The indicator shows
 results for five seconds after all jobs
