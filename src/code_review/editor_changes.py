@@ -226,7 +226,7 @@ def revised_candidate(candidate, before: Snapshot, base: str):
     subjects = git(root, "log", "-40", "--format=%h%x09%s", span).decode(errors="replace")
     commits = tuple(UnpushedCommit(*row.split("\t", 1)) for row in subjects.splitlines() if "\t" in row)
     result = replace(
-        candidate, review_head=head, review_base=base, commits=commits,
+        candidate, review_head=head, review_base=base, commits=commits, delivery_already_reviewed=False,
         count=int(git(root, "rev-list", "--count", span)),
         delivery_head=head if candidate.delivery_repo == str(root) else "",
     )

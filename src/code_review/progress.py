@@ -24,6 +24,17 @@ class Totals:
 ReviewPlan = tuple[tuple[UnpushedPushCandidate, Totals], ...]
 
 
+def already_reviewed(candidate) -> bool:
+    """Identify a verified delivery shown solely to confirm publication.
+    Parameters: candidate - optional committed patch or local review range.
+    Returns: whether Git approval covers the delivery.
+    """
+    print(f"candidate={getattr(candidate, 'repo_path', None)}")
+    result = isinstance(candidate, UnpushedPushCandidate) and candidate.delivery_already_reviewed
+    print(result)
+    return result
+
+
 def review_plan(candidates, runner) -> ReviewPlan:
     """Measure later patches once on the existing background scan worker.
 
@@ -36,7 +47,7 @@ def review_plan(candidates, runner) -> ReviewPlan:
     for index in reversed(range(len(candidates))):
         item = candidates[index]
         pairs.append((item, following))
-        if index:
+        if index and not already_reviewed(item):
             delta, _ = patch_inventory(item, runner)
             following = Totals(following.commits + delta.commits,
                                following.additions + delta.additions,
