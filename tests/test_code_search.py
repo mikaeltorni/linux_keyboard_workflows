@@ -122,3 +122,70 @@ def test_locator_transport(checkout, monkeypatch):
     OpenRouterClient(logger=False).generate_text(system_prompt="x", user_prompt="y", max_tokens=50)
     assert json.loads(network.call_args.args[0].data)["reasoning"] == {"enabled": False}
     print(None)
+
+
+@pytest.mark.parametrize("route", ["read", "find", "full", "absent", "repeat"])
+def test_escalation(checkout, route):
+    """Follow model-selected evidence, reject arbitrary reads and stop after one full scan.
+    Parameters: checkout - disposable tree, route - requested lookup strategy.
+    Returns: None.
+    """
+    print(f"{checkout=} {route=}")
+    requests = []
+    answer = {"path": "routes.py", "line": 2, "quote": "archive_report()"}
+    lookup = {"read": ["routes.py"]} if route == "read" else {"find": "archive_report"}
+
+    def respond(**kwargs):
+        """Respond based on the actual source supplied.
+        Parameters: kwargs - synthetic request.
+        Returns: mock text reply.
+        """
+        print("kwargs=<synthetic>")
+        data = json.loads(kwargs["user_prompt"])
+        requests.append(data)
+        reply = {"missing": True}
+        if data.get("phase") == "lookup":
+            assert "routes.py" in data["files"]
+            reply = lookup if route != "full" else {"read": [".env", "../outside", "ui/leak.py"]}
+            if route in ("read", "find") and "archive_report()" in data["source"].get("routes.py", ""):
+                reply = answer
+        elif data.get("phase") == "repository" and route == "full":
+            reply = answer
+        result = TextResult("ok", json.dumps(reply))
+        print(result)
+        return result
+
+    client = MagicMock()
+    client.generate_text.side_effect = respond
+    result = locate("where is report archived?", Source(target={"worktree": str(checkout)}), client=client)
+    assert result == (None if route in ("repeat", "absent") else Location(checkout, "routes.py", 2, "archive_report()"))
+    assert requests[0]["phase"] == "changes"
+    assert requests[1]["phase"] == "lookup"
+    assert "FORBIDDEN" not in str(requests)
+    if route in ("read", "find"):
+        assert [r["phase"] for r in requests] == ["changes", "lookup", "lookup"]
+    else:
+        assert 3 <= len(requests) <= 5
+        assert requests[-1]["phase"] == "repository"
+        assert set(requests[-1]["source"]) == {".gitignore", "routes.py", "ui/card.css", "ui/index.html", "ui/new.js"}
+        assert requests[-1]["source"]["routes.py"].endswith("2:    archive_report()")
+    print(None)
+
+
+def test_full_scan_covers_late_lines_once(checkout, monkeypatch):
+    """Cover all text across requests without restarting after a miss.
+    Parameters: checkout - disposable tree, monkeypatch - small chunk budget.
+    Returns: None.
+    """
+    print(f"{checkout=} {monkeypatch=}")
+    monkeypatch.setattr("src.code_review.source_context.BATCH_SIZE", 300)
+    (checkout / "long.py").write_text("".join(f"row_{i} = {i}\n" for i in range(100)))
+    client = MagicMock()
+    client.generate_text.return_value = TextResult("ok", '{"missing":true}')
+    assert locate("where?", Source(target={"worktree": str(checkout)}), client=client) is None
+    data = [json.loads(call.kwargs["user_prompt"]) for call in client.generate_text.call_args_list]
+    pages = [d["source"] for d in data if d["phase"] == "repository"]
+    assert len(pages) > 1
+    assert [line for page in pages for line in page.get("long.py", "").splitlines()] == [
+        f"{i+1}:row_{i} = {i}" for i in range(100)]
+    print(None)
