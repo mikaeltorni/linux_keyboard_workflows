@@ -472,6 +472,22 @@ normal completion path without showing a review or confirmation overlay. A
 branch push review waits if the proposed range
 would include inherited commits outside the task's own history.
 
+**Release imports in F3 and F4.** When a task starts by merging a verified
+upstream release, the review shows the imported line counts separately.
+For example, `Accepted 801,715 lines (+620,152 -181,563) from contributions
+external to this machine` counts additions plus deletions in that checkout.
+The release files stay out of the checklist. Later local commits remain in
+review, and F4 includes uncommitted changes. In a multi-worktree F4 review,
+press **Right** or **Enter** to continue past an import summary with no local
+changes left. The summary neither approves local changes nor pushes commits.
+
+Git must match the incoming parent to a fetched
+`refs/remotes/upstream/releases/` commit. The same rule covers a task merged
+back into its original base. The import includes conflict resolutions made
+in the release merge. Keep custom edits in separate commits afterward.
+If the boundary is uncertain or earlier local edits would be hidden, the
+full range stays visible.
+
 When one CLI has several worktrees, **F3** and **F4** group the files in a
 single **WORKTREES** box on the right. Each checkout has its own file list
 directly beneath its name. Horizontal lines separate checkouts. **▶** points
