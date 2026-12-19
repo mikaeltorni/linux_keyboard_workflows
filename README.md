@@ -572,6 +572,9 @@ you have seen every page. Pressing **Right** again checks the file.
 - **Total left** on the right includes the current patch and other pending patches in
   this review. Checking a file removes its lines from both remaining counts.
   The patch's commits leave the total together when its last file is checked.
+  A patch that only needs push confirmation contributes zero to **Total left**.
+  Git counts the merge itself, so a change and its merge can mean two commits
+  to review in one patch.
   For example, two patches containing three commits each start at six commits
   left. If Git cannot measure a later patch, the delta reads **Δ unavailable**.
 - A local worktree review shows file and line progress without a commit count.
@@ -745,10 +748,29 @@ once a minute. It scans primary checkouts in the MT stack, Notes projects and
 ACC activity roots directly under the projects directory. Outside the stack,
 hidden and Vibe projects are excluded. Discovery needs a known default branch
 and a configured destination with a local tracking ref. Saved side branches
-appear only through explicit worktree requests.
+appear only through explicit worktree requests. Closing a terminal leaves
+unpublished work in the queue. During a runner reload the indicator shows
+**Refreshing…** without stale actions until the new app reports its jobs.
+It expires after 90 seconds if the replacement never reports.
+
+To keep an archive out of automatic discovery, run the following in its primary
+checkout. This local setting leaves explicit push requests and approvals intact.
+It does not block manual pushes or configure Vibe auto-push.
+
+```bash
+git config --local phraseautomation.reviewDiscovery false
+git config --local --bool --get phraseautomation.reviewDiscovery
+```
+
+To restore discovery later, run
+`git config --local --unset phraseautomation.reviewDiscovery`.
 
 **Review unpublished changes** includes deliveries without a saved push
-request. The queue reuses approvals for the exact commits and destination.
+request. The queue and **F3** reuse saved approvals for the same default-branch
+deliveries and push destination. For consecutive merges from one task, **F3**
+skips the approved prefix and shows the remaining changes. A new editor commit
+requires review again. Changing the push destination invalidates prior Git
+approvals for that target.
 If only the push request is missing, **Reviewed · confirm push** opens the
 last approved delivery ready for **P** or **Enter**. Submitting publishes
 the approved history through that point. **Esc** leaves it local. Discovery
