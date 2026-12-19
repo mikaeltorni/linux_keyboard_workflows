@@ -728,10 +728,11 @@ a later executable-bit change brings up just the affected file. New commits,
 staged and unstaged edits, and untracked files still count. Untracked files
 under a linked checkout’s top-level `tmp/` are excluded.
 
-When a clean checkout has landed on the remote default branch, **F4** labels
-it **Published** in the worktree list. In a review with pending changes, the
-reviewer stops there and shows the remote branch. You can also select the
-checkout with **Ctrl+↑ / Ctrl+↓**.
+If you reviewed one repository from the taskbar and another still needs
+review, **F4** and **Close and mark Done** open the pending changes directly.
+The reviewer skips clean checkouts already published on the remote default
+branch as you advance. They remain labeled **Published** in the worktree
+list. Select one with **Ctrl+↑ / Ctrl+↓** to see its remote branch.
 
 Press **H** to read the published diff when Git can identify the merge or
 exact fast-forward range. Use **Alt+Left / Alt+Right** to switch files and
