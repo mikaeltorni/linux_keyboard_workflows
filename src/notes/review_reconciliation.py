@@ -57,13 +57,32 @@ def discovery_enabled(primary, runner):
     return result
 
 
-def reconcile_review_job(primary, sessions, *, discover, refresh, runner=subprocess.run):
+def dismissed_divergence(default, dismiss, runner):
+    """Match or remember a cleared divergence in the primary checkout's local config.
+    Parameters: default - current destination and tips; dismiss - failed row being cleared or None;
+        runner - Git runner.
+    Returns: whether this exact divergence was dismissed.
+    """
+    print(f"default={default} dismiss={dismiss} runner={runner}")
+    destination = request_prefix(default)
+    key = "phraseautomation.dismissedDivergence"
+    identity = f"{destination} {default.head} {default.published}"
+    if (dismiss and dismiss.status == STATUS_FAILED and dismiss.review_destination == destination
+            and (not dismiss.review_head or (dismiss.review_head, dismiss.review_published)
+                 == (default.head, default.published))):
+        _run_git(runner, default.path, ["config", "--local", key, identity])
+    result = _run_git(runner, default.path, ["config", "--local", "--get", key]) == identity
+    print(result)
+    return result
+
+
+def reconcile_review_job(primary, sessions, *, discover, refresh, runner=subprocess.run, dismiss=None):
     """Overlay recoverable local work on the saved job without granting push permission.
     Parameters: primary - checkout; sessions - owner metadata; discover - include unpublished defaults;
-        refresh - check remote state for outstanding work; runner - Git runner.
+        refresh - check remote state for outstanding work; runner - Git runner; dismiss - failed row to clear.
     Returns: current job or None when no action remains.
     """
-    print(f"primary={primary} sessions={object.__repr__(sessions)} discover={discover} refresh={refresh} runner={runner}")
+    print(f"primary={primary} sessions={object.__repr__(sessions)} discover={discover} refresh={refresh} runner={runner} dismiss={dismiss}")
     default = read_default_branch(primary, runner=runner)
     if default is None:
         print(None)
@@ -84,6 +103,9 @@ def reconcile_review_job(primary, sessions, *, discover, refresh, runner=subproc
     if offline:
         warnings.append("Remote refresh failed")
     diverged = is_default_diverged(default, runner=runner)
+    if diverged and discover and not requests and dismissed_divergence(default, dismiss, runner):
+        print(None)
+        return None
     if diverged:
         warnings.append(f"Diverged from {default.remote}/{default.branch}")
     warning = worktree_warning(default, requests, runner)

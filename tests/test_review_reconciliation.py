@@ -117,6 +117,8 @@ def test_click_refresh_and_dismissal(deliveries):
     assert _git(primary, "rev-parse", "origin/master") == _git(remote, "rev-parse", "master")
     notes.clear_failed_jobs()
     assert not panel.sync_review_push(str(primary), discover=True)
+    notes, panel = scan(primary)
+    assert str(primary) not in panel.review_push_jobs
     _git(primary, "commit", "--allow-empty", "-m", "new delivery")
     assert panel.sync_review_push(str(primary), discover=True)
     print(None)
