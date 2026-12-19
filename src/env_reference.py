@@ -194,6 +194,7 @@ _INSTALLER: dict[str, str] = {
 
 # OpenRouter credentials and per-feature model selection.
 _OPENROUTER: dict[str, str] = {
+    "OPENROUTER_CODEX_MODEL": "F1 code search model override (defaults to the ACC OpenRouter profile)",
     "OPENROUTER_API_KEY": "OpenRouter API key used for every model-backed feature",
     "OPENROUTER_ENV_FILE": (
         "explicit env file searched for the API key before the default locations"
