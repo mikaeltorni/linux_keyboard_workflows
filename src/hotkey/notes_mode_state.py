@@ -249,6 +249,22 @@ def init_interaction_state(controller: "NotesModeController") -> None:
     Args:
         controller: The notes-mode controller whose state is being reset.
     """
+    _init_interaction_0(controller)
+    _init_interaction_1(controller)
+    _init_interaction_2(controller)
+    _init_interaction_3(controller)
+    _init_interaction_4(controller)
+    _init_interaction_5(controller)
+    _init_interaction_6(controller)
+    _init_interaction_7(controller)
+
+
+def _init_interaction_0(controller):
+    """Chunk 0 of init_interaction_state (extracted per SRP).
+
+    Parameters: controller.
+    Returns: None.
+    """
     controller._external_edit_in_progress = False
     controller._external_edit_wakeup: Callable[[], None] | None = None
     controller._github_activity_refresh_request: Callable[[], None] | None = None
@@ -309,6 +325,15 @@ def init_interaction_state(controller: "NotesModeController") -> None:
     controller._deadline_fields = ("hour", "minute", "day", "month", "year")
     controller._deadline_field = 0
     controller._deadline_value: datetime | None = None
+
+
+
+def _init_interaction_1(controller):
+    """Chunk 1 of init_interaction_state (extracted per SRP).
+
+    Parameters: controller.
+    Returns: None.
+    """
     controller._notify_before_fields = ("hour", "minute", "second")
     controller._notify_before_field = 0
     controller._notify_before_value: timedelta | None = None
@@ -369,6 +394,15 @@ def init_interaction_state(controller: "NotesModeController") -> None:
     # (0 = current week, negative = past, positive = future).
     controller._recurring_week_offset = 0
     controller._compose_priority: str | None = None
+
+
+
+def _init_interaction_2(controller):
+    """Chunk 2 of init_interaction_state (extracted per SRP).
+
+    Parameters: controller.
+    Returns: None.
+    """
     # Whether the new note being written will be pinned to the top of its
     # active collection when it is saved with Ctrl+J.
     controller._compose_pinned = False
@@ -429,6 +463,15 @@ def init_interaction_state(controller: "NotesModeController") -> None:
     # name editor, the RGB channels, and the highlighted field.
     controller._project_config_id: str | None = None
     controller._project_name_editor = LineEditor()
+
+
+
+def _init_interaction_3(controller):
+    """Chunk 3 of init_interaction_state (extracted per SRP).
+
+    Parameters: controller.
+    Returns: None.
+    """
     controller._project_label_editor = LineEditor()
     controller._project_color: list[int] = list(_PROJECT_DEFAULT_COLOR)
     controller._project_field = 0
@@ -485,6 +528,15 @@ def init_interaction_state(controller: "NotesModeController") -> None:
     # opened on. Those rows are pinned to the top of the block and closed by the
     # dashed workspace rule; 0 means nothing is pinned and no rule is drawn.
     controller._workspace_top_count = 0
+
+
+
+def _init_interaction_4(controller):
+    """Chunk 4 of init_interaction_state (extracted per SRP).
+
+    Parameters: controller.
+    Returns: None.
+    """
     # Desktop the overlay was opened on, resolved once per open by
     # _refresh_workspace_filter. The workspace cannot change while the overlay
     # holds its grab, so every later list rebuild reuses this instead of
@@ -543,6 +595,15 @@ def init_interaction_state(controller: "NotesModeController") -> None:
     controller._dispatch_prompt_skills: list[str] = []
     controller._dispatch_prompt_rows: list[ProjectEntry] = []
     controller._dispatch_prompt_projects: list[str] = []
+
+
+
+def _init_interaction_5(controller):
+    """Chunk 5 of init_interaction_state (extracted per SRP).
+
+    Parameters: controller.
+    Returns: None.
+    """
     # True when the run was scoped to one project up front (Shift+Z from
     # the project submenu), which removes the project-picking stage.
     controller._dispatch_prompt_scoped = False
@@ -603,6 +664,15 @@ def init_interaction_state(controller: "NotesModeController") -> None:
     # the confirm popup; ``confirm`` — Enter merges, Esc aborts. Keys:
     # source_id, source_name, and on confirm also dest_id, dest_name.
     controller._pending_project_merge: dict[str, str] | None = None
+
+
+
+def _init_interaction_6(controller):
+    """Chunk 6 of init_interaction_state (extracted per SRP).
+
+    Parameters: controller.
+    Returns: None.
+    """
     # Pending paste-from-clipboard confirmation while browsing: a dict
     # with the full clipboard ``text`` and its ``preview``. Armed by
     # Ctrl+V once the off-thread clipboard read returns; Enter adds the
@@ -662,6 +732,15 @@ def init_interaction_state(controller: "NotesModeController") -> None:
     # per-note launch override). Named without ``_pending_`` so suspend/restore
     # keeps it.
     controller._codex_instance_picker: dict[str, object] | None = None
+
+
+
+def _init_interaction_7(controller):
+    """Chunk 7 of init_interaction_state (extracted per SRP).
+
+    Parameters: controller.
+    Returns: None.
+    """
     # Injectable ``acc ca instance retarget`` runner for tests.
     controller._codex_retarget_run = None
     # Transient green result popup after a push run: body lists repos and
@@ -681,6 +760,7 @@ def init_interaction_state(controller: "NotesModeController") -> None:
     # exercise arming/firing without a live tmux server or session registry.
     controller._continue_agent = continue_note_agent
     controller._note_registry_link = note_has_registry_link
+
 
 
 def init_clone_transfer_state(controller: "NotesModeController") -> None:

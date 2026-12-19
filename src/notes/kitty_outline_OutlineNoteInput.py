@@ -1,0 +1,44 @@
+"""Sibling module of /home/mk/projects/.worktrees/linux_keyboard_workflows/linux_keyboard_workflows_refactor-srp-src/src/notes/kitty_outline.py (SRP split): OutlineNoteInput.
+
+The facade kitty_outline.py re-exports these names so existing
+imports keep working; cross-module lookups go through the facade so
+monkeypatching the facade module keeps affecting callers.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import threading
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, TextIO
+from ..overlay.notes_display import AGENT_PHASE_BADGE_COLORS
+
+import importlib as _importlib
+
+
+def _facade():
+    """Return the facade module notes.kitty_outline (lazy import avoids a cycle).
+
+    Parameters: none.
+    Returns: the notes.kitty_outline module, which re-exports every name moved out of it.
+    """
+    return _importlib.import_module(__package__ + "." + 'kitty_outline')
+
+
+@dataclass(frozen=True)
+class OutlineNoteInput:
+    """One In Progress note fed into the outline sync planner.
+
+    Attributes:
+        note_id: Stable in-progress note id.
+        project_color: Primary project RGB when the note has a project tag;
+            ``None`` falls back to the phase badge color.
+    """
+
+    note_id: str
+    project_color: tuple[int, int, int] | None = None
+
