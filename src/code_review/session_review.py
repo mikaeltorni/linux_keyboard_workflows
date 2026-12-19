@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from .editor_changes import Snapshot
 from .local_range import LocalRange
 from .models import ReviewPosition
-from .progress import Totals
+from .progress import Totals, already_reviewed
 from ..notes.project_unpushed import UnpushedPushCandidate
 
 
@@ -39,7 +39,10 @@ class SessionReview:
         if submitted:
             self.patches.pop(self.index)
         self.index = (self.index + offset) % len(self.patches)
-        others = [patch.remaining for i, patch in enumerate(self.patches) if i != self.index]
+        others = [
+            patch.remaining for i, patch in enumerate(self.patches)
+            if i != self.index and not already_reviewed(patch.candidate)
+        ]
         result = self.patches[self.index].candidate, Totals(
             sum(item.commits for item in others),
             sum(item.additions for item in others),

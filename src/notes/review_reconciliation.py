@@ -43,6 +43,20 @@ def worktree_warning(default, requests, runner):
     return result
 
 
+def discovery_enabled(primary, runner):
+    """Check for an explicit local opt-out of automatic review discovery.
+    Parameters: primary - owning checkout; runner - Git runner.
+    Returns: whether to discover unpublished history without a request.
+    """
+    print(f"primary={primary} runner={runner}")
+    setting = _run_git(runner, primary, [
+        "config", "--local", "--bool", "--get", "phraseautomation.reviewDiscovery",
+    ])
+    result = setting != "false"
+    print(result)
+    return result
+
+
 def reconcile_review_job(primary, sessions, *, discover, refresh, runner=subprocess.run):
     """Overlay recoverable local work on the saved job without granting push permission.
     Parameters: primary - checkout; sessions - owner metadata; discover - include unpublished defaults;
@@ -54,9 +68,13 @@ def reconcile_review_job(primary, sessions, *, discover, refresh, runner=subproc
     if default is None:
         print(None)
         return None
+    discover = discover and discovery_enabled(primary, runner)
+    pending = _run_git(runner, primary, ["for-each-ref", "--count=1", request_prefix(default)])
+    if not discover and not pending:
+        print(None)
+        return None
     offline = False
-    if refresh and (not is_ancestor(primary, default.head, default.published, runner=runner)
-                    or _run_git(runner, primary, ["for-each-ref", "--count=1", request_prefix(default)])):
+    if refresh and (pending or not is_ancestor(primary, default.head, default.published, runner=runner)):
         fresh = refresh_default_tracking(default, runner=runner)
         offline = fresh is None
         default = fresh or default

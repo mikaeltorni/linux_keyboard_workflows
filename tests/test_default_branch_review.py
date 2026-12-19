@@ -802,17 +802,22 @@ def test_new_worktree_cannot_queue_the_delivery_it_started_from(deliveries):
     print(None)
 
 
-def test_editor_commit_replaces_merged_delivery_with_exact_task_range(deliveries, monkeypatch):
+@pytest.mark.parametrize("prior_approval", [False, True])
+def test_editor_commit_replaces_merged_delivery_with_exact_task_range(deliveries, monkeypatch, prior_approval):
     """Review the changed worktree without approving the previous merge or a sibling.
-    Parameters: deliveries - two merged task branches; monkeypatch - subject prompt.
+    Parameters: deliveries - two merged task branches; monkeypatch - subject prompt; prior_approval - reuse an existing delivery.
     Returns: None.
     """
-    print(f"{deliveries=} {monkeypatch=}")
+    print(f"{deliveries=} {monkeypatch=} {prior_approval=}")
     from evdev import ecodes
     from tests.test_code_review_controller import _controller
 
     primary, remote, earlier, later, base, first, second = deliveries
     candidate, = build_session_review_candidates((later,), exact_checkout=True)
+    if prior_approval:
+        from src.notes.default_branch_review import record_default_review
+        assert record_default_review(candidate)
+        candidate, = build_session_review_candidates((later,), exact_checkout=True)
     assert candidate.delivery_head == second
     review, overlay, _, _, calls, _ = _controller(later)
     review.repository = GitReviewRepository()
@@ -828,6 +833,7 @@ def test_editor_commit_replaces_merged_delivery_with_exact_task_range(deliveries
     review.handle_key(ecodes.KEY_RIGHT)
     review.handle_key(ecodes.KEY_ENTER)
     assert not approved and not pushed
+    assert not review.confirm_accept and not review.reviewed_files
     assert [item.path for item in review.workspace.files] == ["later.txt"]
     assert "+edited task" in overlay.last_text() and "-later change" not in overlay.last_text()
     review.handle_key(ecodes.KEY_RIGHT)

@@ -45,7 +45,7 @@ from ..overlay.notes_display import (
 )
 from . import editor_changes
 from .decline import decline_file
-from .progress import Totals, external_summary, progress_row
+from .progress import Totals, already_reviewed, external_summary, progress_row
 from .session_review import SessionReview
 from .local_range import LocalRange
 from .completion_scope import CompletionScope, settled
@@ -2120,11 +2120,6 @@ class CodeReviewController:
                     and self._advance_settled_workspace(workspace, push_candidate, continue_published)):
                 print(None)
                 return
-            if (self._push_review and self._batch_position and self._push_candidate
-                    and self._push_candidate.delivery_already_reviewed):
-                self.reviewed_files = {file.path for file in workspace.files}
-                self.confirm_accept = True
-                self.message = "Already reviewed · confirm publication"
             if self._push_review and self._session_plan:
                 patch = self._session_plan.patches[self._session_plan.index]
                 if patch.candidate == self._push_candidate:
@@ -2141,44 +2136,12 @@ class CodeReviewController:
                     if restore is None and self._accepted_worktrees is not None:
                         self._accepted_worktrees.discard(str(requested))
             if restore and restore.worktree_path == str(workspace.root):
-                if restore.mode and restore.page_size != self._visible_diff_rows():
-                    restore = replace(restore, visited_pages=())
-                if restore.mode:
-                    self.confirm_accept = bool(workspace.files) and all(
-                        file.path in restore.reviewed_files for file in workspace.files
-                    )
-                self.reviewed_files = set(restore.reviewed_files)
-                restored_pages = {path: set(pages) for path, pages in restore.visited_pages}
-                self.visited_pages = {
-                    file.path: {
-                        page
-                        for page in restored_pages.get(file.path, set())
-                        if 0 <= page < self._page_count(file)
-                    }
-                    for file in workspace.files
-                    if file.path in restored_pages
-                }
-                # Positions saved before page tracking only carried a reviewed
-                # file set. Treat those files as fully seen so the additive
-                # state format never revokes an earlier completed review.
-                for file in workspace.files:
-                    if (
-                        file.path in self.reviewed_files
-                        and file.path not in self.visited_pages
-                    ):
-                        self.visited_pages[file.path] = set(
-                            range(self._page_count(file))
-                        )
-                file_index = next(
-                    (i for i, item in enumerate(workspace.files) if item.path == restore.file_path),
-                    None,
-                )
-                if file_index is not None:
-                    self.file_index = file_index
-                    self.line_index = min(
-                        restore.line_index,
-                        max(len(workspace.files[file_index].lines) - 1, 0),
-                    )
+                self._restore_file_position(workspace, restore)
+            # A matching Git approval survives a missing or partial cursor cache.
+            if self._push_review and already_reviewed(self._push_candidate):
+                self.reviewed_files = {file.path for file in workspace.files}
+                self.confirm_accept = True
+                self.message = "Already reviewed · confirm publication"
             self._mark_current_page_visited()
             self._present()
         self._log(
@@ -2187,6 +2150,52 @@ class CodeReviewController:
             files=len(workspace.files),
             deleted_files=sum(file.status == "deleted" for file in workspace.files),
         )
+        print(None)
+
+    def _restore_file_position(self, workspace: ReviewWorkspace, restore: ReviewPosition) -> None:
+        """Restore file checks, valid pages and cursor for the matching snapshot.
+        Parameters: self - review controller; workspace - loaded patch; restore - verified cursor.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} workspace={workspace.root} restore={restore}")
+        if restore.mode and restore.page_size != self._visible_diff_rows():
+            restore = replace(restore, visited_pages=())
+        if restore.mode:
+            self.confirm_accept = bool(workspace.files) and all(
+                file.path in restore.reviewed_files for file in workspace.files
+            )
+        self.reviewed_files = set(restore.reviewed_files)
+        restored_pages = {path: set(pages) for path, pages in restore.visited_pages}
+        self.visited_pages = {
+            file.path: {
+                page
+                for page in restored_pages.get(file.path, set())
+                if 0 <= page < self._page_count(file)
+            }
+            for file in workspace.files
+            if file.path in restored_pages
+        }
+        # Positions saved before page tracking only carried a reviewed
+        # file set. Treat those files as fully seen so the additive
+        # state format never revokes an earlier completed review.
+        for file in workspace.files:
+            if (
+                file.path in self.reviewed_files
+                and file.path not in self.visited_pages
+            ):
+                self.visited_pages[file.path] = set(
+                    range(self._page_count(file))
+                )
+        file_index = next(
+            (i for i, item in enumerate(workspace.files) if item.path == restore.file_path),
+            None,
+        )
+        if file_index is not None:
+            self.file_index = file_index
+            self.line_index = min(
+                restore.line_index,
+                max(len(workspace.files[file_index].lines) - 1, 0),
+            )
         print(None)
 
     def _advance_settled_workspace(
@@ -4163,14 +4172,7 @@ class CodeReviewController:
             rows: tuple[str, ...] = ("▶ binary file changed",)
             owners: tuple[int, ...] = (0,)
         else:
-            segments: list[str] = []
-            owners_list: list[int] = []
-            for index, line in enumerate(file.lines):
-                for segment in self._fit_diff_row(self._render_diff_line(line, selected=False)):
-                    segments.append(segment)
-                    owners_list.append(index)
-            rows = tuple(segments)
-            owners = tuple(owners_list)
+            rows, owners = self._fit_diff_rows(file.lines)
         if len(cache) > 128:
             cache.clear()
         cache[file.path] = (file, rows, owners)
@@ -4303,49 +4305,47 @@ class CodeReviewController:
         print(result)
         return result
 
-    @staticmethod
-    def _fit_diff_row(row: str) -> list[str]:
-        """Fit one marked diff row into column-width visual rows, wrapping long rows.
-
-        A row wider than ``REVIEW_DIFF_COLUMN_CHARS`` is split into segments
-        instead of being truncated: every segment but the last ends with an
-        ellipsis marking the continuation, and each continuation segment starts
-        with a three-tab indent (expanded to spaces) after the repeated row marker.
-
-        Parameters: row - one marked diff row.
-        Returns: one or more rows padded to ``REVIEW_DIFF_COLUMN_CHARS`` cells.
+    def _fit_diff_rows(self, lines: tuple[DiffLine, ...]) -> tuple[tuple[str, ...], tuple[int, ...]]:
+        """Fit one file to the diff column with indented continuation segments.
+        Parameters: self - review renderer; lines - logical lines in the private patch.
+        Returns: padded visual rows paired with their source line indices.
         """
-        print(f"row_chars={len(row)}")
-        marker = row[:1] if row[:1] in REVIEW_ROW_MARKERS else ""
-        body = (row[1:] if marker else row).expandtabs(4)
-        width = text_display_width(body)
-        if width <= REVIEW_DIFF_COLUMN_CHARS:
-            result = [marker + body + " " * (REVIEW_DIFF_COLUMN_CHARS - width)]
-            print(f"visual_rows={len(result)}")
-            return result
+        print(f"self={object.__repr__(self)} lines={len(lines)}")
         segments: list[str] = []
-        remaining = body
-        continuation = False
-        while remaining:
-            indent = ("\t" * REVIEW_WRAP_TABS).expandtabs(4) if continuation else ""
-            budget = REVIEW_DIFF_COLUMN_CHARS - len(indent)
-            cut = display_width_cut(remaining, budget)
-            if cut < len(remaining):
-                # Reserve one cell for the continuation ellipsis and prefer a
-                # space boundary so words are not split when avoidable.
-                cut = display_width_cut(remaining, budget - 1)
-                boundary = remaining.rfind(" ", max(0, cut - 40), cut)
-                if boundary > 0:
-                    cut = boundary
-            chunk = remaining[:cut].rstrip() or remaining[:cut]
-            if cut < len(remaining):
-                chunk += "…"
-            remaining = remaining[cut:].lstrip()
-            segment_width = text_display_width(indent + chunk)
-            segments.append(marker + indent + chunk + " " * (REVIEW_DIFF_COLUMN_CHARS - segment_width))
-            continuation = True
-        print(f"visual_rows={len(segments)}")
-        return segments
+        owners: list[int] = []
+        for index, line in enumerate(lines):
+            row = self._render_diff_line(line, selected=False)
+            marker = row[:1] if row[:1] in REVIEW_ROW_MARKERS else ""
+            body = (row[1:] if marker else row).expandtabs(4)
+            width = text_display_width(body)
+            if width <= REVIEW_DIFF_COLUMN_CHARS:
+                segments.append(marker + body + " " * (REVIEW_DIFF_COLUMN_CHARS - width))
+                owners.append(index)
+                continue
+            remaining = body
+            continuation = False
+            while remaining:
+                indent = ("\t" * REVIEW_WRAP_TABS).expandtabs(4) if continuation else ""
+                budget = REVIEW_DIFF_COLUMN_CHARS - len(indent)
+                cut = display_width_cut(remaining, budget)
+                if cut < len(remaining):
+                    # Reserve one cell for the continuation ellipsis and prefer a
+                    # space boundary so words are not split when avoidable.
+                    cut = display_width_cut(remaining, budget - 1)
+                    boundary = remaining.rfind(" ", max(0, cut - 40), cut)
+                    if boundary > 0:
+                        cut = boundary
+                chunk = remaining[:cut].rstrip() or remaining[:cut]
+                if cut < len(remaining):
+                    chunk += "…"
+                remaining = remaining[cut:].lstrip()
+                segment_width = text_display_width(indent + chunk)
+                segments.append(marker + indent + chunk + " " * (REVIEW_DIFF_COLUMN_CHARS - segment_width))
+                owners.append(index)
+                continuation = True
+        result = tuple(segments), tuple(owners)
+        print(f"visual_rows={len(segments)} source_indices={len(owners)}")
+        return result
 
     def _review_action_hint(self) -> str:
         """Describe what Right will do at the current page coverage.

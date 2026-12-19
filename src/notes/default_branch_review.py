@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 
@@ -181,7 +181,7 @@ def build_default_review(path: str, primary: str, *, runner) -> UnpushedPushCand
 
     Parameters: path - exact selected checkout; primary - primary Git checkout;
         runner - Git subprocess runner.
-    Returns: current worktree review and default-branch target, or None without a range.
+    Returns: pending suffix or approved confirmation with its target, or None without a range.
     """
     print(f"path={path} primary={primary} runner={runner}")
     default = read_default_branch(primary, runner=runner)
@@ -229,6 +229,17 @@ def build_default_review(path: str, primary: str, *, runner) -> UnpushedPushCand
         return None
 
     result = build_delivery_candidate(default, path, task_branch, base, head, bool(delivery), runner=runner)
+    if result and result.delivery_head:
+        covered = delivery_review_commits(default, result, runner=runner)
+        approved = approved_default_reviews(default, runner=runner)
+        # Only a contiguous approved prefix can move the displayed baseline.
+        pending = next((i for i, tip in enumerate(covered) if tip not in approved), None)
+        if covered and pending is None:
+            result = replace(result, delivery_already_reviewed=True)
+        elif pending:
+            result = build_delivery_candidate(
+                default, path, task_branch, covered[pending - 1], head, True, runner=runner,
+            )
     print(result)
     return result
 
@@ -451,13 +462,7 @@ def approved_session_delivery(path: Path, head: str, *, runner=subprocess.run) -
 
     result = None
     for candidate in build_session_review_candidates((path,), runner=runner, exact_checkout=True):
-        if not candidate.delivery_head:
-            continue
-        default = reviewed_default_branch(candidate, runner=runner)
-        if default is None:
-            continue
-        covered = delivery_review_commits(default, candidate, runner=runner)
-        if (covered and approved_default_reviews(default, runner=runner).issuperset(covered)
+        if (candidate.delivery_already_reviewed
                 and _run_git(runner, str(path), ["rev-parse", "HEAD"]) == head):
             result = candidate
     print(result)

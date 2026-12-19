@@ -175,3 +175,86 @@ def test_activity_roots_and_removed_projects(deliveries, monkeypatch, tmp_path):
     assert list(panel.review_push_jobs) == [str(primary)]
     assert _git(remote, "rev-parse", "master") == base
     print(None)
+
+
+def test_discovery_opt_out_keeps_explicit_requests(deliveries):
+    """Exclude archived local history while retaining deliberate queue requests.
+    Parameters: deliveries - managed repository fixture.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    primary, remote, earlier, later, base, first, second = deliveries
+    _git(primary, "config", "--local", "phraseautomation.reviewDiscovery", "false")
+    notes, panel = scan(primary)
+    assert not panel.review_push_jobs
+    candidate, = build_session_review_candidates((later,))
+    request_review_push(candidate, publish=False)
+    assert panel.sync_review_push(str(primary), discover=True)
+    job = panel.review_push_jobs[str(primary)]
+    assert job.review_requests == (second,) and job.review_blockers == (first,)
+    assert _git(remote, "rev-parse", "master") == base
+    print(None)
+
+
+@pytest.mark.parametrize("change", ["none", "append", "destination"])
+def test_terminal_reuses_only_verified_queue_approval(deliveries, monkeypatch, change):
+    """Reopen F3 without the cursor cache, after approval and optional changes.
+    Parameters: deliveries - two isolated integrations; monkeypatch - desktop substitute;
+        change - no change, new task delivery, or distinct push destination.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries} monkeypatch={monkeypatch} change={change}")
+    from src.hotkey import notes_mode_push
+
+    primary, remote, earlier, later, base, first, second = deliveries
+    candidate, = build_session_review_candidates((later,))
+    request_review_push(candidate, publish=False)
+    if change == "append":
+        (later / "guide.txt").write_text("new instructions\n")
+        _git(later, "add", "guide.txt")
+        _git(later, "commit", "-m", "docs")
+        _git(primary, "merge", "--no-ff", "later")
+    if change == "destination":
+        _git(primary, "remote", "set-url", "--push", "origin", str(primary.parent / "other"))
+    notes, panel = scan(primary)
+    monkeypatch.setattr(notes_mode_push, "read_published_snapshot", lambda: {
+        "entries": [{"tmux_name": "acc-task", "review_worktrees": [str(later), str(earlier)]}],
+    })
+    monkeypatch.setattr(notes_mode_push, "snapshot_is_fresh", lambda _: True)
+    notes.open_acc_session_review("acc-task")
+    reviewer = notes.review_controller
+    assert reviewer.active
+    assert [file.path for file in reviewer.workspace.files] == [
+        "guide.txt" if change == "append" else "later.txt"
+    ]
+    assert reviewer.confirm_accept is (change == "none")
+    assert reviewer.reviewed_files == ({"later.txt"} if change == "none" else set())
+    reviewer.handle_key(ecodes.KEY_DOWN, ctrl_down=True)
+    assert reviewer.workspace.root == earlier
+    remaining = 2 if change == "none" else 4
+    assert f"Total left · {remaining} commits" in reviewer.overlay.last_text()
+    reviewer.handle_key(ecodes.KEY_ESC)
+    assert _git(remote, "rev-parse", "master") == base
+    print(None)
+
+
+def test_confirm_only_patch_does_not_inflate_remaining_review(deliveries):
+    """Keep confirmation available without counting approved commits as pending.
+    Parameters: deliveries - isolated independent deliveries.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    primary, remote, earlier, later, base, first, second = deliveries
+    candidate, = build_session_review_candidates((later,))
+    assert record_default_review(candidate)
+    notes, panel = scan(primary)
+    notes.open_queued_push_review()
+    reviewer = notes.review_controller
+    assert reviewer._push_candidate.delivery_head == first
+    assert "Total left · 2 commits" in reviewer.overlay.last_text()
+    reviewer.handle_key(ecodes.KEY_RIGHT)
+    reviewer.handle_key(ecodes.KEY_ENTER)
+    assert reviewer._push_candidate.delivery_head == second and reviewer.confirm_accept
+    reviewer.handle_key(ecodes.KEY_ESC)
+    assert _git(remote, "rev-parse", "master") == first
+    print(None)
