@@ -520,13 +520,14 @@ def test_terminal_review_keys_queue_and_publish_after_preceding_review(deliverie
     print(None)
 
 
-def test_single_worktree_can_review_consecutive_deliveries_together(deliveries):
-    """Offer one push for disjoint changes delivered by the same task branch.
+@pytest.mark.parametrize("revisions", [0, 1, 2])
+def test_single_worktree_can_review_consecutive_deliveries_together(deliveries, revisions):
+    """Offer one push even when earlier deliveries edited the same file.
 
-    Parameters: deliveries - isolated origin, default branch and worktrees.
+    Parameters: deliveries - isolated origin, default branch and worktrees; revisions - repeated edits before docs.
     Returns: None.
     """
-    print(f"deliveries={deliveries}")
+    print(f"deliveries={deliveries} revisions={revisions}")
     from unittest.mock import Mock
 
     from evdev import ecodes
@@ -536,6 +537,10 @@ def test_single_worktree_can_review_consecutive_deliveries_together(deliveries):
 
     primary, remote, earlier, _later, base, earlier_merge, _later_merge = deliveries
     _git(primary, "reset", "--hard", earlier_merge)
+    for revision in range(revisions):
+        (earlier / "earlier.txt").write_text(f"revision {revision}\n")
+        _git(earlier, "commit", "-am", "revise implementation")
+        _git(primary, "merge", "--no-ff", "earlier")
     (earlier / "guide.txt").write_text("guide\n")
     _git(earlier, "add", "guide.txt")
     _git(earlier, "commit", "-m", "docs: add guide")
@@ -557,8 +562,13 @@ def test_single_worktree_can_review_consecutive_deliveries_together(deliveries):
     controller.handle_key(ecodes.KEY_RIGHT)
     controller.handle_key(ecodes.KEY_ENTER)
     assert "Enter = push or queue" in overlay.last_text()
-    controller.handle_key(ecodes.KEY_P)
-    controller.job_coordinator.enqueue.call_args.kwargs["work"](lambda *_: None)
+    controller._apply_confirmed_note = Mock(return_value=True)
+    controller.handle_key(ecodes.KEY_ENTER if revisions else ecodes.KEY_P)
+    controller.job_coordinator.enqueue.assert_called_once()
+    request = controller.job_coordinator.enqueue.call_args.kwargs
+    assert request["kind"] == ("task_complete" if revisions else "repo_push")
+    assert controller.active is (not revisions)
+    request["work"](Mock())
     assert _git(remote, "rev-parse", "refs/heads/master") == tip
     print(None)
 
@@ -585,7 +595,7 @@ def test_close_review_on_primary_shows_only_current_delivery(deliveries):
     print(None)
 
 
-def test_overlapping_deliveries_offer_committed_review_before_push(deliveries):
+def test_changed_merge_offers_committed_review_before_push(deliveries):
     """Offer the exact committed patch when the aggregate cannot authorize it.
 
     Parameters: deliveries - isolated origin, default branch and worktrees.
@@ -603,7 +613,9 @@ def test_overlapping_deliveries_offer_committed_review_before_push(deliveries):
     _git(primary, "reset", "--hard", earlier_merge)
     (earlier / "earlier.txt").write_text("revised\n")
     _git(earlier, "commit", "-am", "revise earlier")
-    _git(primary, "merge", "--no-ff", "earlier")
+    _git(primary, "merge", "--no-ff", "--no-commit", "earlier")
+    (primary / "earlier.txt").write_text("different integration result\n")
+    _git(primary, "commit", "-am", "resolve during integration")
     tip = _git(primary, "rev-parse", "HEAD")
     controller, overlay, _state, _repository, _cursor, _completed = _controller(earlier)
     controller.repository = GitReviewRepository()

@@ -1059,8 +1059,10 @@ class SequenceOverlayWindow:
                     body.remove_class("phrase-review-text")
                     body.add_class("phrase-overlay-box")
                     self._review_footer.hide()
-            if limits or getattr(self, "_fixed_size", None) == previous:
-                self.set_viewport_size(limits)
+        # CENTER_AT can clear the viewport between reviews on the same monitor.
+        fixed = getattr(self, "_fixed_size", None)
+        if limits != fixed and (limits or fixed == previous):
+            self.set_viewport_size(limits)
         print(None)
 
     def set_viewport_size(self, size: tuple[int, int] | None) -> None:
