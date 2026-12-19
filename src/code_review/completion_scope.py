@@ -1,0 +1,64 @@
+"""Track the difference between published history and pending task files."""
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .models import ReviewWorkspace
+
+
+def settled(workspace: ReviewWorkspace) -> bool:
+    """Require a verified approval or publication and no remaining edits.
+
+    Parameters: workspace - Git's current task diff and delivery evidence.
+    Returns: whether the checkout needs no new approval.
+    """
+    print(f"workspace={workspace.root}")
+    result = not workspace.files and bool(workspace.reviewed_head or workspace.published_ref)
+    print(result)
+    return result
+
+
+@dataclass
+class CompletionScope:
+    """File lists and verified states for one open completion review."""
+
+    files: dict[Path, tuple[str, ...] | None] = field(default_factory=dict)
+    reviewed: set[Path] = field(default_factory=set)
+    published: set[Path] = field(default_factory=set)
+
+    def index(self, path: Path, workspace: ReviewWorkspace | None) -> None:
+        """Replace one checkout's status on each scan, including failed reads.
+
+        Parameters: self - open scope; path - requested checkout; workspace - loaded diff or None on failure.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} path={path} workspace={workspace.root if workspace else None}")
+        self.reviewed.discard(path)
+        self.published.discard(path)
+        if workspace is None:
+            self.files[path] = None
+        elif not settled(workspace):
+            self.files[path] = tuple(file.path for file in workspace.files)
+        elif workspace.published_ref:
+            self.published.add(path)
+            self.files[path] = tuple(file.path for file in workspace.published_files)
+        else:
+            self.reviewed.add(path)
+            self.files[path] = workspace.reviewed_paths
+        print(None)
+
+    def offer_history(self, path: Path, paths: tuple[str, ...], accepted: set[str]) -> bool:
+        """Pause for published history in mixed reviews while another checkout awaits traversal.
+
+        Parameters: self - open scope; path - selected root; paths - exact session roots;
+            accepted - roots already traversed in this review.
+        Returns: whether to show the publication before advancing.
+        """
+        print(f"self={object.__repr__(self)} path={path} paths={paths} accepted={accepted}")
+        result = (
+            path in self.published
+            and any(other != str(path) and other not in accepted for other in paths)
+            and not self.published.union(self.reviewed).issuperset(map(Path, paths))
+        )
+        print(result)
+        return result
