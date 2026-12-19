@@ -723,6 +723,16 @@ when all linked worktrees are unchanged and their patches are already approved
 or published. Saved approvals count while a push is queued, even after an app
 restart. Git must match the approved revisions, patch and destination.
 
+If you cleared a failed push because the branches diverged, **F4** and the
+taskbar’s **Close and mark Done** also skip a clean linked checkout whose
+commit is already in the local default branch. The saved dismissal must match
+the destination and both branch tips, with no pending push request. Clearing
+a failure grants no approval and leaves the remote unchanged.
+
+When nothing remains to review, a small confirmation replaces the file list.
+Press **Esc** to keep the session open. If **H** is offered, it opens published
+history and **Esc** returns to the confirmation.
+
 For example, after approving a feature and its documentation in the queue,
 a later executable-bit change brings up just the affected file. New commits,
 staged and unstaged edits, and untracked files still count. Untracked files
