@@ -48,8 +48,9 @@ from .decline import decline_file
 from .progress import Totals, already_reviewed, external_summary, progress_row
 from .session_review import SessionReview
 from .local_range import LocalRange
-from .completion_scope import CompletionScope, SummaryAction, advance_summary, settled
-from .worktree_sidebar import empty_review_frame, worktree_rows
+from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
+from .dismissed_merge import apply_close_dismissal
+from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
 from .models import (
@@ -274,6 +275,7 @@ class CodeReviewController:
     _accepted_worktrees: set[str] | None = None
 
     _required_close = False
+    _presented_color: str | None = None
     apply_reviewed_note: Callable[[str, str, str], object] | None = None
     _close_push_candidate: UnpushedPushCandidate | None = None
     _close_push_reviewed = False
@@ -1891,6 +1893,8 @@ class CodeReviewController:
             self.repository.load_completion_workspace(root, **options)
             if completion else self.repository.load_workspace(root)
         )
+        if required_close and completion:
+            result = apply_close_dismissal(result)
         print(f"root={result.root} snapshot={result.snapshot} files={len(result.files)} published={len(result.published_files)}")
         return result
 
@@ -2225,9 +2229,7 @@ class CodeReviewController:
             return False
         advanced = self._continue_scoped_worktree_review(session)
         if not advanced:
-            label = "Already published" if workspace.published_ref else "Already reviewed"
-            if workspace.external_delta and not (workspace.published_ref or workspace.reviewed_head):
-                label = "External release accepted"
+            label = completion_label(workspace)
             self.pending_completion = (session.note_id, workspace.review_base, "", label)
             if self._window_action == WINDOW_ACTION_COMPLETE:
                 self._close_push_candidate = push_candidate
@@ -4541,6 +4543,13 @@ class CodeReviewController:
             result = f"🔎 worktree review\n{self.message}{REVIEW_FOOTER}Esc-close"
             print(f"review_chars={len(result)}")
             return result
+        prompt = close_prompt(
+            self.workspace, self.message, self._scope, required=self._required_close,
+            loading=self.loading, pending=self.pending_completion is not None,
+        )
+        if prompt:
+            print(f"review_chars={len(prompt)}")
+            return prompt
         session = self.sessions[self.session_index]
         lines = [
             f"🔎 review session {self.session_index + 1}/{len(self.sessions)} · "
@@ -4767,11 +4776,7 @@ class CodeReviewController:
             # armed and the helper keeps its primary-monitor placement.
             target = self._review_target
             center = target.anchor_center if target is not None else None
-        color = (
-            WINDOW_NOTE_ACTION_SPECS[self._window_action].color
-            if use_vibe
-            else CODE_REVIEW_OVERLAY_COLOR
-        )
+        action_color = WINDOW_NOTE_ACTION_SPECS[self._window_action].color
 
         def work() -> None:
             """Apply this frame and release the presentation lock before callbacks.
@@ -4786,6 +4791,9 @@ class CodeReviewController:
                         print(None)
                         return
                     text = self._render() if visible else ""
+                    color, refresh = presentation_style(
+                        text, self._presented_color, required=self._required_close, confirming=use_vibe, action_color=action_color,
+                    )
                 if not visible:
                     self._overlay_presented = False
                     self.overlay.hide()
@@ -4799,10 +4807,11 @@ class CodeReviewController:
                         self.overlay.set_color(color)
                         self.overlay.show("", centered=True)
                         self._overlay_presented = True
-                    elif use_vibe:
+                    elif refresh:
                         self.overlay.set_color(color)
                         if center is not None and hasattr(self.overlay, "set_center_at"):
                             self.overlay.set_center_at(center[0], center[1])
+                    self._presented_color = color
                     self.overlay.update(text)
             if not visible and after is not None:
                 after()
