@@ -4162,14 +4162,7 @@ class CodeReviewController:
             rows: tuple[str, ...] = ("▶ binary file changed",)
             owners: tuple[int, ...] = (0,)
         else:
-            segments: list[str] = []
-            owners_list: list[int] = []
-            for index, line in enumerate(file.lines):
-                for segment in self._fit_diff_row(self._render_diff_line(line, selected=False)):
-                    segments.append(segment)
-                    owners_list.append(index)
-            rows = tuple(segments)
-            owners = tuple(owners_list)
+            rows, owners = self._fit_diff_rows(file.lines)
         if len(cache) > 128:
             cache.clear()
         cache[file.path] = (file, rows, owners)
@@ -4302,49 +4295,47 @@ class CodeReviewController:
         print(result)
         return result
 
-    @staticmethod
-    def _fit_diff_row(row: str) -> list[str]:
-        """Fit one marked diff row into column-width visual rows, wrapping long rows.
-
-        A row wider than ``REVIEW_DIFF_COLUMN_CHARS`` is split into segments
-        instead of being truncated: every segment but the last ends with an
-        ellipsis marking the continuation, and each continuation segment starts
-        with a tab indent (expanded to spaces) after the repeated row marker.
-
-        Parameters: row - one marked diff row.
-        Returns: one or more rows padded to ``REVIEW_DIFF_COLUMN_CHARS`` cells.
+    def _fit_diff_rows(self, lines: tuple[DiffLine, ...]) -> tuple[tuple[str, ...], tuple[int, ...]]:
+        """Fit one file to the diff column with indented continuation segments.
+        Parameters: self - review renderer; lines - logical lines in the private patch.
+        Returns: padded visual rows paired with their source line indices.
         """
-        print(f"row_chars={len(row)}")
-        marker = row[:1] if row[:1] in REVIEW_ROW_MARKERS else ""
-        body = (row[1:] if marker else row).expandtabs(4)
-        width = text_display_width(body)
-        if width <= REVIEW_DIFF_COLUMN_CHARS:
-            result = [marker + body + " " * (REVIEW_DIFF_COLUMN_CHARS - width)]
-            print(f"visual_rows={len(result)}")
-            return result
+        print(f"self={object.__repr__(self)} lines={len(lines)}")
         segments: list[str] = []
-        remaining = body
-        continuation = False
-        while remaining:
-            indent = " " * REVIEW_WRAP_INDENT_CHARS if continuation else ""
-            budget = REVIEW_DIFF_COLUMN_CHARS - len(indent)
-            cut = display_width_cut(remaining, budget)
-            if cut < len(remaining):
-                # Reserve one cell for the continuation ellipsis and prefer a
-                # space boundary so words are not split when avoidable.
-                cut = display_width_cut(remaining, budget - 1)
-                boundary = remaining.rfind(" ", max(0, cut - 40), cut)
-                if boundary > 0:
-                    cut = boundary
-            chunk = remaining[:cut].rstrip() or remaining[:cut]
-            if cut < len(remaining):
-                chunk += "…"
-            remaining = remaining[cut:].lstrip()
-            segment_width = text_display_width(indent + chunk)
-            segments.append(marker + indent + chunk + " " * (REVIEW_DIFF_COLUMN_CHARS - segment_width))
-            continuation = True
-        print(f"visual_rows={len(segments)}")
-        return segments
+        owners: list[int] = []
+        for index, line in enumerate(lines):
+            row = self._render_diff_line(line, selected=False)
+            marker = row[:1] if row[:1] in REVIEW_ROW_MARKERS else ""
+            body = (row[1:] if marker else row).expandtabs(4)
+            width = text_display_width(body)
+            if width <= REVIEW_DIFF_COLUMN_CHARS:
+                segments.append(marker + body + " " * (REVIEW_DIFF_COLUMN_CHARS - width))
+                owners.append(index)
+                continue
+            remaining = body
+            continuation = False
+            while remaining:
+                indent = " " * REVIEW_WRAP_INDENT_CHARS if continuation else ""
+                budget = REVIEW_DIFF_COLUMN_CHARS - len(indent)
+                cut = display_width_cut(remaining, budget)
+                if cut < len(remaining):
+                    # Reserve one cell for the continuation ellipsis and prefer a
+                    # space boundary so words are not split when avoidable.
+                    cut = display_width_cut(remaining, budget - 1)
+                    boundary = remaining.rfind(" ", max(0, cut - 40), cut)
+                    if boundary > 0:
+                        cut = boundary
+                chunk = remaining[:cut].rstrip() or remaining[:cut]
+                if cut < len(remaining):
+                    chunk += "…"
+                remaining = remaining[cut:].lstrip()
+                segment_width = text_display_width(indent + chunk)
+                segments.append(marker + indent + chunk + " " * (REVIEW_DIFF_COLUMN_CHARS - segment_width))
+                owners.append(index)
+                continuation = True
+        result = tuple(segments), tuple(owners)
+        print(f"visual_rows={len(segments)} source_indices={len(owners)}")
+        return result
 
     def _review_action_hint(self) -> str:
         """Describe what Right will do at the current page coverage.
