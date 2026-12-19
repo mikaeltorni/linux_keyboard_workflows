@@ -194,6 +194,7 @@ _INSTALLER: dict[str, str] = {
 
 # OpenRouter credentials and per-feature model selection.
 _OPENROUTER: dict[str, str] = {
+    "OPENROUTER_CODEX_MODEL": "F1 code search model override (defaults to the ACC OpenRouter profile)",
     "OPENROUTER_API_KEY": "OpenRouter API key used for every model-backed feature",
     "OPENROUTER_ENV_FILE": (
         "explicit env file searched for the API key before the default locations"
@@ -229,6 +230,11 @@ _TRELLO: dict[str, str] = {
 
 # Variables owned by other tools that phrase automation reads for integration.
 _EXTERNAL: dict[str, str] = {
+    "ACC_DEFAULT_WORKSPACE": "fallback workspace for unassigned projects (1–10, default 6)",
+    "ACC_PROJECTS_BACKEND": "path to the shared ACC project registry Python module",
+    "AGENT_COMMAND_CENTER_DIR": "ACC checkout used for project and worktree helpers",
+    "AGENT_COMMAND_CENTER_STATE_DIR": "fallback ACC state directory for Codex account snapshots",
+    "MT_STACK_PROJECTS_DIR": "projects root used by stack review and automatic publishing",
     "CODEX_AGENT_TRACKER_STATE_DIR": (
         "agent command center state root read when pairing notes with tracked sessions"
     ),
