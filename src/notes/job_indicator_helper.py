@@ -16,7 +16,8 @@ from ..overlay.text_protocol import unescape_overlay_text
 
 _INTERFACE = "org.linuxkeyboardworkflows.Jobs"
 _PATH = "/org/linuxkeyboardworkflows/Jobs"
-_RELOAD_SECONDS = 45
+# Allow a failed startup, supervisor backoff and a second remote scan.
+_RELOAD_SECONDS = 90
 
 
 class JobIndicator:
