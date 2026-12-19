@@ -4805,11 +4805,11 @@ class CodeReviewController:
             return f"{marker}{caret}         {line.text}"
         if line.kind == "removed":
             numbers = f"{line.old_line or '':>4}{'':>4}│"
-        elif line.old_line is not None and line.old_line == line.new_line:
-            # Context rows have no additions/removals, so old and new always
-            # match: show one number instead of the duplicated pair, keeping
-            # the same width as added rows so the columns stay aligned.
-            numbers = f"{line.old_line:>4}{'':>4} │"
+        elif line.kind == "context":
+            # Unchanged rows have no additions/removals, so show the single
+            # new-file line number (same column as added rows) instead of the
+            # old/new pair — even when the two differ after a shift.
+            numbers = f"{'':>4}{(line.new_line or line.old_line or ''):>4} │"
         else:
             numbers = f"{line.old_line or '':>4}{line.new_line or '':>4} │"
         prefix = {"added": "+", "removed": "-", "context": " "}.get(line.kind, " ")

@@ -207,11 +207,46 @@ def test_review_context_rows_show_a_single_line_number(tmp_path):
     added_row = next(
         row for row in text.splitlines() if row.startswith(REVIEW_ADDED_ROW_MARKER)
     )
-    # One number in the old column with a blank new column, not the pair.
-    assert "   1     │  one" in context_row
+    # One number (new-file column) with a blank old column, not the pair.
+    assert "       1 │  one" in context_row
     assert "   1   1 │" not in text
     # The separator still lines up with added rows.
     assert context_row.index("│") == added_row.index("│")
+    print(None)
+
+
+def test_review_context_row_with_shifted_numbers_shows_one_number(tmp_path):
+    """A context row after a removal (old != new) still prints one number.
+
+    Parameters: tmp_path - isolated review workspace.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    lines = (
+        DiffLine("context", "before", 4, 4),
+        DiffLine("removed", "gone", 5, None),
+        DiffLine("context", "shifted", 6, 5),
+    )
+    files = (DiffFile("src/a.py", "src/a.py", "modified", lines, deletions=1),)
+    workspace = ReviewWorkspace(
+        root=tmp_path,
+        branch="feature/shift",
+        files=files,
+        worktrees=(WorktreeInfo(tmp_path, "feature/shift"),),
+        snapshot="shift-snapshot",
+    )
+    controller, overlay, _state, repository, *_ = _controller(tmp_path)
+    repository.workspace = workspace
+    controller.open()
+
+    text = overlay.last_text()
+    shifted_row = next(
+        row for row in text.splitlines()
+        if row.startswith(REVIEW_CONTEXT_ROW_MARKER) and "shifted" in row
+    )
+    # Single new-file number (5), never the old/new pair (6  5).
+    assert "       5 │  shifted" in shifted_row
+    assert "6" not in shifted_row.split("│")[0]
     print(None)
 
 
