@@ -54,6 +54,7 @@ class ReviewWorkspace:
     reviewed_paths: tuple[str, ...] = ()
     external_delta: tuple[int, int] | None = None
     local_commits: int | None = None
+    dismissed_merge: bool = False
 
 
 @dataclass(frozen=True)

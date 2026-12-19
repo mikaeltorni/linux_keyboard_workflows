@@ -2,8 +2,9 @@
 
 from pathlib import Path
 
+from .completion_scope import CompletionScope, DISMISSED_MERGE
 from .models import ReviewWorkspace
-from ..overlay.review_button import review_frame
+from ..overlay.review_button import CODE_REVIEW_OVERLAY_COLOR, REVIEW_FOOTER, review_frame
 from ..overlay.notes_display import format_review_map_text, text_display_width
 
 
@@ -116,4 +117,53 @@ def empty_review_frame(
                             "Enter confirms moving it to Done")
     result = review_frame(lines + sidebar, controls)
     print(f"review_chars={len(result)}")
+    return result
+
+
+def close_prompt(
+    workspace: ReviewWorkspace | None, message: str, scope: CompletionScope | None,
+    *, required: bool, loading: bool, pending: bool,
+) -> str:
+    """Use a plain prompt while checking or confirming a close outside a file review.
+
+    Parameters: workspace - current selection; message - private confirmation and controls;
+        scope - checkout statuses; required - scoped close; loading - checking Git; pending - waiting for confirmation.
+    Returns: compact text or an empty string when the full review should stay visible.
+    """
+    print(f"workspace={workspace.root if workspace else None} message={len(message)} chars "
+          f"scope={object.__repr__(scope)} required={required} loading={loading} pending={pending}")
+    result = ""
+    if required and loading and workspace is None:
+        result = "Checking session changes…\nCtrl+Enter skip review · Esc cancel"
+    elif required and pending and not (workspace and (workspace.files or workspace.external_delta)):
+        lines = [message]
+        if workspace and workspace.published_ref:
+            lines.append(f"Already published on {workspace.published_ref}.")
+            if workspace.published_files:
+                lines.append("H = view published diff")
+        elif workspace and workspace.reviewed_head:
+            lines.append("Already reviewed. No changes since review.")
+        if scope and scope.dismissed:
+            lines.append(f"{DISMISSED_MERGE} ({len(scope.dismissed)})")
+        result = "\n".join(lines)
+    print(f"prompt_chars={len(result)}")
+    return result
+
+
+def presentation_style(
+    text: str, previous: str | None, *, required: bool, confirming: bool, action_color: str,
+) -> tuple[str, bool]:
+    """Reserve the monitor-sized review layout for frames with review controls.
+
+    Parameters: text - private rendered frame; previous - last color; required - scoped close;
+        confirming - explicit action card;
+        action_color - the selected action's compact overlay color.
+    Returns: the GTK layout color and whether to refresh it on a visible overlay.
+    """
+    print(f"text={len(text)} chars previous={previous} required={required} "
+          f"confirming={confirming} action_color={action_color}")
+    compact = confirming or (required and REVIEW_FOOTER not in text)
+    color = action_color if compact else CODE_REVIEW_OVERLAY_COLOR
+    result = color, confirming or previous != color
+    print(result)
     return result
