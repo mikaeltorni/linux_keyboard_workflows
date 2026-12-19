@@ -274,30 +274,9 @@ def _release_bases(default: DefaultBranch, deliveries, *, runner) -> dict[str, s
     """
     print(f"default={default} deliveries={deliveries} runner={runner}")
     git = partial(_run_git, runner, default.path)
-    # Release refs can point at annotated tags or directly at commits.
-    refs = git(["for-each-ref", "--format=%(objectname) %(*objectname)",
-                "refs/remotes/upstream/releases/"])
-    releases = {line.split()[-1] for line in refs.splitlines() if line.strip()}
-    result = {}
-    if releases and deliveries:
-        parents = {tip: base for base, tip in deliveries}
-        rows = git(["show", "--no-patch", "--format=%H %T %P", *parents])
-        for row in rows.splitlines():
-            fields = row.split()
-            if len(fields) != 4:
-                continue
-            tip, tree, base, side = fields
-            if parents.get(tip) != base:
-                continue
-            if side in releases:
-                result[tip] = tip
-                continue
-            # A task may merge the release before its own --no-ff delivery.
-            # Require the exact same fork base so earlier local work stays visible.
-            inner = git(["log", "-1", "--first-parent", "--merges", "--format=%H %T %P",
-                         f"{base}..{side}"]).split()
-            if len(inner) == 4 and inner[2] == base and inner[3] in releases:
-                result[tip] = tip if inner[0] == side and inner[1] == tree else inner[0]
+    from .release_imports import release_bases, release_refs
+
+    result = release_bases(git, release_refs(git), deliveries)
     print(result)
     return result
 

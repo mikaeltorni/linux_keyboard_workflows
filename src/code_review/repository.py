@@ -16,6 +16,7 @@ import shlex
 import stat
 import subprocess
 
+from ..notes.release_imports import session_base
 from .models import DiffFile, DiffLine, ReviewWorkspace, WorktreeInfo
 from ..notes.default_review_queue import reviewed_task_base
 from ..notes.project_unpushed import session_branch_start
@@ -121,6 +122,9 @@ class GitReviewRepository:
             upstream = self._git(root, "rev-parse", "--verify", f"{base_ref}^{{commit}}").strip()
         if not upstream or not head:
             raise GitReviewError("selected checkout has no readable upstream range")
+        local_base = session_base(root, selected_branch, upstream, head, self._runner)
+        if local_base != upstream:
+            upstream, branch_ref = local_base, head
         patch = self._git(
             root,
             "diff",
@@ -175,23 +179,10 @@ class GitReviewRepository:
         if not branch:
             branch = f"detached@{self._git(root, 'rev-parse', '--short', 'HEAD').strip()}"
         worktrees = tuple(self.list_worktrees(root))
-        published_ref = ""
         head = self._git(root, "rev-parse", "HEAD").strip()
-        no_task_commits = False
-        if not base_ref and worktrees and root != worktrees[0].path:
-            if not branch.startswith("detached@"):
-                no_task_commits = session_branch_start(partial(self._git, root), branch) == head
-            if not no_task_commits:
-                published_ref = self._published_primary_ref(root, worktrees[0].branch, head)
-        base = base_ref or (
-            head if published_ref or no_task_commits else self._completion_base(root, branch, worktrees)
+        base, task_base, published_ref, reviewed_head = self._completion_range(
+            root, branch, worktrees, head, base_ref,
         )
-        reviewed_head = ""
-        task_base = base
-        if not base_ref and base != head and worktrees and root != worktrees[0].path:
-            base = reviewed_task_base(str(worktrees[0].path), base, head, runner=self._runner)
-            if base == head:
-                reviewed_head = head
         patch = self._git(
             root,
             "diff",
@@ -229,6 +220,36 @@ class GitReviewRepository:
             reviewed_paths=reviewed_paths,
         )
         print(f"root={root} snapshot={result.snapshot} files={len(files)} reviewed_paths={reviewed_paths}")
+        return result
+
+    def _completion_range(self, root, branch, worktrees, head, base_ref):
+        """Resolve local task history before requesting a patch.
+        Parameters: self - repository; root - checkout; branch - branch label; worktrees - registered
+            checkouts; head - pinned task tip; base_ref - explicit baseline or None.
+        Returns: pending base, local task base, publication ref and previously reviewed tip.
+        """
+        print(f"self={self} root={root} branch={branch} worktrees={worktrees} head={head} base_ref={base_ref}")
+        published_ref = ""
+        task_start = ""
+        no_task_commits = False
+        if not base_ref and worktrees and root != worktrees[0].path:
+            if not branch.startswith("detached@"):
+                task_start = session_branch_start(partial(self._git, root), branch)
+                no_task_commits = task_start == head
+            if not no_task_commits:
+                published_ref = self._published_primary_ref(root, worktrees[0].branch, head)
+        base = base_ref or (
+            head if published_ref or no_task_commits else self._completion_base(root, branch, worktrees)
+        )
+        reviewed_head = ""
+        base = session_base(root, branch, base, head, self._runner, task_start=task_start)
+        task_base = base
+        if not base_ref and base != head and worktrees and root != worktrees[0].path:
+            base = reviewed_task_base(str(worktrees[0].path), base, head, runner=self._runner)
+            if base == head:
+                reviewed_head = head
+        result = base, task_base, published_ref, reviewed_head
+        print(result)
         return result
 
     def _published_primary_ref(self, root: Path, primary_branch: str, head: str) -> str:
