@@ -133,10 +133,22 @@ def present(frames, source, closed):
 
 
 def submit(question, source, overlay):
-    """Confirm receipt of the private question on the worker.
+    """Find the code on the worker and show the checked match.
     Parameters: question - trimmed text, source - pinned identity, overlay - prompt view.
     Returns: None.
     """
     print(f"question=<private length={len(question)}> {source=} {overlay=}")
-    overlay.hide()
+    from ..code_review.search import locate
+    from time import sleep
+
+    overlay.update("Looking in current changes…")
+    try:
+        hit = locate(question, source)
+        message = f"{hit.path} · line {hit.line}" if hit else "No matching line in changed code"
+    except RuntimeError as error:
+        message = str(error)
+    except Exception:
+        message = "Could not read the selected checkout"
+    overlay.update(message)
+    sleep(6)
     print(None)
