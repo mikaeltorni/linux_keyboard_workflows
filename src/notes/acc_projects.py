@@ -65,10 +65,10 @@ def project_rows(legacy: list[dict], *, source: str | None = None) -> list[dict]
     Parameters: legacy - project records read from the notes document; source - owning notes path.
     Returns: the effective project records.
     """
-    print(f"legacy={legacy} source={source}", file=sys.stderr)
+    print(f"legacy={object.__repr__(legacy)} source={source}", file=sys.stderr)
     shared = backend()
     result = shared.project_rows(legacy, source=source) if shared is not None else legacy
-    print(result, file=sys.stderr)
+    print(f"projects={len(result)}", file=sys.stderr)
     return result
 
 
@@ -92,10 +92,10 @@ class ProjectDocument(dict):
         """Represent metadata without exposing private note contents to traces.
 
         Parameters: self - notes document with project snapshot metadata.
-        Returns: a project-only diagnostic representation.
+        Returns: a diagnostic representation omitting the private catalog and notes.
         """
         print(f"self={object.__repr__(self)}", file=sys.stderr)
-        result = f"ProjectDocument(projects={self.get('projects', [])!r}, notes=<private>)"
+        result = "ProjectDocument(projects=<private>, notes=<private>)"
         print(result, file=sys.stderr)
         return result
 

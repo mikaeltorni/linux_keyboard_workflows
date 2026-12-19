@@ -1,6 +1,7 @@
 """Application entry point for the phrase automation service and CLI."""
 
-from contextlib import redirect_stdout
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
+import io
 import os
 from pathlib import Path
 import sys
@@ -99,6 +100,38 @@ def build_interceptor(logger: DebugLogger) -> HotkeyInterceptor:
     )
     builder = HotkeyInterceptorBuilder(logger=logger)
     return builder.build()
+
+
+def _run_interceptor(interceptor: HotkeyInterceptor) -> None:
+    """Keep terminal backpressure off the evdev thread and its workers.
+
+    Parameters: interceptor - configured keyboard service.
+    Returns: None.
+    """
+    print(f"interceptor={object.__repr__(interceptor)}", file=sys.stderr)
+    with ExitStack() as stack:
+        for output, redirect in ((sys.stdout, redirect_stdout), (sys.stderr, redirect_stderr)):
+            if output is None or not output.isatty():
+                continue
+            # Reopen the tty instead of changing flags shared with tmux
+            # and child processes. Write through to a nonblocking raw
+            # stream so a full terminal can drop diagnostics without waiting.
+            try:
+                fd = os.open(
+                    f"/proc/self/fd/{output.fileno()}",
+                    os.O_WRONLY | os.O_NONBLOCK | os.O_NOCTTY,
+                )
+            except OSError:
+                # A missing procfs must not leave a blocking tty on the input path.
+                console = stack.enter_context(open(os.devnull, "w", encoding="utf-8"))
+            else:
+                console = stack.enter_context(io.TextIOWrapper(
+                    io.FileIO(fd, "w"), encoding=output.encoding, errors=output.errors,
+                    write_through=True,
+                ))
+            stack.enter_context(redirect(console))
+        interceptor.run()
+    print(None, file=sys.stderr)
 
 
 def main() -> None:
@@ -234,6 +267,5 @@ def main() -> None:
         handle_fast_archive_test(logger=logger)
         sys.exit(0)
 
-    interceptor = build_interceptor(logger)
-    interceptor.run()
+    _run_interceptor(build_interceptor(logger))
     print(None, file=sys.stderr)
