@@ -28,7 +28,9 @@ from collections.abc import (
 )
 from ..notes.chat_handoff import (
     NIGHT_MODE_PROMPT_SUFFIX,
+    append_night_mode_suffix,
     build_retry_prompt,
+    strip_night_mode_suffix,
 )
 from ..notes.dispatch_skills import (
     skill_invocation,
@@ -1439,16 +1441,22 @@ class NotesAgentLaunchMixin:
 
     def _build_agent_argv(
         self, cli: str, model_flag: str | None, effort_flag: str | None,
-        note: str, image_paths: Iterable[str] = (),
+        note: str, image_paths: Iterable[str] = (), *, night_mode: bool = False,
     ) -> list[str]:
-        """Build launcher flags and a single task prompt with immediate startup steps.
+        """Build launcher flags and a single task prompt with startup steps and optional night-mode tail.
 
         Parameters: self - Notes controller; cli - harness launcher;
             model_flag - optional model selector; effort_flag - optional reasoning;
-            note - user task and dispatch skills; image_paths - cached attachments.
-        Returns: launcher argv preserving flags and adding startup instructions.
+            note - user task and dispatch skills; image_paths - cached attachments;
+            night_mode - append the overnight no-questions instruction at the very end.
+        Returns: launcher argv preserving flags and appending night mode at the end when enabled.
         """
-        print(f"self={object.__repr__(self)} cli={cli} model_flag={model_flag} effort_flag={effort_flag} note={note} image_paths={image_paths}")
+        print(
+            f"self={object.__repr__(self)} cli={cli} model_flag={model_flag} "
+            f"effort_flag={effort_flag} note_len={len(note)} "
+            f"image_count={len(image_paths) if hasattr(image_paths, '__len__') else 'iterable'} "
+            f"night_mode={night_mode}"
+        )
         cli = self._launch_harness_for_model(cli, model_flag)
         argv: list[str] = [cli]
         option = self._model_option_for_selection(cli, model_flag)
@@ -1462,8 +1470,13 @@ class NotesAgentLaunchMixin:
             argv.append(effort_flag)
         for image_path in image_paths:
             argv.extend(["--image", image_path])
-        argv.append(_agent_startup_prompt(note))
-        print(argv)
+        effective_night_mode = night_mode or note.endswith(NIGHT_MODE_PROMPT_SUFFIX)
+        body = strip_night_mode_suffix(note) if effective_night_mode else note
+        final_prompt = _agent_startup_prompt(body)
+        if effective_night_mode:
+            final_prompt = append_night_mode_suffix(final_prompt)
+        argv.append(final_prompt)
+        print(f"argv_len={len(argv)}")
         return argv
 
     def _launch_agent_now(
@@ -1530,12 +1543,7 @@ class NotesAgentLaunchMixin:
                 skills=list(launch_entry.dispatch_skills),
                 harness=cli,
             )
-        # Autonomous night mode: tell the agent to finish without asking
-        # the user any architecture/approach questions (see chat_handoff
-        # NIGHT_MODE_PROMPT_SUFFIX). Appended to the prompt text so every
-        # launch path that routes through here inherits the behaviour.
-        if launch_entry is not None and launch_entry.night_mode:
-            launch_note = launch_note + NIGHT_MODE_PROMPT_SUFFIX
+        night_mode_enabled = bool(launch_entry is not None and launch_entry.night_mode)
         image_paths: list[str] = []
         if launch_entry is not None:
             for image_name in launch_entry.images:
@@ -1553,6 +1561,7 @@ class NotesAgentLaunchMixin:
             effort_flag,
             launch_note,
             image_paths,
+            night_mode=night_mode_enabled,
         )
         # Keep user prompt and private cache paths out of diagnostic logs; the
         # image count below is sufficient to verify attachment forwarding.

@@ -208,15 +208,25 @@ def test_prompt_appends_typed_transfer_instructions():
 
 
 def test_night_mode_appends_autonomous_suffix():
+    """Verify night mode appends the overnight no-questions suffix at the end.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
     transcript_path = "/proj/tmp/handoff-transcript.md"
     plain = build_handoff_prompt("ship it", transcript_path)
     assert NIGHT_MODE_PROMPT_SUFFIX not in plain
     night = build_handoff_prompt("ship it", transcript_path, night_mode=True)
     assert NIGHT_MODE_PROMPT_SUFFIX in night
-    # The autonomous instruction is appended after the task note, not inserted
-    # in the middle of the transcript reference or header.
     assert night.endswith(NIGHT_MODE_PROMPT_SUFFIX)
-    assert "night mode" in NIGHT_MODE_PROMPT_SUFFIX.lower() or "night mode" in night.lower()
+    assert night.count(NIGHT_MODE_PROMPT_SUFFIX) == 1
+    lowered = NIGHT_MODE_PROMPT_SUFFIX.lower()
+    assert "not ask any questions" in lowered
+    assert "overnight" in lowered
+    assert "morning" in lowered
+    assert "architecture" not in lowered
+    print(None)
 
 
 def test_night_mode_is_false_by_default():
