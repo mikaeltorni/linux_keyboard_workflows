@@ -40,8 +40,12 @@ jobs.Gtk.MenuItem = MagicMock()
 jobs.AppIndicator.Indicator = MagicMock()
 indicator = jobs.AppIndicator.Indicator.new.return_value
 indicator.set_label.side_effect = lambda value, guide: print('LABEL', value, flush=True)
+# Advance a simulated clock to the observed 49-second restart delay.
 import sys
-jobs._RELOAD_SECONDS = int(sys.argv[1])
+elapsed = int(sys.argv[1])
+jobs.GLib.timeout_add_seconds = lambda delay, callback: jobs.GLib.timeout_add(
+    1 if delay <= elapsed else 10000, callback
+)
 jobs.main()
 """
 
@@ -66,8 +70,8 @@ if __name__ == "__main__":
     helpers = []
     try:
         for summary in ("12 queued · 20 failed", "1 queued", "2 queued"):
-            timeout = "1" if len(helpers) == 2 else "45"
-            child = subprocess.Popen([sys.executable, "-u", "-c", _RENDERER, timeout],
+            elapsed = "180" if len(helpers) == 2 else "49"
+            child = subprocess.Popen([sys.executable, "-u", "-c", _RENDERER, elapsed],
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
             helpers.append(child)
             child.stdin.write(f"UPDATE Background jobs — {summary}\n".encode())
@@ -76,6 +80,12 @@ if __name__ == "__main__":
                 child.send_signal(signal.SIGHUP)
                 child.stdin.close()
                 expect_label(child, "Refreshing…")
+                try:
+                    child.wait(timeout=0.25)
+                except subprocess.TimeoutExpired:
+                    pass
+                else:
+                    raise AssertionError("indicator expired before the runner retry")
             elif len(helpers) == 2:
                 assert helpers[0].wait(timeout=3) == 0
                 child.stdin.write(b"HIDE\nQUIT\n")
