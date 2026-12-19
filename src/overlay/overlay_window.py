@@ -93,7 +93,10 @@ class SequenceOverlayWindow:
         is layered over its top-right corner. The badge is hidden by default
         and only shown when a badge payload arrives (see
         :meth:`_apply_sync_badge`), so non-notes overlays are unaffected.
+        Parameters: self - overlay owning the popup.
+        Returns: the window, scrolling viewport and body label.
         """
+        print(f"self={object.__repr__(self)}")
         window = Gtk.Window(type=Gtk.WindowType.POPUP)
         window.set_accept_focus(False)
         window.set_focus_on_map(False)
@@ -153,6 +156,7 @@ class SequenceOverlayWindow:
             if scrollbar is not None:
                 scrollbar.set_no_show_all(True)
                 scrollbar.hide()
+        print((window, scrolled, label))
         return window, scrolled, label
 
     def __init__(self):
