@@ -446,6 +446,9 @@ grabbed-input event loop.
 F4 and other code reviews open on the tallest active portrait display by
 default. The number of diff rows follows its height. With no portrait
 display, review opens on the primary monitor.
+The hotkeys and clickable actions stay at the bottom of the review window
+while the diff scrolls above them. On narrow displays, the shortcuts wrap
+onto additional lines.
 
 To always use the primary monitor, choose `primary` at the installer prompt
 or run `PHRASE_AUTOMATION_REVIEW_MONITOR=primary bash install.sh`. Choose
