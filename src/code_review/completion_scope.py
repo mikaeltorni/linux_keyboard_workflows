@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
 from .models import ReviewWorkspace
 
@@ -15,6 +16,23 @@ def settled(workspace: ReviewWorkspace) -> bool:
     print(f"workspace={workspace.root}")
     result = not workspace.files and bool(
         workspace.reviewed_head or workspace.published_ref or workspace.external_delta
+    )
+    print(result)
+    return result
+
+
+SummaryAction = Literal["auto", "browse", "continue"]
+
+
+def advance_summary(workspace: ReviewWorkspace, action: SummaryAction) -> bool:
+    """Skip published history on automatic traversal and retain external release summaries.
+
+    Parameters: workspace - freshly loaded checkout; action - automatic traversal, selection or confirmation.
+    Returns: whether to advance past a settled summary without displaying it.
+    """
+    print(f"workspace={workspace.root} action={action}")
+    result = action == "continue" or (
+        action == "auto" and bool(workspace.published_ref) and not workspace.external_delta
     )
     print(result)
     return result
