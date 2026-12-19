@@ -198,3 +198,36 @@ def test_review_to_editor(tmp_path, monkeypatch):
     assert calls == [(file, 2)] and not controller.active
     assert state.saved[-1].file_path == "src/a.py"
     print(None)
+
+
+def test_render_search_steps(tmp_path, monkeypatch):
+    """Exercise all three progress cards via the console shortcut and an isolated checkout.
+    Parameters: tmp_path - disposable store, monkeypatch - network and renderer doubles.
+    Returns: None.
+    """
+    print(f"{tmp_path=} {monkeypatch=}")
+    import subprocess
+    from src.openrouter_client import TextResult
+
+    project = tmp_path / "demo"
+    project.mkdir()
+    subprocess.run(["git", "init", "-q", str(project)], check=True)
+    (project / "app.py").write_text("print(2)\n")
+    router, _ = _router_with_chars(tmp_path, {keys.KEY_A: "a"})
+    router.set_acc_hover_target({"worktree": str(project)})
+    overlay = MagicMock()
+    notice = threading.Event()
+    overlay.update.side_effect = lambda text: notice.set() if "No matching" in text else None
+    monkeypatch.setattr("src.hotkey.code_question.build_overlay_controller", lambda: overlay)
+    monkeypatch.setattr("src.openrouter_client.OpenRouterClient.generate_text",
+                        lambda *a, **kw: TextResult("ok", '{"missing":true}'))
+    for code in (keys.KEY_F1, keys.KEY_A, keys.KEY_ENTER):
+        assert not router.route(_event(code, 1))[0]
+        assert not router.route(_event(code, 0))[0]
+    assert notice.wait(2)
+    texts = [call.args[0] for call in overlay.update.call_args_list]
+    for index, title in enumerate(("Changed code", "Agent search", "Full repository"), 1):
+        assert any(f"{index}/3" in text and title in text and "█" in text
+                   and "Right Alt+Esc" in text for text in texts), title
+    router.reset_after_input_loss(reason="test finished")
+    print(None)
