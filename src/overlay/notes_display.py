@@ -4261,7 +4261,7 @@ def notes_overlay_markup(display_text: str, *, trace: bool = True) -> tuple[str,
     Returns: marker-free plain text and safe Pango markup.
     """
     if trace:
-        print(f"display_text={display_text}, trace={trace}")
+        print(f"display_text_chars={len(display_text)}, trace={trace}")
     plain_lines: list[str] = []
     markup_lines: list[str] = []
     for line in display_text.split("\n"):
@@ -4489,7 +4489,7 @@ def notes_overlay_markup(display_text: str, *, trace: bool = True) -> tuple[str,
         markup_lines.append(markup + map_markup)
     result = "\n".join(plain_lines), "\n".join(markup_lines)
     if trace:
-        print(result)
+        print(f"plain_chars={len(result[0])} markup_chars={len(result[1])}")
     return result
 
 
