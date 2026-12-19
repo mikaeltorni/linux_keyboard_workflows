@@ -64,11 +64,18 @@ _VIEW_TRIGGERS = {
 # Keys that act directly on the focused console (kitty terminal) used to
 # require the § prefix (§+0, §+8, §+9, §+Ä, §+H, §+¨, §+Page Up, §+Backspace,
 # §+Delete). They are now bare function keys with no modifier, one distinct
-# F-key per action so none of them overlap. F1 stays with the §+F1 terminal
+# F-key per action so none of them overlap. Bare F1 is distinct from the §+F1 terminal
 # help entry and F2/F3 stay untouched (ACC owns passive F2/F3 rename grabs on
-# agent windows), so the console row starts at F4. The event router dispatches
+# agent windows), so the console row continues at F4. The event router dispatches
 # these through CONSOLE_FUNCTION_KEY_ACTIONS below, only when no § capture is
 # active and no modifier is held.
+
+# Bare F1 is available outside Notes. Keep modifier chords with Kitty.
+CODE_QUESTION_KEYCODE = ecodes.KEY_F1
+QUESTION_KEYS = {
+    ecodes.KEY_ENTER: "send", ecodes.KEY_KPENTER: "send",
+    ecodes.KEY_ESC: "cancel", ecodes.KEY_BACKSPACE: "erase",
+}
 
 # F4 opens the title-scoped review (or vibe-complete) for the focused kitty
 # console — the old §+0 / keypad-0 chord. When focus is not a kitty window the
@@ -135,6 +142,7 @@ def console_function_key_action(keycode: int) -> str | None:
     where a blocking stdout write would freeze desktop input.
     """
     action = {
+        CODE_QUESTION_KEYCODE: "code_question",
         FOCUSED_REVIEW_KEYCODE: "review_title",
         FOCUSED_PROMPT_COPY_KEYCODE: "prompt_copy",
         FOCUSED_TRANSFER_KEYCODE: "transfer",

@@ -73,6 +73,10 @@ class FocusedKittyWindow:
     title: str
 
 
+# Published by the background focus poller. Input handlers never wait for X11.
+active_kitty: FocusedKittyWindow | None = None
+
+
 def xprop_active_window_id(
     *, run: Callable[..., object] | None = None
 ) -> int | None:

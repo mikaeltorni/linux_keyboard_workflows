@@ -214,6 +214,8 @@ HOTKEYS: tuple[Hotkey, ...] = (
     Hotkey('§ PREFIX COMBOS', '§ then F1', 'open the terminal shortcut catalog', terminal=True, terminal_action='show / hide these terminal hotkeys'),
     Hotkey('§ PREFIX COMBOS', '← / → (terminal F1)', 'page through terminal help', terminal=True),
     Hotkey('§ PREFIX COMBOS', 'Backspace (terminal F1)', 'close terminal help', terminal=True),
+    Hotkey('§ PREFIX COMBOS', f'{key_label(notes_keymap.CODE_QUESTION_KEYCODE)} (console or review)', 'ask where code lives', bindings=(('CODE_QUESTION_KEYCODE', notes_keymap.CODE_QUESTION_KEYCODE),), terminal=True),
+    Hotkey('§ PREFIX COMBOS', 'Enter / Esc / Backspace (code question)', 'ask OpenRouter, cancel or erase', terminal=True),
     Hotkey('§ PREFIX COMBOS', f'{key_label(notes_keymap.FOCUSED_REVIEW_KEYCODE)} (console)', 'review or end the focused agent session', bindings=(('FOCUSED_REVIEW_KEYCODE', notes_keymap.FOCUSED_REVIEW_KEYCODE),), terminal=True),
     Hotkey('§ PREFIX COMBOS', '§ then →', 'review all active agent sessions', terminal=True),
     Hotkey('§ PREFIX COMBOS', '§ then Ctrl+→', 'force review, including vibe sessions', terminal=True),
