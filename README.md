@@ -612,7 +612,9 @@ The cases use temporary notes and injected session/window operations.
 - **↑ / ↓** — move through diff lines; holding the key repeats safely.
 - **Page Up / Page Down** — move between fixed diff pages; **Shift+Page Up /
   Shift+Page Down** jumps to the previous/next diff hunk.
-- **Left** — return to the previous file (or cancel the final acceptance prompt).
+- **Left** — return to the previous file, including in push review. At the first
+  file, the review stays open. At final confirmation, Left returns to the diff.
+  Use **Esc** or **Backspace** to exit push review.
 - **Right** — visit unseen pages, then check the current file and advance.
   On the last file, another **Right** advances to the next worktree; on the
   final worktree, **Enter** accepts when confirmation is available.
