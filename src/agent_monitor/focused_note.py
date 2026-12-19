@@ -60,13 +60,18 @@ class FocusedNoteTracker(BaseComponent):
             return self._note_id
 
     def poll_once(self) -> bool:
-        """Refresh the cached focus mapping once; return whether its note changed."""
+        """Refresh the focus mapping on the monitor worker.
+        Parameters: self - active window tracker.
+        Returns: whether the linked note changed.
+        """
+        print(f"self={object.__repr__(self)}")
         window_id = xprop_active_window_id(run=self._run)
         with self._lock:
             if (
                 self._active_window_id is not _UNSEEN
                 and window_id == self._active_window_id
             ):
+                print(False)
                 return False
             self._active_window_id = window_id
 
@@ -83,6 +88,7 @@ class FocusedNoteTracker(BaseComponent):
             changed = note_id != self._note_id
             self._note_id = note_id
         if not changed:
+            print(False)
             return False
 
         self.logger.info(
@@ -98,6 +104,7 @@ class FocusedNoteTracker(BaseComponent):
                     "focused_note.py:focus_change_callback_failed",
                     error=str(error),
                 )
+        print(True)
         return True
 
     def start(self) -> None:

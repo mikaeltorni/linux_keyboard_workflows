@@ -437,9 +437,10 @@ class EventRouter(BaseComponent):
     def reset_after_input_loss(self, *, reason: str) -> None:
         """Cancel capture state whose release events were lost with a device.
 
-        Args:
-            reason: Diagnostic description supplied by the interceptor's
-                topology-change boundary.
+        Parameters: self - router, reason - cause of the device reset.
+        Returns: None.
+
+        Keep stdout silent on the input thread to avoid blocking device forwarding.
         """
         self.logger.info(
             "event_router.py_input_state_reset",
@@ -646,11 +647,10 @@ class EventRouter(BaseComponent):
     def route(self, event: InputEvent) -> tuple[bool, HotkeyBinding | None, list[int] | None]:
         """Route an incoming event through the capture pipeline.
 
-        Args:
-            event: evdev input event from the grabbed keyboard device.
+        Parameters: self - router, event - input from a grabbed device.
+        Returns: forward flag, optional binding and optional keys to flush.
 
-        Returns:
-            A tuple of (forward_event, binding_or_none, flush_keycodes_or_none).
+        Keep stdout silent on the input thread to avoid blocking device forwarding.
         """
         self.drain_external_edit_completion()
         self.drain_agent_monitor_refresh()
@@ -2180,12 +2180,10 @@ class EventRouter(BaseComponent):
         F-key keeps its old flush behavior) and leaves Ctrl/Alt/Shift chords
         to the app. Super is accepted while a taskbar tile is hovered.
 
-        Args:
-            event: The evdev key event being routed.
+        Parameters: self - router, event - observed key event.
+        Returns: routing decision or None to continue dispatch.
 
-        Returns:
-            A decision tuple when the key is a console function-key press,
-            else ``None`` so routing continues.
+        Keep stdout silent on the input thread to avoid blocking device forwarding.
         """
         # No synchronous print here: this runs on the evdev input thread, where
         # a blocking stdout write would freeze the whole desktop input path.
