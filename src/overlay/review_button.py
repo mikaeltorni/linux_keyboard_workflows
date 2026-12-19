@@ -5,11 +5,23 @@ import os
 import socket
 
 CODE_REVIEW_OVERLAY_COLOR = "rgba(44, 30, 65, 0.97)"
+REVIEW_FOOTER = "\n\ue0f8\n"
 DECLINE_BUTTON = "[ Decline file · D ]"
 EDITOR_BUTTON = "[ Open repository · Ctrl+Shift+E ]   A agent · Super+J return"
 
 
 REVIEW_ACTIONS = {EDITOR_BUTTON: b"review-editor", DECLINE_BUTTON: b"review-decline"}
+
+
+def review_frame(lines: list[str], controls: list[str]) -> str:
+    """Separate scrolling review content from the fixed control rows.
+    Parameters: lines - private review body; controls - ordered action hints.
+    Returns: a marked overlay update.
+    """
+    print(f"lines_count={len(lines)} controls_count={len(controls)}")
+    result = "\n".join(lines) + REVIEW_FOOTER + "\n".join(controls)
+    print(f"review_chars={len(result)}")
+    return result
 
 
 def review_inset(pixels: int) -> int:
