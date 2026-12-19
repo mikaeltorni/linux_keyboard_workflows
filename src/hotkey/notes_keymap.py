@@ -72,6 +72,9 @@ _VIEW_TRIGGERS = {
 
 # Bare F1 is available outside Notes. Keep modifier chords with Kitty.
 CODE_QUESTION_KEYCODE = ecodes.KEY_F1
+# Right Alt is AltGr on Nordic layouts. Only claim this pair for a live card.
+QUESTION_MODIFIER = ecodes.KEY_RIGHTALT
+QUESTION_RESULTS = {ecodes.KEY_ENTER: "open", ecodes.KEY_ESC: "cancel"}
 QUESTION_KEYS = {
     ecodes.KEY_ENTER: "send", ecodes.KEY_KPENTER: "send",
     ecodes.KEY_ESC: "cancel", ecodes.KEY_BACKSPACE: "erase",
