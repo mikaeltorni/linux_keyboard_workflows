@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
@@ -11,7 +11,7 @@ class DiffLine:
     """One displayable unified-diff line and its old/new line numbers."""
 
     kind: str
-    text: str
+    text: str = field(repr=False)
     old_line: int | None
     new_line: int | None
 
@@ -23,7 +23,7 @@ class DiffFile:
     path: str
     old_path: str
     status: str
-    lines: tuple[DiffLine, ...]
+    lines: tuple[DiffLine, ...] = field(repr=False)
     additions: int = 0
     deletions: int = 0
     binary: bool = False
@@ -43,11 +43,11 @@ class ReviewWorkspace:
 
     root: Path
     branch: str
-    files: tuple[DiffFile, ...]
+    files: tuple[DiffFile, ...] = field(repr=False)
     worktrees: tuple[WorktreeInfo, ...]
     snapshot: str = ""
     published_ref: str = ""
-    published_files: tuple[DiffFile, ...] = ()
+    published_files: tuple[DiffFile, ...] = field(default=(), repr=False)
     viewing_published: bool = False
     review_base: str = ""
     reviewed_head: str = ""

@@ -1847,7 +1847,7 @@ class CodeReviewController:
             self.repository.load_completion_workspace(root, **options)
             if completion else self.repository.load_workspace(root)
         )
-        print(result)
+        print(f"root={result.root} snapshot={result.snapshot} files={len(result.files)} published={len(result.published_files)}")
         return result
 
     def _index_scope(self, path: Path, workspace: ReviewWorkspace | None) -> None:
@@ -3752,7 +3752,7 @@ class CodeReviewController:
                  *self._render_page_with_map(), self._review_notice,
                  (action if self.confirm_accept else "↑/↓ scroll · PgUp/PgDn pages · → review/next") + " · Esc cancel"]
         result = "\n".join(filter(None, lines))
-        print(result)
+        print(f"review_chars={len(result)}")
         return result
 
     _suspended_generation: int | None = None
@@ -4185,7 +4185,7 @@ class CodeReviewController:
         Parameters: row - one marked diff row.
         Returns: padded or shortened left column.
         """
-        print(f"row={row}")
+        print(f"row_chars={len(row)}")
         markers = {
             REVIEW_ADDED_ROW_MARKER,
             REVIEW_REMOVED_ROW_MARKER,
@@ -4203,7 +4203,7 @@ class CodeReviewController:
             body += "…"
             width = text_display_width(body)
         result = marker + body + " " * (REVIEW_DIFF_COLUMN_CHARS - width)
-        print(result)
+        print(f"column_chars={len(result)}")
         return result
 
     def _review_action_hint(self) -> str:
@@ -4234,7 +4234,7 @@ class CodeReviewController:
             cell = right[index + 1] if index + 1 < len(right) else ""
             code = self._fit_diff_column(row)
             result.append(f"{code} │ {cell}" if cell else code.rstrip())
-        print(result)
+        print(f"page_rows={len(result)}")
         return result
 
     def _file_page_header(self) -> str:
