@@ -160,6 +160,12 @@ def test_review_enter_requires_file_walk_before_pushing_current_project(tmp_path
 
 
 def test_review_alt_enter_never_pushes_all_and_enter_pushes_only_selected(tmp_path):
+    """Check menu return and push selection through review keys.
+
+    Parameters: tmp_path - isolated repository parent.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
     candidate = _candidate(tmp_path)
     pushed = []
     closed = []
@@ -195,6 +201,7 @@ def test_review_alt_enter_never_pushes_all_and_enter_pushes_only_selected(tmp_pa
     controller.handle_key(ecodes.KEY_ENTER)
     assert pushed == [candidate]
     assert controller.active is False
+    print(None)
 
 
 class _ReviewOpener:
