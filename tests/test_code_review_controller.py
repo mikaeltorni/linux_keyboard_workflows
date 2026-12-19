@@ -30,6 +30,7 @@ from src.code_review.models import (
 from src.code_review.repository import parse_unified_diff
 from src.overlay.notes_display import (
     REVIEW_ADDED_ROW_MARKER,
+    REVIEW_CONTEXT_ROW_MARKER,
     format_notes_overlay_text,
     notes_overlay_markup,
     text_display_width,
@@ -186,6 +187,32 @@ def test_review_renders_colored_numbered_diff_and_hotkey_legend(tmp_path):
     assert "     2 │ +TWO" in text
     assert "Alt+↑/↓ sessions" in text
     assert "Ctrl+Alt+↑/↓ worktrees" in text
+
+
+def test_review_context_rows_show_a_single_line_number(tmp_path):
+    """Lines without additions/removals print one number, not the old/new pair.
+
+    Parameters: tmp_path - isolated review workspace.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    controller, overlay, *_ = _controller(tmp_path)
+    controller.open()
+
+    text = overlay.last_text()
+    context_row = next(
+        row for row in text.splitlines()
+        if row.startswith(REVIEW_CONTEXT_ROW_MARKER) and "│  one" in row
+    )
+    added_row = next(
+        row for row in text.splitlines() if row.startswith(REVIEW_ADDED_ROW_MARKER)
+    )
+    # One number in the old column with a blank new column, not the pair.
+    assert "   1     │  one" in context_row
+    assert "   1   1 │" not in text
+    # The separator still lines up with added rows.
+    assert context_row.index("│") == added_row.index("│")
+    print(None)
 
 
 @pytest.mark.parametrize(
