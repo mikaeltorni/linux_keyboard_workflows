@@ -896,10 +896,56 @@ The popup and its text wrapping stay inside the usable bounds of the monitor
 containing the focused console, so a console near a screen edge does not push
 the history off-screen.
 
+### Find a line of code with F1
+
+Press **F1** in a focused Kitty terminal or an open code review. You can
+also hover an ACC taskbar tile and press **F1**, with or without Super.
+The hovered session takes priority. A review otherwise uses its selected
+checkout and file. For an ACC terminal the search follows the session's
+edited worktree. An ordinary Kitty terminal needs a Git working directory.
+
+Type a question such as *Where do we center the contents of the login card?*
+**Backspace** erases a character, **Esc** cancels, and **Enter** sends the
+question and source context to OpenRouter. You can keep typing in other
+windows while the bottom-right card tracks the search.
+
+1. **Changed code** sends the Git delta, numbered current lines and nearby
+   files. This includes staged, unstaged and new files, plus the active
+   review range or identifiable linked task commits.
+2. **Agent search** lets the model request up to three distinct file reads
+   or literal searches. It cannot run commands.
+3. **Full repository** sends eligible text in batches until a match is
+   found or one pass finishes. A miss produces one notice and stops.
+
+**Right Alt+Enter** opens the proposed line in Grok Build, falling back to
+Cursor. Both the line number and the quoted text must still match. In an
+editable review, **Super+J** takes you back to your saved position.
+Read-only reviews and pending decisions retain their editor restrictions.
+**Right Alt+Esc** dismisses the card or cancels further requests from
+anywhere. An already submitted request can still finish. Starting another
+search replaces the previous one. Notes **F1** and **§ then F1** still open
+their help screens.
+
+Use this only for projects you can share with OpenRouter. A search can
+send the entire Git-visible text of the checkout, including untracked,
+non-ignored files. The reader skips binary files, symlinks and common
+private files such as `.env`, and masks likely credentials. These filters
+cannot detect every secret. API usage can incur charges.
+
+The default Notes overlay installation supplies GTK and Git. Set
+`OPENROUTER_API_KEY` through the existing OpenRouter environment or key
+file. Search uses `OPENROUTER_CODEX_MODEL`, then the installed
+`~/.codex-openrouter/config.toml` model, then the built-in ACC OpenRouter
+choice. For this search only, the retired
+[Ox Alpha](https://openrouter.ai/stealth/ox-alpha) slug resolves to
+[GLM-5.3-Flash](https://openrouter.ai/z-ai/glm-5.3-flash).
+Run `pa env OPENROUTER_CODEX_MODEL` for help with the override. Install
+`grok-build` or `cursor` on PATH for the editor jump.
+
 ### Console keys from the ACC taskbar
 
 Hover a registered agent in the GNOME ACC taskbar to use its console actions
-from the keyboard. The hovered session supplies the target for review, copy,
+from the keyboard. The hovered session supplies the target for code search, review, copy,
 transfer, history, account selection, directory binding, and the linked note
 actions. You can press those keys while holding **Super** to read the first
 and latest prompts in the taskbar preview. **F7** still opens the desktop-wide
@@ -974,6 +1020,7 @@ cached launch metadata and structured tool calls; it never edits notes.
   Decline applies to committed changes on the checked-out branch. A changed
   revision or local edits to the selected file block the revert. Working-tree
   only reviews, published history and review-only ranges have no decline button.
+- **F1** — [ask where code lives](#find-a-line-of-code-with-f1) in this review.
 - **Open repository** or **Ctrl+Shift+E** — hide the review and open the
   selected Git checkout and file at the highlighted line. Grok Build
   (`grok-build`) takes precedence over `cursor`. The editor uses the full
