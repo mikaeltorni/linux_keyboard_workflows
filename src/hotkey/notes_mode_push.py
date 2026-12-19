@@ -26,6 +26,7 @@ from ..agent_monitor.published_status import edited_worktrees, read_published_sn
 from ..notes.default_branch_review import record_default_review
 from ..notes.default_review_queue import (
     advance_review_push_queue,
+    advance_saved_submission,
     clear_failed_review_push_requests,
     queued_review_candidates,
     request_review_push,
@@ -210,6 +211,7 @@ class NotesPushMixin:
                 current, following=following,
                 batch_position=(total - len(candidates) + 1, total),
                 on_reviewed=lambda item: None, on_close=lambda: None,
+                save_submission=lambda item: request_review_push(item, publish=False, runner=self._unpushed_push_runner),
                 on_push=lambda item: self._submit_queued_patch(item, candidates[1:], total),
             )
         print(None)
@@ -245,7 +247,8 @@ class NotesPushMixin:
                     break
                 candidate = self._approved_patches.popleft()
             try:
-                self._push_acc_reviewed_candidate(candidate)
+                detail = advance_saved_submission(candidate, runner=self._unpushed_push_runner)
+                self._notify_unpushed_push(detail)
                 self.job_coordinator.panel.sync_review_push(candidate.delivery_repo)
             except Exception as error:
                 self._notify_unpushed_push(f"Review update failed for {candidate.project_name}: {error}")

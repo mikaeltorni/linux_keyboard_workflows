@@ -73,7 +73,9 @@ def test_batch_reviews_bottom_row_first_and_leaves_sessions_open(tmp_path, monke
     notes._unpushed_push_thread_runner = workers.append
     notes._unpushed_push_runner = Mock()
     notes._notify_unpushed_push = Mock()
-    notes._push_acc_reviewed_candidate = Mock()
+    save, publish = Mock(), Mock()
+    monkeypatch.setattr(module, "request_review_push", save)
+    monkeypatch.setattr(module, "advance_saved_submission", publish)
 
     notes.open_queued_push_review()
     candidates.assert_not_called()
@@ -82,7 +84,7 @@ def test_batch_reviews_bottom_row_first_and_leaves_sessions_open(tmp_path, monke
     assert ("show", "", True) in reviewer.overlay.calls
     assert "Queued review 1/2" in reviewer.overlay.last_text()
     assert reviewer._push_closes_task is False
-    notes._push_acc_reviewed_candidate.assert_not_called()
+    publish.assert_not_called()
     reviewer.handle_key(ecodes.KEY_RIGHT)
     reviewer.handle_key(ecodes.KEY_RIGHT)
     reviewer.handle_key(ecodes.KEY_ENTER)
@@ -101,16 +103,17 @@ def test_batch_reviews_bottom_row_first_and_leaves_sessions_open(tmp_path, monke
     else:
         reviewer.handle_key(ecodes.KEY_ESC)
     assert not reviewer.active
-    notes._push_acc_reviewed_candidate.assert_not_called()
+    publish.assert_not_called()
     notes.open_queued_push_review()
     assert len(workers) == 1
     workers.pop()()
     approved = [lower, upper] if finish else [lower]
-    assert notes._push_acc_reviewed_candidate.call_args_list == [call(item) for item in approved]
+    assert save.call_args_list == [call(item, publish=False, runner=notes._unpushed_push_runner) for item in approved]
+    assert publish.call_args_list == [call(item, runner=notes._unpushed_push_runner) for item in approved]
     assert panel.sync_review_push.call_args_list == [call(item.delivery_repo) for item in approved]
     if sync_error:
-        notes._notify_unpushed_push.assert_called_once()
-        assert "panel unavailable" in notes._notify_unpushed_push.call_args.args[0]
+        assert "panel unavailable" in notes._notify_unpushed_push.call_args_list[1].args[0]
+    assert notes._notify_unpushed_push.call_args_list.count(call(publish.return_value)) == len(approved)
     assert not workers
     reviewer.close_session.assert_not_called()
     assert not completed

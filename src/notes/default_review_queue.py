@@ -374,14 +374,26 @@ def request_review_push(
     _run_git(runner, default.path, ["update-ref", ref, candidate.review_head])
     if _run_git(runner, default.path, ["rev-parse", "--verify", ref]) != candidate.review_head:
         raise RuntimeError("Git could not save the push request.")
+    result = advance_saved_submission(candidate, runner=runner, publish=publish)
+    print(result)
+    return result
+
+
+def advance_saved_submission(candidate: UnpushedPushCandidate, *, runner, publish=True) -> str:
+    """Report a saved submission, advancing only the requested batch without recreating refs.
+    Parameters: candidate - submitted delivery and original request snapshot; runner - Git runner;
+        publish - try the remote now or report local queueing only.
+    Returns: user-facing push or queue status.
+    """
+    print(f"candidate={candidate} runner={runner} publish={publish}")
     allowed = candidate.queued_request_heads
     if allowed is not None:
         allowed = (*allowed, candidate.review_head)
-    published = advance_review_push_queue(default.path, allowed=allowed, runner=runner) if publish else ""
-    refreshed = read_default_branch(default.path, runner=runner) if publish and not published else None
+    published = advance_review_push_queue(candidate.delivery_repo, allowed=allowed, runner=runner) if publish else ""
+    refreshed = read_default_branch(candidate.delivery_repo, runner=runner) if publish and not published else None
     if candidate.delivery_head and (
         published == candidate.delivery_head or (published and is_ancestor(
-            default.path, candidate.delivery_head, published, runner=runner,
+            candidate.delivery_repo, candidate.delivery_head, published, runner=runner,
         ))
     ):
         result = f"Pushed to {candidate.display_target}"
