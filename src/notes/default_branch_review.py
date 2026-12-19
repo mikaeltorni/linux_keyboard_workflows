@@ -236,7 +236,7 @@ def build_default_review(path: str, primary: str, *, runner) -> UnpushedPushCand
 def group_worktree_deliveries(
     path: str, task_head: str, deliveries: tuple[tuple[str, str], ...], index: int, *, runner,
 ) -> tuple[str, str]:
-    """Group adjacent merges of the same worktree when their changed files are disjoint.
+    """Group adjacent task merges, allowing repeated paths for exact task snapshots.
 
     Parameters: path - selected checkout; task_head - selected revision;
         deliveries - oldest-first default branch history; index - selected delivery; runner - Git runner.
@@ -253,16 +253,37 @@ def group_worktree_deliveries(
         return result
 
     seen = set(git(["diff", "--name-only", "-z", "--no-renames", base, tip]).split("\0")) - {""}
+    exact_chain = _matches_task_tree(git, tip, task_head)
     for previous_parent, previous_tip in reversed(deliveries[:index]):
         parents = git(["show", "-s", "--format=%P", previous_tip]).split()
         if len(parents) != 2 or parents[1] not in task_history or previous_tip in task_history:
             break
         paths = set(git(["diff", "--name-only", "-z", "--no-renames", previous_parent, previous_tip]).split("\0")) - {""}
-        if not paths or seen.intersection(paths):
+        if not paths:
             break
+        exact_chain = exact_chain and _matches_task_tree(git, previous_tip, parents[1])
+        if seen.intersection(paths):
+            if not exact_chain:
+                break
+            # A path entirely reverted by a later merge is absent from the task review.
+            combined = git(["diff", "--name-only", "-z", "--no-renames", previous_parent, tip])
+            if not (seen | paths).issubset(combined.split("\0")):
+                break
         base = previous_parent
         seen.update(paths)
     result = (base, tip)
+    print(result)
+    return result
+
+
+def _matches_task_tree(git, merge: str, task: str) -> bool:
+    """Check that integration reproduced the task snapshot without extra edits.
+    Parameters: git - checkout command runner; merge - integration commit; task - task parent.
+    Returns: whether both tree IDs exist and match.
+    """
+    print(f"git={git} merge={merge} task={task}")
+    trees = git(["rev-parse", f"{merge}^{{tree}}", f"{task}^{{tree}}"]).splitlines()
+    result = len(trees) == 2 and trees[0] == trees[1]
     print(result)
     return result
 

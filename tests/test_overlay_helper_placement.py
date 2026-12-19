@@ -1180,6 +1180,9 @@ def test_review_fills_inset_viewport(monkeypatch):
     for size in ((3686, 2074), (1845, 1037)):
         window._window.get_preferred_size.return_value = (None, SimpleNamespace(width=480, height=240))
         window.set_review_limits(size)
+        helper = OverlayHelper(window=window, locator=FakeLocator())
+        helper.handle_line("CENTER_AT 4920 3464")
+        window.set_review_limits(size)
         window._apply_sticky_size()
         window._window.set_size_request.assert_called_with(*size)
         assert (window.preferred_width(), window.preferred_height()) == size
