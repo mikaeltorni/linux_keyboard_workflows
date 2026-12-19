@@ -1626,9 +1626,7 @@ class CodeReviewController:
                 if alt_down and code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER):
                     print(False, None, None)
                     return False, None, None
-                if code in (ecodes.KEY_ESC, ecodes.KEY_BACKSPACE) or (
-                    code == ecodes.KEY_LEFT and not alt_down
-                ):
+                if code in (ecodes.KEY_ESC, ecodes.KEY_BACKSPACE):
                     result = self.close()
                     print(result)
                     return result
@@ -4213,7 +4211,7 @@ class CodeReviewController:
         """
         print(f"self={object.__repr__(self)}")
         action = "check file" if self._current_file_pages_complete() else "next unseen page"
-        result = REVIEW_HUNK_ROW_MARKER + f"Review     → {action}"
+        result = REVIEW_HUNK_ROW_MARKER + f"Review     ← previous file · → {action}"
         print(result)
         return result
 
@@ -4509,12 +4507,12 @@ class CodeReviewController:
                 elif candidate.delivery_repo:
                     lines.append(REVIEW_HUNK_ROW_MARKER + "✓ reviewed · P / Enter = push or queue · Esc-close")
                 else:
-                    lines.append(REVIEW_HUNK_ROW_MARKER + "✓ all files reviewed · Enter push this branch · ← menu")
+                    lines.append(REVIEW_HUNK_ROW_MARKER + "✓ all files reviewed · Enter push this branch · Esc close")
             else:
                 lines.extend([
                     self._navigation_hint(),
                     self._review_action_hint() + "    Enter after all files are checked    "
-                    + ("Esc end review" if self._batch_position else "← menu · Esc close"),
+                    + ("Esc end review" if self._batch_position else "Esc close"),
                 ])
         result = "\n".join(lines)
         print(f"review_chars={len(result)}")

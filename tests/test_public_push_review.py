@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from subprocess import CompletedProcess
 
+import pytest
 from evdev import ecodes
 
 from src.code_review.controller import CodeReviewController
@@ -159,13 +161,22 @@ def test_review_enter_requires_file_walk_before_pushing_current_project(tmp_path
     assert controller.active is False
 
 
-def test_review_alt_enter_never_pushes_all_and_enter_pushes_only_selected(tmp_path):
+@pytest.mark.parametrize("close_key", [ecodes.KEY_ESC, ecodes.KEY_BACKSPACE])
+def test_review_alt_enter_never_pushes_all_and_enter_pushes_only_selected(tmp_path, close_key):
+    """Check menu return and push selection through review keys.
+
+    Parameters: tmp_path - isolated repository parent; close_key - explicit exit key.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} close_key={close_key}")
     candidate = _candidate(tmp_path)
     pushed = []
     closed = []
+    workspace = _workspace(tmp_path)
+    second = replace(workspace.files[0], path="second.py", old_path="second.py")
     controller = CodeReviewController(
         overlay=_Overlay(),
-        repository=_ReviewRepository(_workspace(tmp_path)),
+        repository=_ReviewRepository(replace(workspace, files=(*workspace.files, second))),
         state_store=_State(),
         submit=lambda work: work(),
     )
@@ -176,7 +187,15 @@ def test_review_alt_enter_never_pushes_all_and_enter_pushes_only_selected(tmp_pa
         on_close=lambda: closed.append(True),
     )
 
-    controller.handle_key(ecodes.KEY_LEFT)
+    controller.handle_key(ecodes.KEY_RIGHT)
+    assert controller.file_index == 1
+    for _ in range(2):
+        controller.handle_key(ecodes.KEY_LEFT)
+        assert closed == []
+        assert controller.active and controller.file_index == 0
+        assert "← previous file" in controller.overlay.last_text()
+    assert pushed == []
+    controller.handle_key(close_key)
     assert closed == [True]
 
     controller.open_for_unpushed_project(
@@ -189,12 +208,19 @@ def test_review_alt_enter_never_pushes_all_and_enter_pushes_only_selected(tmp_pa
     assert pushed == []
 
     controller.handle_key(ecodes.KEY_RIGHT)
+    controller.handle_key(ecodes.KEY_RIGHT)
+    assert controller.confirm_accept
+    controller.handle_key(ecodes.KEY_LEFT)
+    assert controller.active and not controller.confirm_accept
+    assert controller.file_index == 1
+    controller.handle_key(ecodes.KEY_RIGHT)
     controller.handle_key(ecodes.KEY_ENTER, alt_down=True)
 
     assert pushed == []
     controller.handle_key(ecodes.KEY_ENTER)
     assert pushed == [candidate]
     assert controller.active is False
+    print(None)
 
 
 class _ReviewOpener:
