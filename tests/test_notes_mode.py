@@ -13593,9 +13593,9 @@ def test_ctrl_alt_enter_handoff_appends_night_mode_suffix_when_flagged(tmp_path)
     (argv, cwd, _extra_env), _ = launcher.call_args
     prompt = argv[-1]
     assert NIGHT_MODE_PROMPT_SUFFIX in prompt
-    # The autonomous instruction is appended after the task note, not inserted
-    # in the middle of the transcript file reference.
-    assert prompt.endswith(NIGHT_MODE_PROMPT_SUFFIX + STARTUP_SUFFIX)
+    # The overnight no-questions instruction lands once at the very end.
+    assert prompt.endswith(STARTUP_SUFFIX + NIGHT_MODE_PROMPT_SUFFIX)
+    assert prompt.count(NIGHT_MODE_PROMPT_SUFFIX) == 1
     matching = list(Path(cwd, "tmp").glob("handoff-transcript-*.md"))
     assert len(matching) == 1
     assert "chat of sess-42" in matching[0].read_text(encoding="utf-8")
@@ -15037,7 +15037,11 @@ def test_night_mode_launch_appends_autonomous_suffix(tmp_path):
 
     launcher.assert_called_once()
     argv = launcher.call_args.args[0]
-    assert argv[-1].endswith(NIGHT_MODE_PROMPT_SUFFIX + STARTUP_SUFFIX)
+    assert argv[-1].endswith(STARTUP_SUFFIX + NIGHT_MODE_PROMPT_SUFFIX)
+    assert argv[-1].count(NIGHT_MODE_PROMPT_SUFFIX) == 1
+    assert "not ask any questions" in argv[-1].lower()
+    assert "overnight" in argv[-1].lower()
+    assert "morning" in argv[-1].lower()
     assert NIGHT_MODE_PROMPT_SUFFIX not in argv[0]
     print(None)
 
@@ -18050,7 +18054,8 @@ def test_dispatch_skill_launch_keeps_night_mode_suffix(tmp_path):
 
     prompt = launcher.call_args.args[0][-1]
     assert prompt.startswith(skill_invocation("github-seo-outreach", "ca"))
-    assert prompt.endswith(NIGHT_MODE_PROMPT_SUFFIX + STARTUP_SUFFIX)
+    assert prompt.endswith(STARTUP_SUFFIX + NIGHT_MODE_PROMPT_SUFFIX)
+    assert prompt.count(NIGHT_MODE_PROMPT_SUFFIX) == 1
     assert "ship it" in prompt
     print(None)
 

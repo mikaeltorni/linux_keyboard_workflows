@@ -79,17 +79,44 @@ HANDOFF_CLOSE_SOURCE_INSTRUCTION = (
 # handoff contract and the original note text.
 HANDOFF_EXTRA_CONTEXT_HEADER = "Additional transfer instructions from the user:"
 
-# Appended to a handoff prompt when the note is flagged for autonomous night
-# mode. It tells the receiving agent to finish the work on its own without
-# stopping to ask the user about architecture or approach.
+# Appended to the end of a prompt when night mode is enabled.
 NIGHT_MODE_PROMPT_SUFFIX = (
     "\n\n"
-    "This task is in night mode: work autonomously and finish it end to end "
-    "without asking the user any questions about the architecture, design, or "
-    "approach. Make reasonable decisions yourself and complete the work no "
-    "matter what; only stop if a hard environment error makes progress "
-    "impossible."
+    "DO NOT ASK ANY QUESTIONS. We are running this overnight and it should be done by the morning."
 )
+
+
+def append_night_mode_suffix(prompt: str) -> str:
+    """Append the overnight no-questions night-mode instruction to the end of a prompt.
+
+    Parameters: prompt - prompt text to augment.
+    Returns: prompt ending once with NIGHT_MODE_PROMPT_SUFFIX, or unchanged when blank.
+    """
+    print(f"prompt_len={len(prompt or '')}")
+    if not prompt or not prompt.strip():
+        print(f"result_len={len(prompt or '')}")
+        return prompt
+    marker = NIGHT_MODE_PROMPT_SUFFIX.strip()
+    if prompt.rstrip().endswith(marker):
+        print(f"result_len={len(prompt)}")
+        return prompt
+    result = prompt + NIGHT_MODE_PROMPT_SUFFIX
+    print(f"result_len={len(result)}")
+    return result
+
+
+def strip_night_mode_suffix(prompt: str) -> str:
+    """Remove a trailing night-mode suffix so startup instructions can precede it.
+
+    Parameters: prompt - prompt text that may already end with the night-mode suffix.
+    Returns: prompt without a trailing NIGHT_MODE_PROMPT_SUFFIX.
+    """
+    print(f"prompt_len={len(prompt or '')}")
+    result = prompt
+    if result.endswith(NIGHT_MODE_PROMPT_SUFFIX):
+        result = result[: -len(NIGHT_MODE_PROMPT_SUFFIX)]
+    print(f"result_len={len(result)}")
+    return result
 
 # Appended to an agent prompt when the note has a work-in-progress worktree
 # assigned from the notes UI (see notes_mode "assign to worktree"). It points
@@ -306,20 +333,13 @@ def build_handoff_prompt(
 ) -> str:
     """Compose the compact prompt handed to the receiving agent.
 
-    Args:
-        note_text: The in-progress note's task text.
-        transcript_path: Absolute path to the markdown file holding the full
-            captured chat of the original agent session.
-        extra_context: Optional guidance typed while choosing the receiver.
-        night_mode: When True, append :data:`NIGHT_MODE_PROMPT_SUFFIX` so the
-            receiving agent works autonomously to completion (see the prompt
-            surfacing the night-mode flag).
-
-    Returns:
-        A single prompt string: header, goal-read instruction, transcript file
-        path, task note, and (when ``night_mode``) the autonomous night-mode
-        instruction. The transcript body is not inlined.
+    Parameters: note_text - task text; transcript_path - path to saved chat transcript; extra_context - optional transfer guidance; night_mode - append the overnight no-questions suffix at the end.
+    Returns: composed handoff prompt text without inlining the transcript body.
     """
+    print(
+        f"note_text_len={len(note_text)} transcript_path={transcript_path} "
+        f"extra_context_len={len(extra_context)} night_mode={night_mode}"
+    )
     prompt = (
         f"{HANDOFF_PROMPT_HEADER}\n\n"
         f"{GOAL_READ_INSTRUCTION}\n\n"
@@ -332,7 +352,8 @@ def build_handoff_prompt(
     if extra_context.strip():
         prompt += f"\n\n{HANDOFF_EXTRA_CONTEXT_HEADER}\n{extra_context.strip()}"
     if night_mode:
-        prompt += NIGHT_MODE_PROMPT_SUFFIX
+        prompt = append_night_mode_suffix(prompt)
+    print(f"prompt_len={len(prompt)}")
     return prompt
 
 
