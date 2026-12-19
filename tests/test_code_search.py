@@ -189,3 +189,26 @@ def test_full_scan_covers_late_lines_once(checkout, monkeypatch):
     assert [line for page in pages for line in page.get("long.py", "").splitlines()] == [
         f"{i+1}:row_{i} = {i}" for i in range(100)]
     print(None)
+
+
+def test_step_progress(checkout, monkeypatch):
+    """Emit real work in order, with bounded progress for each stage.
+    Parameters: checkout - disposable tree, monkeypatch - force multiple file batches.
+    Returns: None.
+    """
+    print(f"{checkout=} {monkeypatch=}")
+    monkeypatch.setattr("src.code_review.source_context.BATCH_SIZE", 100)
+    frames = []
+    client = MagicMock()
+    client.generate_text.side_effect = lambda **kw: TextResult(
+        "ok", '{"find":"report"}' if json.loads(kw["user_prompt"])["phase"] == "lookup"
+        else '{"missing":true}')
+    assert locate("where?", Source(target={"worktree": str(checkout)}), client=client,
+                  progress=lambda *frame: frames.append(frame)) is None
+    assert list(dict.fromkeys(frame[0] for frame in frames)) == [1, 2, 3]
+    for phase in (1, 2, 3):
+        fractions = [done / total for stage, done, total, _ in frames if stage == phase]
+        assert fractions == sorted(fractions) and fractions[0] == 0 and fractions[-1] == 1
+        assert any(0 < portion < 1 for portion in fractions)
+    assert sum("batch" in detail for stage, _, _, detail in frames if stage == 3) > 1
+    print(None)

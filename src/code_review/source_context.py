@@ -166,15 +166,17 @@ def project_context(root, workspace=None, file_index=0):
 BATCH_SIZE = 600_000
 
 
-def repository_batches(project):
+def repository_batches(project, report):
     """Stream numbered files in order, splitting large files without dropping their tail.
-    Parameters: project - eligible Git inventory.
+    Parameters: project - eligible Git inventory, report - file progress callback.
     Returns: iterator yielding source maps and the current file count.
     """
-    print(f"{project=}")
+    print(f"{project=} {report=}")
     page = {}
     used = 0
     for index, name in enumerate(project.files, 1):
+        if (index - 1) % max(1, len(project.files) // 24) == 0:
+            report(index - 1, f"Reading file {index} of {len(project.files)}")
         lines = source_lines(project.root, name)
         for number, line in enumerate(lines, 1):
             prefix = f"{number}:"
@@ -183,7 +185,7 @@ def repository_batches(project):
                 row = prefix + line[offset:offset + BATCH_SIZE]
                 size = len(row.encode()) + 1
                 if used and used + size > BATCH_SIZE:
-                    yield {path: "\n".join(rows) for path, rows in page.items()}, index
+                    yield {path: "\n".join(rows) for path, rows in page.items()}, index - 1
                     used, page = 0, {}
                 page.setdefault(name, []).append(row)
                 used += size

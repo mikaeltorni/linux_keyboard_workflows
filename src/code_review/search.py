@@ -100,50 +100,65 @@ def ask(client, model, data, cancelled):
     return result
 
 
-def investigate(project, question, request):
+def investigate(project, question, request, progress):
     """Allow three distinct, read-only model lookups and one final decision.
-    Parameters: project - source inventory, question - query, request - configured model call.
+    Parameters: project - source inventory, question - query, request - configured model call, progress - stage updates.
     Returns: witnessed location or None.
     """
-    print(f"{project=} question=<private> {request=}")
+    print(f"{project=} question=<private> {request=} {progress=}")
     history = []
     data = {"phase": "lookup", "question": question, "files": "\n".join(project.files)[:60000],
             "delta": project.delta[:4000], "source": {}, "tried": history}
     result = None
     for turn in range(4):
+        progress(2, 2 * turn, 8, "Choosing files" if not turn else f"Checking lookup {turn} of 3")
         data["lookups_left"] = 3 - turn
         reply = request(data)
         result = witnessed(project.root, data["source"], reply)
         action = parse_lookup(reply)
+        progress(2, 2 * turn + 1, 8, "Checking the proposed line")
         if result or turn == 3 or not action or action in history:
             break
+        label = "Reading selected files" if action[0] == "read" else "Searching source text"
+        progress(2, 2 * turn + 1, 8, label)
         history.append(action)
         data["source"] = lookup_source(project, action)
+    progress(2, 8, 8, "Lookup complete")
     print(result)
     return result
 
 
-def locate(question, source, *, client=None, cancelled=lambda: False):
+def locate(question, source, *, client=None, cancelled=lambda: False, progress=lambda *args: None):
     """Search changes first, then model-selected files and finally one repository pass.
-    Parameters: question - private query, source - pinned terminal or review, client - optional transport, cancelled - stop predicate.
+    Parameters: question - private query, source - pinned terminal or review, client - optional transport,
+        cancelled - stop predicate, progress - callback receiving phase, step, total and detail.
     Returns: checked location or None.
     """
-    print(f"question=<private length={len(question)}> {source=} {client=} {cancelled=}")
+    print(f"question=<private length={len(question)}> {source=} {client=} {cancelled=} {progress=}")
+    progress(1, 0, 3, "Resolving checkout")
     root = checkout_for(source)
+    progress(1, 1, 3, "Reading changes and nearby files")
     project = project_context(root, source.workspace, source.file_index)
     client = client or OpenRouterClient(logger=False)
     model = current_model()
     request = lambda data: ask(client, model, data, cancelled)
     data = {"phase": "changes", "question": question, "delta": project.delta, "source": project.nearby}
+    progress(1, 2, 3, f"Checking {len(project.nearby)} files with OpenRouter")
     reply = request(data)
     result = witnessed(root, project.nearby, reply)
+    progress(1, 3, 3, "Changes checked")
     if not result:
-        result = investigate(project, question, request)
+        result = investigate(project, question, request, progress)
     if not result:
-        for page, _ in repository_batches(project):
+        total = len(project.files) + 1
+        report = lambda count, label: progress(3, count, total, label)
+        report(0, "Preparing full source")
+        for batch, (page, count) in enumerate(repository_batches(project, report), 1):
+            report(count, f"Checking batch {batch} · {len(page)} files")
             reply = request({"phase": "repository", "question": question, "source": page})
             result = witnessed(root, page, reply)
             if result:
                 break
+        report(total, "Match found" if result else "Repository checked")
     print(result)
     return result

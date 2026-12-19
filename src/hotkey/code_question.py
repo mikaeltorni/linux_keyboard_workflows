@@ -175,6 +175,8 @@ def show_card(job, source, overlay):
         elif action == "send":
             overlay.update("Looking for code…\nRight Alt+Esc to cancel")
             Thread(target=submit, args=(value, source, job), daemon=True).start()
+        elif action == "progress":
+            overlay.update(progress_card(*value))
         elif action == "result":
             hit = value
             job.ready = True
@@ -202,7 +204,8 @@ def submit(question, source, job):
     from ..code_review.search import locate
 
     try:
-        hit = locate(question, source, cancelled=job.closed.is_set)
+        hit = locate(question, source, cancelled=job.closed.is_set,
+                     progress=lambda *step: job.frames.put(("progress", step)))
         frame = ("result", hit) if hit else ("notice", "No matching line found in the repository")
     except RuntimeError as error:
         frame = ("notice", str(error))
@@ -211,3 +214,18 @@ def submit(question, source, job):
     if not job.closed.is_set():
         job.frames.put(frame)
     print(None)
+
+
+def progress_card(phase, done, total, label):
+    """Show completed steps within the current phase, without predicting model time.
+    Parameters: phase - search stage, done - completed steps, total - stage budget, label - current work.
+    Returns: compact text for the non-focusing corner overlay.
+    """
+    print(f"{phase=} {done=} {total=} {label=}")
+    title = {1: "Changed code", 2: "Agent search", 3: "Full repository"}[phase]
+    width = 24
+    filled = width * done // total
+    bar = "█" * filled + "░" * (width - filled)
+    result = f"Find code   {phase}/3  ·  {title}\n{bar}  {done}/{total}\n{label}\nRight Alt+Esc to cancel"
+    print(result)
+    return result
