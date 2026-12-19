@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 import subprocess
 
+from ..notes.release_imports import session_base
 from ..notes.project_unpushed import UnpushedPushCandidate
 from ..overlay.notes_display import (
     DIFF_ADD_FG_MARKER, DIFF_ADD_FG_END, DIFF_DEL_FG_MARKER, DIFF_DEL_FG_END,
@@ -79,9 +80,11 @@ def patch_inventory(item, runner) -> tuple[Totals, tuple[str, ...] | None]:
     result = Totals(commits, available=False), None
     if getattr(item, "review_head", "") and item.review_base:
         try:
+            base = session_base(item.repo_path, getattr(item, "branch_name", ""),
+                                item.review_base, item.review_head, runner)
             diff = runner(
                 ["git", "diff", "--no-ext-diff", "--no-color", "--find-renames",
-                 "--numstat", "-z", f"{item.review_base}..{item.review_head}", "--"],
+                 "--numstat", "-z", f"{base}..{item.review_head}", "--"],
                 cwd=item.repo_path, capture_output=True, text=True, check=True, timeout=5,
             )
             added, removed, paths = _parse_inventory(diff.stdout)
