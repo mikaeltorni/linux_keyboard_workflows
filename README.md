@@ -95,6 +95,7 @@ It also inspects the chosen keyboard for section/backtick key codes (e.g., `KEY_
 
 - `main.py` delegates dependency wiring to `HotkeyInterceptorBuilder` in `src/interceptor_builder.py` so construction stays centralized and testable.
 - Every detected keyboard-capable device is intercepted concurrently; scores only control diagnostic order and never disable a keyboard model. Input topology is checked every 100 ms, so hot-added or replugged keyboards join automatically, while the service stays alive when none are connected.
+- Large reviews keep patch text in the overlay. The review loader reports file counts and the snapshot ID, so opening a review or pressing **Esc** does not print the entire diff to tmux.
 - A watchdog releases physical keyboard and menu pointer grabs if input forwarding makes no progress for five seconds. It logs the stalled thread's function stack as `interceptor.py_input_stall_grabs_released` in `.log/phrase_automation.log`; the app exits so the tmux runner can start a clean session.
 - **§+0** (main-row or keypad 0), **§+Right**, and reviews opened from a Notes task resolve their targets in the background. Typing and scrolling still reach the desktop while the review is being prepared. Press **Esc** to cancel a pending review or **§** to start a new shortcut.
 - Notes views use the latest repository permission result while a worker refreshes it. A project with no result yet is treated as having vibe mode off for that view. Automatic pushes still check the destination and its authorization before pushing.
@@ -2380,11 +2381,17 @@ systemctl --user stop phrase-automation-tmux.service
 systemctl --user start phrase-automation-tmux.service
 ```
 
-The `app` background pane keeps 2,000 lines in tmux and preserves all subsequent
-console output in private compressed archives under `.log/scrollback/app/` in
-the live service checkout. A background reload first snapshots its existing
-scrollback. Archives are never automatically deleted; snapshot/live files can
-overlap around a reload. Agent conversation panes and the maintenance shell
+While `pa` or `uv run python main.py` is forwarding input, terminal diagnostics
+are best effort. A full terminal can drop output so the keyboard stays responsive.
+If Linux cannot reopen the terminal for nonblocking writes, the service silences
+that stream. The watchdog still records stalls in `.log/phrase_automation.log`.
+CLI subcommands retain their normal output.
+
+The `app` background pane keeps 2,000 lines in tmux and archives received
+console output in private compressed files under `.log/scrollback/app/` in the
+live service checkout. The installed recorder manages archive retention.
+A background reload snapshots existing scrollback, so the snapshot and live
+recording can overlap. Agent conversation panes and the maintenance shell
 keep their existing history settings.
 
 ```sh

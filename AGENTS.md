@@ -115,7 +115,7 @@ The shared helper preserves the previous app output before re-executing the
 app window. Leave agent conversation panes and other tmux windows running.
 
 Do NOT set `PHRASE_AUTOMATION_ACTIVE_WORKTREE` as part of an interceptor
-reload. Do NOT use `systemctl --user restart Linux Keyboard Workflows-tmux.service`
+reload. Do NOT use `systemctl --user restart phrase-automation-tmux.service`
 for a routine code reload — it kills and recreates the whole tmux session
 (and any attached panes) and is heavier than needed. Reserve a full service
 restart for changes to the systemd unit or supervisor/runner scripts
