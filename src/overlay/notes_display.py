@@ -15,6 +15,7 @@ from typing import Callable, Sequence
 
 from ..command_usage_store import format_relative_age
 from ..debug_logger import get_logger
+from .review_button import REVIEW_FOOTER
 from .history_code import CODE_ROW_START, split_history_code_row
 from .token_meter import METER_HEX as WEEK_TOKEN_FILL_HEX, TIME_METER_HEX as WEEK_TIME_FILL_HEX
 from .commit_graph import (
@@ -4264,7 +4265,7 @@ def notes_overlay_markup(display_text: str, *, trace: bool = True) -> tuple[str,
         print(f"display_text_chars={len(display_text)}, trace={trace}")
     plain_lines: list[str] = []
     markup_lines: list[str] = []
-    for line in display_text.split("\n"):
+    for line in display_text.replace(REVIEW_FOOTER, "\n").split("\n"):
         line = line.removeprefix(AUTO_PUSH_DISABLED_MARKER)
         acc_label = ""
         if line.endswith("\ue093") and "\ue092" in line:

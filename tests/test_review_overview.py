@@ -130,6 +130,7 @@ def test_long_subjects(tmp_path):
     """
     print(f"tmp_path={tmp_path}")
     from src.notes.project_unpushed import UnpushedCommit
+    from src.overlay.review_button import REVIEW_FOOTER
 
     controller, overlay, _, repo, *_ = _controller(tmp_path)
     repo.load_unpushed_workspace = lambda *args, **kwargs: repo.workspace
@@ -141,7 +142,8 @@ def test_long_subjects(tmp_path):
     for item in (*commits, commits[0]):
         text = overlay.last_text()
         row = next(line for line in text.splitlines() if item.sha in line)
-        assert len(row) <= 140 and "Tab" in row
+        assert len(row) <= 140 and "Tab" not in row
+        assert "Tab next" in text.partition(REVIEW_FOOTER)[2]
         assert "file 1/2" in text and "2/2 files left" in text
         controller.handle_key(ecodes.KEY_TAB)
     print(None)

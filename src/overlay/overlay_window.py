@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import gi
 
-from .review_button import EDITOR_BUTTON, REVIEW_ACTIONS, request_review_action
+from .review_button import EDITOR_BUTTON, REVIEW_ACTIONS, REVIEW_FOOTER, request_review_action
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
@@ -88,8 +88,8 @@ class SequenceOverlayWindow:
     def _create_new_widgets(self) -> tuple[Gtk.Window, Gtk.ScrolledWindow, Gtk.Label]:
         """Create a fresh GTK popup window, scroll viewport, and label.
 
-        The label sits inside a :class:`Gtk.ScrolledWindow` that is the main
-        child of a :class:`Gtk.Overlay`; a small italic sync-status badge label
+        The label sits inside a :class:`Gtk.ScrolledWindow` above the review footer
+        inside a :class:`Gtk.Overlay`; a small italic sync-status badge label
         is layered over its top-right corner. The badge is hidden by default
         and only shown when a badge payload arrives (see
         :meth:`_apply_sync_badge`), so non-notes overlays are unaffected.
@@ -136,7 +136,11 @@ class SequenceOverlayWindow:
         self._image_flow.set_no_show_all(True)
         content.pack_start(self._image_flow, False, False, 0)
         scrolled.add(content)
-        overlay.add(scrolled)
+        self._review_footer = self._create_review_footer()
+        stack = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        stack.pack_start(scrolled, True, True, 0)
+        stack.pack_end(self._review_footer, False, True, 0)
+        overlay.add(stack)
 
         # Italic sync-status badge floating in the top-right corner. Kept hidden
         # by default; ``_apply_sync_badge`` shows it only when a badge line is
@@ -158,6 +162,25 @@ class SequenceOverlayWindow:
                 scrollbar.hide()
         print((window, scrolled, label))
         return window, scrolled, label
+
+    def _create_review_footer(self) -> Gtk.Label:
+        """Wrap review controls within the available width without enlarging the popup.
+        Parameters: self - popup receiving pointer region updates.
+        Returns: hidden footer label for the vertical stack.
+        """
+        print(f"self={object.__repr__(self)}")
+        from gi.repository import Pango
+
+        footer = Gtk.Label()
+        footer.set_no_show_all(True)
+        footer.set_xalign(0)
+        footer.set_line_wrap(True)
+        footer.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        footer.set_max_width_chars(1)
+        footer.get_style_context().add_class("phrase-overlay-box")
+        footer.connect("size-allocate", self._refresh_history_code_input)
+        print(footer)
+        return footer
 
     def __init__(self):
         """Create the popup window, label, and styling without showing it."""
@@ -220,6 +243,9 @@ class SequenceOverlayWindow:
         import cairo
 
         rectangles = []
+        footer = getattr(self, "_review_footer", None)
+        if footer is not None and footer.get_visible():
+            rectangles.extend(self._footer_rectangles(footer))
         rows = getattr(self, "_history_code_rows", {})
         if rows:
             origin = self._label.translate_coordinates(self._window, 0, 0)
@@ -243,6 +269,38 @@ class SequenceOverlayWindow:
                         rectangles.append((rect, rows[index]))
                     iterator.next_line()
         print(f"rectangle_count={len(rectangles)}")
+        return rectangles
+
+    def _footer_rectangles(self, footer: Gtk.Label) -> list:
+        """Map each wrapped action fragment to its original keyboard action.
+        Parameters: self - popup owner; footer - allocated control label.
+        Returns: visible rectangles paired with action bytes.
+        """
+        print(f"self={object.__repr__(self)} footer={footer}")
+        import cairo
+
+        from gi.repository import Pango
+
+        rectangles = []
+        origin = footer.get_parent().translate_coordinates(self._window, 0, 0)
+        if origin is not None:
+            x, y = footer.get_layout_offsets()
+            text = footer.get_text().encode()
+            iterator = footer.get_layout().get_iter()
+            while True:
+                offset = iterator.get_line_readonly().start_index
+                start = text.rfind(b"\n", 0, offset) + 1
+                row = text[start:].partition(b"\n")[0].decode()
+                if row in REVIEW_ACTIONS:
+                    _, rect = iterator.get_line_extents()
+                    rectangles.append((cairo.RectangleInt(
+                        origin[0] + x + rect.x // Pango.SCALE,
+                        origin[1] + y + rect.y // Pango.SCALE,
+                        rect.width // Pango.SCALE, rect.height // Pango.SCALE,
+                    ), REVIEW_ACTIONS[row]))
+                if not iterator.next_line():
+                    break
+        print(rectangles)
         return rectangles
 
     def _on_history_code_click(self, window, event) -> bool:
@@ -366,6 +424,24 @@ class SequenceOverlayWindow:
         """
         self._rebuild_widgets(text)
 
+    def _split_review_footer(self, body: str) -> str:
+        """Keep review controls outside the scrolling content.
+        Parameters: self - popup owner; body - frame after badge and image extraction.
+        Returns: the remaining scrollable payload.
+        """
+        print(f"self={object.__repr__(self)} body_chars={len(body)}")
+        footer = getattr(self, "_review_footer", None)
+        if footer is not None:
+            content, marker, controls = body.rpartition(REVIEW_FOOTER)
+            if marker and getattr(self, "_review_limits", None):
+                body = content
+                footer.set_markup(notes_overlay_markup(controls)[1])
+                footer.show()
+            else:
+                footer.hide()
+        print(f"body_chars={len(body)}")
+        return body
+
     def _rebuild_widgets(self, text: str) -> None:
         """Render text and refresh code-copy metadata with the visible layout.
 
@@ -389,6 +465,7 @@ class SequenceOverlayWindow:
         badge, body = extract_sync_badge(text)
         image_paths, body = extract_image_manager_payload(body)
         self._set_image_thumbnails(image_paths)
+        body = self._split_review_footer(body)
         # Keep an unchanged widget-level background provider attached while a
         # visible overlay swaps text. Removing and recreating it on every
         # review frame exposes the default background to GTK for one paint,
@@ -567,6 +644,9 @@ class SequenceOverlayWindow:
 
         """
         print(f"self={object.__repr__(self)} color={color}")
+        footer = getattr(self, "_review_footer", None)
+        if footer is not None and self._color_provider is not None:
+            footer.get_style_context().remove_provider(self._color_provider)
         if not color:
             context = self._label.get_style_context()
             if self._color_provider is not None:
@@ -593,6 +673,8 @@ class SequenceOverlayWindow:
             self._color_provider = None
         context.add_provider(provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
         self._scrolled.get_style_context().add_provider(provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+        if footer is not None:
+            footer.get_style_context().add_provider(provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
         self._color_provider = provider
         self._last_color = color
         print(None)
