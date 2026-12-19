@@ -5831,11 +5831,11 @@ class NotesStore(BaseComponent):
         Parameters: self - notes store instance.
         Returns: validated notes fields carrying the effective project catalog.
         """
-        print(f"self={object.__repr__(self)}")
+        print(f"self={object.__repr__(self)}", file=sys.stderr)
         cached = self._cached_document()
         if cached is not None:
             result = attach_projects(ProjectDocument(cached), str(self.path))
-            print(result)
+            print("document=<private>", file=sys.stderr)
             return result
         try:
             raw = self.path.read_text(encoding="utf-8")
@@ -5850,7 +5850,7 @@ class NotesStore(BaseComponent):
                 self._write_document(document)
             self._remember_document(document)
             result = attach_projects(ProjectDocument(document), str(self.path))
-            print(result)
+            print("document=<private>", file=sys.stderr)
             return result
         except OSError as error:
             self.logger.error("notes_store.py:read", path=str(self.path), error=str(error))
@@ -5945,7 +5945,7 @@ class NotesStore(BaseComponent):
         self._validate_document(document)
         self._remember_document(document)
         result = attach_projects(ProjectDocument(document), str(self.path))
-        print(result)
+        print("document=<private>", file=sys.stderr)
         return result
 
     def _legacy_document(self) -> dict[str, Any]:
@@ -6357,7 +6357,7 @@ class NotesStore(BaseComponent):
         Parameters: self - store instance; document - notes and project metadata; validate - whether this is a final-schema write.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} document={ProjectDocument(document)} validate={validate}")
+        print(f"self={object.__repr__(self)} document=<private> validate={validate}", file=sys.stderr)
         if validate:
             self._validate_document(document)
             persist_projects(document, str(self.path))
@@ -6379,7 +6379,7 @@ class NotesStore(BaseComponent):
             handle.close()
         os.replace(handle.name, self.path)
         self._remember_document(document)
-        print(None)
+        print(None, file=sys.stderr)
 
     @staticmethod
     def _validate_document(document: Any) -> None:
@@ -6388,7 +6388,7 @@ class NotesStore(BaseComponent):
         Parameters: document - shared notes document to validate.
         Returns: None.
         """
-        print(f"document={ProjectDocument(document) if isinstance(document, dict) else document}")
+        print(f"document=<private> type={type(document).__name__}", file=sys.stderr)
         if not isinstance(document, dict):
             raise ValueError("notes JSON document must be an object")
         projects = document.get("projects")
@@ -6651,7 +6651,7 @@ class NotesStore(BaseComponent):
                         f"notes JSON field {name!r} contains an event with a deadline"
                     )
 
-        print(None)
+        print(None, file=sys.stderr)
 
     def _record_change(self, message: str) -> None:
         if self.sync is not None:

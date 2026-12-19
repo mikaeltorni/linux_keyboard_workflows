@@ -980,7 +980,7 @@ def _resolve_notes_storage(
     Parameters: project_dir - physical Phrase Automation service checkout; logger - shared diagnostics.
     Returns: exact document path and its in-progress store, with sync for a managed session path.
     """
-    print(f"project_dir={project_dir}, logger={logger}")
+    print(f"project_dir={project_dir}, logger={logger}", file=sys.stderr)
     override = os.environ.get(PHRASE_AUTOMATION_NOTES_FILE_ENV)
     if override:
         override_path = Path(override).expanduser()
@@ -1005,7 +1005,7 @@ def _resolve_notes_storage(
             config=config,
             logger=logger,
         )
-        print(result)
+        print(result, file=sys.stderr)
         return result
 
     persisted_path = config.notes_path(project_dir / "notes.json")
@@ -1023,7 +1023,7 @@ def _resolve_notes_storage(
         config=config,
         logger=logger,
     )
-    print(result)
+    print(result, file=sys.stderr)
     return result
 
 
