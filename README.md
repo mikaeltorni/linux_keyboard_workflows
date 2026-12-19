@@ -528,9 +528,10 @@ For other In Progress tasks, review uses the worktrees linked to the task's
 note. The **Review worktrees N/M** header lists those checkouts and marks
 the active one with **▶**.
 
-The review shows one changed file at a time with old/new line numbers, green
-added lines, red removed lines, dim context, cyan hunk headers, and unchanged
-lines around each edit. Staged, unstaged, deleted, renamed, binary, and
+The review shows one changed file at a time with line numbers — old and new for
+changed rows, a single number for unchanged context rows — plus green added
+lines, red removed lines, dim context, cyan hunk headers, and unchanged lines
+around each edit. Staged, unstaged, deleted, renamed, binary, and
 untracked-file changes are included.
 
 The editor snapshot skips new files under the checkout’s root `tmp/` directory
