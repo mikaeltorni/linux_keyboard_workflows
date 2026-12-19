@@ -541,6 +541,10 @@ Both review modes reserve 2% of the full monitor width on each side and 2%
 of its height above and below, rounded to the nearest pixel. The
 window stays fixed and the font stays at its default size. Extra diff rows
 continue on the next page. Use **PgDn** and **PgUp** to move between pages.
+A single line wider than the diff column is not truncated: it wraps onto
+continuation rows, each ending with **…** and each continuation starting with a
+tab indent after the repeated row marker, so long lines keep their color and
+all of their content.
 
 In **F3** session review and **right-click** queue review, the header shows
 the branch and push destination or **review only**. **Tab** cycles through commit
