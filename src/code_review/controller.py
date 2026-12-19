@@ -7,6 +7,7 @@ selections.
 
 from __future__ import annotations
 
+import bisect
 from collections import deque
 from dataclasses import dataclass, replace
 from functools import partial
@@ -38,6 +39,7 @@ from ..overlay.notes_display import (
     REVIEW_CONTEXT_ROW_MARKER,
     REVIEW_HUNK_ROW_MARKER,
     REVIEW_REMOVED_ROW_MARKER,
+    display_width_cut,
     format_review_map_text,
     text_display_width,
 )
@@ -164,6 +166,18 @@ FAST_SCROLL_LINES = 10
 # larger monitors retain generous unused margin instead of stretching code.
 REVIEW_DIFF_COLUMN_CHARS = 140
 REVIEW_MAP_COLUMN_CHARS = 64
+# Leading glyphs that color a review diff row; continuation rows repeat them.
+REVIEW_ROW_MARKERS = frozenset(
+    {
+        REVIEW_ADDED_ROW_MARKER,
+        REVIEW_REMOVED_ROW_MARKER,
+        REVIEW_CONTEXT_ROW_MARKER,
+        REVIEW_HUNK_ROW_MARKER,
+    }
+)
+# Width of the tab indent that starts a wrapped continuation row, after
+# ``expandtabs(4)`` turns the tab into spaces.
+REVIEW_WRAP_INDENT_CHARS = 4
 REVIEW_WORKTREE_INDICATOR_WIDTH = 112
 REVIEW_NAVIGATION = (
     REVIEW_CONTEXT_ROW_MARKER + "Navigate   ↑/↓ or wheel · Ctrl+↑/↓ ×10 · Ctrl+Shift+↑/↓ top/bottom"
@@ -367,6 +381,10 @@ class CodeReviewController:
         # separate from ``reviewed_files`` because a file earns its check only
         # after all of its pages have been seen and the user presses Right.
         self.visited_pages: dict[str, set[int]] = {}
+        # Memoized wrapped visual rows for the current workspace, keyed by
+        # file path; entries keep strong refs to the workspace and file so a
+        # reused object id can never serve stale segments.
+        self._visual_cache: tuple[object | None, dict[str, tuple[DiffFile, tuple[str, ...], tuple[int, ...]]]] = (None, {})
         self._review_notice = ""
         self.confirm_accept = False
         # Scoped opens (F4 on a focused kitty window, Right from the notes
@@ -1603,6 +1621,7 @@ class CodeReviewController:
                     files=() if preview else workspace.published_files,
                     viewing_published=not preview,
                 )
+                self._warm_visual_cache()
                 self.file_index = self.line_index = 0
                 self._present()
                 print(False, None, None)
@@ -2087,6 +2106,7 @@ class CodeReviewController:
                     worktrees=self._task_review_worktrees(workspace),
                 )
             self.workspace = workspace
+            self._warm_visual_cache()
             self.loading = False
             self.message = ""
             self.worktree_index = next(
@@ -3118,6 +3138,7 @@ class CodeReviewController:
             if not self.active:
                 return
             self.workspace = workspace
+            self._warm_visual_cache()
             self.accepting = False
             self.loading = False
             self.confirm_accept = False
@@ -3697,6 +3718,7 @@ class CodeReviewController:
         self._combined = combined
         files = self._edits.combined if combined else self._edits.files
         self.workspace = replace(self.workspace, files=files)
+        self._warm_visual_cache()
         self.reviewed_files.clear()
         self.visited_pages.clear()
         self.file_index = self.line_index = 0
@@ -3927,15 +3949,16 @@ class CodeReviewController:
             self.line_index = next((i for i in reversed(hunks) if i < self.line_index), hunks[0])
 
     def _jump_page(self, offset: int) -> None:
-        """Move to the first row of the previous or next fixed diff page."""
-        lines = self._file().lines
-        if not lines:
+        """Move to the first wrapped row of the previous or next fixed diff page."""
+        rows, owners = self._visual_diff_rows(self._file())
+        if not rows:
             return
         page_size = self._visible_diff_rows()
-        page_count = max((len(lines) + page_size - 1) // page_size, 1)
-        current_page = min(self.line_index // page_size, page_count - 1)
+        page_count = max((len(rows) + page_size - 1) // page_size, 1)
+        position = bisect.bisect_left(owners, self.line_index)
+        current_page = min(position // page_size, page_count - 1)
         target_page = min(max(current_page + offset, 0), page_count - 1)
-        self.line_index = min(target_page * page_size, len(lines) - 1)
+        self.line_index = owners[min(target_page * page_size, len(owners) - 1)]
 
     def _switch_file(self, offset: int) -> None:
         """Cycle files without marking the current file reviewed."""
@@ -3951,9 +3974,10 @@ class CodeReviewController:
         )
 
     def _page_count(self, file: DiffFile) -> int:
-        """Return the number of fixed pages needed for ``file``."""
+        """Return the number of fixed pages needed for ``file``'s wrapped rows."""
         page_size = self._visible_diff_rows()
-        return max((len(file.lines) + page_size - 1) // page_size, 1)
+        rows, _owners = self._visual_diff_rows(file)
+        return max((len(rows) + page_size - 1) // page_size, 1)
 
     def _mark_current_page_visited(self) -> None:
         """Record the selected page as displayed without external I/O."""
@@ -3986,10 +4010,8 @@ class CodeReviewController:
         if unseen is None:
             print(None)
             return
-        self.line_index = min(
-            unseen * self._visible_diff_rows(),
-            max(len(file.lines) - 1, 0),
-        )
+        _rows, owners = self._visual_diff_rows(file)
+        self.line_index = owners[min(unseen * self._visible_diff_rows(), len(owners) - 1)] if owners else 0
         self._mark_current_page_visited()
         seen = len(self.visited_pages.get(file.path, set()))
         total = self._page_count(file)
@@ -4071,31 +4093,88 @@ class CodeReviewController:
         return lines[min(self.line_index, len(lines) - 1)]
 
     def _page_metrics(self, file: DiffFile | None = None) -> tuple[int, int, int, int]:
-        """Return ``(start, end, page, count)`` for the selected fixed page."""
+        """Return ``(start, end, page, count)`` over wrapped rows for the selected page.
+
+        ``start``/``end`` index visual (wrapped) rows, not logical diff lines,
+        so a page never overflows its row budget when long lines wrap.
+        """
         selected = file or self._file()
         page_size = self._visible_diff_rows()
-        line_count = len(selected.lines)
-        page_count = self._page_count(selected)
-        page = min(self.line_index // page_size, page_count - 1)
+        rows, owners = self._visual_diff_rows(selected)
+        row_count = len(rows)
+        page_count = max((row_count + page_size - 1) // page_size, 1)
+        position = bisect.bisect_left(owners, self.line_index) if owners else 0
+        page = min(position // page_size, page_count - 1)
         start = page * page_size
-        end = min(start + page_size, line_count)
+        end = min(start + page_size, row_count)
         return start, end, page, page_count
 
     def _render_fixed_page(self, file: DiffFile) -> list[str]:
-        """Render one complete diff page and pad its final page to full height."""
+        """Render one complete page of wrapped diff rows and pad it to full height."""
         page_size = self._visible_diff_rows()
+        rows, owners = self._visual_diff_rows(file)
+        start, end, _page, _page_count = self._page_metrics(file)
+        page = list(rows[start:end])
+        position = bisect.bisect_left(owners, self.line_index) if owners else 0
+        # The memoized rows carry the unselected caret; stamp the selected one
+        # on the selected line's first visual row (always on the current page).
+        if start <= position < end and page[position - start][:1] in REVIEW_ROW_MARKERS:
+            row = page[position - start]
+            page[position - start] = row[:1] + "▶ " + row[3:]
+        page.extend("" for _ in range(max(page_size - len(page), 0)))
+        return page
+
+    def _warm_visual_cache(self) -> None:
+        """Precompute wrapped rows for every file of the current workspace.
+
+        Warming runs on the loading worker, not on the presentation render
+        path, so the first painted page never pays the whole-file wrap cost.
+
+        Parameters: self - review controller owning the wrap cache.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        workspace = self.workspace
+        if workspace is None:
+            print(None)
+            return
+        for file in workspace.files:
+            self._visual_diff_rows(file)
+        print(None)
+
+    def _visual_diff_rows(self, file: DiffFile) -> tuple[tuple[str, ...], tuple[int, ...]]:
+        """Wrap every diff line of ``file`` into column-fitted visual rows, memoized.
+
+        Parameters: self - review controller owning the per-workspace wrap cache; file - diff file to segment.
+        Returns: fitted visual rows and the logical diff-line index owning each row.
+        """
+        print(f"self={object.__repr__(self)} file={file.path}")
+        workspace = self.workspace
+        cached_workspace, cache = self._visual_cache
+        if cached_workspace is not workspace:
+            cache = {}
+            self._visual_cache = (workspace, cache)
+        cached = cache.get(file.path)
+        if cached is not None and cached[0] is file:
+            print("cache_hit=True")
+            return cached[1], cached[2]
         if file.binary and file.status != "deleted":
-            rows = ["▶ binary file changed"]
+            rows: tuple[str, ...] = ("▶ binary file changed",)
+            owners: tuple[int, ...] = (0,)
         else:
-            start, end, _page, _page_count = self._page_metrics(file)
-            rows = [
-                self._render_diff_line(
-                    file.lines[index], selected=index == self.line_index
-                )
-                for index in range(start, end)
-            ]
-        rows.extend("" for _ in range(max(page_size - len(rows), 0)))
-        return rows
+            segments: list[str] = []
+            owners_list: list[int] = []
+            for index, line in enumerate(file.lines):
+                for segment in self._fit_diff_row(self._render_diff_line(line, selected=False)):
+                    segments.append(segment)
+                    owners_list.append(index)
+            rows = tuple(segments)
+            owners = tuple(owners_list)
+        if len(cache) > 128:
+            cache.clear()
+        cache[file.path] = (file, rows, owners)
+        print(f"visual_rows={len(rows)}")
+        return rows, owners
 
     @staticmethod
     def _short_review_path(path: str, *, width: int = 28) -> str:
@@ -4224,32 +4303,48 @@ class CodeReviewController:
         return result
 
     @staticmethod
-    def _fit_diff_column(row: str) -> str:
-        """Fit one marked diff row beside the review map without wrapping.
+    def _fit_diff_row(row: str) -> list[str]:
+        """Fit one marked diff row into column-width visual rows, wrapping long rows.
+
+        A row wider than ``REVIEW_DIFF_COLUMN_CHARS`` is split into segments
+        instead of being truncated: every segment but the last ends with an
+        ellipsis marking the continuation, and each continuation segment starts
+        with a tab indent (expanded to spaces) after the repeated row marker.
 
         Parameters: row - one marked diff row.
-        Returns: padded or shortened left column.
+        Returns: one or more rows padded to ``REVIEW_DIFF_COLUMN_CHARS`` cells.
         """
         print(f"row_chars={len(row)}")
-        markers = {
-            REVIEW_ADDED_ROW_MARKER,
-            REVIEW_REMOVED_ROW_MARKER,
-            REVIEW_CONTEXT_ROW_MARKER,
-            REVIEW_HUNK_ROW_MARKER,
-        }
-        marker = row[:1] if row[:1] in markers else ""
-        body = row[1:] if marker else row
-        body = body.expandtabs(4)
+        marker = row[:1] if row[:1] in REVIEW_ROW_MARKERS else ""
+        body = (row[1:] if marker else row).expandtabs(4)
         width = text_display_width(body)
-        if width > REVIEW_DIFF_COLUMN_CHARS:
-            body = body[: REVIEW_DIFF_COLUMN_CHARS - 1]
-            while text_display_width(body) >= REVIEW_DIFF_COLUMN_CHARS:
-                body = body[:-1]
-            body += "…"
-            width = text_display_width(body)
-        result = marker + body + " " * (REVIEW_DIFF_COLUMN_CHARS - width)
-        print(f"column_chars={len(result)}")
-        return result
+        if width <= REVIEW_DIFF_COLUMN_CHARS:
+            result = [marker + body + " " * (REVIEW_DIFF_COLUMN_CHARS - width)]
+            print(f"visual_rows={len(result)}")
+            return result
+        segments: list[str] = []
+        remaining = body
+        continuation = False
+        while remaining:
+            indent = " " * REVIEW_WRAP_INDENT_CHARS if continuation else ""
+            budget = REVIEW_DIFF_COLUMN_CHARS - len(indent)
+            cut = display_width_cut(remaining, budget)
+            if cut < len(remaining):
+                # Reserve one cell for the continuation ellipsis and prefer a
+                # space boundary so words are not split when avoidable.
+                cut = display_width_cut(remaining, budget - 1)
+                boundary = remaining.rfind(" ", max(0, cut - 40), cut)
+                if boundary > 0:
+                    cut = boundary
+            chunk = remaining[:cut].rstrip() or remaining[:cut]
+            if cut < len(remaining):
+                chunk += "…"
+            remaining = remaining[cut:].lstrip()
+            segment_width = text_display_width(indent + chunk)
+            segments.append(marker + indent + chunk + " " * (REVIEW_DIFF_COLUMN_CHARS - segment_width))
+            continuation = True
+        print(f"visual_rows={len(segments)}")
+        return segments
 
     def _review_action_hint(self) -> str:
         """Describe what Right will do at the current page coverage.
@@ -4272,12 +4367,14 @@ class CodeReviewController:
         file = self._file()
         left = self._render_fixed_page(file)
         right = self._review_map_lines()
+        rows, _owners = self._visual_diff_rows(file)
         # A short last page keeps the same height as the first one.
-        height = min(len(left), max(1, len(file.lines), len(right) - 1))
+        height = min(len(left), max(1, len(rows), len(right) - 1))
         result = [f"{self._file_page_header()} │ {right[0]}"]
         for index, row in enumerate(left[:height]):
             cell = right[index + 1] if index + 1 < len(right) else ""
-            code = self._fit_diff_column(row)
+            # Rows from _render_fixed_page are already wrapped and padded.
+            code = row if row else " " * REVIEW_DIFF_COLUMN_CHARS
             result.append(f"{code} │ {cell}" if cell else code.rstrip())
         print(f"page_rows={len(result)}")
         return result

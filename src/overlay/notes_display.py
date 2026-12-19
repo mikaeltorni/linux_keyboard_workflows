@@ -3351,6 +3351,46 @@ def text_display_width(text: str) -> int:
     return width
 
 
+def display_width_cut(text: str, limit: int) -> int:
+    """Return the character count of the longest prefix of ``text`` fitting ``limit`` cells.
+
+    Uses the same per-glyph widths as :func:`text_display_width`, so a prefix
+    accepted here never renders wider than ``limit`` monospace cells.
+
+    Args:
+        text: Visible text with all overlay markers already stripped.
+        limit: Maximum monospace cells the returned prefix may occupy.
+
+    Returns:
+        Number of leading characters whose display width is at most ``limit``.
+    """
+    width = 0
+    previous = 0
+    count = 0
+    for char in text:
+        if char == _EMOJI_PRESENTATION_SELECTOR:
+            # Promote the preceding narrow glyph to its emoji presentation.
+            added = 1 if previous == 1 else 0
+        elif unicodedata.category(char) in {"Mn", "Me", "Cf"}:
+            previous = 0
+            added = 0
+        else:
+            code = ord(char)
+            if (
+                unicodedata.east_asian_width(char) in {"W", "F"}
+                or _EMOJI_WIDE_RANGE[0] <= code <= _EMOJI_WIDE_RANGE[1]
+            ):
+                previous = 2
+            else:
+                previous = 1
+            added = previous
+        if width + added > limit:
+            break
+        width += added
+        count += 1
+    return count
+
+
 def row_display_width(line: str) -> int:
     """Return the visible width of a formatted overlay row in monospace cells.
 
