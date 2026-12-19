@@ -48,7 +48,7 @@ from .decline import decline_file
 from .progress import Totals, already_reviewed, external_summary, progress_row
 from .session_review import SessionReview
 from .local_range import LocalRange
-from .completion_scope import CompletionScope, settled
+from .completion_scope import CompletionScope, SummaryAction, advance_summary, settled
 from .worktree_sidebar import empty_review_frame, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
@@ -1861,7 +1861,7 @@ class CodeReviewController:
             if self._summary_step():
                 if plain and (enter or code == ecodes.KEY_RIGHT):
                     self.loading = True
-                    self._queue_initial_load(resume=False, continue_published=True)
+                    self._queue_initial_load(resume=False, summary_action="continue")
             elif enter and (self.sessions[self.session_index].note_id or self._required_close):
                 self._log("empty_completion_requested", note_id=self.sessions[self.session_index].note_id)
                 self._accept()
@@ -1926,14 +1926,14 @@ class CodeReviewController:
                     self._present()
         print(None)
 
-    def _queue_initial_load(self, *, resume: bool = True, continue_published: bool = False) -> None:
+    def _queue_initial_load(self, *, resume: bool = True, summary_action: SummaryAction = "auto") -> None:
         """Load the selected worktree and restore safe navigation state on a worker.
 
         Parameters: self - review controller with the selected sessions; resume - select last active checkout;
-            continue_published - recheck a publication before leaving its history card.
+            summary_action - traverse automatically, browse a checkout or continue after rechecking it.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} resume={resume} continue_published={continue_published}")
+        print(f"self={object.__repr__(self)} resume={resume} summary_action={summary_action}")
         scope = self._scope if resume and self._multiple_cli_worktrees() else None
         self._completion_without_review = False
         self._generation += 1
@@ -1974,7 +1974,7 @@ class CodeReviewController:
                 workspace,
                 restore=matching_position(positions, workspace),
                 session_index=session_index,
-                continue_published=continue_published,
+                continue_published=advance_summary(workspace, summary_action),
             )
             if scope and not scan_first:
                 self._scan_scope_files(scope, siblings, positions, required_close)
@@ -2208,7 +2208,7 @@ class CodeReviewController:
         """Keep import summaries and published history selectable before moving to the next task or confirmation.
 
         Parameters: self - review controller; workspace - verified clean checkout;
-            push_candidate - previously approved delivery; continue_published - user requested advance.
+            push_candidate - previously approved delivery; continue_published - skip this revalidated summary.
         Returns: whether the next checkout started loading.
         """
         print(f"self={object.__repr__(self)} workspace={workspace.root} "
@@ -2431,7 +2431,7 @@ class CodeReviewController:
         self.message = "Loading linked worktree diff…"
         self._present()
         if self._required_close and scoped:
-            self._queue_initial_load(resume=False)
+            self._queue_initial_load(resume=False, summary_action="browse")
         else:
             self._queue_load(target)
         print(None)
