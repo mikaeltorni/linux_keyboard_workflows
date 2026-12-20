@@ -1,4 +1,6 @@
 """Tests for test_notes_mode: in scenarios (moved from tests/test_notes_mode.py)."""
+import sys
+import json
 
 from tests.test_notes_mode_support_base import *  # noqa: F401,F403
 from tests.test_notes_mode_support_base import _ARCHIVE_HINT_TOKENS, _COMPOSE_HINT_TOKENS, _DONE_HINT_TOKENS, _FAKE_WORKTREES, _FILTER_CATEGORY_INDEX, _FILTER_PICKER_HINT_TOKENS, _MAIN_BROWSE_HINT_TOKENS, _PIXELS_PER_CHAR, _REASONING_EFFORT_LEVELS, _SHIFT, _SHIPPED_BASE_WIDTH, _SHIPPED_MONITOR, _SHIPPED_WRAP, _TYPING_KEYS, _agent_launch_env, _default_agent_launcher, _make_reusable_overlay  # noqa: F401
@@ -323,3 +325,40 @@ def test_in_progress_row_keeps_selector_arrow_leftmost(tmp_path):
     shipped = format_notes_overlay_text(selected, 200)
     plain, _ = notes_overlay_markup(shipped)
     assert plain.startswith("▶ "), plain
+
+
+def test_in_progress_console_sync_warning(tmp_path, monkeypatch):
+    """Show missing consoles only in progress and clear after an offline session arrives.
+    Parameters: tmp_path - isolated store, monkeypatch - tracker state override.
+    Returns: None
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}", file=sys.stderr)
+    from src.agent_monitor.runner import AgentMonitorRunner
+    from src.agent_monitor.tracker_state import read_session_registry
+
+    state = tmp_path / "tracker"
+    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(state))
+    registry = state / "sessions/registry.json"
+    registry.parent.mkdir(parents=True)
+    controller, overlay, _ = _controller(tmp_path, in_progress=["remote task"], notes=["local todo"])
+    entry = controller.in_progress_store.read_entries_sorted()[0]
+    monitor = AgentMonitorRunner(
+        state_dir=state, list_tmux_sessions=lambda: [], list_tmux_window_titles=lambda: {},
+        read_state=lambda: {"agents": {}}, read_registry=read_session_registry,
+        read_handoff_notes=lambda: [],
+    )
+    controller.set_agent_session_provider(monitor.get_attachable_session_id)
+    controller.set_live_tmux_provider(monitor.get_live_tmux_session)
+    monitor.poll_once()
+    controller.open_for_trigger(ecodes.KEY_DOWN)
+    first = overlay.last_update().splitlines()
+    assert any("! SYNC" in line and "remote task" in line for line in first)
+    assert any("local todo" in line and "! SYNC" not in line for line in first)
+    registry.write_text(json.dumps({"sessions": {"console": {
+        "id": "console", "kind": "codex", "tmux_name": "acc-codex-console",
+        "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": entry.id},
+    }}}))
+    monitor.poll_once()
+    assert monitor.get_attachable_session_id(entry.id) == "console"
+    assert "! SYNC" not in controller._render_view()
+    print(None, file=sys.stderr)
