@@ -6,6 +6,7 @@ monkeypatching the facade module keeps affecting callers.
 """
 
 import atexit
+import sys
 import os
 import threading
 from collections.abc import Callable
@@ -40,6 +41,7 @@ from .agent_monitor.tracker_state import all_tracker_agents, read_session_regist
 from .notes.schedule_runner import ScheduleRunner
 from .notes.reset_schedule import ResetScheduleProvider
 from .notes.git_sync import NotesGitConfig, NotesGitSync
+from .notes.session_recovery import start_session
 from .notes.session_working_copy import (
     flush_session_working_copy,
     resolve_session_working_copy_path,
@@ -143,8 +145,12 @@ def _impl_HotkeyInterceptorBuilder__resolve_notes_storage(self):
     (recovering a done task, deleting a used note) defer into that batch
     and flush in the background on close, instead of running a synchronous
     commit+push on the hotkey thread while the overlay is still on screen.
+    Parameters: self - interceptor builder.
+    Returns: active notes path, legacy paths and optional shared Git sync.
     """
+    print(f"self={object.__repr__(self)}", file=sys.stderr)
     if getattr(self, "_notes_storage_cache", None) is not None:
+        print(self._notes_storage_cache, file=sys.stderr)
         return self._notes_storage_cache
     project_root = _facade().Path(__file__).resolve().parent.parent
     override = _facade().os.environ.get("PHRASE_AUTOMATION_NOTES_FILE")
@@ -172,12 +178,17 @@ def _impl_HotkeyInterceptorBuilder__resolve_notes_storage(self):
         notes_path = session_path
 
         def _flush_notes_session() -> None:
+            """Copy the shared session to its configured destination.
+            Parameters: none
+            Returns: None
+            """
+            print("parameters=none", file=sys.stderr)
             _facade().flush_session_working_copy(
                 session_path, persisted_path, logger=self.logger
             )
+            print(None, file=sys.stderr)
 
         pre_commit_flush = _flush_notes_session
-        _facade().atexit.register(_flush_notes_session)
     sync = (
         _facade().NotesGitSync(
             config,
@@ -187,21 +198,18 @@ def _impl_HotkeyInterceptorBuilder__resolve_notes_storage(self):
         if not override and config.mode == "git"
         else None
     )
-    # Pull before copying the persisted document into the session working
-    # copy. This runs during interceptor construction, before the evdev
-    # loop starts, so network and Git I/O cannot stall desktop input.
-    if sync is not None:
-        sync.pull()
     if not override:
-        _facade().seed_session_working_copy(
-            persisted_path, session_path, logger=self.logger
+        start_session(
+            session_path, persisted_path, sync, _facade().seed_session_working_copy, self.logger
         )
+        _facade().atexit.register(_flush_notes_session)
     self._notes_storage_cache = (
         notes_path,
         legacy_current_path,
         legacy_used_path,
         sync,
     )
+    print(self._notes_storage_cache, file=sys.stderr)
     return self._notes_storage_cache
 
 

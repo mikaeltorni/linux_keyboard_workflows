@@ -120,7 +120,25 @@ class NotesInputMixin:
     def _drain_optional_integration_results(self):
         return _impl_NotesInputMixin__drain_optional_integration_results(self)
     def handle(self, event: InputEvent, shift_down: set[int], ctrl_down: bool=False, alt_down: bool=False, meta_down: bool=False, left_alt_down: bool | None=None, left_ctrl_down: bool | None=None, right_ctrl_down: bool=False, caps_lock: bool=False, forwarded_down: set[int] | None=None, forward: Callable[[InputEvent], RouteDecision] | None=None):
-        return _impl_NotesInputMixin_handle(self, event, shift_down, ctrl_down, alt_down, meta_down, left_alt_down, left_ctrl_down, right_ctrl_down, caps_lock, forwarded_down, forward)
+        """Route one Notes input event to the current screen.
+        Parameters: self - controller; event - private keystroke; shift_down - shift keys;
+        ctrl_down, alt_down, meta_down - modifier flags; left_alt_down, left_ctrl_down,
+        right_ctrl_down - sided modifiers; caps_lock - caps state; forwarded_down -
+        forwarded keys; forward - passthrough callback.
+        Returns: routing decision with optional private payload.
+        """
+        # Help and picker transitions require silent input dispatch. Never
+        # print here or wait for the background draft writer.
+        drafts = getattr(self.store, "drafts", None)
+        previous_mode, previous_id = self.mode, self._editing_note_id
+        result = _impl_NotesInputMixin_handle(self, event, shift_down, ctrl_down, alt_down, meta_down, left_alt_down, left_ctrl_down, right_ctrl_down, caps_lock, forwarded_down, forward)
+        if (
+            drafts is not None and event.value
+            and "help" not in (previous_mode, self.mode)
+            and (previous_mode in ("compose", "text_edit") or self.mode == "compose")
+        ):
+            drafts.capture(self, previous_mode, previous_id)
+        return result
     def _handle_date_editor_popup(self, event: InputEvent, *, ctrl_down: bool, shift_down: set[int], caps_lock: bool=False):
         return _impl_NotesInputMixin__handle_date_editor_popup(self, event, ctrl_down=ctrl_down, shift_down=shift_down, caps_lock=caps_lock)
     def _handle_view(self, event: InputEvent, shift_down: set[int], ctrl_down: bool, alt_down: bool=False, meta_down: bool=False, left_ctrl_down: bool | None=None, right_ctrl_down: bool=False):

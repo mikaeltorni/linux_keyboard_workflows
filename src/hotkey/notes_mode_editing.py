@@ -8,6 +8,7 @@ right collection.
 
 from __future__ import annotations
 
+import sys
 import uuid
 
 from evdev import (
@@ -57,8 +58,12 @@ class NotesEditingMixin:
         Alt+,/. effort. The text is saved by stable id
         (:meth:`NotesStore.update_text_by_id`) so it survives the list re-sorting
         when metadata changes mid-edit.
+        Parameters: self - controller; is_history - select the history collection.
+        Returns: swallowed routing decision.
         """
+        print(f"self={object.__repr__(self)} is_history={is_history}", file=sys.stderr)
         if not self.notes:
+            print((False, None, None), file=sys.stderr)
             return False, None, None
         index = min(self.cursor, len(self.notes) - 1)
         if is_history:
@@ -71,14 +76,19 @@ class NotesEditingMixin:
             self._editing_index = self._store_index(index)
             target = self._entry_at_unified_index(index)
             if target is None:
+                print((False, None, None), file=sys.stderr)
                 return False, None, None
         self._editing_note_id = target.id
         self._editor.reset(target.text)
+        drafts = getattr(self.store, "drafts", None)
+        if drafts is not None:
+            drafts.restore(self._editor, note_id=target.id)
         self.mode = "text_edit"
         self.log_entry(
             "notes_mode.py__edit_selected", index=index, is_history=is_history
         )
         self.overlay.update(self._render_view())
+        print((False, None, None), file=sys.stderr)
         return False, None, None
 
     def _apply_text_edit_metadata_key(

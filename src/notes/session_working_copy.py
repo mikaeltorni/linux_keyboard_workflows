@@ -8,11 +8,12 @@ service shutdown (or immediately before a git notes commit) it is flushed back.
 from __future__ import annotations
 
 import os
-import shutil
+import sys
 from pathlib import Path
 
 from ..debug_logger import DebugLogger
 from .document_lock import document_locks
+from .session_recovery import checkpoint
 
 SESSION_DIR_NAME = ".notes-session"
 SESSION_FILE_NAME = "notes.json"
@@ -47,24 +48,29 @@ def seed_session_working_copy(
     When the persisted file is missing the session file is left unchanged so an
     existing session copy from an earlier run can still be used until the next
     flush.
+    Parameters: persisted_path - configured document; session_path - active copy; logger - optional diagnostics.
+    Returns: None
     """
-    if not persisted_path.exists():
+    print(f"persisted_path={persisted_path} session_path={session_path} logger={logger}", file=sys.stderr)
+    with document_locks(persisted_path, session_path):
+        exists = persisted_path.exists()
+        checkpoint(session_path, persisted_path, flush=False)
+    if not exists:
         if logger is not None:
             logger.info(
                 "session_working_copy.py:seed_skip",
                 persisted=str(persisted_path),
                 session=str(session_path),
             )
+        print(None, file=sys.stderr)
         return
-    with document_locks(persisted_path, session_path):
-        session_path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(persisted_path, session_path)
     if logger is not None:
         logger.info(
             "session_working_copy.py:seed",
             persisted=str(persisted_path),
             session=str(session_path),
         )
+    print(None, file=sys.stderr)
 
 
 def flush_session_working_copy(
@@ -75,23 +81,25 @@ def flush_session_working_copy(
 ) -> bool:
     """Write the session working copy back to the persisted path.
 
-    Returns:
-        ``True`` when a session file existed and was copied, else ``False``.
+    Parameters: persisted_path - configured document; session_path - active copy; logger - optional diagnostics.
+    Returns: whether a session document was copied.
     """
+    print(f"persisted_path={persisted_path} session_path={session_path} logger={logger}", file=sys.stderr)
     if not session_path.exists():
         if logger is not None:
             logger.info(
                 "session_working_copy.py:flush_skip",
                 session=str(session_path),
             )
+        print(False, file=sys.stderr)
         return False
     with document_locks(session_path, persisted_path):
-        persisted_path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(session_path, persisted_path)
+        checkpoint(session_path, persisted_path, flush=True)
     if logger is not None:
         logger.info(
             "session_working_copy.py:flush",
             session=str(session_path),
             persisted=str(persisted_path),
         )
+    print(True, file=sys.stderr)
     return True
