@@ -394,6 +394,15 @@ without deleting or moving the note. Each invocation uses the app's locked
 shared-store and notes Git-sync path, so one command adds or updates and commits
 one task. This surface intentionally provides no delete operation.
 
+### Sync a missing In Progress console
+
+`! SYNC` beside an In Progress task means the local ACC monitor has no
+status, live pane or reopenable session for that task. The warning can
+also appear before a task has ever launched. Notes sync carries the task
+ID. To bring over its conversation, use `acc save` on the source computer
+and `acc load` with the mounted USB stick here. The warning clears on
+redraw once the monitor finds the linked session, even with no open pane.
+
 ### Launch a Notes task from a terminal
 
 `pa note-launch --id NOTE_ID` opens one todo or In Progress task in a separate
