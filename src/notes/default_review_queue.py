@@ -31,6 +31,8 @@ from .default_branch_review import (
     review_targets,
 )
 from .project_worktrees import list_worktree_records
+from .skipped_reviews import skipped_deliveries
+from .queue_walkthrough import unchanged_delivery, with_walkthrough
 from .job_queue import BackgroundJob, KIND_REPO_PUSH, STATUS_FAILED, STATUS_QUEUED
 from .project_unpushed import UnpushedPushCandidate, _run_git
 
@@ -469,23 +471,6 @@ def queued_deliveries(
     return mapped
 
 
-def unchanged_delivery(
-    path: str, task_base: str, task_tip: str, parent: str, tip: str, *, runner,
-) -> bool:
-    """Compare the reviewed patch to what actually landed on the default branch.
-
-    Parameters: path - primary checkout; task_base - review base; task_tip - reviewed tip;
-        parent - integration parent; tip - integration tip; runner - Git subprocess runner.
-    Returns: whether both ranges produce the same nonempty binary-aware patch.
-    """
-    print(f"path={path} task_base={task_base} task_tip={task_tip} parent={parent} tip={tip} runner={runner}")
-    command = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--binary", "--full-index"]
-    task_patch = _run_git(runner, path, [*command, task_base, task_tip])
-    result = bool(task_patch) and task_patch == _run_git(runner, path, [*command, parent, tip])
-    print(result)
-    return result
-
-
 def reviewed_task_base(primary: str, base: str, head: str, *, runner) -> str:
     """Advance the close diff only through verified reviews of this task.
 
@@ -791,6 +776,7 @@ def queued_review_candidates(
     if default is not None and blockers:
         parents = {tip: base for base, tip in default_deliveries(default, runner=runner)}
         verified = approved_default_reviews(default, runner=runner) if snapshot and snapshot.review_head else set()
+        skipped = skipped_deliveries(default) if snapshot else frozenset()
         for blocker in blockers:
             path, branch = delivery_checkout(default, blocker, runner=runner)
             candidate = build_delivery_candidate(
@@ -801,7 +787,7 @@ def queued_review_candidates(
             if snapshot is not None:
                 candidate = replace(candidate, queued_request_heads=snapshot.review_requests,
                                     delivery_already_reviewed=blocker in verified)
-            candidates.append(candidate)
+            candidates.append(with_walkthrough(candidate, skipped, verified, snapshot, runner))
             if first_only:
                 break
     result = tuple(candidates)

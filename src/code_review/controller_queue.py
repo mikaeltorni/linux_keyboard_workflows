@@ -42,7 +42,7 @@ from ..overlay.notes_display import (
 )
 from . import editor_changes
 from .decline import decline_file
-from .progress import Totals, already_reviewed, external_summary, progress_row
+from .progress import Totals, already_reviewed, committed_progress, external_summary, progress_row
 from .session_review import SessionReview
 from .local_range import LocalRange
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
@@ -445,15 +445,13 @@ def _impl_CodeReviewController__render_unpushed_review(self):
         lines.extend(self._standalone_sidebar())
         controls.append("Esc-close")
     else:
-        lines.extend(_facade().external_summary(self.workspace.external_delta) or [""])
-        commits = self.workspace.local_commits
-        lines.append(_facade().REVIEW_HUNK_ROW_MARKER + _facade().progress_row(
-            iter(self.workspace.files), self.reviewed_files, _facade().REVIEW_DIFF_COLUMN_CHARS,
-            candidate.count if commits is None else commits, self._following,
+        skipped = getattr(candidate, "walkthrough", None)
+        lines.extend(committed_progress(
+            candidate, self.workspace, self.reviewed_files, self._following, _facade().REVIEW_DIFF_COLUMN_CHARS,
         ))
         ready = not self.workspace.files or self.confirm_accept
         if not self.workspace.files:
-            lines.append("No code changes found in the reviewed commits.")
+            lines.append("No files left to walk through." if skipped else "No code changes found in the reviewed commits.")
             lines.extend(self._standalone_sidebar())
         else:
             lines.extend(self._render_page_with_map())
@@ -473,7 +471,8 @@ def _impl_CodeReviewController__render_unpushed_review(self):
             if self._push_closes_task:
                 controls.append(_facade().REVIEW_HUNK_ROW_MARKER + "✓ reviewed · P / Enter = push or queue and close task · Esc = cancel")
             elif self._batch_position:
-                controls.append(_facade().REVIEW_HUNK_ROW_MARKER + "✓ reviewed · P / Enter = push and continue · Esc = end review")
+                status = "Includes skipped changes" if skipped else "✓ reviewed"
+                controls.append(_facade().REVIEW_HUNK_ROW_MARKER + status + " · P / Enter = push and continue · Esc = end review")
             elif candidate.delivery_repo:
                 controls.append(_facade().REVIEW_HUNK_ROW_MARKER + "✓ reviewed · P / Enter = push or queue · Esc-close")
             else:

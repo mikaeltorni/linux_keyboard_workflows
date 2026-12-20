@@ -219,6 +219,8 @@ def revised_candidate(candidate, before: Snapshot, base: str):
 
     root = before.root
     head = git(root, "rev-parse", "HEAD").decode().strip()
+    if candidate.walkthrough:
+        base = candidate.review_base
     if candidate.delivery_repo and Path(candidate.delivery_repo).resolve() != root:
         # A new task commit is not part of an older default-branch merge.
         base = git(root, "merge-base", base, before.head).decode().strip()
@@ -226,7 +228,7 @@ def revised_candidate(candidate, before: Snapshot, base: str):
     subjects = git(root, "log", "-40", "--format=%h%x09%s", span).decode(errors="replace")
     commits = tuple(UnpushedCommit(*row.split("\t", 1)) for row in subjects.splitlines() if "\t" in row)
     result = replace(
-        candidate, review_head=head, review_base=base, commits=commits, delivery_already_reviewed=False,
+        candidate, review_head=head, review_base=base, commits=commits, delivery_already_reviewed=False, walkthrough=None,
         count=int(git(root, "rev-list", "--count", span)),
         delivery_head=head if candidate.delivery_repo == str(root) else "",
     )
