@@ -488,9 +488,9 @@ def format_notes_overlay_text(
     Parameters: raw - overlay payload; wrap_char_count - row width; measure - optional text measurement.
     Returns: formatted overlay text.
     """
-    print(f"raw={raw} wrap_char_count={wrap_char_count} measure={measure}")
+    print(f"raw=<redacted chars={len(raw) if raw is not None else None}> wrap_char_count={wrap_char_count} measure={measure}")
     if not raw or wrap_char_count < 1:
-        print(raw)
+        print(f"result=<redacted chars={len(raw) if raw is not None else None}>")
         return raw
 
     lines: list[str] = []
@@ -745,6 +745,6 @@ def format_notes_overlay_text(
         padding = max(wrap_char_count - _facade().row_display_width(lines[row_index]) - len(label), _facade().AGE_COLUMN_GAP)
         lines[row_index] += " " * padding + "\ue092" + label + "\ue093"
     result = "\n".join(_facade()._apply_age_column(lines, ages, wrap_char_count, measure))
-    print(result)
+    print(f"result=<redacted chars={len(result)}>")
     return result
 
