@@ -45,10 +45,10 @@ import importlib as _importlib
 
 
 def _facade():
-    """Return the facade module overlay.notes_display_selected (lazy import avoids a cycle).
+    """Return the facade module overlay.notes_display (lazy import avoids a cycle).
 
     Parameters: none.
-    Returns: the overlay.notes_display_selected module, which re-exports every name moved out of it.
+    Returns: the overlay.notes_display module, which re-exports every name moved out of it.
     """
     return _importlib.import_module(__package__ + "." + 'notes_display')
 
@@ -85,11 +85,9 @@ def _split_tag_segments(line: str) -> tuple[str, list[tuple[str, str, str]]]:
     copying ordinary text and swapping each tag segment for a unique placeholder
     so the rest of the markup pipeline can treat tags as opaque units.
 
-    Args:
-        line: One overlay row containing zero or more inline tag segments.
+    Parameters: line - One overlay row containing zero or more inline tag segments.
 
-    Returns:
-        ``(body, tags)`` where ``body`` is ``line`` with each segment replaced
+    Returns: ``(body, tags)`` where ``body`` is ``line`` with each segment replaced
         by a distinct placeholder, and ``tags`` is the ordered list of
         ``(placeholder, hex_color, name, is_badge)`` tuples — ``is_badge`` is
         True for :data:`AGENT_BADGE_MARKER` segments (rendered bold) and False
@@ -155,11 +153,9 @@ def _split_fg_segments(line: str) -> tuple[str, list[tuple[str, str, str]]]:
     ``content`` is re-inserted into the plain text unchanged and wrapped in a
     Pango span of the run's color for the markup.
 
-    Args:
-        line: One overlay row containing zero or more inline colored runs.
+    Parameters: line - One overlay row containing zero or more inline colored runs.
 
-    Returns:
-        ``(body, runs)`` where ``body`` is ``line`` with each colored run
+    Returns: ``(body, runs)`` where ``body`` is ``line`` with each colored run
         replaced by a distinct placeholder, and ``runs`` is the ordered list of
         ``(placeholder, content, color)`` tuples. A start marker without its
         matching end marker is treated as a stray glyph and copied through as
@@ -274,14 +270,12 @@ def _split_inline_project_segments(
     (a "numberletter" blob), because the markup pass's leading-marker strip
     only handles the first one.
 
-    Args:
-        line: One overlay row that may carry zero or more inline
+    Parameters: line - One overlay row that may carry zero or more inline
             ``PROJECT_ROW_MARKER`` + ``RRGGBB`` runs (after any leading
             project marker has already been split off by
             :func:`_split_project_marker`).
 
-    Returns:
-        ``(body, projects)`` where ``body`` is ``line`` with each project
+    Returns: ``(body, projects)`` where ``body`` is ``line`` with each project
         run replaced by a distinct placeholder, and ``projects`` is the ordered
         list of ``(placeholder, hex_color, label)`` triples (``label`` is the
         optional external tag carried in :data:`PROJECT_LABEL_MARKER`
@@ -331,7 +325,7 @@ def _split_commit_cell_segments(
         Malformed markers remain text.
     """
     if trace:
-        print(f"line={line}, trace={trace}")
+        print(f"line=<redacted chars={len(line)}> trace={trace}")
     cells: list[tuple[str, str, int, str, int | None, bool]] = []
     parts: list[str] = []
     i = 0
@@ -362,7 +356,7 @@ def _split_commit_cell_segments(
         i += 1
     result = "".join(parts), cells
     if trace:
-        print(result)
+        print(f"body=<redacted chars={len(result[0])}> cells={len(cells)}")
     return result
 
 # Leading selection markers on a list row, longest first so ``▶⤷`` is matched

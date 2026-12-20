@@ -27,10 +27,10 @@ def extract_token_meter_regions(markup: str) -> tuple[str, list[TokenMeterRegion
     Parameters: markup - Pango label markup.
     Returns: cleaned markup and the meter regions to paint.
     """
-    print(f"markup={markup}")
+    print(f"markup=<redacted chars={len(markup)}>")
     if not any(f'background="{color}"' in markup for color in METER_COLORS):
         result = markup, []
-        print(result)
+        print(f"markup=<redacted chars={len(result[0])}> regions={result[1]}")
         return result
     root = ET.fromstring("<root>" + markup + "</root>")
     regions: list[TokenMeterRegion] = []
@@ -60,7 +60,7 @@ def extract_token_meter_regions(markup: str) -> tuple[str, list[TokenMeterRegion
     walk(root)
     clean = ET.tostring(root, encoding="unicode")
     result = clean[len("<root>"):-len("</root>")], regions
-    print(result)
+    print(f"markup=<redacted chars={len(result[0])}> regions={result[1]}")
     return result
 
 

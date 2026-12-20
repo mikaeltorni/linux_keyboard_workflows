@@ -325,11 +325,9 @@ def text_display_width(text: str) -> int:
     left the age column visually scattered, since every emoji in a row shifted
     its real pixel width by a full cell.
 
-    Args:
-        text: Visible text with all overlay markers already stripped.
+    Parameters: text - Visible text with all overlay markers already stripped.
 
-    Returns:
-        The number of monospace cells the text occupies.
+    Returns: The number of monospace cells the text occupies.
     """
     width = 0
     previous = 0
