@@ -585,6 +585,8 @@ you have seen every page. Pressing **Right** again checks the file.
   this review. Checking a file removes its lines from both remaining counts.
   The patch's commits leave the total together when its last file is checked.
   A patch that only needs push confirmation contributes zero to **Total left**.
+  This includes skipped walkthroughs. A file moved between modules can still
+  show as both removed and added in a patch that needs review.
   Git counts the merge itself, so a change and its merge can mean two commits
   to review in one patch.
   For example, two patches containing three commits each start at six commits
@@ -672,8 +674,10 @@ The cases use temporary notes and injected session/window operations.
   ask whether to move the linked task to Done. It does not generate a commit
   message, stage files, commit, or push; existing checkout changes stay in place.
   **Enter** confirms Done and closes that task's session; **Esc**, **Left**, or
-  **Backspace** keeps it in progress. Normal reviewed acceptance still verifies
-  the diff and commits pending changes.
+  **Backspace** keeps it in progress. Confirming the skip saves the session’s
+  identifiable local deliveries for the taskbar queue. This grants no Git
+  approval. Normal reviewed acceptance still verifies the diff and commits
+  pending changes.
 - **Alt+↑ / Alt+↓** — switch between live in-progress agent sessions, including
   sessions from different projects.
 - **P (review/completion side menu)** — push this session checkout's committed
@@ -802,9 +806,25 @@ alone never grants permission to push.
 With the ACC model status extension active, **right-click the queued count**
 (for example, **4 queued**) to review the current push queue in the centered
 overlay. Left-click opens the usual job details. Review starts with the bottom
-repository and works upward. Within each repository the oldest blocking
-delivery comes first. The counter in the overlay counts patches, so it can
-differ from the number of jobs. Requests waiting for a merge stay queued.
+repository and works upward, oldest delivery first within each repository.
+The queue moves skipped walkthroughs that only need push confirmation to the
+end of the batch. Git still publishes in ancestry order. A newer request
+can wait for you to confirm an earlier skipped delivery.
+
+The taskbar counts queued repositories. The overlay counts patches,
+including confirmation screens. **Total left** counts the work still to
+review. For example, after skipping a refactor and adding a new patch, the
+new patch opens first. The refactor contributes zero lines and commits to
+**Total left** and remains local until you confirm publication. **Esc** exits
+without submitting the current patch. Requests waiting for a merge stay queued.
+
+Confirmed skips are stored under
+`$XDG_STATE_HOME/phrase-automation/skipped-reviews` (by default
+`~/.local/state/phrase-automation/skipped-reviews`). Each marker identifies a
+delivery in one checkout for one destination. A cancelled skip creates no
+marker. If Git cannot verify a worktree’s history, the queue keeps the diff
+visible. Changing the destination or adding commits requires a fresh check.
+
 The worker fetches the default tracking ref for outstanding work on the first
 scan, about every five minutes and before opening a batch. If a fetch fails,
 the panel warns that the remote could not be refreshed and uses local refs.
@@ -1360,10 +1380,14 @@ once. Resolve them separately before publishing. The check leaves staged
 and working files untouched. On a rejected push, the queue refreshes only the remote-tracking
 ref, prunes already-published or orphaned merged requests, and flags
 diverged default branches as failed instead of retrying indefinitely.
-After a normal two-parent merge of the exact tracked remote tip into your
-local default branch, review the combined changes from that remote tip to
-the merge commit. Earlier local approvals do not cover the combined range.
-Later local deliveries remain separate.
+After merging the exact tracked remote tip into your local default branch,
+the queue compares the combined patch with the original local changes.
+If they match, the walkthrough can omit earlier reviewed or skipped changes
+at either end. It keeps the full span between outstanding changes. If the
+merge introduces new edits or the comparison fails, the full patch appears.
+The confirmation covers the complete merge through the displayed commit,
+including skipped changes. Earlier local approvals cannot publish it on their
+own. Later deliveries remain separate.
 
 Right-clicking the queued indicator opens each repository's earliest
 unreviewed deliveries first so approved prefixes push gradually, and when
