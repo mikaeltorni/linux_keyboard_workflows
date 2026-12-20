@@ -52,3 +52,16 @@ def test_git_section_documents_direct_push_and_manual_review_controls():
     assert "without moving" in by_key["  P (side menu)"]
     assert "without Git review" in by_key["  Enter (no Git history)"]
     assert "checked" in by_key["  Enter"]
+
+
+def test_review_skip_describes_both_entry_points():
+    """Distinguish dismissing a push review from skipping to close confirmation.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    git = next(section for section in HELP_SECTIONS if section.title == "GIT")
+    entry = next(item for item in git.entries if item.keys.strip() == "Left Alt+Enter (review)")
+    assert "dismiss F3" in entry.action and "confirm F4 close" in entry.action
+    print(None)

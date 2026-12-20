@@ -80,8 +80,13 @@ from .controller_visible import _impl_CodeReviewController__visible_diff_rows, _
 
 
 
+from .controller_skip import skip_walkthrough as _skip_walkthrough
+
+
 class CodeReviewController:
     """Drive session/worktree/file review and asynchronous acceptance."""
+    skip_walkthrough = _skip_walkthrough
+
     queued_review_hint = None
 
     review_sessions_ready: threading.Event | None = None

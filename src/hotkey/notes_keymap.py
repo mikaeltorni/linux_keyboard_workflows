@@ -326,6 +326,9 @@ UNPUSHED_PUSH_KEYCODE = ecodes.KEY_P
 UNPUSHED_OVERVIEW_KEYCODE = ecodes.KEY_U
 # A for agent while browsing a file diff.
 REVIEW_AGENT_KEYCODE = ecodes.KEY_A
+# Skip the active walkthrough with Left Alt only, preserving Nordic AltGr.
+REVIEW_SKIP_MODIFIERS = frozenset({ecodes.KEY_LEFTALT})
+REVIEW_SKIP_KEYS = frozenset({ecodes.KEY_ENTER, ecodes.KEY_KPENTER})
 # D for decline opens a file-specific confirmation.
 REVIEW_DECLINE_KEYCODE = ecodes.KEY_D
 # Super+J returns from the editor or agent.

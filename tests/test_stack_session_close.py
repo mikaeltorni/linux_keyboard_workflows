@@ -277,7 +277,9 @@ def test_f4_reviews_only_recorded_worktrees_across_repositories(tmp_path, with_e
     ]
     controller.open_for_title("Demo", tmux_name="acc-selected")
     if with_edits:
-        assert repository.completion_loads == [paths[0]]
+        # The synchronous worker also inventories the sibling for the sidebar.
+        assert repository.completion_loads == list(paths)
+        assert controller.workspace.root == paths[0]
         for path in paths:
             assert controller.workspace.root == path
             controller.handle_key(ecodes.KEY_RIGHT)
