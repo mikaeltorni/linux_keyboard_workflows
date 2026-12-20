@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
@@ -61,16 +62,34 @@ else:
         assert not (home / 'projects').exists(), 'Discovery created sibling checkouts'
     print('PASS: packaged licensed framework; isolated help/discovery uses no network, credentials or desktop mutations')
 
-# Focused checks: the vendored loader pins ISC_FUNCTIONS_REF to the full commit
-# SHA of manifest.json source_revision and sha256-verifies every downloaded file
-# against manifest.json before sourcing (fail closed).
+# Focused checks: the vendored support pins ISC_FUNCTIONS_REF to a full commit
+# SHA embedded in the vendored support files and sha256-verifies every
+# downloaded file against manifest.json before sourcing (fail closed). The
+# refactored framework splits these entries across sibling modules, so each
+# substring is searched across ALL of .installer-support.
 PIN = '33d7d1306ec15a46ac11523c540008efc132af08'
-loader_source = (support / 'component_loader.sh').read_text()
-assert f'ISC_FUNCTIONS_REF="${{ISC_FUNCTIONS_REF:-{PIN}}}"' in loader_source, 'component_loader.sh must default ISC_FUNCTIONS_REF to the pinned commit SHA'
-assert 'isc_verify_sha256' in loader_source and '_isc_download_verified' in loader_source, 'loader must verify downloads against manifest.json'
-runtime_source = (support / 'component_runtime.sh').read_text()
-assert f'linux_installation_scripts_functions/{PIN}/component_menu.sh' in runtime_source, 'runtime must pin the menu download to the commit SHA'
-assert '_isc_rt_verify_sha256 "$tmp" component_menu.sh' in runtime_source, 'runtime _isc_load_menu must verify the downloaded menu before sourcing'
+assert len(PIN) == 40 and all(character in '0123456789abcdef' for character in PIN), 'pinned ref must be a full commit SHA, never a branch name'
+support_texts = [path.read_text() for path in sorted(support.iterdir()) if path.is_file()]
+
+
+def support_contains(needle):
+    """Search one required substring across every vendored support file.
+
+    Parameters: needle - exact substring that must appear in some .installer-support file.
+    Returns: True when at least one support file contains the substring.
+    """
+    print(f'needle={needle!r}', file=sys.stderr)
+    result = any(needle in text for text in support_texts)
+    print(result, file=sys.stderr)
+    return result
+
+
+assert support_contains(f'ISC_FUNCTIONS_PINNED_REF="{PIN}"'), 'support files must embed the pinned commit SHA'
+assert support_contains('ISC_FUNCTIONS_REF="${ISC_FUNCTIONS_REF:-$ISC_FUNCTIONS_PINNED_REF}"'), 'loader must default ISC_FUNCTIONS_REF to the pinned commit SHA'
+assert support_contains('_isc_verify_file_sha256') and support_contains('_isc_download_verified'), 'loader must verify downloads against manifest.json'
+assert support_contains('local ref="${ISC_FUNCTIONS_REF:-$ISC_FUNCTIONS_PINNED_REF}"') and support_contains('linux_installation_scripts_functions/${ref}/component_menu.sh'), 'runtime must pin the menu download to the commit SHA'
+assert support_contains(f'ISC_FUNCTIONS_PINNED_REF="${{ISC_FUNCTIONS_PINNED_REF:-{PIN}}}"'), 'runtime must pin the same commit SHA as the loader'
+assert support_contains('_isc_download_verified_menu "$raw" "$manifest" "$staging"') and support_contains('_isc_verify_file_sha256 "$manifest" "$staging/$key" "$key"'), 'runtime _isc_load_menu must verify the downloaded menu before sourcing'
 probe = r'''
 set -u
 SUPPORT="$1"
@@ -78,16 +97,16 @@ PIN="$2"
 source "$SUPPORT/component_loader.sh"
 rc=0
 [[ "${ISC_FUNCTIONS_REF:-}" == "$PIN" ]] || rc=1
-isc_verify_sha256 "$SUPPORT/component_menu.sh" component_menu.sh >/dev/null 2>&1 || rc=1
-if isc_verify_sha256 "$SUPPORT/component_menu.sh" component_runtime.sh >/dev/null 2>&1; then rc=1; fi
+MANIFEST="$SUPPORT/manifest.json"
+_isc_verify_file_sha256 "$MANIFEST" "$SUPPORT/component_menu.sh" component_menu.sh >/dev/null 2>&1 || rc=1
+if _isc_verify_file_sha256 "$MANIFEST" "$SUPPORT/component_menu.sh" component_runtime.sh >/dev/null 2>&1; then rc=1; fi
 TMP="$(mktemp -d)"
 cp "$SUPPORT/component_menu.sh" "$TMP/tampered.sh"
 printf '# tampered\n' >> "$TMP/tampered.sh"
-if isc_verify_sha256 "$TMP/tampered.sh" component_menu.sh >/dev/null 2>&1; then rc=1; fi
+if _isc_verify_file_sha256 "$MANIFEST" "$TMP/tampered.sh" component_menu.sh >/dev/null 2>&1; then rc=1; fi
 printf '{"files": {}}' > "$TMP/no-pin.json"
-if ISC_MANIFEST="$TMP/no-pin.json" isc_verify_sha256 "$SUPPORT/component_menu.sh" component_menu.sh >/dev/null 2>&1; then rc=1; fi
-if ISC_MANIFEST="$TMP/missing.json" isc_verify_sha256 "$SUPPORT/component_menu.sh" component_menu.sh >/dev/null 2>&1; then rc=1; fi
-if ! ISC_MANIFEST="" isc_verify_sha256 "$SUPPORT/component_menu.sh" component_menu.sh >/dev/null 2>&1; then rc=1; fi
+if _isc_verify_file_sha256 "$TMP/no-pin.json" "$SUPPORT/component_menu.sh" component_menu.sh >/dev/null 2>&1; then rc=1; fi
+if _isc_verify_file_sha256 "$TMP/missing.json" "$SUPPORT/component_menu.sh" component_menu.sh >/dev/null 2>&1; then rc=1; fi
 rm -rf "$TMP"
 printf 'rc=%s\n' "$rc"
 exit "$rc"
