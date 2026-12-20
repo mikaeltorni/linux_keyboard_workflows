@@ -7,6 +7,7 @@ monkeypatching the facade module keeps affecting callers.
 
 import atexit
 import os
+import sys
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -125,19 +126,21 @@ def _impl_HotkeyInterceptorBuilder__build_notes_store(self):
     when valid, otherwise at the repository root. On first access it imports
     both legacy text files without deleting them.
 
-    Returns:
-        A configured :class:`NotesStore`, or ``None`` when the
+    Parameters: self - interceptor builder.
+    Returns: A configured :class:`NotesStore`, or ``None`` when the
         ``notes_overlay`` component is not installed, which disables the
         §+arrow notes feature.
     """
+    print(f"self={object.__repr__(self)}", file=sys.stderr)
     if not self.feature_flags.is_enabled(_facade().NOTES_OVERLAY):
         self.log_entry("interceptor_builder.py__build_notes_store", enabled=False)
+        print(None, file=sys.stderr)
         return None
     notes_path, legacy_current_path, legacy_used_path, sync = (
         self._resolve_notes_storage()
     )
     self.log_entry("interceptor_builder.py__build_notes_store", path=str(notes_path))
-    return _facade().NotesStore(
+    result = _facade().NotesStore(
         path=notes_path,
         collection="current_notes",
         legacy_current_path=legacy_current_path,
@@ -145,6 +148,8 @@ def _impl_HotkeyInterceptorBuilder__build_notes_store(self):
         logger=self.logger,
         sync=sync,
     )
+    print(result, file=sys.stderr)
+    return result
 
 
 def _impl_HotkeyInterceptorBuilder__build_notes_history_store(self):

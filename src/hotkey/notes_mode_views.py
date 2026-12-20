@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import calendar
 import re
+import sys
 import time
 
 from datetime import (
@@ -120,14 +121,13 @@ class NotesViewsMixin:
     def enter_compose(self, preserve: bool = False) -> RouteDecision:
         """Open the compose editor for a new note.
 
-        Args:
-            preserve: When True keep the current editor buffer (returning to a
+        Parameters: self - controller; preserve: When True keep the current editor buffer (returning to a
                 draft held while the user browsed the list); when False start a
                 brand-new, empty note.
 
-        Returns:
-            A route decision swallowing the trigger key while the overlay opens.
+        Returns: A route decision swallowing the trigger key while the overlay opens.
         """
+        print(f"self={object.__repr__(self)} preserve={preserve}", file=sys.stderr)
         self.log_entry("notes_mode.py_enter_compose", preserve=preserve)
         if not self.active:
             self.store.begin_sync_batch()
@@ -186,6 +186,7 @@ class NotesViewsMixin:
         self.overlay.update(self._render_compose())
         self._refresh_daily_box()
         print("§ note compose open. Type a note and press Enter or Esc to save.")
+        print((False, None, None), file=sys.stderr)
         return False, None, None
 
     def enter_todo_quick_compose(self, preserve: bool = False) -> RouteDecision:
