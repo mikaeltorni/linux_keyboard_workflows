@@ -21,6 +21,7 @@ from __future__ import annotations
 import os
 import threading
 import time
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from ..command_usage_store import format_relative_age
@@ -138,6 +139,12 @@ from .notes_mode_rendering_render2 import _impl_NotesRenderingMixin__render_back
 from .notes_mode_rendering_render3 import _impl_NotesRenderingMixin__render_active_view, _impl_NotesRenderingMixin__render_completion_footer, _impl_NotesRenderingMixin__render_note_row, _impl_NotesRenderingMixin__render_search_box, _impl_NotesRenderingMixin__render_view
 from .notes_mode_rendering_session import _impl_NotesRenderingMixin__session_checkout_for_note, _impl_NotesRenderingMixin__watch_notes_auto_push, _impl_NotesRenderingMixin__workspace_commit_graph_repo_paths, _impl_NotesRenderingMixin__worktree_behind_badge
 
+
+
+# Git repaint timers render the same controller on another thread. Only the
+# requesting frame may reuse a footer, never the timer publishing fresh data.
+_REUSE_FOOTER = ContextVar("notes_reuse_footer", default=False)
+_FOOTER_MAX_AGE_SECONDS = 2.0
 
 
 class NotesRenderingMixin:
@@ -271,20 +278,43 @@ input handling so screens can be rendered in tests."""
         return _impl_NotesRenderingMixin__render_active_view(self)
     def _render_search_box(self):
         return _impl_NotesRenderingMixin__render_search_box(self)
-    def _render_view(self):
+    def _render_view(self, *, reuse_footer: bool = False):
         """Render the current browse screen.
 
-        Parameters: self - Notes controller.
+        Parameters: self - Notes controller; reuse_footer - allow a recent footer on cursor or clock updates.
         Returns: overlay text for the current list and selection.
         """
-        return _impl_NotesRenderingMixin__render_view(self)
+        token = _REUSE_FOOTER.set(reuse_footer)
+        try:
+            return _impl_NotesRenderingMixin__render_view(self)
+        finally:
+            _REUSE_FOOTER.reset(token)
+
     def _render_completion_footer(self):
         """Return the wrapped project footer for the browse overlay.
 
         Parameters: self - Notes controller.
         Returns: footer lines including any activity graph.
         """
-        return _impl_NotesRenderingMixin__render_completion_footer(self)
+        # Rebuilding the footer resolves each checkout in multiple Git caches.
+        # Keep updating the task rows independently, including live badges.
+        now = time.monotonic()
+        cached = getattr(self, "_browse_footer", None)
+        if _REUSE_FOOTER.get() and cached is not None:
+            painted_at, projects, completion, lines = cached
+            if (
+                now - painted_at < _FOOTER_MAX_AGE_SECONDS
+                and projects is self._projects
+                and completion is not None
+                and completion is self._project_completion_cache
+                and self._project_completion_file_token_value() == self._project_completion_file_token
+            ):
+                return lines
+
+        lines = _impl_NotesRenderingMixin__render_completion_footer(self)
+        self._browse_footer = (now, self._projects, self._project_completion_cache, lines)
+        return lines
+
     def _notes_auto_push_disabled(self):
         return _impl_NotesRenderingMixin__notes_auto_push_disabled(self)
     def _watch_notes_auto_push(self, sync):

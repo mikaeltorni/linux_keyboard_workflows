@@ -190,17 +190,30 @@ class NotesAgentMonitorMixin:
         self._apply_agent_prefix_overlay_refresh()
 
     def _apply_agent_prefix_overlay_refresh(self) -> None:
-        """Re-render the browse overlay when agent-status prefixes changed.
+        """Refresh live badges and reload the active lists only for document changes.
 
         Parameters: self - Notes controller.
         Returns: None.
         """
+        # The monitor ticks even when only the elapsed time has changed.
+        # Only the standard shared document can cover all four collections
+        # with one stat. Keep the full refresh for separate stores.
+        token = self._project_completion_file_token_value()
+        reload_lists = (
+            token is None
+            or token != getattr(self, "_active_lists_file_token", None)
+            or any(
+                store is not None and store.path != self.store.path
+                for store in (self.in_progress_store, self.scheduled_store, self.blocked_store)
+            )
+        )
+        if reload_lists:
+            self._reload_preserving_selection()
         prefixes = self._current_agent_prefix_snapshot()
-        if prefixes == self._agent_monitor_prefix_snapshot:
+        if not reload_lists and prefixes == self._agent_monitor_prefix_snapshot:
             return
         self._agent_monitor_prefix_snapshot = prefixes
-        self._reload_active_lists()
-        self.overlay.update(self._render_view())
+        self.overlay.update(self._render_view(reuse_footer=True))
 
     def _current_agent_prefix_snapshot(self) -> dict[str, str]:
         """Return rendered agent-status prefixes for visible rows."""

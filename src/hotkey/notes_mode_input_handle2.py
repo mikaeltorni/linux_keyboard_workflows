@@ -609,7 +609,7 @@ def _impl_NotesInputMixin__handle_view(self, event: InputEvent, shift_down: set[
         self.multiline_expanded = False
         self._apply_sweep(is_history)
         self._apply_tag_sweep(is_history)
-        self.overlay.update(self._render_view())
+        self.overlay.update(self._render_view(reuse_footer=event.value == 2))
         return False, None, None
     if code == _facade().ecodes.KEY_DOWN:
         if is_active and shift_down and not ctrl_down and not alt_down:
@@ -630,7 +630,7 @@ def _impl_NotesInputMixin__handle_view(self, event: InputEvent, shift_down: set[
         self.multiline_expanded = False
         self._apply_sweep(is_history)
         self._apply_tag_sweep(is_history)
-        self.overlay.update(self._render_view())
+        self.overlay.update(self._render_view(reuse_footer=event.value == 2))
         return False, None, None
     if code == _facade().NOTE_EDIT_KEYCODE:
         return self._edit_selected(is_history)

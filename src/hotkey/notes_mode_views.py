@@ -579,6 +579,8 @@ class NotesViewsMixin:
         Parameters: self - Notes controller.
         Returns: None.
         """
+        # Sample before reading so a concurrent write still forces a refresh.
+        self._active_lists_file_token = self._project_completion_file_token_value()
         # Recount the bench from scratch: _exclude_benched accumulates into the
         # counters once per section below.
         self._benched_hidden = 0
