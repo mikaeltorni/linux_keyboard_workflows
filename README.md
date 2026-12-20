@@ -462,6 +462,12 @@ After installation, set `PHRASE_AUTOMATION_REVIEW_MONITOR=primary` or
 An explicit process environment value takes precedence. If the running app
 inherited the old setting, update it there too and relaunch the app.
 
+**Left Alt+Enter** skips the whole review walkthrough, including remaining
+worktrees. In **F3** or the top-right commit-count review, it dismisses the
+review without approving changes or pushing. In **F4** it goes straight to
+the close confirmation. Release Alt and press **Enter** to confirm, or
+**Esc** to cancel. Keypad Enter also works. Right Alt (AltGr) stays separate.
+
 For a tracked ACC session, **F3** reviews committed changes in the linked
 checkouts recorded as edited by that exact session. When the terminal shows
 an outgoing commit count, click the **top-right activity and Git status box**
@@ -700,7 +706,7 @@ repository.
   action and focused **F11**, **F12**, and **§ then Home** actions also require
   review before they close a stack session. Use **Right** after inspecting all
   pages of each file, then **Enter** to continue to the confirmation.
-- **Ctrl+Enter** skips the close review. **Enter** confirms the original close
+- **Ctrl+Enter** or **Left Alt+Enter** skips the close review. **Enter** confirms the original close
   action and **Esc** cancels. An unavailable stack diff also requires this
   explicit bypass. Bypassing the review leaves Git changes in place and grants
   no publishing approval.
