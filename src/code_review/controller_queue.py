@@ -307,6 +307,12 @@ def _impl_CodeReviewController__render(self):
     Returns: review overlay text with display markers.
     """
     print(f"self={object.__repr__(self)}")
+    from .controller_skip import current_prompt
+
+    prompt = current_prompt(self)
+    if prompt:
+        print(f"review_chars={len(prompt.text)}")
+        return prompt.text
     if (self.preparing_open and self.loading and self.review_sessions_ready is not None
             and not self.review_sessions_ready.is_set()):
         result = f"Waiting for live sessions…{_facade().REVIEW_FOOTER}Esc = cancel"
