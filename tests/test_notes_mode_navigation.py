@@ -126,3 +126,41 @@ def test_navigation_indices_stay_fast_under_repeated_down_moves(tmp_path):
     assert elapsed < 0.05, f"navigation took {elapsed*1000:.0f}ms for 200 moves"
     # The cursor advanced through the list without disturbing the cached order.
     assert controller._navigation_indices() is controller._navigation_indices_cache
+
+
+def test_held_arrows_keep_rendered_selection_within_repeat_interval(tmp_path):
+    """Include the helper's row measurement and markup in the repeat budget.
+
+    Parameters: tmp_path - isolated Notes store.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    from statistics import median
+
+    from src.overlay.notes_display import format_notes_overlay_text, notes_overlay_markup
+    from tests.test_notes_display_support import _measure_stub
+
+    notes = [f"Task {index:02} 🔔 <draft> " + "browse " * 22 for index in range(48)]
+    controller, overlay, _ = _controller(tmp_path, notes=notes)
+    controller.open_for_trigger(ecodes.KEY_DOWN)
+    durations = []
+    # The store shows the newest task first. Follow a full press, repeat
+    # and release sequence in each direction without relying on cursor state.
+    for key, expected in ((ecodes.KEY_DOWN, range(46, 40, -1)), (ecodes.KEY_UP, range(42, 48))):
+        for step, index in enumerate(expected):
+            event = _event(key, 2 if step else 1)
+            start = time.thread_time()
+            assert controller.handle(event, shift_down=set()) == (False, None, None)
+            formatted = format_notes_overlay_text(overlay.last_update(), 240, measure=_measure_stub)
+            plain, markup = notes_overlay_markup(formatted)
+            if step:
+                durations.append(time.thread_time() - start)
+            selected = [line for line in plain.splitlines() if line.startswith("▶ ")]
+            assert len(selected) == 1 and selected[0].startswith(f"▶ Task {index:02} 🔔 <draft>")
+            assert f"▶ Task {index:02} 🔔 &lt;draft&gt;" in markup
+        controller.handle(_event(key, 0), shift_down=set())
+
+    # A 33 Hz keyboard leaves about 30 ms per frame. Use median CPU time
+    # so scheduling delays and one-off initialization do not count as lag.
+    assert median(durations) < 0.030, f"median repeat took {median(durations) * 1000:.1f} ms"
+    print(None)

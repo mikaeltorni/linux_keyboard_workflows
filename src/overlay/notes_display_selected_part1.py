@@ -39,16 +39,16 @@ from .commit_graph import (
     commit_grid_week_labels,
     commit_grid_weekday_labels,
 )
+from functools import cache
 import importlib as _importlib
 
-import importlib as _importlib
 
-
+@cache
 def _facade():
-    """Return the facade module overlay.notes_display_selected (lazy import avoids a cycle).
+    """Return the facade module overlay.notes_display (lazy import avoids a cycle).
 
     Parameters: none.
-    Returns: the overlay.notes_display_selected module, which re-exports every name moved out of it.
+    Returns: the overlay.notes_display module, which re-exports every name moved out of it.
     """
     return _importlib.import_module(__package__ + "." + 'notes_display')
 
@@ -85,11 +85,9 @@ def _split_tag_segments(line: str) -> tuple[str, list[tuple[str, str, str]]]:
     copying ordinary text and swapping each tag segment for a unique placeholder
     so the rest of the markup pipeline can treat tags as opaque units.
 
-    Args:
-        line: One overlay row containing zero or more inline tag segments.
+    Parameters: line - One overlay row containing zero or more inline tag segments.
 
-    Returns:
-        ``(body, tags)`` where ``body`` is ``line`` with each segment replaced
+    Returns: ``(body, tags)`` where ``body`` is ``line`` with each segment replaced
         by a distinct placeholder, and ``tags`` is the ordered list of
         ``(placeholder, hex_color, name, is_badge)`` tuples — ``is_badge`` is
         True for :data:`AGENT_BADGE_MARKER` segments (rendered bold) and False
@@ -97,21 +95,26 @@ def _split_tag_segments(line: str) -> tuple[str, list[tuple[str, str, str]]]:
         following hex digits (or missing terminator) is treated as a stray glyph
         and copied through as text rather than producing a malformed token.
     """
+    # Most browse rows have no tags. Skip the Python scan entirely there.
+    display = _facade()
+    if display.TAG_ROW_MARKER not in line and display.AGENT_BADGE_MARKER not in line:
+        return line, []
+    markers = (display.TAG_ROW_MARKER, display.AGENT_BADGE_MARKER)
     tags: list[tuple[str, str, str, bool]] = []
     parts: list[str] = []
     i = 0
     n = len(line)
     while i < n:
-        if line[i] in (_facade().TAG_ROW_MARKER, _facade().AGENT_BADGE_MARKER):
+        if line[i] in markers:
             body = line[i + 1 :]
-            if len(body) >= 6 and _facade()._HEX_RE.match(body[:6]):
+            if len(body) >= 6 and display._HEX_RE.match(body[:6]):
                 hex_color = body[:6]
                 rest = body[6:]
-                term = rest.find(_facade().TAG_NAME_TERMINATOR)
+                term = rest.find(display.TAG_NAME_TERMINATOR)
                 if term != -1:
                     name = rest[:term]
                     placeholder = f"\x00TAG{len(tags)}\x00"
-                    is_badge = line[i] == _facade().AGENT_BADGE_MARKER
+                    is_badge = line[i] == display.AGENT_BADGE_MARKER
                     tags.append((placeholder, hex_color, name, is_badge))
                     parts.append(placeholder)
                     i += 1 + 6 + len(name) + 1
@@ -142,6 +145,11 @@ _FG_RUN_COLORS: dict[str, tuple[str, str]] = {
     FORK_FG_MARKER: (FORK_FG_END, FORK_TEXT_COLOR),
 }
 
+# Most text between foreground spans is ordinary prose. Locate only the
+# start markers, keeping the paired end and color in the existing map.
+_FG_START = re.compile("[" + re.escape("".join(_FG_RUN_COLORS)) + "]")
+
+
 def _split_fg_segments(line: str) -> tuple[str, list[tuple[str, str, str]]]:
     """Replace inline colored-foreground runs with placeholders, keeping color.
 
@@ -155,34 +163,32 @@ def _split_fg_segments(line: str) -> tuple[str, list[tuple[str, str, str]]]:
     ``content`` is re-inserted into the plain text unchanged and wrapped in a
     Pango span of the run's color for the markup.
 
-    Args:
-        line: One overlay row containing zero or more inline colored runs.
+    Parameters: line - One overlay row containing zero or more inline colored runs.
 
-    Returns:
-        ``(body, runs)`` where ``body`` is ``line`` with each colored run
+    Returns: ``(body, runs)`` where ``body`` is ``line`` with each colored run
         replaced by a distinct placeholder, and ``runs`` is the ordered list of
         ``(placeholder, content, color)`` tuples. A start marker without its
         matching end marker is treated as a stray glyph and copied through as
         text rather than producing a malformed token.
     """
+    colors = _facade()._FG_RUN_COLORS
     runs: list[tuple[str, str, str]] = []
     parts: list[str] = []
-    i = 0
-    n = len(line)
-    while i < n:
-        run = _facade()._FG_RUN_COLORS.get(line[i])
-        if run is not None:
-            end_marker, color = run
-            end = line.find(end_marker, i + 1)
-            if end != -1:
-                content = line[i + 1 : end]
-                placeholder = f"\x00FG{len(runs)}\x00"
-                runs.append((placeholder, content, color))
-                parts.append(placeholder)
-                i = end + 1
-                continue
-        parts.append(line[i])
-        i += 1
+    offset = 0
+    for match in _FG_START.finditer(line):
+        if match.start() < offset:
+            continue
+        end_marker, color = colors[match.group()]
+        end = line.find(end_marker, match.end())
+        if end == -1:
+            continue
+        placeholder = f"\x00FG{len(runs)}\x00"
+        runs.append((placeholder, line[match.end():end], color))
+        parts.extend((line[offset:match.start()], placeholder))
+        offset = end + 1
+    if not runs:
+        return line, []
+    parts.append(line[offset:])
     return "".join(parts), runs
 
 _HEX_RE = re.compile(r"^[0-9a-fA-F]{6}$")
@@ -274,14 +280,12 @@ def _split_inline_project_segments(
     (a "numberletter" blob), because the markup pass's leading-marker strip
     only handles the first one.
 
-    Args:
-        line: One overlay row that may carry zero or more inline
+    Parameters: line - One overlay row that may carry zero or more inline
             ``PROJECT_ROW_MARKER`` + ``RRGGBB`` runs (after any leading
             project marker has already been split off by
             :func:`_split_project_marker`).
 
-    Returns:
-        ``(body, projects)`` where ``body`` is ``line`` with each project
+    Returns: ``(body, projects)`` where ``body`` is ``line`` with each project
         run replaced by a distinct placeholder, and ``projects`` is the ordered
         list of ``(placeholder, hex_color, label)`` triples (``label`` is the
         optional external tag carried in :data:`PROJECT_LABEL_MARKER`
@@ -289,25 +293,28 @@ def _split_inline_project_segments(
         digits is treated as a stray glyph and copied through as text rather
         than producing a malformed token.
     """
+    display = _facade()
+    if display.PROJECT_ROW_MARKER not in line:
+        return line, []
     projects: list[tuple[str, str, str]] = []
     parts: list[str] = []
     i = 0
     n = len(line)
     while i < n:
-        if line[i] == _facade().PROJECT_ROW_MARKER and i + 1 + _facade()._PROJECT_HEX_LEN <= n:
+        if line[i] == display.PROJECT_ROW_MARKER and i + 1 + display._PROJECT_HEX_LEN <= n:
             body = line[i + 1 :]
-            if _facade()._HEX_RE.match(body[:_facade()._PROJECT_HEX_LEN]):
-                hex_color = body[:_facade()._PROJECT_HEX_LEN]
-                rest = body[_facade()._PROJECT_HEX_LEN:]
+            if display._HEX_RE.match(body[:display._PROJECT_HEX_LEN]):
+                hex_color = body[:display._PROJECT_HEX_LEN]
+                rest = body[display._PROJECT_HEX_LEN:]
                 label = ""
-                consumed = 1 + _facade()._PROJECT_HEX_LEN
-                if rest.startswith(_facade().PROJECT_LABEL_MARKER):
+                consumed = 1 + display._PROJECT_HEX_LEN
+                if rest.startswith(display.PROJECT_LABEL_MARKER):
                     end = rest.find(
-                        _facade().PROJECT_LABEL_MARKER, len(_facade().PROJECT_LABEL_MARKER)
+                        display.PROJECT_LABEL_MARKER, len(display.PROJECT_LABEL_MARKER)
                     )
                     if end != -1:
-                        label = rest[len(_facade().PROJECT_LABEL_MARKER) : end]
-                        consumed += end + len(_facade().PROJECT_LABEL_MARKER)
+                        label = rest[len(display.PROJECT_LABEL_MARKER) : end]
+                        consumed += end + len(display.PROJECT_LABEL_MARKER)
                 placeholder = f"\x00PROJ{len(projects)}\x00"
                 projects.append((placeholder, hex_color, label))
                 parts.append(placeholder)
@@ -331,29 +338,34 @@ def _split_commit_cell_segments(
         Malformed markers remain text.
     """
     if trace:
-        print(f"line={line}, trace={trace}")
+        print(f"line=<redacted chars={len(line)}> trace={trace}")
+    display = _facade()
+    if display.COMMIT_CELL_MARKER not in line:
+        if trace:
+            print(f"body=<redacted chars={len(line)}> cells=0")
+        return line, []
     cells: list[tuple[str, str, int, str, int | None, bool]] = []
     parts: list[str] = []
     i = 0
     n = len(line)
-    fields_len = 1 + _facade()._COMMIT_CELL_HEX_LEN + _facade()._COMMIT_CELL_ALPHA_LEN
-    token_len = fields_len + _facade()._COMMIT_CELL_LABEL_LEN
+    fields_len = 1 + display._COMMIT_CELL_HEX_LEN + display._COMMIT_CELL_ALPHA_LEN
+    token_len = fields_len + display._COMMIT_CELL_LABEL_LEN
     while i < n:
-        is_runtime = line[i] == _facade().RUNTIME_CELL_MARKER
+        is_runtime = line[i] == display.RUNTIME_CELL_MARKER
         start = i + int(is_runtime)
         week_fill = None
-        if (start + 6 < n and line[start] == _facade().WEEK_TOKEN_FILL_MARKER
-                and line[start + 1:start + 6].isdigit() and line[start + 6] == _facade().COMMIT_CELL_MARKER):
+        if (start + 6 < n and line[start] == display.WEEK_TOKEN_FILL_MARKER
+                and line[start + 1:start + 6].isdigit() and line[start + 6] == display.COMMIT_CELL_MARKER):
             week_fill = int(line[start + 1:start + 6])
             start += 6
-        if start + token_len <= n and line[start] == _facade().COMMIT_CELL_MARKER:
-            hex_color = line[start + 1 : start + 1 + _facade()._COMMIT_CELL_HEX_LEN]
-            alpha_text = line[start + 1 + _facade()._COMMIT_CELL_HEX_LEN : fields_len + start]
+        if start + token_len <= n and line[start] == display.COMMIT_CELL_MARKER:
+            hex_color = line[start + 1 : start + 1 + display._COMMIT_CELL_HEX_LEN]
+            alpha_text = line[start + 1 + display._COMMIT_CELL_HEX_LEN : fields_len + start]
             label = line[start + fields_len : start + token_len]
-            if _facade()._HEX_RE.match(hex_color) and alpha_text.isdigit():
+            if display._HEX_RE.match(hex_color) and alpha_text.isdigit():
                 placeholder = f"\x00CELL{len(cells)}\x00"
                 if is_runtime:
-                    label = label[:_facade().COMMIT_GRID_TOKEN_WIDTH]
+                    label = label[:display.COMMIT_GRID_TOKEN_WIDTH]
                 cells.append((placeholder, hex_color, int(alpha_text), label, week_fill, is_runtime))
                 parts.append(placeholder)
                 i = start + token_len
@@ -362,7 +374,7 @@ def _split_commit_cell_segments(
         i += 1
     result = "".join(parts), cells
     if trace:
-        print(result)
+        print(f"body=<redacted chars={len(result[0])}> cells={len(cells)}")
     return result
 
 # Leading selection markers on a list row, longest first so ``▶⤷`` is matched
