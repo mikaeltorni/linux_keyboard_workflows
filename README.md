@@ -462,11 +462,17 @@ After installation, set `PHRASE_AUTOMATION_REVIEW_MONITOR=primary` or
 An explicit process environment value takes precedence. If the running app
 inherited the old setting, update it there too and relaunch the app.
 
-**Left Alt+Enter** skips the whole review walkthrough, including remaining
-worktrees. In **F3** or the top-right commit-count review, it dismisses the
-review without approving changes or pushing. In **F4** it goes straight to
-the close confirmation. Release Alt and press **Enter** to confirm, or
-**Esc** to cancel. Keypad Enter also works. Right Alt (AltGr) stays separate.
+**Left Alt+Enter** skips the walkthrough and lists the committed push
+targets for the selected session. Release Alt and press **Enter** to request
+those pushes, or **Esc** to cancel. Keypad Enter also works. Right Alt
+(AltGr) stays separate. **F3** and the top-right commit-count review leave
+the task open. **F4** also finishes the task when the requests succeed or
+enter the queue. A blocked request keeps the task open. If F4 finds no
+committed target, it offers the ordinary close confirmation.
+
+The shortcut leaves uncommitted changes untouched. A queued request can
+still wait for a merge, an earlier review or the remote. Check the jobs
+panel for publication status.
 
 For a tracked ACC session, **F3** reviews committed changes in the linked
 checkouts recorded as edited by that exact session. When the terminal shows
@@ -706,10 +712,10 @@ repository.
   action and focused **F11**, **F12**, and **§ then Home** actions also require
   review before they close a stack session. Use **Right** after inspecting all
   pages of each file, then **Enter** to continue to the confirmation.
-- **Ctrl+Enter** or **Left Alt+Enter** skips the close review. **Enter** confirms the original close
-  action and **Esc** cancels. An unavailable stack diff also requires this
-  explicit bypass. Bypassing the review leaves Git changes in place and grants
-  no publishing approval.
+- **Ctrl+Enter** skips the close review without requesting a push.
+  **Enter** confirms the original close action and **Esc** cancels.
+  This also works when the stack diff is unavailable. Use **Left Alt+Enter**
+  during F4 review to confirm push requests and finish the task together.
 - **F3** or a click on the terminal’s outgoing commit count opens the selected
   session’s committed diff. When the final F4 or taskbar close screen offers
   a push, **Enter** saves the approved push request and closes the initiating session. If the patch
@@ -1354,6 +1360,11 @@ once. Resolve them separately before publishing. The check leaves staged
 and working files untouched. On a rejected push, the queue refreshes only the remote-tracking
 ref, prunes already-published or orphaned merged requests, and flags
 diverged default branches as failed instead of retrying indefinitely.
+After a normal two-parent merge of the exact tracked remote tip into your
+local default branch, review the combined changes from that remote tip to
+the merge commit. Earlier local approvals do not cover the combined range.
+Later local deliveries remain separate.
+
 Right-clicking the queued indicator opens each repository's earliest
 unreviewed deliveries first so approved prefixes push gradually, and when
 no blockers await review it advances ready pushes and reports any diverged
