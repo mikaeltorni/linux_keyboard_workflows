@@ -128,14 +128,15 @@ class NotesInputMixin:
         Returns: routing decision with optional private payload.
         """
         # Help and picker transitions require silent input dispatch. Never
-        # print here or wait for the background draft writer.
+        # print here or wait for disk synchronization.
         drafts = getattr(self.store, "drafts", None)
-        previous_mode, previous_id = self.mode, self._editing_note_id
+        previous_mode = self.mode
+        previous_id = self._summary_session_id if previous_mode == "summary_edit" else self._editing_note_id
         result = _impl_NotesInputMixin_handle(self, event, shift_down, ctrl_down, alt_down, meta_down, left_alt_down, left_ctrl_down, right_ctrl_down, caps_lock, forwarded_down, forward)
         if (
             drafts is not None and event.value
             and "help" not in (previous_mode, self.mode)
-            and (previous_mode in ("compose", "text_edit") or self.mode == "compose")
+            and (previous_mode in ("compose", "text_edit", "summary_edit") or self.mode == "compose")
         ):
             drafts.capture(self, previous_mode, previous_id)
         return result

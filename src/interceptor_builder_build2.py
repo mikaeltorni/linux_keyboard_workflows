@@ -41,6 +41,7 @@ from .agent_monitor.tracker_state import all_tracker_agents, read_session_regist
 from .notes.schedule_runner import ScheduleRunner
 from .notes.reset_schedule import ResetScheduleProvider
 from .notes.git_sync import NotesGitConfig, NotesGitSync
+from .hotkey.notes_drafts import NotesDrafts
 from .notes.session_recovery import start_session
 from .notes.session_working_copy import (
     flush_session_working_copy,
@@ -198,9 +199,11 @@ def _impl_HotkeyInterceptorBuilder__resolve_notes_storage(self):
         if not override and config.mode == "git"
         else None
     )
+    self._notes_drafts = None
     if not override:
-        start_session(
-            session_path, persisted_path, sync, _facade().seed_session_working_copy, self.logger
+        self._notes_drafts = start_session(
+            session_path, persisted_path, sync, _facade().seed_session_working_copy,
+            self.logger, NotesDrafts,
         )
         _facade().atexit.register(_flush_notes_session)
     self._notes_storage_cache = (

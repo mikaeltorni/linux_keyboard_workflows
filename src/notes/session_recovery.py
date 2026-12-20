@@ -92,14 +92,15 @@ def restore_pending(session: Path, persisted: Path, previous: bytes, flushed: bo
     return pending
 
 
-def start_session(session: Path, persisted: Path, sync, seed, logger) -> None:
+def start_session(session: Path, persisted: Path, sync, seed, logger, draft_factory):
     """Preserve the previous session across startup pull and seed the new one.
-    Parameters: session - working file; persisted - configured document; sync - optional Git sync; seed - session copy operation; logger - app diagnostics.
-    Returns: None
+    Parameters: session - working file; persisted - configured document; sync - optional Git sync; seed - session copy operation; logger - app diagnostics; draft_factory - editor checkpoint loader.
+    Returns: the shared draft cache for the active editor.
     """
-    print(f"session={session} persisted={persisted} sync={sync} seed={seed} logger={logger}", file=sys.stderr)
+    print(f"session={session} persisted={persisted} sync={sync} seed={seed} logger={logger} draft_factory={draft_factory}", file=sys.stderr)
     baseline = session.with_name(f".{session.name}.baseline")
-    owner = destination_key(persisted).encode()
+    key = destination_key(persisted)
+    owner = key.encode()
     with sync.transaction() if sync else nullcontext():
         marker = baseline.read_bytes() if baseline.exists() else b""
         managed = marker.startswith(owner) and session.exists()
@@ -112,11 +113,16 @@ def start_session(session: Path, persisted: Path, sync, seed, logger) -> None:
         if sync is not None:
             sync.pull()
         with document_locks(session, persisted):
-            if managed and restore_pending(session, persisted, marker[len(owner):], flushed):
-                if sync is not None:
-                    sync.resume_pending_session()
+            pending = managed and restore_pending(session, persisted, marker[len(owner):], flushed)
+            drafts = draft_factory(session.with_name(f".{session.name}.{key}.drafts"))
+            edited = drafts.recover_edits(persisted)
+            if (pending or edited) and sync is not None:
+                sync.resume_pending_session()
             seed(persisted, session, logger=logger)
-    print(None, file=sys.stderr)
+            if edited:
+                drafts.journal.publish(drafts.entries)
+    print(drafts, file=sys.stderr)
+    return drafts
 
 
 def pending_commit(sync) -> threading.Thread | None:

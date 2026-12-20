@@ -37,6 +37,9 @@ class NotesSummaryEditingMixin:
             self._summary_session_id = session_id
             self._summary_note_id = target.id
             self._editor.reset(self._agent_title_for_entry(target))
+            drafts = getattr(self.store, "drafts", None)
+            if drafts is not None:
+                drafts.restore(self._editor, summary_session=session_id)
             self.mode = 'summary_edit'
             self.overlay.update(self._render_view())
             result = (False, None, None)
