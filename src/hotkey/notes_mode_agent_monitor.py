@@ -190,7 +190,11 @@ class NotesAgentMonitorMixin:
         self._apply_agent_prefix_overlay_refresh()
 
     def _apply_agent_prefix_overlay_refresh(self) -> None:
-        """Re-render the browse overlay when agent-status prefixes changed."""
+        """Re-render the browse overlay when agent-status prefixes changed.
+
+        Parameters: self - Notes controller.
+        Returns: None.
+        """
         prefixes = self._current_agent_prefix_snapshot()
         if prefixes == self._agent_monitor_prefix_snapshot:
             return

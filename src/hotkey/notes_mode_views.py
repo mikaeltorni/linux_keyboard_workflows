@@ -574,7 +574,11 @@ class NotesViewsMixin:
         self.revealed = max(self.revealed, self.cursor + 1)
 
     def _reload_active_lists(self) -> None:
-        """Re-read the in-progress, scheduled, todo, and blocked blocks from their stores."""
+        """Re-read the in-progress, scheduled, todo, and blocked blocks from their stores.
+
+        Parameters: self - Notes controller.
+        Returns: None.
+        """
         # Recount the bench from scratch: _exclude_benched accumulates into the
         # counters once per section below.
         self._benched_hidden = 0

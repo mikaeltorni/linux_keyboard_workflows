@@ -274,6 +274,11 @@ input handling so screens can be rendered in tests."""
     def _render_view(self):
         return _impl_NotesRenderingMixin__render_view(self)
     def _render_completion_footer(self):
+        """Return the wrapped project footer for the browse overlay.
+
+        Parameters: self - Notes controller.
+        Returns: footer lines including any activity graph.
+        """
         return _impl_NotesRenderingMixin__render_completion_footer(self)
     def _notes_auto_push_disabled(self):
         return _impl_NotesRenderingMixin__notes_auto_push_disabled(self)
