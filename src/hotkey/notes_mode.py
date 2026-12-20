@@ -305,9 +305,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
-
 from evdev import ecodes
-
 from ..base_component import BaseComponent
 from ..hotkey_binding import HotkeyBinding
 from ..keyboard.translator import KeyTranslator
@@ -396,7 +394,6 @@ from .model_catalog import (
     ModelOption,
     model_launch_args,
 )
-
 from ..notes.dupecheck_settings import (
     INITIAL_DUPECHECK_DELAY_SECONDS,
     read_dupecheck_interval,
@@ -480,7 +477,6 @@ from .notes_session_suspend import (
     capture_session,
     restore_session,
 )
-
 # Every notes-app key binding lives in one file, :mod:`.notes_keymap`. Import
 # (and re-export) them here so this controller — and existing
 # ``from src.hotkey.notes_mode import <BINDING>`` importers — keep working.
@@ -550,10 +546,6 @@ from .notes_keymap import (  # noqa: F401  (re-exported for existing importers)
     _VIEW_TRIGGERS,
     _WHEEL_NAVIGATION_MODES,
 )
-
-if TYPE_CHECKING:
-    from .wheel_direction import WheelDirection
-
 # Module-level constants and small helpers now live in notes_mode_constants;
 # they are re-exported here so ``notes_mode.<NAME>`` keeps resolving for
 # existing call sites and for tests that monkeypatch ``notes_mode.<NAME>``.
@@ -604,20 +596,6 @@ from .notes_mode_constants import (  # noqa: F401  (re-exported on purpose)
     _worktree_session_line,
     WorktreeBreakdownRow,
 )
-
-# Behavior notes for names imported above, kept with the controller that relies
-# on them:
-#   * List rows ship their full text; the overlay formatter truncates each row
-#     at the monitor width with an ellipsis, and pressing X continues the
-#     selected note's hidden remainder on wrapped lines below its row. Paste
-#     always types the stored text verbatim.
-#   * ``PRIORITY_KEYS``/``project_quick_assign_slot`` map number-row keys to
-#     project list slots for quick assignment: p then 1 assigns the first
-#     project, …, p then 0 assigns the tenth.
-#   * Locale-independent weekday/month labels live with the calendar renderer in
-#     src/notes/calendar_view.py and are imported above under their historical
-#     private names, which the row/deadline formatters here still use.
-
 from .notes_repo_discovery import (  # noqa: F401  (re-exported for call sites/tests)
     _git_common_dir_for_checkout,
     _git_lines,
@@ -698,53 +676,17 @@ from .notes_mode_views import NotesViewsMixin
 from .notes_mode_timefields import NotesTimeFieldsMixin
 from .notes_mode_trello import NotesTrelloMixin
 from .notes_mode_worktree import NotesWorktreeMixin
-
-
 from .notes_mode_summary import NotesSummaryEditingMixin
 
+from .notes_mode_aux import _impl_NotesModeController__aux_store, _impl_NotesModeController__entry_by_id, _impl_NotesModeController__resume_suspended_session, _impl_NotesModeController_open_for_trigger, _impl_NotesModeController_open_for_wheel, _impl_NotesModeController_reset, _impl_NotesModeController_suspend_session, _impl_NotesModeController_wheel_navigation_active
 
-class NotesModeController(
-    NotesAccBindingMixin,
-    NotesSummaryEditingMixin,
-    NotesAgentConfigMixin,
-    NotesAgentLaunchMixin,
-    NotesAgentMonitorMixin,
-    NotesBrowseMixin,
-    NotesClipboardMixin,
-    NotesCloneMixin,
-    NotesDatePhraseMixin,
-    NotesDuplicatesMixin,
-    NotesEditingMixin,
-    NotesGoalsMixin,
-    NotesHintsMixin,
-    NotesInputMixin,
-    NotesLifecycleMixin,
-    NotesProjectsMixin,
-    NotesPushMixin,
-    NotesMergeMixin,
-    NotesCodexInstanceMixin,
-    NotesRenderingMixin,
-    NotesSchedulingMixin,
-    NotesScreensMixin,
-    NotesSectionsMixin,
-    NotesSelectionMixin,
-    NotesAttributesMixin,
-    NotesAutorepeatMixin,
-    NotesChainMixin,
-    NotesOriginalRestoreMixin,
-    NotesOverlayStateMixin,
-    NotesSessionsMixin,
-    NotesShutdownMixin,
-    NotesTagsMixin,
-    NotesTransferMixin,
-    NotesViewsMixin,
-    NotesTimeFieldsMixin,
-    NotesTrelloMixin,
-    NotesWorktreeMixin,
-    BaseComponent,
-):
+
+from .notes_mode_init import _init_wiring
+from .notes_mode_caches import _init_caches
+
+
+class NotesModeController(NotesAccBindingMixin, NotesSummaryEditingMixin, NotesAgentConfigMixin, NotesAgentLaunchMixin, NotesAgentMonitorMixin, NotesBrowseMixin, NotesClipboardMixin, NotesCloneMixin, NotesDatePhraseMixin, NotesDuplicatesMixin, NotesEditingMixin, NotesGoalsMixin, NotesHintsMixin, NotesInputMixin, NotesLifecycleMixin, NotesProjectsMixin, NotesPushMixin, NotesMergeMixin, NotesCodexInstanceMixin, NotesRenderingMixin, NotesSchedulingMixin, NotesScreensMixin, NotesSectionsMixin, NotesSelectionMixin, NotesAttributesMixin, NotesAutorepeatMixin, NotesChainMixin, NotesOriginalRestoreMixin, NotesOverlayStateMixin, NotesSessionsMixin, NotesShutdownMixin, NotesTagsMixin, NotesTransferMixin, NotesViewsMixin, NotesTimeFieldsMixin, NotesTrelloMixin, NotesWorktreeMixin, BaseComponent):
     """Drive the § notes overlay: browse, compose, and paste/delete notes."""
-
     def __init__(
         self,
         store: NotesStore,
@@ -921,167 +863,7 @@ class NotesModeController(
         # Independent second overlay window (its own GTK helper process, like the
         # deadline notifier) that shows the daily-task box to the right of the
         # notes overlay while notes mode is open. ``None`` disables the box.
-        self.daily_overlay = daily_overlay
-        # Independent overlay window (its own GTK helper process) that renders
-        # destructive and clipboard-import confirmations as centred popups,
-        # separate from the notes list so they are never footer lines at the
-        # bottom of that window. ``None`` keeps the inline bottom-footer prompt.
-        self.confirm_overlay = confirm_overlay
-        self.workflow_notifier = workflow_notifier
-        self.clipboard_manager = clipboard_manager
-        self.copy_notifier = copy_notifier
-        # Ctrl+Alt+Enter chat-handoff collaborators: the transcript capturer
-        # reads the linked ACC tmux session's full scrollback, the transcript
-        # writer persists it under the launch cwd's tmp/, the worktree factory
-        # creates the isolated git worktree the new agent launches in, and the
-        # thread runner moves that synchronous subprocess work off the grabbed
-        # evdev loop. All four are injectable for tests.
-        self._chat_capturer = chat_capturer or capture_chat_transcript
-        self._handoff_worktree_factory = (
-            handoff_worktree_factory or create_handoff_worktree
-        )
-        self._handoff_transcript_writer = (
-            handoff_transcript_writer or write_handoff_transcript_markdown
-        )
-        self._handoff_thread_runner = handoff_thread_runner or daemon_thread_runner(
-            "notes-chat-handoff"
-        )
-        self._session_cleanup = session_cleanup or (
-            lambda session_id: deactivate_session_by_id(session_id, logger=logger)
-        )
-        self._session_cleanup_thread_runner = (
-            session_cleanup_thread_runner
-            or daemon_thread_runner("notes-session-cleanup")
-        )
-        self._bench_window_close_thread_runner = (
-            bench_window_close_thread_runner
-            or daemon_thread_runner("notes-bench-window-close")
-        )
-        # Opening/focusing an ACC session probes tmux, Kitty remote control, and
-        # xdotool — all blocking I/O that must never run on the grabbed § hotkey
-        # thread (see AGENTS.md "Input / evdev safety"). Enter dispatches the
-        # decision here so the loop returns immediately.
-        self._session_open_thread_runner = (
-            session_open_thread_runner
-            or daemon_thread_runner("notes-session-open")
-        )
-        self.image_manager = image_manager or CardImageManager(
-            notes_path=store.path, logger=logger
-        )
-        self.model_catalog_preferences = ModelCatalogPreferences(model_catalog_path)
-        self._model_catalog_save_runner = (
-            model_catalog_save_runner
-            or daemon_thread_runner("notes-model-catalog-save")
-        )
-        self.project_prompt_service = (
-            project_prompt_service
-            or ProjectSystemPromptService.from_store(store, logger=logger)
-        )
-        self._project_prompt_thread_runner = (
-            project_prompt_thread_runner
-            or daemon_thread_runner("notes-project-system-prompt")
-        )
-        self.project_export_compress_service = (
-            project_export_compress_service
-            or ProjectExportCompressService(logger=logger)
-        )
-        self._project_export_thread_runner = (
-            project_export_thread_runner
-            or daemon_thread_runner("phrase-automation-project-export")
-        )
-        self.project_rename_service = (
-            project_rename_service or ProjectRenameService(logger=logger)
-        )
-        self._project_rename_thread_runner = (
-            project_rename_thread_runner
-            or daemon_thread_runner("notes-project-rename")
-        )
-        self._project_rename_lock = threading.Lock()
-        self._project_rename_pending: ProjectRenameResult | None = None
-        self._project_rename_running = False
-        self._project_rename_status = ""
-        self.job_coordinator = job_coordinator
-        self.review_controller = review_controller
-        self._project_export_lock = threading.Lock()
-        self._project_export_pending: tuple[
-            ProjectExportCompressProgress,
-            ProjectExportCompressResult | None,
-            bool | None,
-        ] | None = None
-        self._project_export_progress = ProjectExportCompressProgress(0, "Queued…")
-        self._project_export_result: ProjectExportCompressResult | None = None
-        self._project_export_clipboard_success: bool | None = None
-        self._project_export_project_id: str | None = None
-        self._project_export_project_name = ""
-        self._project_export_running = False
-        self._project_prompt_lock = threading.Lock()
-        self._project_prompt_pending: tuple[
-            ProjectPromptProgress, ProjectPromptResult | None
-        ] | None = None
-        self._project_prompt_progress = ProjectPromptProgress(0, "Queued…")
-        self._project_prompt_result: ProjectPromptResult | None = None
-        self._project_prompt_project_id: str | None = None
-        self._project_prompt_project_name = ""
-        self._project_prompt_running = False
-        self.goal_refinement_service = (
-            goal_refinement_service
-            or GoalRefinementService(
-                logger=logger,
-                project_prompt_service=self.project_prompt_service,
-            )
-        )
-        self.task_split_service = TaskSplitService(logger=logger)
-        self._task_split_thread_runner = daemon_thread_runner("notes-task-split")
-        self._goal_refinement_thread_runner = (
-            goal_refinement_thread_runner
-            or daemon_thread_runner("notes-goal-refinement")
-        )
-        self.brain_dump_service = brain_dump_service or BrainDumpService(
-            logger=logger,
-            project_prompt_service=self.project_prompt_service,
-        )
-        self._brain_dump_thread_runner = (
-            brain_dump_thread_runner
-            or daemon_thread_runner("notes-brain-dump")
-        )
-        self.date_phrase_service = date_phrase_service or DatePhraseService(
-            logger=logger
-        )
-        self._date_phrase_thread_runner = (
-            date_phrase_thread_runner
-            or daemon_thread_runner("notes-date-phrase")
-        )
-        # Live duplicate preview under the compose editor. The scan is
-        # throttled to ``_dupecheck_interval`` seconds (``pa
-        # dupecheck_interval <seconds>``) so continuous typing cannot spin the
-        # similarity scan on every keystroke; the last result stays pinned
-        # under the editor between refreshes.
-        self._live_dupe_matches: list[NoteDuplicate] = []
-        self._live_dupe_text: str | None = None
-        self._live_dupe_at: float = 0.0
-        self._dupecheck_interval = read_dupecheck_interval(logger=logger)
-        # Grace period before the first scan of a draft. The clock starts when
-        # the user begins writing the sentence (``_live_dupe_typing_started_at``
-        # below), not when compose opens, so the ranked list appears once there
-        # is enough text to rank instead of after the first letter.
-        self._dupecheck_initial_delay = INITIAL_DUPECHECK_DELAY_SECONDS
-        self._live_dupe_typing_started_at: float | None = None
-        # The scan itself runs off the evdev thread (a store read plus the
-        # similarity pass must never stall typing), so the preview carries an
-        # explicit state the status line renders: what it is doing right now
-        # and how long until the next refresh.
-        self._live_dupe_lock = threading.Lock()
-        self._live_dupe_pending: tuple[str, list[NoteDuplicate] | None, str | None] | None = None
-        self._live_dupe_scan_text: str | None = None
-        self._live_dupe_error: str | None = None
-        self._live_dupe_ticker: threading.Thread | None = None
-        self._live_dupe_ticker_stop = threading.Event()
-        # Identity of the thread currently inside ``_live_dupe_thread_runner``.
-        # A synchronous test runner finishes the scan before the launcher
-        # returns; repainting from there would recurse into the render that is
-        # still being built, so the result is only pinned and the repaint is
-        # left to the caller.
-        self._live_dupe_launch_thread: int | None = None
+        _init_wiring(self, bench_window_close_thread_runner=bench_window_close_thread_runner, brain_dump_service=brain_dump_service, brain_dump_thread_runner=brain_dump_thread_runner, chat_capturer=chat_capturer, clipboard_manager=clipboard_manager, confirm_overlay=confirm_overlay, copy_notifier=copy_notifier, daily_overlay=daily_overlay, date_phrase_service=date_phrase_service, date_phrase_thread_runner=date_phrase_thread_runner, goal_refinement_service=goal_refinement_service, goal_refinement_thread_runner=goal_refinement_thread_runner, handoff_thread_runner=handoff_thread_runner, handoff_transcript_writer=handoff_transcript_writer, handoff_worktree_factory=handoff_worktree_factory, image_manager=image_manager, job_coordinator=job_coordinator, logger=logger, model_catalog_path=model_catalog_path, model_catalog_save_runner=model_catalog_save_runner, project_export_compress_service=project_export_compress_service, project_export_thread_runner=project_export_thread_runner, project_prompt_service=project_prompt_service, project_prompt_thread_runner=project_prompt_thread_runner, project_rename_service=project_rename_service, project_rename_thread_runner=project_rename_thread_runner, review_controller=review_controller, session_cleanup=session_cleanup, session_cleanup_thread_runner=session_cleanup_thread_runner, session_open_thread_runner=session_open_thread_runner, store=store, workflow_notifier=workflow_notifier)
         self._live_dupe_thread_runner = live_dupe_thread_runner or daemon_thread_runner(
             "notes-live-dupecheck"
         )
@@ -1131,94 +913,7 @@ class NotesModeController(
         # callbacks only enqueue one coalesced repaint; they never build the
         # full browse screen themselves and therefore cannot starve the evdev
         # thread while the user navigates (see NotesRenderingMixin).
-        self._browse_git_repaint_lock = threading.Lock()
-        self._browse_git_repaint_timer: threading.Timer | None = None
-        self._browse_git_repaint_pending = 0
-        self._browse_git_repaint_rendering = False
-        self._browse_git_repaint_generation = 0
-        self._browse_git_repaint_last_update_at = 0.0
-        # Per-project unpushed commit counts for the bottom completion footer.
-        # Browse open uses peek/prime so the first paint never cold-fills Git
-        # (see :class:`ProjectUnpushedCache`).
-        self._project_unpushed_cache = ProjectUnpushedCache(
-            logger=logger,
-            on_update=self._on_browse_git_cache_update,
-        )
-        self._project_off_main_cache = ProjectUnpushedCache(
-            logger=logger,
-            on_update=self._on_browse_git_cache_update,
-            count_function=compute_off_main_count,
-            metric_name="off_main",
-        )
-        # Per-project private/public classification for the projects menu and
-        # push-message indicators. Never cold-fills with ``gh`` on the hotkey
-        # thread (see :class:`ProjectVisibilityCache`).
-        self._project_visibility_cache = ProjectVisibilityCache(
-            logger=logger,
-            on_update=self._on_visibility_cache_update,
-        )
-        # GitHub repository counts share the visibility cache's background
-        # repaint path; neither Git nor the API runs on the evdev thread.
-        self._project_github_stats_cache = ProjectGithubStatsCache(
-            logger=logger,
-            on_update=self._on_visibility_cache_update,
-        )
-        # Per-project "seconds since the last commit", shown on projects-menu
-        # rows and completion-footer segments. Same TTL + background-refresh
-        # contract as the caches above (see :class:`ProjectCommitAgeCache`).
-        self._project_commit_age_cache = ProjectCommitAgeCache(
-            logger=logger,
-            on_update=self._on_browse_git_cache_update,
-        )
-        # Per-project commits-per-day histogram feeding the completion footer's
-        # activity graph. Same TTL + background-refresh contract as the caches
-        # above (see :class:`ProjectCommitDaysCache`), with a longer TTL because
-        # its ``git log`` walk is the heaviest of the set and a day's cell shade
-        # barely moves minute to minute.
-        self._project_commit_days_cache = ProjectCommitDaysCache(
-            logger=logger,
-            on_update=self._on_browse_git_cache_update,
-        )
-        self._daily_token_cache = DailyTokenCache(
-            Path.home(), on_update=self._on_browse_git_cache_update
-        )
-        # Per-project uncommitted diff size (``+added/-removed``), shown on
-        # projects-menu rows and completion-footer segments. Same TTL +
-        # background-refresh contract as the caches above (see
-        # :class:`ProjectDiffStatCache`).
-        self._project_diff_stat_cache = ProjectDiffStatCache(
-            logger=logger,
-            on_update=self._on_browse_git_cache_update,
-        )
-        # Which agent session is running in which worktree, parsed from the
-        # live ACC tmux window titles. Same TTL + background-refresh contract,
-        # so the Alt+W breakdown can name the agent writing a dirty checkout
-        # without running ``tmux`` on the evdev thread.
-        self._worktree_session_cache = AgentWorktreeSessionCache(logger=logger)
-        # Per-note "commits behind the primary branch" for the In Progress
-        # badges. Strictly background-filled (prime/peek, never a synchronous
-        # cold fill) because one browse list can hold a dozen worktrees; the
-        # on_update callback repaints the overlay as the counts land (see
-        # :class:`WorktreeBehindCache`).
-        # ACC accepts the stdlib sink behind our compatibility logger facade.
-        self._worktree_behind_cache = WorktreeBehindCache(
-            logger=logger._logger if logger is not None else None,
-            on_update=self._on_browse_git_cache_update,
-        )
-        # The note picked up for chaining (a in the active browse list). While
-        # set, the note "hovers" with the cursor as a small preview row and
-        # nothing is written until Enter drops it behind the highlighted
-        # parent; Esc puts it back untouched.
-        self._chain_pick: NoteEntry | None = None
-        self.cursor = 0
-        self.revealed = 0
-        self.paginated = False
-        # Whether the selected note is expanded in full below its row (toggled
-        # with X, cleared whenever the selection or the view changes).
-        self.expanded = False
-        # Whether extra lines of a multiline note are shown below the selected
-        # row (toggled with W, cleared on ↑/↓ navigation).
-        self.multiline_expanded = False
+        _init_caches(self, logger=logger)
         self._external_editor = external_editor or edit_note_in_vscode
         init_interaction_state(self)
         # Repo picker (project → git repository tagging) state: the folder
@@ -1250,377 +945,23 @@ class NotesModeController(
             max_visible_rows=self._max_visible_rows,
         )
 
-    # -- Opening -----------------------------------------------------------
-
-    def open_for_trigger(self, keycode: int) -> RouteDecision | None:
-        """Open notes mode for a §-prefixed trigger key, if one matches.
-
-        Args:
-            keycode: The evdev key code pressed immediately after the § prefix.
-
-        Returns:
-            A route decision swallowing the key when notes mode opened, or
-            ``None`` when the key is not a notes trigger (so the router can fall
-            back to its normal sequence handling).
-        """
-        if keycode == ecodes.KEY_LEFT:
-            return self.enter_compose()
-        view = _VIEW_TRIGGERS.get(keycode)
-        if view is not None:
-            # Opening the notes UI is also when the monitor layout is
-            # re-checked: one tiny ``xrandr --current --query`` fingerprint
-            # that only pays for a full probe when a screen was actually added,
-            # removed, moved, or re-primaried since the last open. Everything
-            # downstream (the red default ``M#`` on project rows and the launch
-            # placement) then reads the refreshed cache for free.
-            refresh_primary_monitor(logger=self.logger)
-            previous_rows = self._max_visible_rows
-            self._max_visible_rows = visible_rows_for_primary_monitor(self.logger)
-            if self._max_visible_rows != previous_rows:
-                self.logger.info(
-                    "notes_mode.py_visible_rows_refreshed",
-                    previous_rows=previous_rows,
-                    max_visible_rows=self._max_visible_rows,
-                )
-            from_top, paginated = view
-            return self.enter_view(from_top=from_top, paginated=paginated)
-        return None
-
-    def open_for_wheel(self, direction: WheelDirection) -> RouteDecision | None:
-        """Open notes mode for a §+wheel trigger, matching §+arrow placement.
-
-        Wheel-down opens the browse list with the newest note selected at the
-        top; wheel-up opens with the oldest note at the bottom. Paginated §+Home
-        has no wheel equivalent.
-
-        Args:
-            direction: Parsed scroll direction from a ``REL_WHEEL`` event.
-
-        Returns:
-            A route decision swallowing the wheel step when notes mode opened,
-            or ``None`` when the direction is not a browse opener.
-        """
-        if direction == "down":
-            return self.enter_view(from_top=True, paginated=False)
-        if direction == "up":
-            return self.enter_view(from_top=False, paginated=False)
-        return None
-
-    def suspend_session(self) -> RouteDecision:
-        """Park the current screen (Ctrl+Esc) and close the overlay.
-
-        Unlike Esc, this does not throw the screen away: the mode, cursor,
-        submenu selection, and any half-typed note are captured first, so the
-        next ``§ + ↑/↓/Home`` or ``§ + wheel`` reopens on exactly this screen.
-        It works from every menu, editor, and picker — the snapshot is taken
-        from the controller's own state rather than a per-mode list.
-
-        Draft images are kept on disk (the normal close discards them) because
-        the compose draft they belong to is coming back.
-
-        Returns:
-            The standard route decision (event swallowed, nothing typed).
-        """
-        self.log_entry("notes_mode.py_suspend_session", mode=self.mode)
-        if not self.active:
-            return False, None, None
-        if self._external_edit_in_progress:
-            # A VS Code round-trip owns the session; parking it would strand the
-            # editor hand-off with no screen to return to.
-            self.logger.info("notes_mode.py:suspend_session_skipped_external_edit")
-            return False, None, None
-        snapshot = capture_session(self)
-        self._suspending = True
-        try:
-            self.reset()
-        finally:
-            self._suspending = False
-        self._suspended_session = snapshot
-        self.logger.info(
-            "notes_mode.py:session_suspended",
-            mode=snapshot.mode,
-            attributes=len(snapshot.attributes),
-            editors=len(snapshot.editors),
-        )
-        print("§ session parked (Ctrl+Esc). Reopen with § + ↑/↓/Home or § + wheel.")
-        return False, None, None
-
-    def _resume_suspended_session(self) -> RouteDecision:
-        """Reopen the screen parked by :meth:`suspend_session`.
-
-        The parked lists are restored as they were rather than re-read from
-        disk, so the user lands on the identical screen they left; normal
-        navigation refreshes them from that point on.
-
-        Returns:
-            The standard route decision (event swallowed, nothing typed).
-        """
-        snapshot = self._suspended_session
-        self._suspended_session = None
-        if snapshot is None:  # pragma: no cover - defensive guard
-            return self.enter_view(from_top=True, paginated=False)
-        self.log_entry("notes_mode.py_resume_suspended_session", mode=snapshot.mode)
-        if not self.active:
-            self.store.begin_sync_batch()
-        self.active = True
-        restore_session(self, snapshot)
-        # The park may be resumed on a different desktop than it was taken on,
-        # so the workspace filter is re-resolved against the workspace we are
-        # actually reopening on instead of restoring the parked view verbatim.
-        # Browse lists are rebuilt only when that actually changes the wall, to
-        # keep the promise that a parked screen comes back exactly as it was.
-        previous_filter = self._workspace_filter
-        previous_active = self._workspace_filter_active
-        self._refresh_workspace_filter()
-        if (
-            self._workspace_filter_active != previous_active
-            or self._workspace_filter != previous_filter
-        ):
-            self._reload_active_lists()
-            total = len(self.notes)
-            self.revealed = min(PAGE_SIZE, total) if self.paginated else total
-            self.cursor = min(self.cursor, max(total - 1, 0))
-        # Hold latches never span a close/reopen, and the monitor geometry may
-        # have changed while the session was parked.
-        self._clear_browse_move_hold_state()
-        self._max_visible_rows = visible_rows_for_primary_monitor(self.logger)
-        self._resume_browse_overlay()
-        self.overlay.set_color(self._resumed_overlay_color())
-        self.overlay.show("", centered=True)
-        self._restore_overlay_for_mode()
-        self._refresh_daily_box()
-        print(f"§ parked session restored ({self.mode}). Esc closes it normally.")
-        return False, None, None
-
-
-    def _aux_store(self) -> NotesStore | None:
-        """Return the store behind the currently shown drill-in view."""
-        return self.done_store if self.list_kind == "done" else self.history_store
-
-    # -- Event handling ----------------------------------------------------
-
+    def open_for_trigger(self, keycode: int):
+        return _impl_NotesModeController_open_for_trigger(self, keycode)
+    def open_for_wheel(self, direction: WheelDirection):
+        return _impl_NotesModeController_open_for_wheel(self, direction)
+    def suspend_session(self):
+        return _impl_NotesModeController_suspend_session(self)
+    def _resume_suspended_session(self):
+        return _impl_NotesModeController__resume_suspended_session(self)
+    def _aux_store(self):
+        return _impl_NotesModeController__aux_store(self)
     @property
-    def wheel_navigation_active(self) -> bool:
-        """Return whether wheel steps should move list selection.
+    def wheel_navigation_active(self):
+        return _impl_NotesModeController_wheel_navigation_active(self)
+    def _entry_by_id(self, note_id: str | None):
+        return _impl_NotesModeController__entry_by_id(self, note_id)
+    def reset(self, *, force: bool=False):
+        return _impl_NotesModeController_reset(self, force=force)
 
-        Compose and inline config editors keep wheel events for the focused app;
-        browse menus and picker sub-views that already navigate with ↑/↓ consume
-        wheel steps the same way. While VS Code owns a Ctrl+Shift+E edit the browse
-        UI is suspended so wheel steps reach the focused editor instead.
-        """
-        if self._external_edit_in_progress:
-            return False
-        return self.active and self.mode in _WHEEL_NAVIGATION_MODES
-
-    def _entry_by_id(self, note_id: str | None) -> NoteEntry | None:
-        """Find a note in the currently loaded active blocks by stable id."""
-        wanted = (note_id or "").strip()
-        if not wanted:
-            return None
-        for entry in (
-            *self.in_progress_entries,
-            *self.scheduled_entries,
-            *self.entries,
-            *self.blocked_entries,
-        ):
-            if entry.id == wanted:
-                return entry
-        return None
-
-    # -- Teardown ----------------------------------------------------------
-
-    def reset(self, *, force: bool = False) -> None:
-        """Close notes mode and restore the overlay's default appearance.
-
-        Parameters: self - notes controller; force - also reset an inactive controller.
-        Returns: None.
-        """
-        print(f"self={object.__repr__(self)}, force={force}")
-        self.log_entry("notes_mode.py_reset", active=self.active, force=force)
-        if not self.active and not force:
-            print(None)
-            return
-        view = getattr(self, "_async_help_view", None)
-        if view is not None:
-            view.close()
-        self.active = False
-        self._cancel_browse_git_repaint()
-        self.mode = "view"
-        self.list_kind = "active"
-        self.notes = []
-        self.entries = []
-        self.in_progress_entries = []
-        self.scheduled_entries = []
-        self.blocked_entries = []
-        # Lists were zeroed without going through _reload_active_lists, so
-        # drop the cached navigation order to avoid a stale index set.
-        self._navigation_indices_cache = None
-        self._project_completion_cache = None
-        self._project_completion_file_token = None
-        self._chain_pick = None
-        self.cursor = 0
-        self.revealed = 0
-        self.expanded = False
-        self.multiline_expanded = False
-        self._external_edit_in_progress = False
-        self._external_edit_suspended_browse = False
-        self._return_paginated = False
-        self._draft_pending = False
-        self._editing_store = None
-        self._editing_index = None
-        self._editing_note_id = None
-        self._editor.reset("")
-        self._compose_priority = None
-        self._compose_pinned = False
-        self._deadline_value = None
-        self._deadline_field = 0
-        self._notify_before_value = None
-        self._notify_before_field = 0
-        self._event_value = None
-        self._event_field = 0
-        self._date_editor_popup = None
-        self._compose_time_focus = None
-        self._schedule_value = None
-        self._schedule_field = 0
-        self._compose_notify = True
-        # A Ctrl+Esc park is not a discard: the compose draft (and therefore its
-        # attached images) is coming back on the next open.
-        if self._compose_images and not self._suspending:
-            self.image_manager.discard_draft_images(self._compose_images)
-        self._compose_images = []
-        self._compose_project = None
-        self._compose_agent_harness = None
-        self._compose_agent_model = None
-        self._compose_agent_effort = None
-        self._projects = []
-        self._project_cursor = 0
-        self._project_return = "view"
-        self._project_config_id = None
-        self._project_name_editor.reset("")
-        self._project_label_editor.reset("")
-        self._project_color = list(_PROJECT_DEFAULT_COLOR)
-        self._project_field = 0
-        self._project_rename_id = None
-        self._project_rename_editor.reset("")
-        self._project_rename_status = ""
-        self._filter_cursor = 0
-        self._filter_draft = {category: set() for category in FILTER_CATEGORIES}
-        # Tag submenu state mirrors the project submenu so reset clears both.
-        self._tags = []
-        self._tag_cursor = 0
-        self._tag_return = "view"
-        self._tag_target_note_id = None
-        self._tag_config_id = None
-        self._tag_name_editor.reset("")
-        self._tag_color = list(_PROJECT_DEFAULT_COLOR)
-        self._tag_field = 0
-        self._filter_category = 0
-        self._groups = []
-        self._group_cursor = 0
-        self._group_members_id = None
-        self._group_member_cursor = 0
-        self._group_config_id = None
-        self._group_name_editor.reset("")
-        self._compose_tags = []
-        self._marked_ids = set()
-        self._shift_select_anchor = None
-        self._shift_range_ids = set()
-        self._agent_multi_ids = []
-        self._clear_handoff_state()
-        self._clear_browse_move_hold_state()
-        self._compose_daily = False
-        self._compose_night_mode = False
-        self._compose_cannot_one_agent = False
-        # Closing the menu also drops the quick-add banner/color mode so the
-        # next plain §+Left compose opens blue again.
-        self._todo_quick = False
-        self._daily_entries = []
-        self._pending_delete = None
-        self._pending_project_delete = None
-        self._project_delete_name_editor.reset("")
-        self._pending_project_merge = None
-        self._pending_paste = None
-        self._pending_prompt_copy = None
-        self._pending_agent_untagged = None
-        self._pending_cannot_one_agent = None
-        self._cannot_one_agent_bypass = False
-        self._pending_unpushed_push = None
-        self._unpushed_push_candidates = ()
-        self._unpushed_push_cursor = 0
-        self._unpushed_private_only_push_menu = False
-        with self._unpushed_overview_lock:
-            self._unpushed_overview_rows = ()
-            self._unpushed_overview_page = 0
-            self._unpushed_overview_generation += 1
-            self._unpushed_overview_loading = False
-            self._unpushed_overview_ready = False
-        self._unpushed_push_reviewed_path = None
-        self._unpushed_push_reviewed_paths.clear()
-        self._merge_conflict_results = []
-        self._merge_instance_picker = None
-        self._codex_instance_picker = None
-        self._pending_push_result = None
-        self._pending_reset_warning = None
-        self._hide_confirm_popup()
-        # Per-note agent-config editor state is cleared on close so a later
-        # browse session never inherits a stale note id or stored config.
-        self._agent_config_store = None
-        self._agent_config_index = None
-        self._agent_config_id = None
-        self._agent_config_note = None
-        self._agent_config_path = None
-        self._agent_config_extra_env = {}
-        self._agent_presets = []
-        self._agent_preset_cursor = 0
-        self._agent_preset_mode = False
-        self._agent_preset_edit_id = None
-        self._goal_refinement_targets = ()
-        self._task_split_target = None
-        self._task_split_result = None
-        self._task_split_request_id += 1
-        self._goal_refinement_request_id += 1
-        self._goal_refinement_running = False
-        self._goal_refinement_applying = False
-        self._task_split_applying = False
-        self._task_split_prompt_editor.reset("")
-        self._backlog_review_active = False
-        self._backlog_review_entries = ()
-        self._backlog_review_ids = ()
-        self._backlog_review_index = 0
-        self._backlog_review_unavailable_ids.clear()
-        self._goal_refinement_stores = {}
-        self._goal_questions = ()
-        self._goal_answer_editor.reset("")
-        self._goal_accept_enter_held = False
-        # Closing the whole session also drops any temporary Ctrl+F query so
-        # the next browse session starts from the bare S browse filter.
-        self._search_query = ""
-        self._search_caret = 0
-        self._clear_sweep()
-        # The daily box is a sibling of the notes overlay: it closes with it.
-        self._hide_daily_box()
-        # Drop the cached top timeline so a stale block never leads the next open,
-        # and restore the default next-24h window for the following session.
-        self._event_timeline_text = ""
-        self._event_timeline_items = 0
-        self._timeline_direction = TIMELINE_DEFAULT_DIRECTION
-        self._timeline_hours = TIMELINE_DEFAULT_HOURS
-        self._timeline_user_cycled = False
-        # Hide the overlay first so the interface disappears instantly, then
-        # close the session-wide git batch opened when the UI was first shown:
-        # every mutation made while the interface was open lands in one
-        # commit+push here, after the user is already back to work.
-        self._suppress_browse_overlay()
-        self.overlay.set_color(None)
-        self.overlay.hide()
-        # Flush the session batch off the hotkey thread: overlay.hide() only
-        # queues the redraw, so a synchronous commit+push here would block the
-        # event loop and keep the interface on screen until git finished. The
-        # store is RLock-guarded per path, so a background flush is safe even
-        # if notes mode reopens while the push is still running.
-        threading.Thread(
-            target=self.store.end_sync_batch,
-            name="notes-session-flush",
-            daemon=True,
-        ).start()
-        print(None)
+if TYPE_CHECKING:
+    from .wheel_direction import WheelDirection
