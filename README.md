@@ -416,7 +416,7 @@ an explicitly requested unregistered account is rejected. Each new terminal
 gets its own ACC session, run identity and workflow file, including when the
 command is invoked inside another agent terminal.
 
-The command preserves the stored task text and the shared Notes startup suffix.
+The command preserves the stored task text without appending a session startup suffix.
 It prints one JSON result containing the stable note ID, notes path, launch
 arguments and any promotion backup; errors exit nonzero. The task must be todo
 or In Progress, have an existing configured project path, and use a supported
@@ -1632,15 +1632,11 @@ the linked In Progress row on the next monitor refresh. The terminal command
 `acc sessions rename SESSION_ID "New summary"` uses the same ACC operation;
 `acc help sessions` describes the command.
 
-Every Notes agent launch appends explicit session startup instructions after
-its task and dispatch-skill prefix. For editing tasks using the selected
-worktree policy, the agent must immediately create or verify its task checkout
-before detailed planning, then keep updating the launch project's absolute
-`ACC_WORKFLOW_FILE`. Assigned existing worktrees are reused and checked first;
-read-only tasks and explicit live-checkout requests retain their exceptions.
-The launch still passes one prompt argument and preserves model, reasoning and
-attachment flags. Existing-worktree prompts use the selected native policies
-rather than the retired general-programming-guidelines skill.
+Every Notes agent launch passes the task prompt and any dispatch-skill prefix
+directly as one prompt argument without appending session startup instructions,
+while preserving model, reasoning and attachment flags. Existing-worktree
+prompts use the selected native policies rather than the retired
+general-programming-guidelines skill.
 
 A current `Conversation interrupted` state displays as red (`#ef4444`) in
 Notes agent badges, matching ACC's CLI outline and taskbar. Quota heads-up
