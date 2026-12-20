@@ -30,6 +30,22 @@ def managed_builder(monkeypatch, session, config):
     return build, exits
 
 
+def initialize_notes_repo(tmp_path):
+    """Commit a disposable notes document as the initial revision.
+    Parameters: tmp_path - isolated directory with notes.json.
+    Returns: Git command runner scoped to the test repository.
+    """
+    print(f"tmp_path={tmp_path}")
+    git = lambda *args: subprocess.check_output(["git", *args], cwd=tmp_path, text=True)
+    git("init", "-q")
+    git("config", "user.name", "Notes test")
+    git("config", "user.email", "test@example.invalid")
+    git("add", "notes.json")
+    git("commit", "-qm", "Initial")
+    print(git)
+    return git
+
+
 @pytest.mark.parametrize("shutdown", [False, True], ids=["interrupted", "orderly"])
 def test_restart_defers_previous_session_until_menu_open(tmp_path, monkeypatch, shutdown):
     """Recover pending edits without committing changes from the reopened menu.
@@ -39,16 +55,11 @@ def test_restart_defers_previous_session_until_menu_open(tmp_path, monkeypatch, 
     print(f"tmp_path={tmp_path} monkeypatch={monkeypatch} shutdown={shutdown}")
     persisted = tmp_path / "notes.json"
     session = tmp_path / ".notes-session" / "notes.json"
-    git = lambda *args: subprocess.check_output(["git", *args], cwd=tmp_path, text=True)
-    git("init", "-q")
-    git("config", "user.name", "Notes test")
-    git("config", "user.email", "test@example.invalid")
     NotesStore(path=persisted).add("original")
     document = json.loads(persisted.read_text())
     document.update(version=999, future={"keep": True})
     persisted.write_text(json.dumps(document))
-    git("add", "notes.json")
-    git("commit", "-qm", "Initial")
+    git = initialize_notes_repo(tmp_path)
     config = NotesGitConfig("git", tmp_path, "owner/notes", True, True)
     build, exits = managed_builder(monkeypatch, session, config)
     first = build()
@@ -110,50 +121,67 @@ def test_restart_defers_previous_session_until_menu_open(tmp_path, monkeypatch, 
 
 
 @pytest.mark.parametrize("inline", [False, True], ids=["compose", "inline"])
-def test_unfinished_text_is_local_until_accepted(tmp_path, monkeypatch, inline):
-    """Resume private editor text after a new builder replaces the running app.
+def test_restart_immediately_after_typing(tmp_path, monkeypatch, inline):
+    """Show interrupted edits in the list and keep an unsubmitted new note in Compose.
     Parameters: tmp_path - disposable store; monkeypatch - app settings; inline - edit a stable note with F2.
     Returns: None
     """
     print(f"tmp_path={tmp_path} monkeypatch={monkeypatch} inline={inline}")
     from evdev import ecodes
-    from tests.test_notes_mode_support_1 import _event, _type
+    from tests.test_notes_mode_support_1 import _event
 
     session = tmp_path / ".notes-session" / "notes.json"
     persisted = tmp_path / "notes.json"
-    NotesStore(path=persisted).add("original")
+    original = "THIS SHOULD BE SAVED"
+    NotesStore(path=persisted).add(original)
     build, _ = managed_builder(monkeypatch, session, NotesGitConfig("git", tmp_path))
 
-    def open_editor():
-        """Build a fresh Notes controller using the managed store.
+    def open_menu():
+        """Open a fresh Notes controller without entering F2 automatically.
         Parameters: none
-        Returns: controller displaying the requested editor.
+        Returns: controller and overlay for the requested entry point.
         """
         print("parameters=none")
-        controller, _, _ = _controller(tmp_path / "ui")
+        controller, overlay, _ = _controller(tmp_path / "ui")
         controller.store = build()
         controller.open_for_trigger(ecodes.KEY_DOWN if inline else ecodes.KEY_LEFT)
-        if inline:
-            controller.handle(_event(ecodes.KEY_F2), shift_down=set())
-        print(object.__repr__(controller))
-        return controller
+        print((controller, overlay))
+        return controller, overlay
 
-    first = open_editor()
-    if not inline:
+    first, _ = open_menu()
+    if inline:
+        first.handle(_event(ecodes.KEY_F2), shift_down=set())
+    else:
         first.handle(_event(ecodes.KEY_H), shift_down=set(), ctrl_down=True)
-    _type(first, "hi")
-    assert first.store.read_newest_first() == ["original"]
-    assert "hi" not in json.loads(persisted.read_text())["current_notes"][0]["text"]
-    first.store.drafts.pending.result(timeout=3)
-    second = open_editor()
-    expected = "originalhi" if inline else "hi"
+    first.translator.keycode_to_char.side_effect = {
+        ecodes.KEY_SPACE: " ", ecodes.KEY_1: "1", ecodes.KEY_2: "2", ecodes.KEY_3: "3"
+    }.get
+    before = session.stat()
+    if inline:
+        first.handle(_event(ecodes.KEY_SPACE), shift_down=set())
+    for code in (ecodes.KEY_1, ecodes.KEY_2, ecodes.KEY_3):
+        first.handle(_event(code), shift_down=set())
+    expected = original + " 123" if inline else "123"
+    assert first._editor.buffer == expected
+    assert session.stat().st_ino == before.st_ino
+    assert session.stat().st_mtime_ns == before.st_mtime_ns
+    # No sleep or draft writer join. A new process only has files to read.
+    second, overlay = open_menu()
+    assert expected in overlay.last_update()
+    if inline:
+        assert second.store.read_newest_first() == [expected]
+        assert json.loads(persisted.read_text())["current_notes"][0]["text"] == expected
+        second.handle(_event(ecodes.KEY_F2), shift_down=set())
+    else:
+        assert second.store.read_newest_first() == [original]
     assert second._editor.buffer == expected
     second.handle(_event(ecodes.KEY_ENTER), shift_down=set())
-    assert second.store.read_newest_first() == ([expected] if inline else [expected, "original"])
+    assert second.store.read_newest_first() == ([expected] if inline else [expected, original])
     if not inline:
         assert second.store.read_entries_sorted()[0].priority == "high"
-    second.store.drafts.pending.result(timeout=3)
-    assert open_editor()._editor.buffer == (expected if inline else "")
+    third, _ = open_menu()
+    assert third._editor.buffer == ""
+    assert third.store.read_newest_first() == ([expected] if inline else [expected, original])
     print(None)
 
 
@@ -222,4 +250,152 @@ def test_pull_keeps_pending_text_and_peer_additions(tmp_path, monkeypatch, shutd
     second = build()
     assert set(second.read_newest_first()) == {"pending", "peer addition"}
     assert git("-C", str(local), "rev-parse", "HEAD") == git("-C", str(peer), "rev-parse", "HEAD")
+    print(None)
+
+
+def test_previous_app_draft_recovers_once_on_open(tmp_path, monkeypatch):
+    """Recover a pre-upgrade append by ID and defer its Git commit until opening.
+    Parameters: tmp_path - disposable Git repo; monkeypatch - app settings.
+    Returns: None
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    import hashlib
+    from evdev import ecodes
+
+    session = tmp_path / ".notes-session" / "notes.json"
+    persisted = tmp_path / "notes.json"
+    store = NotesStore(path=persisted)
+    store.add("THIS SHOULD BE SAVED")
+    target = store.read_entries_sorted()[0]
+    store.add("unrelated")
+    document = json.loads(persisted.read_text())
+    document["current_notes"][0]["future_field"] = {"retain": True}
+    persisted.write_text(json.dumps(document))
+    git = initialize_notes_repo(tmp_path)
+    owner = hashlib.sha256(bytes(persisted.resolve())).hexdigest()
+    session.parent.mkdir()
+    legacy = session.with_name(f".notes.json.{owner}.drafts")
+    expected = "THIS SHOULD BE SAVED\n123"
+    legacy.write_text(json.dumps({f"edit:{target.id}": {"text": expected}}))
+    build, _ = managed_builder(monkeypatch, session, NotesGitConfig("git", tmp_path, auto_commit=True))
+    controller, _, _ = _controller(tmp_path / "ui")
+    controller.store = build()
+    assert controller.store.read_newest_first() == ["unrelated", expected]
+    assert git("rev-list", "--count", "HEAD").strip() == "1"
+    controller.open_for_trigger(ecodes.KEY_DOWN)
+    for worker in threading.enumerate():
+        if worker.name == "notes-session-recovery":
+            worker.join(timeout=5)
+    assert git("rev-list", "--count", "HEAD").strip() == "2"
+    assert git("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD").strip() == "notes.json"
+    saved = json.loads(git("show", "HEAD:notes.json"))["current_notes"][0]
+    assert saved["id"] == target.id and saved["text"] == expected
+    assert saved["future_field"] == {"retain": True}
+    store.update_text_by_id(target.id, "later edit")
+    assert build().read_newest_first() == ["unrelated", "later edit"]
+    print(None)
+
+
+def test_hard_exit_keeps_latest_edit_without_disk_flush_per_key(tmp_path, monkeypatch):
+    """Kill a separate app immediately after a mid-text edit and retain a competing change.
+    Parameters: tmp_path - disposable store; monkeypatch - isolated app settings.
+    Returns: None
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    import sys
+    from pathlib import Path
+    from evdev import ecodes
+    from tests.test_notes_mode_support_1 import _event
+
+    session = tmp_path / ".notes-session" / "notes.json"
+    persisted = tmp_path / "notes.json"
+    store = NotesStore(path=persisted)
+    store.add("middle")
+    target = store.read_entries_sorted()[0]
+    build, _ = managed_builder(monkeypatch, session, NotesGitConfig("git", tmp_path))
+    result = subprocess.run(
+        [sys.executable, "-c", """
+import os, sys
+from pathlib import Path
+from unittest.mock import patch
+from evdev import ecodes
+from src.feature_flags import FeatureFlags, NOTES_OVERLAY
+from src.interceptor_builder import HotkeyInterceptorBuilder
+from src.notes.git_sync import NotesGitConfig
+from tests.test_notes_mode_support_1 import _controller, _event, _type
+
+root = Path(sys.argv[1])
+controller, _, _ = _controller(root / "ui")
+with patch.object(NotesGitConfig, "load", return_value=NotesGitConfig("git", root)):
+    controller.store = HotkeyInterceptorBuilder(feature_flags=FeatureFlags({NOTES_OVERLAY}))._build_notes_store()
+assert controller.store.path == root / ".notes-session" / "notes.json"
+controller.enter_view(True, False)
+controller.handle(_event(ecodes.KEY_F2), shift_down=set())
+controller.handle(_event(ecodes.KEY_HOME), shift_down=set())
+with patch("os.fsync", side_effect=AssertionError("per-key flush")), patch(
+    "os.replace", side_effect=AssertionError("per-key rewrite")
+):
+    _type(controller, "edited ")
+    os._exit(37)
+""", str(tmp_path)],
+        cwd=Path(__file__).resolve().parents[1], capture_output=True, timeout=15,
+    )
+    assert result.returncode == 37, result.stderr[-500:]
+    assert build().read_newest_first() == ["edited middle"]
+    controller, _, _ = _controller(tmp_path / "ui")
+    controller.store = build()
+    controller.enter_view(True, False)
+    controller.handle(_event(ecodes.KEY_F2), shift_down=set())
+    controller.handle(_event(ecodes.KEY_A), shift_down=set())
+    store.update_text_by_id(target.id, "concurrent edit")
+    controller.store = build()
+    assert controller.store.read_newest_first() == ["concurrent edit"]
+    controller.enter_view(True, False)
+    controller.handle(_event(ecodes.KEY_F2), shift_down=set())
+    assert controller._editor.buffer == "edited middlea"
+    print(None)
+
+
+def test_interrupted_linked_summary_stays_local_until_confirmed(tmp_path, monkeypatch):
+    """Resume a linked task's F2 summary without changing its body or sending it.
+    Parameters: tmp_path - isolated document; monkeypatch - app settings.
+    Returns: None
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    from evdev import ecodes
+    from tests.test_notes_mode_support_1 import _event, _type
+
+    session = tmp_path / ".notes-session" / "notes.json"
+    store = NotesStore(path=tmp_path / "notes.json", collection="in_progress_notes")
+    store.add("Task body")
+    entry = store.read_entries_sorted()[0]
+    store.update_agent_task_by_id(entry.id, "Original - no worktree")
+    build, _ = managed_builder(monkeypatch, session, NotesGitConfig("git", tmp_path))
+
+    def open_summary():
+        """Open the linked summary on a new app instance.
+        Parameters: none
+        Returns: Notes controller editing the linked title.
+        """
+        print("parameters=none")
+        controller, _, _ = _controller(tmp_path / "ui")
+        controller.store = build()
+        controller.in_progress_store = NotesStore(path=session, collection="in_progress_notes")
+        controller.set_agent_session_provider(lambda note_id: "session-one")
+        controller._save_summary_async = Mock()
+        controller.open_for_trigger(ecodes.KEY_DOWN)
+        controller.handle(_event(ecodes.KEY_F2), shift_down=set())
+        assert controller.mode == "summary_edit"
+        print(controller)
+        return controller
+
+    first = open_summary()
+    original = first._editor.buffer
+    _type(first, "abc")
+    second = open_summary()
+    assert second._editor.buffer == original + "abc"
+    assert second.in_progress_store.read_newest_first() == ["Task body"]
+    second.handle(_event(ecodes.KEY_ESC), shift_down=set())
+    second._save_summary_async.assert_not_called()
+    assert open_summary()._editor.buffer == original
     print(None)
