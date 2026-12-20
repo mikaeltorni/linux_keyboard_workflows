@@ -259,7 +259,7 @@ def test_enter_launches_cca_with_model_and_effort(tmp_path):
     controller.handle(_event(ecodes.KEY_DOWN), shift_down=set())
     controller.handle(_event(ecodes.KEY_ENTER), shift_down=set())
     launcher.assert_called_once_with(
-        ["cca", "-fable", "-m", "ship it" + STARTUP_SUFFIX], str(root / "web"), ANY
+        ["cca", "-fable", "-m", "ship it"], str(root / "web"), ANY
     )
     assert controller.mode == "view"
     print(None)
@@ -364,7 +364,7 @@ def test_enter_on_configured_todo_promotes_and_instasends(tmp_path):
     assert store.read_newest_first() == []
     assert controller.in_progress_store.read_newest_first() == ["ship it"]
     launcher.assert_called_once_with(
-        ["ca", "-gpt-6-astra", "-h", "ship it" + STARTUP_SUFFIX], str(root / "web"), ANY
+        ["ca", "-gpt-6-astra", "-h", "ship it"], str(root / "web"), ANY
     )
     assert controller.mode == "view"
     entry = controller.in_progress_store.read_entries_sorted()[0]
@@ -405,7 +405,7 @@ def test_enter_on_configured_blocked_promotes_and_instasends(tmp_path):
     assert controller.blocked_store.read_newest_first() == []
     assert controller.in_progress_store.read_newest_first() == ["send me"]
     launcher.assert_called_once_with(
-        ["ca", "-gpt-6-astra", "-h", "send me" + STARTUP_SUFFIX], str(root / "web"), ANY
+        ["ca", "-gpt-6-astra", "-h", "send me"], str(root / "web"), ANY
     )
     assert controller.mode == "view"
     entry = controller.in_progress_store.read_entries_sorted()[0]
@@ -474,7 +474,7 @@ def test_enter_on_oa_legacy_todo_promotes_and_uses_fixed_defaults(tmp_path):
     controller.handle(_event(ecodes.KEY_ENTER), shift_down=set())
     assert store.read_newest_first() == []
     assert controller.in_progress_store.read_newest_first() == ["ship it"]
-    launcher.assert_called_once_with(["oa", "-h", "ship it" + STARTUP_SUFFIX], str(root / "web"), ANY)
+    launcher.assert_called_once_with(["oa", "-h", "ship it"], str(root / "web"), ANY)
     assert controller.mode == "view"
     print(None)
 

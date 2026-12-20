@@ -131,7 +131,7 @@ def test_note_images_are_forwarded_to_every_agent_harness(tmp_path):
 
         argv, _cwd, _env = launcher.call_args.args
         assert argv[0] == cli
-        assert argv[-1] == "inspect both images carefully" + STARTUP_SUFFIX
+        assert argv[-1] == "inspect both images carefully"
         assert argv[1:-1] == [
             "--image",
             expected_paths[0],
@@ -184,7 +184,7 @@ def test_note_send_ignores_removed_project_codex_account(tmp_path, monkeypatch, 
     launcher.assert_called_once()
     argv, cwd, launch_env = launcher.call_args.args
     assert argv[:3] == ["ca", "-gpt-6.1-terra", "-h"]
-    assert argv[-1].startswith("Create an afk indicator\n\nSession startup:")
+    assert argv[-1] == "Create an afk indicator"
     assert cwd == str(root / "web")
     assert launch_env.get(ACC_CODEX_INSTANCE_ENV) == ("3" if registered else None)
     entry = controller.in_progress_store.read_entries_sorted()[0]

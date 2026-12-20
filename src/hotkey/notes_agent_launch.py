@@ -45,31 +45,6 @@ SESSION_ATTACH_DEFER_TERMINAL_PLACEMENT_ENV = (
 ACC_CODEX_INSTANCE_ENV = "ACC_CODEX_INSTANCE"
 
 
-AGENT_STARTUP_INSTRUCTIONS = (
-    "Session startup: Read the launch repository's AGENTS.md and CLAUDE.md first. "
-    "If this task requires edits and the selected worktree policy applies, "
-    "immediately create or verify the task checkout before detailed planning. "
-    "Continue an explicitly assigned existing worktree; do not create another. "
-    "Verify its registered physical path and branch, then investigate and plan "
-    "inside that checkout. Keep the absolute ACC_WORKFLOW_FILE supplied by the "
-    "launcher in the launch project and update that plan from the start. "
-    "For a read-only task or an explicit live-checkout instruction, follow "
-    "the applicable exception without creating a worktree."
-)
-
-
-def _agent_startup_prompt(note: str) -> str:
-    """Append explicit startup ordering without changing task or skill prefixes.
-
-    Parameters: note - task prompt and optional dispatch skill invocations.
-    Returns: one prompt with the shared startup instructions appended.
-    """
-    print(f"note={note}")
-    result = f"{note}\n\n{AGENT_STARTUP_INSTRUCTIONS}"
-    print(result)
-    return result
-
-
 WIP_WORKTREE_PROMPT_TEMPLATE = (
     "\n\nA work-in-progress attempt at this task already exists in the git "
     "worktree at {path}{branch}. Be sure to check that work-in-progress "

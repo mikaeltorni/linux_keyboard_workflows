@@ -20,32 +20,32 @@ def test_ga_agent_argv_uses_composer_and_grok_model_flags(tmp_path):
     print(f"tmp_path={tmp_path}")
     controller, _overlay, _store = _controller(tmp_path, notes=["task"])
     assert controller._build_agent_argv("ga", "-comp", None, "ship it") == [
-        "ga", "-comp", "ship it" + STARTUP_SUFFIX
+        "ga", "-comp", "ship it"
     ]
     assert controller._build_agent_argv(
         "ga",
         controller._agent_model_flag_for("ga", None),
         None,
         "ship it",
-    ) == ["ga", "-grok", "ship it" + STARTUP_SUFFIX]
+    ) == ["ga", "-grok", "ship it"]
     assert controller._build_agent_argv(
         "ga",
         controller._agent_model_flag_for("ga", "grok-4.7"),
         None,
         "ship it",
-    ) == ["ga", "-grok", "ship it" + STARTUP_SUFFIX]
+    ) == ["ga", "-grok", "ship it"]
     assert controller._build_agent_argv(
         "ga",
         controller._agent_model_flag_for("ga", "grok-4.6"),
         None,
         "ship it",
-    ) == ["ga", "-grok46", "ship it" + STARTUP_SUFFIX]
+    ) == ["ga", "-grok46", "ship it"]
     assert controller._build_agent_argv(
         "ga",
         controller._agent_model_flag_for("ga", "grok-4.5"),
         None,
         "ship it",
-    ) == ["ga", "-grok45", "ship it" + STARTUP_SUFFIX]
+    ) == ["ga", "-grok45", "ship it"]
     print(None)
 
 

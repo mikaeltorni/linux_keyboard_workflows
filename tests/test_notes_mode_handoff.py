@@ -64,7 +64,7 @@ def test_handoff_typed_context_reaches_launched_agent_prompt(tmp_path):
 
     prompt = launcher.call_args.args[0][-1]
     assert "Additional transfer instructions from the user:" in prompt
-    assert prompt.endswith("check" + STARTUP_SUFFIX)
+    assert prompt.endswith("check")
     print(None)
 
 

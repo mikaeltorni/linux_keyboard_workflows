@@ -28,7 +28,7 @@ def test_oa_schedule_uses_fixed_model_without_a_warning(tmp_path):
     assert "⚠ model" not in overlay.last_update()
     assert controller.run_due_schedules(entry.schedule_due_at()) == 1
     assert launched[0][0] == "oa"
-    assert launched[0][-1] == "run through oa" + STARTUP_SUFFIX
+    assert launched[0][-1] == "run through oa"
     print(None)
 
 
@@ -67,7 +67,7 @@ def test_oa_send_flow_resolves_fixed_model_and_effort_instantly(tmp_path):
     assert controller.mode == "agent"
     assert controller._agent_stage == "cli"
     controller.handle(_event(ecodes.KEY_5), shift_down=set())  # oa — OpenRouter
-    launcher.assert_called_once_with(["oa", "-h", "ship it" + STARTUP_SUFFIX], str(root / "web"), ANY)
+    launcher.assert_called_once_with(["oa", "-h", "ship it"], str(root / "web"), ANY)
     assert controller.mode == "view"
     print(None)
 

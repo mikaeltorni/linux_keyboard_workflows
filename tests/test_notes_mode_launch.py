@@ -107,5 +107,5 @@ def test_launch_without_dispatch_skills_preserves_task_and_startup(tmp_path):
     controller, _store, launcher = _dispatch_ready_note(tmp_path)
     controller.handle(_event(ecodes.KEY_ENTER), shift_down=set(), alt_down=True)
 
-    assert launcher.call_args.args[0][-1] == "ship it" + STARTUP_SUFFIX
+    assert launcher.call_args.args[0][-1] == "ship it"
     print(None)

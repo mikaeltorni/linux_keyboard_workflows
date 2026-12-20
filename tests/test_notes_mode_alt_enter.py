@@ -81,7 +81,7 @@ def test_alt_enter_grok_prompts_for_composer_or_grok_models(tmp_path):
         "-grok45",
     ]
     controller.handle(_event(ecodes.KEY_1), shift_down=set())
-    launcher.assert_called_once_with(["ga", "-comp", "ship it" + STARTUP_SUFFIX], str(root / "web"), ANY)
+    launcher.assert_called_once_with(["ga", "-comp", "ship it"], str(root / "web"), ANY)
     assert controller.mode == "view"
     print(None)
 
@@ -112,7 +112,7 @@ def test_alt_enter_ca_offers_max_and_ultra_effort(tmp_path, tmp_path_factory):
         controller.handle(_event(ecodes.KEY_DOWN), shift_down=set())
     controller.handle(_event(ecodes.KEY_ENTER), shift_down=set())  # max → launch
     launcher.assert_called_once_with(
-        ["ca", "-gpt-6-astra", "-max", "ship it" + STARTUP_SUFFIX], str(root / "web"), ANY
+        ["ca", "-gpt-6-astra", "-max", "ship it"], str(root / "web"), ANY
     )
     launcher.reset_mock()
     # A fresh controller/note (separate scratch dir) exercises ultra: the note
@@ -133,7 +133,7 @@ def test_alt_enter_ca_offers_max_and_ultra_effort(tmp_path, tmp_path_factory):
         controller2.handle(_event(ecodes.KEY_DOWN), shift_down=set())
     controller2.handle(_event(ecodes.KEY_ENTER), shift_down=set())  # ultra → launch
     launcher2.assert_called_once_with(
-        ["ca", "-gpt-6-astra", "-ultra", "ship it" + STARTUP_SUFFIX], str(root2 / "web"), ANY
+        ["ca", "-gpt-6-astra", "-ultra", "ship it"], str(root2 / "web"), ANY
     )
     print(None)
 
@@ -163,7 +163,7 @@ def test_alt_enter_cca_offers_max_effort(tmp_path):
         controller.handle(_event(ecodes.KEY_DOWN), shift_down=set())
     controller.handle(_event(ecodes.KEY_ENTER), shift_down=set())
     launcher.assert_called_once_with(
-        ["cca", "-opus", "-max", "ship it" + STARTUP_SUFFIX], str(root / "web"), ANY
+        ["cca", "-opus", "-max", "ship it"], str(root / "web"), ANY
     )
     print(None)
 
@@ -196,7 +196,7 @@ def test_alt_enter_untagged_note_picks_project_first(tmp_path):
     controller.handle(_event(ecodes.KEY_3), shift_down=set())
     assert controller._agent_stage == "model"
     controller.handle(_event(ecodes.KEY_2), shift_down=set())
-    launcher.assert_called_once_with(["ga", "-grok", "ship it" + STARTUP_SUFFIX], str(root / "web"), ANY)
+    launcher.assert_called_once_with(["ga", "-grok", "ship it"], str(root / "web"), ANY)
     # Enter promotes the todo into in-progress; the project pick is saved.
     assert store.read_entries_sorted() == []
     assert controller.in_progress_store.read_entries_sorted()[0].project == web.id
@@ -314,7 +314,7 @@ def test_alt_enter_on_todo_row_instasends_configured_agent(tmp_path):
     )
     assert decision == (False, None, None)
     launcher.assert_called_once_with(
-        ["ca", "-gpt-6-astra", "-h", "ship it" + STARTUP_SUFFIX], str(root / "web"), ANY
+        ["ca", "-gpt-6-astra", "-h", "ship it"], str(root / "web"), ANY
     )
     assert controller.mode == "view"
     print(None)

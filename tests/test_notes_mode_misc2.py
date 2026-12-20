@@ -798,6 +798,6 @@ def test_backing_out_of_cca_does_not_leak_model_flag_into_ca(tmp_path):
     controller.handle(_event(ecodes.KEY_ENTER), shift_down=set())  # gpt-6-astra → effort
     controller.handle(_event(ecodes.KEY_ENTER), shift_down=set())  # low → launch
     launcher.assert_called_once_with(
-        ["ca", "-gpt-6-astra", "-l", "ship it" + STARTUP_SUFFIX], str(root / "web"), ANY
+        ["ca", "-gpt-6-astra", "-l", "ship it"], str(root / "web"), ANY
     )
     print(None)

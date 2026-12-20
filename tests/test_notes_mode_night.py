@@ -53,7 +53,7 @@ def test_night_mode_launch_appends_autonomous_suffix(tmp_path):
 
     launcher.assert_called_once()
     argv = launcher.call_args.args[0]
-    assert argv[-1].endswith(STARTUP_SUFFIX + NIGHT_MODE_PROMPT_SUFFIX)
+    assert argv[-1].endswith(NIGHT_MODE_PROMPT_SUFFIX)
     assert argv[-1].count(NIGHT_MODE_PROMPT_SUFFIX) == 1
     assert "not ask any questions" in argv[-1].lower()
     assert "overnight" in argv[-1].lower()

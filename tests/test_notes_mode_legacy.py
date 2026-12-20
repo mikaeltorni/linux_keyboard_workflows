@@ -51,7 +51,7 @@ def test_legacy_nvidia_gpt_launch_uses_codex_without_editing_note(tmp_path, mode
     argv = launcher.call_args.args[0]
     assert argv == [
         "ca", "-" + model.lstrip("-"), "-xh",
-        "Resolve skill agent conflicts with quoted 'words'" + STARTUP_SUFFIX,
+        "Resolve skill agent conflicts with quoted 'words'",
     ]
     assert launcher.call_args.args[2]["ACC_CODEX_INSTANCE"] == "2"
     assert controller.in_progress_store.path.read_bytes() == before

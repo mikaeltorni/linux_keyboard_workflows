@@ -8,7 +8,6 @@ import pytest
 
 from src import app
 from src.cli import CLIArgumentsParser
-from src.hotkey.notes_agent_launch import AGENT_STARTUP_INSTRUCTIONS
 from src.notes.notes_store import NotesStore
 
 
@@ -63,7 +62,7 @@ def test_cli_launch_preserves_prompt_model_linkage_and_project(launch_case, monk
     launcher.assert_called_once()
     argv, cwd = launcher.call_args.args[:2]
     env = launcher.call_args.kwargs["extra_env"]
-    assert argv == ["ca", "-gpt-6.1-terra", "-h", entry.text + "\n\n" + AGENT_STARTUP_INSTRUCTIONS]
+    assert argv == ["ca", "-gpt-6.1-terra", "-h", entry.text]
     assert cwd == str(root)
     assert env["PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID"] == entry.id
     assert env["PHRASE_AUTOMATION_NOTES_FILE"] == str(store.path)

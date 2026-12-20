@@ -26,7 +26,7 @@ def test_dispatch_skill_launch_prepends_invocation(tmp_path):
     launcher.assert_called_once()
     prompt = launcher.call_args.args[0][-1]
     assert prompt.startswith(skill_invocation("github-seo-outreach", "ca"))
-    assert prompt.endswith("ship it" + STARTUP_SUFFIX)
+    assert prompt.endswith("ship it")
     print(None)
 
 
@@ -46,7 +46,7 @@ def test_dispatch_skill_launch_keeps_night_mode_suffix(tmp_path):
 
     prompt = launcher.call_args.args[0][-1]
     assert prompt.startswith(skill_invocation("github-seo-outreach", "ca"))
-    assert prompt.endswith(STARTUP_SUFFIX + NIGHT_MODE_PROMPT_SUFFIX)
+    assert prompt.endswith(NIGHT_MODE_PROMPT_SUFFIX)
     assert prompt.count(NIGHT_MODE_PROMPT_SUFFIX) == 1
     assert "ship it" in prompt
     print(None)
@@ -217,7 +217,7 @@ def test_dispatch_run_prompt_carries_repo_and_typed_context(
     launcher.assert_called_once()
     prompt = launcher.call_args.args[0][-1]
     assert str(tmp_path / "projects_root" / "web") in prompt
-    assert prompt.endswith("hi" + STARTUP_SUFFIX)
+    assert prompt.endswith("hi")
     print(None)
 
 

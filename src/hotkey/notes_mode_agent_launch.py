@@ -91,7 +91,6 @@ from .notes_agent_launch import (
     SESSION_ATTACH_DEFER_TERMINAL_PLACEMENT_ENV,
     _dispatch_prompt_body,
     _prepend_dispatch_skills,
-    _agent_startup_prompt,
     _wip_worktree_prompt,
     _worktree_agent_prompt,
 )

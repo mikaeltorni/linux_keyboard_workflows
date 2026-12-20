@@ -124,7 +124,7 @@ def test_compose_alt_enter_instasends_configured_draft(tmp_path):
 
     assert decision == (False, None, None)
     launcher.assert_called_once_with(
-        ["ca", "-gpt-6-astra", "-h", "ship it" + STARTUP_SUFFIX], str(root / "web"), ANY
+        ["ca", "-gpt-6-astra", "-h", "ship it"], str(root / "web"), ANY
     )
     # The note was promoted out of todo into In Progress by the send.
     assert store.read_newest_first() == []
@@ -183,7 +183,7 @@ def test_compose_alt_enter_instasends_quick_add_draft(tmp_path):
     controller.handle(_event(ecodes.KEY_ENTER), shift_down=set(), alt_down=True)
 
     launcher.assert_called_once_with(
-        ["ca", "-gpt-6-astra", "-h", "ship it" + STARTUP_SUFFIX], str(root / "web"), ANY
+        ["ca", "-gpt-6-astra", "-h", "ship it"], str(root / "web"), ANY
     )
     assert controller.in_progress_store.read_newest_first() == ["ship it"]
     assert controller.mode == "view"
