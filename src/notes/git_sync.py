@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import threading
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -655,8 +656,12 @@ class NotesGitSync:
         recorded but not committed, keeping the input loop free of per-note
         git/network latency. Batches nest — only the outermost ``end_batch``
         commits.
+        Parameters: self - shared notes synchronizer.
+        Returns: None
         """
+        print(f"self={object.__repr__(self)}", file=sys.stderr)
         self._batch_depth += 1
+        print(None, file=sys.stderr)
 
     def end_batch(self) -> bool:
         """Close one batch level; the outermost close flushes as one commit.
