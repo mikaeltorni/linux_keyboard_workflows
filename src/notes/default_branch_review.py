@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 
+from .remote_merge import integration_tip
 from .project_unpushed import (
     UnpushedCommit,
     UnpushedPushCandidate,
@@ -106,7 +107,7 @@ def default_deliveries(branch: DefaultBranch, *, runner) -> tuple[tuple[str, str
     """List unpublished default-branch updates in oldest-first integration order.
 
     Parameters: branch - pinned default branch; runner - Git subprocess runner.
-    Returns: first-parent and resulting commit pairs, or an empty tuple when divergent.
+    Returns: review base and resulting commit pairs, or an empty tuple when divergent.
     """
     print(f"branch={branch} runner={runner}")
     history = _run_git(runner, branch.path, [
@@ -114,7 +115,11 @@ def default_deliveries(branch: DefaultBranch, *, runner) -> tuple[tuple[str, str
     ]).splitlines()
     result = tuple(zip((branch.published, *history), history))
     if result and _run_git(runner, branch.path, ["rev-parse", f"{result[0][1]}^1"]) != branch.published:
-        result = ()
+        # No earlier local tip can be pushed on its own. Review the full
+        # integration relative to the exact remote parent, then each later tip.
+        merged = integration_tip(branch, runner=runner)
+        suffix = history[history.index(merged):] if merged in history else []
+        result = tuple(zip((branch.published, *suffix), suffix))
     print(result)
     return result
 
@@ -123,7 +128,7 @@ def is_default_diverged(branch: DefaultBranch, *, runner) -> bool:
     """Return whether local default history diverged from its remote-tracking ref.
 
     Parameters: branch - pinned default branch; runner - Git subprocess runner.
-    Returns: True when local default commits cannot fast-forward from ``branch.published`` along first-parent history.
+    Returns: True when local default commits lack a verified delivery path from the published tip.
     """
     print(f"branch={branch} runner={runner}")
     result = (
@@ -384,10 +389,10 @@ def reviewed_default_branch(candidate: UnpushedPushCandidate, *, runner) -> Defa
 def delivery_review_commits(
     default: DefaultBranch, candidate: UnpushedPushCandidate, *, runner,
 ) -> tuple[str, ...]:
-    """Verify all first-parent updates inside an approved review range.
+    """Verify a pinned delivery range including an explicit remote integration.
 
     Parameters: default - pinned default branch; candidate - reviewed immutable range; runner - Git runner.
-    Returns: covered tips for a first-parent range or a verified mixed release delivery, otherwise empty.
+    Returns: covered tips for a verified delivery range, otherwise empty.
     """
     print(f"default={default} candidate={candidate} runner={runner}")
     git = partial(_run_git, runner, default.path)
@@ -400,6 +405,9 @@ def delivery_review_commits(
             git(["rev-parse", f"{history[0]}^1"]) == candidate.review_base
         ):
             result = history
+        elif candidate.review_base == default.published:
+            if integration_tip(default, runner=runner) == candidate.delivery_head:
+                result = (candidate.delivery_head,)
         elif candidate.review_base != candidate.delivery_head:
             # A mixed delivery is shown relative to its verified release merge.
             tip = candidate.delivery_head
@@ -423,6 +431,8 @@ def record_default_review(candidate: UnpushedPushCandidate, *, runner=subprocess
         commits = delivery_review_commits(default, candidate, runner=runner)
         succeeded = bool(commits)
         prefix = approval_prefix(default)
+        if candidate.review_base == default.published and candidate.delivery_head == integration_tip(default, runner=runner):
+            prefix += f"merged/{default.published}/"
         for commit in commits:
             ref = f"{prefix}{commit}"
             _run_git(runner, default.path, ["update-ref", ref, commit])
@@ -447,6 +457,13 @@ def approved_default_reviews(default: DefaultBranch, *, runner) -> set[str]:
         oid for line in refs.splitlines() for ref, _, oid in (line.partition(" "),)
         if ref == f"{prefix}{oid}"
     }
+    if refs:
+        merged = integration_tip(default, runner=runner)
+        if merged:
+            # A prior approval against the local parent cannot cover this range.
+            approved.discard(merged)
+            if f"{prefix}merged/{default.published}/{merged} {merged}" in refs.splitlines():
+                approved.add(merged)
     print(approved)
     return approved
 

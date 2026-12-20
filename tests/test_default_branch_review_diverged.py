@@ -57,4 +57,22 @@ def test_diverged_remote_surfaces_failed_job_and_stops_push_retries(deliveries, 
 
     assert advance_review_push_queue(str(primary), runner=tracking_runner) == ""
     assert push_calls == []
+    _git(primary, "merge", "--no-ff", "--no-edit", "origin/master")
+    merged = _git(primary, "rev-parse", "HEAD")
+    from src.notes.review_reconciliation import reconcile_review_job
+    from src.notes.default_branch_review import approval_prefix, read_default_branch
+
+    # A previous approval for the local parent range must not cover the remote range.
+    default = read_default_branch(str(primary), runner=subprocess.run)
+    _git(primary, "update-ref", approval_prefix(default) + merged, merged)
+
+    job = reconcile_review_job(str(primary), (), discover=True, refresh=False)
+    assert job.status != STATUS_FAILED and job.review_blockers == (merged,)
+    assert advance_review_push_queue(str(primary)) == ""
+    assert _git(remote, "rev-parse", "master") == remote_tip
+    combined, = build_session_review_candidates((primary,))
+    assert (combined.review_base, combined.review_head) == (remote_tip, merged)
+    assert not combined.delivery_already_reviewed
+    assert request_review_push(combined).startswith("Pushed")
+    assert _git(remote, "rev-parse", "master") == merged
     print(None)
