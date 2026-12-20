@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import os
 import random
-import sys
 import time
 import uuid
 from collections.abc import Callable
@@ -128,14 +127,17 @@ class NotesInputMixin:
         forwarded keys; forward - passthrough callback.
         Returns: routing decision with optional private payload.
         """
-        print(f"self={object.__repr__(self)} event=<private> shift_down={shift_down} "
-              f"ctrl_down={ctrl_down} alt_down={alt_down} meta_down={meta_down} "
-              f"left_alt_down={left_alt_down} left_ctrl_down={left_ctrl_down} "
-              f"right_ctrl_down={right_ctrl_down} caps_lock={caps_lock} "
-              f"forwarded_down={None if forwarded_down is None else len(forwarded_down)} "
-              f"forward={forward}", file=sys.stderr)
+        # Help and picker transitions require silent input dispatch. Never
+        # print here or wait for the background draft writer.
+        drafts = getattr(self.store, "drafts", None)
+        previous_mode, previous_id = self.mode, self._editing_note_id
         result = _impl_NotesInputMixin_handle(self, event, shift_down, ctrl_down, alt_down, meta_down, left_alt_down, left_ctrl_down, right_ctrl_down, caps_lock, forwarded_down, forward)
-        print(result if result is None or result[1:] == (None, None) else (result[0], "<private>", "<private>"), file=sys.stderr)
+        if (
+            drafts is not None and event.value
+            and "help" not in (previous_mode, self.mode)
+            and (previous_mode in ("compose", "text_edit") or self.mode == "compose")
+        ):
+            drafts.capture(self, previous_mode, previous_id)
         return result
     def _handle_date_editor_popup(self, event: InputEvent, *, ctrl_down: bool, shift_down: set[int], caps_lock: bool=False):
         return _impl_NotesInputMixin__handle_date_editor_popup(self, event, ctrl_down=ctrl_down, shift_down=shift_down, caps_lock=caps_lock)

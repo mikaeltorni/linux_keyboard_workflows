@@ -80,6 +80,9 @@ class NotesEditingMixin:
                 return False, None, None
         self._editing_note_id = target.id
         self._editor.reset(target.text)
+        drafts = getattr(self.store, "drafts", None)
+        if drafts is not None:
+            drafts.restore(self._editor, note_id=target.id)
         self.mode = "text_edit"
         self.log_entry(
             "notes_mode.py__edit_selected", index=index, is_history=is_history

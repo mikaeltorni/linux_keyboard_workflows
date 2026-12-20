@@ -15,6 +15,7 @@ from typing import Any, Callable, Iterator
 from ..debug_logger import DebugLogger
 from .document_merge import merge_notes_documents
 from .document_lock import document_lock
+from .session_recovery import pending_commit
 
 # Keys in the installer-owned notes-git.conf controlling automatic notes sync.
 # ``auto_push`` is read/written by ``pa ap``; both settings are consulted live
@@ -648,6 +649,19 @@ class NotesGitSync:
             return None
         return value
 
+    _pending_session: threading.Thread | None = None
+
+    def resume_pending_session(self) -> None:
+        """Hold background mutations until the recovered session opens.
+        Parameters: self - shared notes synchronizer after startup pull.
+        Returns: None
+        """
+        print(f"self={object.__repr__(self)}", file=sys.stderr)
+        self._pending_session = pending_commit(self)
+        if self._pending_session:
+            self._batch_depth = 1
+        print(None, file=sys.stderr)
+
     def begin_batch(self) -> None:
         """Defer commits so a run of mutations lands in a single commit.
 
@@ -660,7 +674,11 @@ class NotesGitSync:
         Returns: None
         """
         print(f"self={object.__repr__(self)}", file=sys.stderr)
-        self._batch_depth += 1
+        if self._pending_session is not None:
+            worker, self._pending_session = self._pending_session, None
+            worker.start()
+        else:
+            self._batch_depth += 1
         print(None, file=sys.stderr)
 
     def end_batch(self) -> bool:

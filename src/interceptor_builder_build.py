@@ -12,6 +12,8 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 from .base_component import BaseComponent
+from .hotkey.notes_drafts import NotesDrafts
+from .notes.session_recovery import destination_key
 from .feature_flags import (
     API_COMMANDS,
     DEADLINE_NOTIFICATIONS,
@@ -148,6 +150,9 @@ def _impl_HotkeyInterceptorBuilder__build_notes_store(self):
         logger=self.logger,
         sync=sync,
     )
+    if not _facade().os.environ.get("PHRASE_AUTOMATION_NOTES_FILE"):
+        key = destination_key(legacy_current_path.with_suffix(".json"))
+        result.drafts = NotesDrafts(notes_path.with_name(f".{notes_path.name}.{key}.drafts"))
     print(result, file=sys.stderr)
     return result
 

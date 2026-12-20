@@ -121,9 +121,8 @@ class NotesViewsMixin:
     def enter_compose(self, preserve: bool = False) -> RouteDecision:
         """Open the compose editor for a new note.
 
-        Parameters: self - controller; preserve: When True keep the current editor buffer (returning to a
-                draft held while the user browsed the list); when False start a
-                brand-new, empty note.
+        Parameters: self - controller; preserve - keep the held editor buffer, otherwise
+            resume a local draft if present or start a blank note.
 
         Returns: A route decision swallowing the trigger key while the overlay opens.
         """
@@ -173,6 +172,9 @@ class NotesViewsMixin:
             self._todo_quick = False
             self._brain_dump = False
             self._reset_live_duplicates()
+            drafts = getattr(self.store, "drafts", None)
+            if drafts is not None:
+                drafts.restore(self._editor, compose=self)
         self._draft_pending = False
         # The compose view now lists the project and agent-preset slot catalogs,
         # so both caches must be current before the first render — otherwise a

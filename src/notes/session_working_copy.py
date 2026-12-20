@@ -8,12 +8,12 @@ service shutdown (or immediately before a git notes commit) it is flushed back.
 from __future__ import annotations
 
 import os
-import shutil
 import sys
 from pathlib import Path
 
 from ..debug_logger import DebugLogger
 from .document_lock import document_locks
+from .session_recovery import checkpoint
 
 SESSION_DIR_NAME = ".notes-session"
 SESSION_FILE_NAME = "notes.json"
@@ -52,7 +52,10 @@ def seed_session_working_copy(
     Returns: None
     """
     print(f"persisted_path={persisted_path} session_path={session_path} logger={logger}", file=sys.stderr)
-    if not persisted_path.exists():
+    with document_locks(persisted_path, session_path):
+        exists = persisted_path.exists()
+        checkpoint(session_path, persisted_path, flush=False)
+    if not exists:
         if logger is not None:
             logger.info(
                 "session_working_copy.py:seed_skip",
@@ -61,9 +64,6 @@ def seed_session_working_copy(
             )
         print(None, file=sys.stderr)
         return
-    with document_locks(persisted_path, session_path):
-        session_path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(persisted_path, session_path)
     if logger is not None:
         logger.info(
             "session_working_copy.py:seed",
@@ -94,8 +94,7 @@ def flush_session_working_copy(
         print(False, file=sys.stderr)
         return False
     with document_locks(session_path, persisted_path):
-        persisted_path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(session_path, persisted_path)
+        checkpoint(session_path, persisted_path, flush=True)
     if logger is not None:
         logger.info(
             "session_working_copy.py:flush",
