@@ -142,6 +142,13 @@ def _impl_CodeReviewController_handle_key(self, code: int, *, ctrl_down: bool=Fa
         if not self.active:
             print(False, None, None)
             return False, None, None
+        from .controller_skip import current_prompt, handle_skip_key
+
+        prompt = current_prompt(self)
+        if prompt:
+            result = handle_skip_key(self, prompt, code, not (ctrl_down or alt_down or shift_down))
+            print(result)
+            return result
         if self.preparing_open:
             if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
                 self.close()
