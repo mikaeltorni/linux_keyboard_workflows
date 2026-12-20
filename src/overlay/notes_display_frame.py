@@ -488,7 +488,7 @@ def _notes_overlay_markup_line(line, markup_lines, plain_lines, trace):
                 f'<span foreground="#{hex_color}"><b>{_facade().escape(label)}</b></span></span>'
             )
             markup = markup.replace(placeholder, label_markup)
-            return markup_lines, plain_lines
+            continue
         label_markup = _facade().escape(label)
         star_start = _facade().COMMIT_GRID_STAR_LEFT_PAD
         star_end = star_start + 1 + _facade().COMMIT_GRID_STAR_DIGITS

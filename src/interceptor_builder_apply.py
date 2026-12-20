@@ -196,70 +196,20 @@ def _impl_HotkeyInterceptorBuilder_build(self):
         ),
         review_controller=review_controller,
     )
-    if sequence_tracker is not None and api_command_executor is not None:
-        sequence_tracker.set_api_command_executor(api_command_executor)
-        api_command_executor.set_overlay_hooks(
-            overlay_set_status=sequence_tracker.set_api_command_status,
-            overlay_finish=sequence_tracker.finish_api_command_overlay,
-        )
-    if workflow_notifier is not None:
-        _facade().atexit.register(workflow_notifier.stop)
-    if github_activity_notifier is not None:
-        _facade().atexit.register(github_activity_notifier.stop)
-    if github_activity_monitor is not None:
-        if sequence_tracker is not None:
-            sequence_tracker.set_github_activity_refresh(
-                github_activity_monitor.request_refresh
-            )
-            sequence_tracker.queue_github_activity_poll_complete(
-                github_activity_monitor.latest_activity()
-            )
-            github_activity_monitor.set_poll_complete(
-                lambda: sequence_tracker.queue_github_activity_poll_complete(
-                    github_activity_monitor.latest_activity()
-                )
-            )
-        github_activity_monitor.start()
-        _facade().atexit.register(github_activity_monitor.stop)
-    if notes_store is not None and job_coordinator is not None:
-        vibe_auto_push = _facade().VibeAutoPush(notes_store, job_coordinator)
-        vibe_auto_push.start()
-        _facade().atexit.register(vibe_auto_push.stop)
-    if notes_store is not None:
-        schedule_runner = _facade().ScheduleRunner(sequence_tracker.run_due_schedules, logger=self.logger)
-        schedule_runner.start()
-        _facade().atexit.register(schedule_runner.stop)
-        agent_monitor = self._build_agent_monitor_runner(
-            sequence_tracker=sequence_tracker,
-            notes_store=notes_store,
-            notes_in_progress_store=notes_in_progress_store,
-            workflow_notifier=workflow_notifier,
-        )
-        if agent_monitor is not None:
-            agent_monitor.terminal_store = notes_in_progress_store
-            if review_controller is not None:
-                ready = _facade().threading.Event()
-                agent_monitor.review_sessions_ready = ready
-                review_controller.review_sessions_ready = ready
-            agent_monitor.start()
-            _facade().atexit.register(agent_monitor.stop)
-        completion_poller = _facade().AccCompletionPoller(
-            _facade().partial(_facade().read_note_bindings, (notes_store, notes_in_progress_store,
-                                        notes_scheduled_store, notes_blocked_store)),
-            _facade().read_taskbar_payload,
-            sequence_tracker.update_acc_completion_alerts,
-            on_tick=sequence_tracker.update_acc_completion_alerts,
-            read_done_sessions=_facade().partial(_facade().read_done_session_snapshot, notes_done_store, _facade().read_session_registry),
-        )
-        sequence_tracker.set_acc_completion_poller(completion_poller)
-        completion_poller.start()
-        _facade().atexit.register(completion_poller.stop)
-        focused_note_tracker = self._build_focused_note_tracker(sequence_tracker)
-        focused_note_tracker.start()
-        _facade().atexit.register(focused_note_tracker.stop)
-        reset_schedule_provider = self._build_reset_schedule_provider()
-        if reset_schedule_provider is not None:
-            sequence_tracker.set_reset_schedule_provider(reset_schedule_provider)
+    self._wire_sequence_tracker(
+        sequence_tracker=sequence_tracker,
+        api_command_executor=api_command_executor,
+        workflow_notifier=workflow_notifier,
+        github_activity_notifier=github_activity_notifier,
+        github_activity_monitor=github_activity_monitor,
+        notes_store=notes_store,
+        notes_in_progress_store=notes_in_progress_store,
+        notes_blocked_store=notes_blocked_store,
+        notes_scheduled_store=notes_scheduled_store,
+        notes_done_store=notes_done_store,
+        job_coordinator=job_coordinator,
+        review_controller=review_controller,
+    )
     interceptor = self._build_interceptor(
         keyboard_finder=keyboard_finder,
         pointer_finder=pointer_finder,

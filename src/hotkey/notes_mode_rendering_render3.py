@@ -148,9 +148,9 @@ def _impl_NotesRenderingMixin__render_note_row(self, index: int, *, is_history: 
     agent_badge, content, deadline, effort_badge, event_date, h, image_badge, m, notify_before, parts, prefixes, s, schedule_due, schedule_prefix = _render_note_row_1(self, index, is_history, editing_this_row, entry, selected)
     content = _render_note_row_2(self, index, is_history, content, deadline, entry, event_date, h, m, notify_before, parts, prefixes, s, selected)
     content, deadline_bg_prefix, row_color_marker, tag_block = _render_note_row_3(self, index, is_history, agent_badge, content, deadline, editing_this_row, effort_badge, entry, image_badge, selected)
-    agent_prefix, agent_title, cannot_one_part, chronotype_part, deadline_bg_prefix, night_part, pin_part, row_color_marker = _render_note_row_4(self, index, is_history, deadline_bg_prefix, entry)
+    agent_prefix, agent_title, cannot_one_part, chronotype_part, deadline_bg_prefix, night_part, pin_part, row_color_marker = _render_note_row_4(self, index, is_history, deadline_bg_prefix, entry, row_color_marker)
     age_suffix, project_prefix, row, task_timer_running = _render_note_row_5(self, index, is_history, agent_prefix, agent_title, cannot_one_part, chronotype_part, content, entry, focused_window_marker, mark, marker, night_part, pin_part, schedule_due, schedule_prefix, tag_block)
-    age_suffix = _render_note_row_6(self, index, is_history, editing_this_row, entry, task_timer_running)
+    age_suffix = _render_note_row_6(self, index, is_history, editing_this_row, entry, task_timer_running, age_suffix)
     return (
         deadline_bg_prefix
         + project_prefix
@@ -393,10 +393,10 @@ def _render_note_row_3(self, index, is_history, agent_badge, content, deadline, 
 
 
 
-def _render_note_row_4(self, index, is_history, deadline_bg_prefix, entry):
+def _render_note_row_4(self, index, is_history, deadline_bg_prefix, entry, row_color_marker):
     """Chunk 4 of _impl_NotesRenderingMixin__render_note_row (extracted per SRP).
 
-    Parameters: self, index, is_history, deadline_bg_prefix, entry.
+    Parameters: self, index, is_history, deadline_bg_prefix, entry, row_color_marker.
     Returns: agent_prefix, agent_title, cannot_one_part, chronotype_part, deadline_bg_prefix, night_part, pin_part, row_color_marker.
     """
     # A note whose wording came out of an AI rewrite (F8 goal refinement,
@@ -508,10 +508,10 @@ def _render_note_row_5(self, index, is_history, agent_prefix, agent_title, canno
 
 
 
-def _render_note_row_6(self, index, is_history, editing_this_row, entry, task_timer_running):
+def _render_note_row_6(self, index, is_history, editing_this_row, entry, task_timer_running, age_suffix):
     """Chunk 6 of _impl_NotesRenderingMixin__render_note_row (extracted per SRP).
 
-    Parameters: self, index, is_history, editing_this_row, entry, task_timer_running.
+    Parameters: self, index, is_history, editing_this_row, entry, task_timer_running, age_suffix.
     Returns: age_suffix.
     """
     if not editing_this_row:

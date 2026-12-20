@@ -108,6 +108,77 @@ class HotkeyInterceptorBuilder(BaseComponent):
         return _impl_HotkeyInterceptorBuilder_build(self)
     def _open_live_in_progress_workspace_sessions(self, notes_store: NotesStore | None, notes_in_progress_store: NotesStore | None):
         return _impl_HotkeyInterceptorBuilder__open_live_in_progress_workspace_sessions(self, notes_store, notes_in_progress_store)
+    def _wire_sequence_tracker(self, *, sequence_tracker, api_command_executor, workflow_notifier, github_activity_notifier, github_activity_monitor, notes_store, notes_in_progress_store, notes_blocked_store, notes_scheduled_store, notes_done_store, job_coordinator, review_controller):
+        """Wire sequence-tracker hooks after the tracker and collaborators exist.
+
+        Parameters: self - builder; sequence_tracker - tracker; api_command_executor, workflow_notifier, github_activity_notifier, github_activity_monitor, notes_store, notes_in_progress_store, notes_blocked_store, notes_scheduled_store, notes_done_store, job_coordinator, review_controller - built collaborators.
+        Returns: None.
+        """
+        if sequence_tracker is not None and api_command_executor is not None:
+            sequence_tracker.set_api_command_executor(api_command_executor)
+            api_command_executor.set_overlay_hooks(
+                overlay_set_status=sequence_tracker.set_api_command_status,
+                overlay_finish=sequence_tracker.finish_api_command_overlay,
+            )
+        if workflow_notifier is not None:
+            atexit.register(workflow_notifier.stop)
+        if github_activity_notifier is not None:
+            atexit.register(github_activity_notifier.stop)
+        if github_activity_monitor is not None:
+            if sequence_tracker is not None:
+                sequence_tracker.set_github_activity_refresh(
+                    github_activity_monitor.request_refresh
+                )
+                sequence_tracker.queue_github_activity_poll_complete(
+                    github_activity_monitor.latest_activity()
+                )
+                github_activity_monitor.set_poll_complete(
+                    lambda: sequence_tracker.queue_github_activity_poll_complete(
+                        github_activity_monitor.latest_activity()
+                    )
+                )
+            github_activity_monitor.start()
+            atexit.register(github_activity_monitor.stop)
+        if notes_store is not None and job_coordinator is not None:
+            vibe_auto_push = VibeAutoPush(notes_store, job_coordinator)
+            vibe_auto_push.start()
+            atexit.register(vibe_auto_push.stop)
+        if notes_store is not None:
+            schedule_runner = ScheduleRunner(sequence_tracker.run_due_schedules, logger=self.logger)
+            schedule_runner.start()
+            atexit.register(schedule_runner.stop)
+            agent_monitor = self._build_agent_monitor_runner(
+                sequence_tracker=sequence_tracker,
+                notes_store=notes_store,
+                notes_in_progress_store=notes_in_progress_store,
+                workflow_notifier=workflow_notifier,
+            )
+            if agent_monitor is not None:
+                agent_monitor.terminal_store = notes_in_progress_store
+                if review_controller is not None:
+                    ready = threading.Event()
+                    agent_monitor.review_sessions_ready = ready
+                    review_controller.review_sessions_ready = ready
+                agent_monitor.start()
+                atexit.register(agent_monitor.stop)
+            completion_poller = AccCompletionPoller(
+                partial(read_note_bindings, (notes_store, notes_in_progress_store,
+                                            notes_scheduled_store, notes_blocked_store)),
+                read_taskbar_payload,
+                sequence_tracker.update_acc_completion_alerts,
+                on_tick=sequence_tracker.update_acc_completion_alerts,
+                read_done_sessions=partial(read_done_session_snapshot, notes_done_store, read_session_registry),
+            )
+            sequence_tracker.set_acc_completion_poller(completion_poller)
+            completion_poller.start()
+            atexit.register(completion_poller.stop)
+            focused_note_tracker = self._build_focused_note_tracker(sequence_tracker)
+            focused_note_tracker.start()
+            atexit.register(focused_note_tracker.stop)
+            reset_schedule_provider = self._build_reset_schedule_provider()
+            if reset_schedule_provider is not None:
+                sequence_tracker.set_reset_schedule_provider(reset_schedule_provider)
+
     def _build_settings(self):
         return _impl_HotkeyInterceptorBuilder__build_settings(self)
     def _build_device_scorer(self):
