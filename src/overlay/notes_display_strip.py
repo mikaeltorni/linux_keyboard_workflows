@@ -329,22 +329,25 @@ def text_display_width(text: str) -> int:
 
     Returns: The number of monospace cells the text occupies.
     """
+    if text.isascii():
+        return len(text)
+    display = _facade()
     width = 0
     previous = 0
     for char in text:
-        if char == _facade()._EMOJI_PRESENTATION_SELECTOR:
+        if char == display._EMOJI_PRESENTATION_SELECTOR:
             # Promote the preceding narrow glyph to its emoji presentation.
             if previous == 1:
                 width += 1
                 previous = 2
             continue
-        if _facade().unicodedata.category(char) in {"Mn", "Me", "Cf"}:
+        if display.unicodedata.category(char) in {"Mn", "Me", "Cf"}:
             previous = 0
             continue
         code = ord(char)
         if (
-            _facade().unicodedata.east_asian_width(char) in {"W", "F"}
-            or _facade()._EMOJI_WIDE_RANGE[0] <= code <= _facade()._EMOJI_WIDE_RANGE[1]
+            display.unicodedata.east_asian_width(char) in {"W", "F"}
+            or display._EMOJI_WIDE_RANGE[0] <= code <= display._EMOJI_WIDE_RANGE[1]
         ):
             previous = 2
         else:

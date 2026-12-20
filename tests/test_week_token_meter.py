@@ -135,3 +135,38 @@ def test_time_meter_paints_a_translucent_violet_background():
     context.set_source_rgba.assert_called_once_with(110 / 255, 89 / 255, 158 / 255, .62)
     context.rectangle.assert_called_once_with(0, 0, 5, 12)
     print(None)
+
+
+def test_browse_meters_walk_the_layout_once_and_handle_end_of_text():
+    """Place multiple meters after a long note without rescanning its glyphs.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    from unittest.mock import MagicMock
+    from src.overlay.token_meter import TokenMeterRegion
+
+    # A long preceding run, two adjacent meters, then end of layout.
+    iterator = MagicMock()
+    prefix = SimpleNamespace(item=SimpleNamespace(offset=0, length=1000))
+    meters = SimpleNamespace(item=SimpleNamespace(offset=1000, length=6))
+    iterator.next_run.side_effect = [True, False]
+    iterator.next_char.side_effect = [True] * 5
+    iterator.get_run_readonly.side_effect = lambda: meters if iterator.next_run.called else prefix
+    iterator.get_index.side_effect = lambda: (
+        1000 + iterator.next_char.call_count if iterator.next_run.called else 0
+    )
+    rect = lambda index: SimpleNamespace(x=(index - 1000) * 10240, y=0, height=20480)
+    iterator.get_char_extents.side_effect = lambda: rect(iterator.get_index())
+    layout = MagicMock()
+    layout.get_iter.return_value = iterator
+    layout.index_to_pos.side_effect = rect
+    context = MagicMock()
+    regions = [TokenMeterRegion(1000, 1003, .5), TokenMeterRegion(1003, 1006, 1)]
+    paint_token_meter_regions(context, layout, regions, 8, 4)
+    assert [call.args for call in context.rectangle.call_args_list] == [
+        (8, 14, 30, 10), (38, 4, 30, 20)
+    ]
+    assert layout.index_to_pos.call_count <= 1
+    print(None)

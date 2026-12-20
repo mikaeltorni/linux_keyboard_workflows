@@ -40,9 +40,11 @@ from .commit_graph import (
     commit_grid_weekday_labels,
 )
 
+from functools import cache
 import importlib as _importlib
 
 
+@cache
 def _facade():
     """Return the facade module overlay.notes_display (lazy import avoids a cycle).
 
