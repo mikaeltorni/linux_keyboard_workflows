@@ -42,7 +42,7 @@ def test_send_flow_after_config_save_launches_with_picked_flags(tmp_path):
     launcher.assert_called_once()
     args = launcher.call_args.args[0]
     assert args[0] == "ca"
-    assert args[-1] == "send me" + STARTUP_SUFFIX
+    assert args[-1] == "send me"
     assert controller.mode == "view"
     print(None)
 
@@ -711,7 +711,7 @@ def test_complete_catalog_models_are_available_to_agent_and_native_launchers(tmp
     assert any(model.endswith("/glm-5.2") for model in opencode_models)
     assert controller._build_agent_argv(
         "oca", opencode_models["opencode-go/glm-5.2"], "-h", "task"
-    ) == ["oca", "--model", "opencode-go/glm-5.2", "-h", "task" + STARTUP_SUFFIX]
+    ) == ["oca", "--model", "opencode-go/glm-5.2", "-h", "task"]
     print(None)
 
 

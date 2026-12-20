@@ -23,7 +23,7 @@ def test_retry_enter_relaunches_with_extra_context(tmp_path):
     _type(controller, "more")
     controller.handle(_event(ecodes.KEY_ENTER), shift_down=set())
     launcher.assert_called_once_with(
-        ["ca", "-gpt-6-astra", "-h", f"fix login\n\n{RETRY_CONTEXT_HEADER}\nmore" + STARTUP_SUFFIX],
+        ["ca", "-gpt-6-astra", "-h", f"fix login\n\n{RETRY_CONTEXT_HEADER}\nmore"],
         str(root),
         ANY,
     )
@@ -46,7 +46,7 @@ def test_retry_blank_enter_relaunches_unchanged(tmp_path):
     controller.handle(_event(ecodes.KEY_R), shift_down=set(), ctrl_down=True)
     controller.handle(_event(ecodes.KEY_ENTER), shift_down=set())
     launcher.assert_called_once_with(
-        ["ca", "-gpt-6-astra", "-h", "fix login" + STARTUP_SUFFIX], str(root), ANY
+        ["ca", "-gpt-6-astra", "-h", "fix login"], str(root), ANY
     )
     assert controller.mode == "view"
     print(None)
@@ -84,7 +84,7 @@ def test_retry_hotkey_routes_legacy_nvidia_luna_to_codex(tmp_path):
     assert controller.mode == "retry_prompt"
     controller.handle(_event(ecodes.KEY_ENTER), shift_down=set())
     launcher.assert_called_once_with(
-        ["ca", "-gpt-6-astra", "-xh", "ship it" + STARTUP_SUFFIX], str(root / "web"), ANY,
+        ["ca", "-gpt-6-astra", "-xh", "ship it"], str(root / "web"), ANY,
     )
     assert controller.mode == "view"
     assert target.path.read_bytes() == before

@@ -101,7 +101,7 @@ def test_scheduled_codex_model_variants_launch_with_effort(tmp_path, model, expe
     controller.agent_launcher = lambda argv, cwd, extra_env=None: launched.append(argv)
     entry = store.read_entries_sorted()[0]
     assert controller.run_due_schedules(entry.schedule_due_at()) == 1
-    assert launched == [["ca", expected_flag, "-ultra" if effort == "ultra" else "-xh", "run this" + STARTUP_SUFFIX]], model
+    assert launched == [["ca", expected_flag, "-ultra" if effort == "ultra" else "-xh", "run this"]], model
     print(None)
 
 
@@ -120,5 +120,5 @@ def test_scheduled_legacy_nvidia_gpt_assignment_preserves_ultra(tmp_path):
     controller.agent_launcher = lambda argv, cwd, extra_env=None: launched.append(argv)
     entry = store.read_entries_sorted()[0]
     assert controller.run_due_schedules(entry.schedule_due_at()) == 1
-    assert launched == [["ca", "-gpt-6.2-sol", "-ultra", "run this" + STARTUP_SUFFIX]]
+    assert launched == [["ca", "-gpt-6.2-sol", "-ultra", "run this"]]
     print(None)

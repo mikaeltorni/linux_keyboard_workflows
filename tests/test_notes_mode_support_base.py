@@ -1,13 +1,6 @@
 """Shared imports and constants for tests/test_notes_mode_*.py (split from tests/test_notes_mode.py)."""
 
 
-from src.hotkey.notes_agent_launch import AGENT_STARTUP_INSTRUCTIONS
-
-
-STARTUP_SUFFIX = "\n\n" + AGENT_STARTUP_INSTRUCTIONS
-
-
-
 import time
 
 

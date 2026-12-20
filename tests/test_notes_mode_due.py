@@ -35,7 +35,7 @@ def test_due_schedule_promotes_and_launches_configured_agent(tmp_path):
     promoted = controller.in_progress_store.read_entries_sorted()[0]
     assert promoted.schedule_duration is None
     assert promoted.schedule_started_at is None
-    assert launched[0][0] == ["ca", "-gpt-6-astra", "-h", "run this" + STARTUP_SUFFIX]
+    assert launched[0][0] == ["ca", "-gpt-6-astra", "-h", "run this"]
     assert launched[0][2][PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV] == entry.id
     print(None)
 
@@ -118,7 +118,7 @@ def test_due_scheduled_note_promotes_to_in_progress_and_launches(tmp_path):
     assert promoted.text == "run this"
     assert promoted.schedule_duration is None
     assert promoted.schedule_started_at is None
-    assert launched[0][0] == ["ca", "-gpt-6-astra", "-h", "run this" + STARTUP_SUFFIX]
+    assert launched[0][0] == ["ca", "-gpt-6-astra", "-h", "run this"]
     assert launched[0][2][PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV] == entry.id
     print(None)
 

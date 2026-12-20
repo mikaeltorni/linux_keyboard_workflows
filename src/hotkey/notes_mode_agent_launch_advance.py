@@ -79,7 +79,6 @@ from .notes_agent_launch import (
     SESSION_ATTACH_DEFER_TERMINAL_PLACEMENT_ENV,
     _dispatch_prompt_body,
     _prepend_dispatch_skills,
-    _agent_startup_prompt,
     _wip_worktree_prompt,
     _worktree_agent_prompt,
 )
@@ -525,7 +524,7 @@ def _impl_NotesAgentLaunchMixin__agent_launch_extra_env(self):
 
 
 def _impl_NotesAgentLaunchMixin__build_agent_argv(self, cli: str, model_flag: str | None, effort_flag: str | None, note: str, image_paths: Iterable[str]=(), *, night_mode: bool=False):
-    """Build launcher flags and a single task prompt with startup steps and optional night-mode tail.
+    """Build launcher flags and a single task prompt with optional night-mode tail.
 
     Parameters: self - Notes controller; cli - harness launcher;
         model_flag - optional model selector; effort_flag - optional reasoning;
@@ -554,7 +553,7 @@ def _impl_NotesAgentLaunchMixin__build_agent_argv(self, cli: str, model_flag: st
         argv.extend(["--image", image_path])
     effective_night_mode = night_mode or note.endswith(_facade().NIGHT_MODE_PROMPT_SUFFIX)
     body = _facade().strip_night_mode_suffix(note) if effective_night_mode else note
-    final_prompt = _facade()._agent_startup_prompt(body)
+    final_prompt = body
     if effective_night_mode:
         final_prompt = _facade().append_night_mode_suffix(final_prompt)
     argv.append(final_prompt)

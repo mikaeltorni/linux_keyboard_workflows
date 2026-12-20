@@ -9,8 +9,8 @@ from src.hotkey.notes_agent_launch import _worktree_agent_prompt, _wip_worktree_
 
 
 @pytest.mark.parametrize("cli", ["ca", "cca", "ga", "oa", "na", "qa", "oca", "cla"])
-def test_notes_launch_requires_checkout_before_planning(cli):
-    """Put explicit startup ordering into each Notes harness's prompt argument.
+def test_notes_launch_omits_session_startup_suffix(cli):
+    """Pass each Notes harness prompt unchanged without appending session startup text.
 
     Parameters: cli - configured Notes harness command.
     Returns: None.
@@ -22,12 +22,10 @@ def test_notes_launch_requires_checkout_before_planning(cli):
                                                  "$debug\n\nFix the reported failure", ("/tmp/image.png",))
     assert argv[:-1] == [cli, "--image", "/tmp/image.png"]
     prompt = argv[-1]
-    assert prompt.startswith("$debug\n\nFix the reported failure")
-    assert "before detailed planning" in prompt
-    assert "immediately" in prompt
-    assert "ACC_WORKFLOW_FILE" in prompt
-    assert "read-only" in prompt
-    assert "existing" in prompt
+    assert prompt == "$debug\n\nFix the reported failure"
+    assert "Session startup:" not in prompt
+    assert "AGENTS.md" not in prompt
+    assert "CLAUDE.md" not in prompt
     print(None)
 
 

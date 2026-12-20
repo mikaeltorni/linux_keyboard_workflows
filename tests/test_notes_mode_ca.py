@@ -54,7 +54,7 @@ def test_ca_terra_effort_menu_launches_high_reasoning(tmp_path):
     controller.handle(_event(ecodes.KEY_ENTER), shift_down=set())  # high → launch
 
     launcher.assert_called_once_with(
-        ["ca", "-gpt-6.1-terra", "-h", "ship it" + STARTUP_SUFFIX],
+        ["ca", "-gpt-6.1-terra", "-h", "ship it"],
         str(root / "web"),
         ANY,
     )

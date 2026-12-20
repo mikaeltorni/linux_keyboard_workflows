@@ -148,7 +148,7 @@ def test_nvidia_default_launch_still_uses_its_configured_wrapper(tmp_path):
     print(f"tmp_path={tmp_path}")
     controller, *_ = _repo_controller(tmp_path)
     assert controller._build_agent_argv("na", None, "-h", "two words") == [
-        "na", "-h", "two words" + STARTUP_SUFFIX,
+        "na", "-h", "two words",
     ]
     print(None)
 

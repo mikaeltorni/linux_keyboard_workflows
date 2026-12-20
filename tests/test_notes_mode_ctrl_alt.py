@@ -257,7 +257,7 @@ def test_ctrl_alt_enter_handoff_appends_night_mode_suffix_when_flagged(tmp_path)
     prompt = argv[-1]
     assert NIGHT_MODE_PROMPT_SUFFIX in prompt
     # The overnight no-questions instruction lands once at the very end.
-    assert prompt.endswith(STARTUP_SUFFIX + NIGHT_MODE_PROMPT_SUFFIX)
+    assert prompt.endswith(NIGHT_MODE_PROMPT_SUFFIX)
     assert prompt.count(NIGHT_MODE_PROMPT_SUFFIX) == 1
     matching = list(Path(cwd, "tmp").glob("handoff-transcript-*.md"))
     assert len(matching) == 1
