@@ -64,3 +64,59 @@ def test_review_arrow_and_page_autorepeat_reaches_navigation(tmp_path):
         ctrl_down=False,
         alt_down=False,
     )
+
+
+@pytest.mark.parametrize("enter", [ecodes.KEY_ENTER, ecodes.KEY_KPENTER])
+@pytest.mark.parametrize("mode", ["close", "push"])
+def test_left_alt_enter_skips_whole_review_without_approval(tmp_path, enter, mode):
+    """Route the physical chord through review while retaining explicit confirmation.
+
+    Parameters: tmp_path - isolated notes and checkout; enter - physical Enter key; mode - review origin.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} enter={enter} mode={mode}")
+    from dataclasses import replace
+    from tests.test_code_review_controller import _controller, _workspace as task_workspace
+    from tests.test_public_push_review import _candidate, _ReviewRepository, _workspace
+
+    router, _ = _router(tmp_path)
+    controller, overlay, _, repository, _, completed = _controller(tmp_path)
+    router._review = controller
+    pushed, reviewed, closed = [], [], []
+    if mode == "close":
+        controller.vibe_project_names = set()
+        paths = (tmp_path / "first", tmp_path / "second")
+        repository.completion_workspaces = {path: task_workspace(path) for path in paths}
+        session = replace(controller.session_provider()[0], tmux_name="acc-selected",
+                          review_worktrees=tuple(map(str, paths)))
+        controller.session_provider = lambda: [session]
+        controller.open_for_title("Demo", tmux_name="acc-selected")
+    else:
+        controller.repository = _ReviewRepository(_workspace(tmp_path))
+        controller.open_for_unpushed_project(
+            _candidate(tmp_path), on_push=pushed.append, on_reviewed=reviewed.append,
+            on_close=lambda: closed.append(True),
+        )
+    router.route(_event(ecodes.KEY_RIGHTALT, 1))
+    router.route(_event(enter, 1))
+    router.route(_event(enter, 0))
+    router.route(_event(ecodes.KEY_RIGHTALT, 0))
+    assert controller.active and controller.pending_completion is None
+    router.route(_event(ecodes.KEY_LEFTALT, 1))
+    assert router.route(_event(enter, 1)) == (False, None, None)
+    if mode == "close":
+        assert controller.pending_completion is not None
+        assert "nothing committed or pushed" in overlay.last_text()
+        router.route(_event(enter, 2))
+        router.route(_event(enter, 0))
+        router.route(_event(enter, 1))
+        assert not completed and controller.pending_completion is not None
+        assert repository.completion_loads == list(paths)
+        router.route(_event(enter, 0))
+        router.route(_event(ecodes.KEY_LEFTALT, 0))
+        router.route(_event(ecodes.KEY_ESC, 1))
+    else:
+        assert closed == [True]
+    assert not controller.active
+    assert not pushed and not reviewed and not completed and not repository.commits
+    print(None)

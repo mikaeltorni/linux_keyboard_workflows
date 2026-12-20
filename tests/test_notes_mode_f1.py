@@ -28,6 +28,7 @@ def test_f1_from_project_menu_opens_main_sheet_and_restores(tmp_path):
     assert controller.mode == "help"
     _wait_help_render(controller)
     _assert_main_help_sheet(overlay.last_update())
+    _assert_help_documents("Left Alt+Enter", "skip walkthrough")
     _assert_help_documents("P then Right Ctrl+1…9 / 0", "set project workspace 1–10")
     assert controller._help_return_mode == "project"
 

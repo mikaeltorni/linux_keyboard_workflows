@@ -381,6 +381,11 @@ def _impl_EventRouter__route_review(self, event):
         _facade().ecodes.KEY_PAGEDOWN,
     }:
         return False, None, None
+    modifiers = self._modifiers
+    if (event.code in notes_keymap.REVIEW_SKIP_KEYS
+            and modifiers.alt_down == notes_keymap.REVIEW_SKIP_MODIFIERS
+            and not (modifiers.ctrl_pressed or modifiers.shift_down or modifiers.meta_pressed)):
+        return self._review.skip_walkthrough()
     return self._review.handle_key(
         event.code,
         shift_down=bool(self._modifiers.shift_down),
