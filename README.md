@@ -1265,6 +1265,20 @@ the local clone is absent, Linux Keyboard Workflows automatically uses the repos
 root `notes.json` fallback instead. In Git mode both current and used notes are
 contained in that private JSON document and are synchronized together.
 
+**Saving and recovering Notes.** Open the menu with **§ + ↓** or **§ + ↑**.
+Each applied change, including edits to tags and projects, is saved locally
+in `.notes-session/notes.json`. Closing the menu batches those changes into
+one background commit when auto-commit is enabled. If the app restarts first,
+it recovers the local changes after the startup pull. The next menu open
+syncs pending edits from the previous session. Changes made during the new
+session wait until you close it. Pushes follow the private-repository and
+auto-push settings below.
+
+Unfinished text is saved separately in the background under `.notes-session/`.
+After a restart, open **§ + ←** to resume a new note or press **F2** on the
+same note to resume an inline edit. Press **Enter** or **Esc** to accept the
+text. Draft files stay local and out of Git.
+
 **Automatically commit notes changes**, **Automatically pull notes updates**,
 and **Automatically push notes commits** are separate installer components.
 Auto-pull runs before the notes session is seeded from the assigned checkout. If
