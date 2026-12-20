@@ -7,7 +7,7 @@ from ..notes.release_imports import session_range
 from ..notes.project_unpushed import UnpushedPushCandidate
 from ..overlay.notes_display import (
     DIFF_ADD_FG_MARKER, DIFF_ADD_FG_END, DIFF_DEL_FG_MARKER, DIFF_DEL_FG_END,
-    row_display_width,
+    REVIEW_HUNK_ROW_MARKER, row_display_width,
 )
 
 
@@ -36,12 +36,14 @@ def already_reviewed(candidate) -> bool:
 
 
 def review_plan(candidates, runner) -> ReviewPlan:
-    """Measure later patches once on the existing background scan worker.
+    """Defer skipped confirmations and measure later patches once on the scan worker.
 
     Parameters: candidates - ordered pinned patches; runner - Git subprocess runner.
     Returns: each patch paired with the total workload after it.
     """
     print(f"candidates={len(candidates)} runner={runner}")
+    # Keep both groups stable. The publication queue still enforces Git ancestry.
+    candidates = sorted(candidates, key=lambda item: bool(item.walkthrough and not item.walkthrough[2]))
     following = Totals()
     pairs = []
     for index in reversed(range(len(candidates))):
@@ -82,24 +84,39 @@ def parse_inventory(raw: str, *, include_paths: bool = True) -> tuple[int, int, 
     return result
 
 
+def walkthrough_range(item):
+    """Select the immutable diff used by both the queue counter and visible files.
+    Parameters: item - pinned queue candidate or ordinary session range.
+    Returns: display base, display tip and number of commits.
+    """
+    print(f"item={item.repo_path}")
+    result = getattr(item, "walkthrough", None) or (
+        getattr(item, "review_base", None), getattr(item, "review_head", ""), getattr(item, "count", 0),
+    )
+    print(result)
+    return result
+
+
 def patch_inventory(item, runner) -> tuple[Totals, tuple[str, ...] | None]:
     """Measure one pinned patch on the scan worker.
     Parameters: item - branch range; runner - Git subprocess runner.
     Returns: patch counts and paths, or unavailable counts and None on failure.
     """
     print(f"item={item.repo_path} runner={runner}")
-    commits = getattr(item, "count", 0)
+    base, head, commits = walkthrough_range(item)
     result = Totals(commits, available=False), None
-    if getattr(item, "review_head", "") and item.review_base:
+    if head and head == base:
+        result = Totals(), ()
+    elif head and base:
         try:
             base, _, local = session_range(
-                item.repo_path, getattr(item, "branch_name", ""), item.review_base, item.review_head, runner,
+                item.repo_path, getattr(item, "branch_name", ""), base, head, runner,
             )
             if local is not None:
                 commits = local
             diff = runner(
                 ["git", "diff", "--no-ext-diff", "--no-color", "--find-renames",
-                 "--numstat", "-z", f"{base}..{item.review_head}", "--"],
+                 "--numstat", "-z", f"{base}..{head}", "--"],
                 cwd=item.repo_path, capture_output=True, text=True, check=True, timeout=5,
             )
             added, removed, paths = parse_inventory(diff.stdout)
@@ -166,3 +183,23 @@ def progress_row(files, reviewed, width, commits=None, following=Totals()) -> st
     result = f"{left}{padding} │ {right}"
     print(result)
     return result
+
+
+def committed_progress(candidate, workspace, reviewed, following, width):
+    """Distinguish the full push target from the remaining walkthrough.
+    Parameters: candidate - pinned publication or local range; workspace - displayed diff;
+        reviewed - checked paths; following - later workload; width - diff column width.
+    Returns: summary and progress rows for the overlay.
+    """
+    print(f"candidate={candidate.repo_path} workspace={workspace.root} reviewed={reviewed} "
+          f"following={following} width={width}")
+    lines = external_summary(workspace.external_delta)
+    if getattr(candidate, "walkthrough", None):
+        lines.append(f"Walkthrough skipped for prior changes · push includes {candidate.count} "
+                     f"commits through {candidate.review_head[:10]}")
+    if not lines:
+        lines.append("")
+    count = workspace.local_commits if workspace.local_commits is not None else candidate.count
+    lines.append(REVIEW_HUNK_ROW_MARKER + progress_row(iter(workspace.files), reviewed, width, count, following))
+    print(lines)
+    return lines

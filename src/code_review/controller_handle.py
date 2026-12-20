@@ -13,6 +13,7 @@ from functools import partial
 import re
 import subprocess
 import threading
+import time
 from pathlib import Path
 from typing import Callable
 from evdev import ecodes
@@ -27,6 +28,7 @@ from ..notes.project_unpushed import (
 from ..notes.job_panel import JobCoordinator
 from ..notes.job_queue import KIND_TASK_COMPLETE, KIND_REPO_PUSH
 from ..notes.stack_review_policy import stack_review_required
+from ..notes.skipped_reviews import remember_skipped_worktrees
 from ..overlay.review_button import (
     CODE_REVIEW_OVERLAY_COLOR, DECLINE_BUTTON, EDITOR_BUTTON, REVIEW_FOOTER,
     review_frame, review_inset,
@@ -416,6 +418,9 @@ def _impl_CodeReviewController__handle_pending_completion_key(self, code: int):
             )
             print(False, None, None)
             return False, None, None
+        if self._required_close and self._completion_without_review:
+            paths = session.review_worktrees if session.review_worktrees is not None else (session.project_path,)
+            self._submit(partial(remember_skipped_worktrees, paths, time.time()), name="review-save-skip")
         result = self._complete_scoped_session(
             session, commit=commit, subject=subject, result_label=result_label,
         )

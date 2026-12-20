@@ -73,6 +73,8 @@ class UnpushedPushCandidate:
     delivery_head: str = ""
     queued_request_heads: tuple[str, ...] | None = None
     delivery_already_reviewed: bool = False
+    # Queue display only (base, head, commit count). Publication always uses review_base/head.
+    walkthrough: tuple[str, str, int] | None = None
 
     @property
     def push_key(self) -> str:
