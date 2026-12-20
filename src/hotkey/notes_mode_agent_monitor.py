@@ -277,6 +277,18 @@ class NotesAgentMonitorMixin:
             )
         return title
 
+    def _missing_console(self, note_id: str) -> bool:
+        """Check the background monitor's cached links without probing tmux on the input thread.
+        Parameters: self - Notes controller, note_id - synced task identity.
+        Returns: whether the monitor found neither an attachable console nor a live pane.
+        """
+        print(f"self={object.__repr__(self)} note_id={note_id}", file=sys.stderr)
+        session = getattr(self, "_agent_session_provider", None)
+        live = getattr(self, "_live_tmux_provider", None)
+        missing = session is not None and not session(note_id) and not (live and live(note_id))
+        print(missing, file=sys.stderr)
+        return missing
+
     def _agent_status_badge_for_entry(self, entry: NoteEntry | None) -> str:
         """Return the marker-encoded, phase-colored agent badge for one row.
 
@@ -286,7 +298,7 @@ class NotesAgentMonitorMixin:
         age; transferred notes prefer a TRANSFERRED (light red) badge over
         DONE/DRAFT/STOPPED. An active ``/goal`` colors the run timer purple.
         Parameters: self - Notes controller, entry - private in-progress row or None.
-        Returns: encoded status prefix or an empty string.
+        Returns: encoded status or missing-console warning, otherwise an empty string.
         """
         print(f"self={object.__repr__(self)} entry={object.__repr__(entry)}", file=sys.stderr)
         if entry is None:
@@ -295,6 +307,10 @@ class NotesAgentMonitorMixin:
         provider = self._agent_status_provider
         transferred = bool(getattr(entry, "agent_transferred", False))
         status = provider(entry.id) if provider is not None else None
+        if status is None and self._missing_console(entry.id):
+            result = build_agent_badge("! SYNC", "ATTN") + " "
+            print(result, file=sys.stderr)
+            return result
         parts = format_agent_status_badge_parts(
             status,
             now=datetime.now(timezone.utc),
