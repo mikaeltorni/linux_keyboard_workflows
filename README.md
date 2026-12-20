@@ -1274,10 +1274,16 @@ syncs pending edits from the previous session. Changes made during the new
 session wait until you close it. Pushes follow the private-repository and
 auto-push settings below.
 
-Unfinished text is saved separately in the background under `.notes-session/`.
-After a restart, open **§ + ←** to resume a new note or press **F2** on the
-same note to resume an inline edit. Press **Enter** or **Esc** to accept the
-text. Draft files stay local and out of Git.
+While you type, Notes records the active draft locally in `.notes-session/`
+without rewriting the notes list or committing to Git on each keystroke.
+If the app restarts during an **F2** edit, it applies the nonblank draft to
+the same note before showing the list. If the saved text changed elsewhere,
+Notes keeps that version and offers your draft when you press **F2**.
+
+Resume an unfinished new note with **§ + ←** and save with **Enter** or **Esc**.
+For a linked In Progress summary, press **F2** to resume, **Enter** to save
+or **Esc** to discard. These drafts stay private until you save them.
+Recovery covers app restarts. A sudden power loss can still lose recent typing.
 
 **Automatically commit notes changes**, **Automatically pull notes updates**,
 and **Automatically push notes commits** are separate installer components.
