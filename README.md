@@ -826,6 +826,10 @@ With the ACC model status extension active, **right-click the queued count**
 (for example, **4 queued**) to review the current push queue in the centered
 overlay. Left-click opens the usual job details. Review starts with the bottom
 repository and works upward, oldest delivery first within each repository.
+Deliveries owned by still-running ACC agents are excluded from discovery and
+never opened by the bottom-bar queue until those agents stop running; finished
+deliveries remain reviewable and Git still enforces ancestry order before
+pushing.
 The queue moves skipped walkthroughs that only need push confirmation to the
 end of the batch. Git still publishes in ancestry order. A newer request
 can wait for you to confirm an earlier skipped delivery.
@@ -1429,9 +1433,12 @@ including skipped changes. Earlier local approvals cannot publish it on their
 own. Later deliveries remain separate.
 
 Right-clicking the queued indicator opens each repository's earliest
-unreviewed deliveries first so approved prefixes push gradually, and when
-no blockers await review it advances ready pushes and reports any diverged
-or unmerged repositories. **Alt+Right-click** (or **Right-Alt/AltGr+click**)
+unreviewed deliveries from non-running agents first so approved prefixes push
+gradually, skips deliveries owned by agents that are still running (showing
+`Waiting on <owner> (running)` or `Waiting for running agent` when a saved
+push request is blocked only by a running session), and when no blockers await
+review it advances ready pushes and reports any diverged or unmerged
+repositories. **Alt+Right-click** (or **Right-Alt/AltGr+click**)
 on the indicator clears failed jobs — removing failed transient rows from the
 job queue and deleting diverged `refs/acc/push/` requests while preserving
 `refs/acc/review/` approvals and active queued jobs. A dismissed divergence
