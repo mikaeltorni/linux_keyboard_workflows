@@ -3,7 +3,7 @@
 Notes keeps its existing prime/peek/put API and badge rendering. Git probes and
 cache maintenance live in Agent Command Center, which must be installed first.
 The loader prefers its installed module and supports a source checkout through
-AGENT_COMMAND_CENTER_DIR (default: ~/projects/linux_agent_command_center).
+ACC_DIR (default: ~/projects/linux_agent_command_center).
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ def _acc_module_paths() -> tuple[Path, ...]:
     Returns: candidate installed and source files in lookup order.
     """
     print("parameters=none", file=sys.stderr)
-    override = os.environ.get("AGENT_COMMAND_CENTER_DIR")
+    override = os.environ.get("ACC_DIR")
     sources = (Path(override).expanduser(),) if override else checkout_candidates(
         Path.home() / "projects" / ACC_OWNER,
     )
@@ -75,7 +75,7 @@ def _load_acc_module(paths: Iterable[Path]) -> ModuleType:
         logger.info("Using ACC worktree lag module path=%s", path)
         return module
     raise ImportError("Install Linux Agent Command Center before Linux Keyboard Workflows "
-                      "(or set AGENT_COMMAND_CENTER_DIR to its checkout).")
+                      "(or set ACC_DIR to its checkout).")
 
 
 _acc = _load_acc_module(_acc_module_paths())

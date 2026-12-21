@@ -41,7 +41,7 @@ def named_review(tmp_path):
     registry = dict(id="registry-id", kind="codex", project_path=str(launch),
                     tmux_name="live", runtime_session_id=SESSION_ID,
                     summary="Enable skills documentation", launch_env={
-                        "CODEX_AGENT_FEATURE_KEY": "exact", "CODEX_HOME": str(account)})
+                        "ACC_FEATURE_KEY": "exact", "CODEX_HOME": str(account)})
     result = agent, registry, target
     print(result)
     return result
@@ -102,7 +102,7 @@ def test_exact_launch_runtime_wins_over_other_registry_rows(named_review):
     agent = {**agent, "codex_home": str(target.parent / "old-account"),
              "command": "codex resume 019f4bc5-0bef-7e33-8749-000000000000"}
     other = {**registry, "tmux_name": "other", "runtime_session_id": "019f4bc5-0bef-7e33-8749-000000000000",
-             "launch_env": {**registry["launch_env"], "CODEX_AGENT_FEATURE_KEY": "other"}}
+             "launch_env": {**registry["launch_env"], "ACC_FEATURE_KEY": "other"}}
     sessions = build_review_sessions(
         [agent], registry=[other, registry], tmux_sessions=["live", "other"],
         tmux_titles={"live": f"Enable skills documentation - {target.name} ·2"},

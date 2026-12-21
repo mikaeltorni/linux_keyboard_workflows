@@ -2,14 +2,14 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_DIR="${PHRASE_AUTOMATION_PROJECT_DIR:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
+PROJECT_DIR="${KBW_PROJECT_DIR:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
 LOG_DIR="${PROJECT_DIR}/.log"
 LOG_FILE="${LOG_DIR}/install_tmux_autostart.log"
 source "${SCRIPT_DIR}/logging.sh"
 SERVICE_NAME="phrase-automation-tmux.service"
 SERVICE_DIR="${HOME}/.config/systemd/user"
 SERVICE_PATH="${SERVICE_DIR}/${SERVICE_NAME}"
-TMUX_SESSION="${PHRASE_AUTOMATION_TMUX_SESSION:-phrase_automation}"
+TMUX_SESSION="${KBW_TMUX_SESSION:-phrase_automation}"
 
 # Print the primary checkout that owns the shared Git directory. Linked
 # worktrees are intentionally temporary runtime selections; persisting one in
@@ -34,13 +34,46 @@ resolve_service_project_dir() {
 
 SERVICE_PROJECT_DIR="$(resolve_service_project_dir)"
 
+# notice_existing_env_var VAR [EXTRA_FILE...] — Print a clear notice when VAR
+# already exists in the user's system before the installer writes it into the
+# env file or the systemd unit. Checks the current environment, the user's
+# shell rc files, /etc/environment, the systemd user environment, and any
+# extra files (existing env file / unit) passed as arguments. Best-effort:
+# never fails the install.
+# Args: $1 — variable name; $@ — extra files to grep for "VAR=" lines.
+notice_existing_env_var() {
+  local var="$1"; shift
+  local rc extra value
+  if [[ -n "${!var:-}" ]]; then
+    pa_log "Notice: $var already exists in the current environment (${!var}) - the installer will overwrite it"
+  fi
+  for rc in "$HOME/.bashrc" "$HOME/.profile" "$HOME/.zshrc" /etc/environment; do
+    if [ -f "$rc" ] && grep -qE "^[[:space:]]*(export[[:space:]]+)?$var=" "$rc" 2>/dev/null; then
+      value="$(grep -E "^[[:space:]]*(export[[:space:]]+)?$var=" "$rc" 2>/dev/null | tail -1 | sed -E "s/^[[:space:]]*(export[[:space:]]+)?$var=//")"
+      pa_log "Notice: $var already exists in $rc ($value) - the installer will overwrite it"
+    fi
+  done
+  if command -v systemctl >/dev/null 2>&1; then
+    value="$(systemctl --user show-environment 2>/dev/null | grep -E "^$var=" | tail -1 | sed -E "s/^$var=//" || true)"
+    if [ -n "$value" ]; then
+      pa_log "Notice: $var already exists in the systemd user environment ($value) - the installer will overwrite it"
+    fi
+  fi
+  for extra in "$@"; do
+    if [ -f "$extra" ] && grep -qE "(^|[[:space:]])(Environment=)?$var=" "$extra" 2>/dev/null; then
+      value="$(grep -E "(^|[[:space:]])(Environment=)?$var=" "$extra" 2>/dev/null | tail -1 | sed -E "s/^(Environment=)?$var=//")"
+      pa_log "Notice: $var already exists in $extra ($value) - the installer will overwrite it"
+    fi
+  done
+}
+
 # Persist the review-monitor choice in the user-editable env file that the
 # service loads through its EnvironmentFile line, so it survives reboots and
 # can be changed after installation with a plain edit plus a service restart.
 # Parameters: none. Returns: 0 (invalid or empty values are skipped with a log).
 write_review_monitor_env() {
   printf 'parameters=none\n'
-  local value="${PHRASE_AUTOMATION_REVIEW_MONITOR:-}"
+  local value="${KBW_REVIEW_MONITOR:-}"
   case "$value" in
     primary|vertical) ;;
     "")
@@ -48,25 +81,31 @@ write_review_monitor_env() {
       return 0
       ;;
     *)
-      pa_log "Ignoring invalid PHRASE_AUTOMATION_REVIEW_MONITOR='$value' (expected primary or vertical)."
+      pa_log "Ignoring invalid KBW_REVIEW_MONITOR='$value' (expected primary or vertical)."
       printf '0\n'
       return 0
       ;;
   esac
   local env_dir="$HOME/.config/phrase-automation"
   local env_file="$env_dir/env"
+  notice_existing_env_var KBW_REVIEW_MONITOR "$env_file"
   mkdir -p "$env_dir"
   touch "$env_file"
   local tmp_file="$env_file.tmp"
-  awk -F= -v key="PHRASE_AUTOMATION_REVIEW_MONITOR" '$1 != key' "$env_file" >"$tmp_file"
-  printf '%s=%s\n' "PHRASE_AUTOMATION_REVIEW_MONITOR" "$value" >>"$tmp_file"
+  awk -F= -v key="KBW_REVIEW_MONITOR" '$1 != key' "$env_file" >"$tmp_file"
+  printf '%s=%s\n' "KBW_REVIEW_MONITOR" "$value" >>"$tmp_file"
   mv "$tmp_file" "$env_file"
-  pa_log "Saved PHRASE_AUTOMATION_REVIEW_MONITOR=$value to $env_file"
+  pa_log "Saved KBW_REVIEW_MONITOR=$value to $env_file"
   printf '0\n'
 }
 
 # Write the user systemd unit that supervises the tmux session.
 write_service_file() {
+  # Notify before writing the unit environment: these variables may already
+  # exist in the current environment, shell rc files, /etc/environment, the
+  # systemd user environment, the env file, or a previous unit.
+  notice_existing_env_var KBW_PROJECT_DIR "$SERVICE_PATH" "$HOME/.config/phrase-automation/env"
+  notice_existing_env_var KBW_TMUX_SESSION "$SERVICE_PATH" "$HOME/.config/phrase-automation/env"
   mkdir -p "$SERVICE_DIR"
   cat >"$SERVICE_PATH" <<EOF
 [Unit]
@@ -76,8 +115,8 @@ Wants=graphical-session.target
 
 [Service]
 Type=simple
-Environment=PHRASE_AUTOMATION_PROJECT_DIR=${SERVICE_PROJECT_DIR}
-Environment=PHRASE_AUTOMATION_TMUX_SESSION=${TMUX_SESSION}
+Environment=KBW_PROJECT_DIR=${SERVICE_PROJECT_DIR}
+Environment=KBW_TMUX_SESSION=${TMUX_SESSION}
 EnvironmentFile=-%h/.config/phrase-automation/env
 ExecStart=/usr/bin/env bash ${SERVICE_PROJECT_DIR}/src/phrase_automation_tmux_supervisor.sh
 ExecStop=-/usr/bin/tmux kill-session -t ${TMUX_SESSION}

@@ -26,9 +26,9 @@ def run_pa(source, cache, *args, path=None):
         **os.environ,
         "PYTHONPATH": str(PROJECT),
         "XDG_CACHE_HOME": str(cache),
-        "PHRASE_AUTOMATION_PROJECT_DIR": str(PROJECT),
-        "PHRASE_AUTOMATION_CONFIG_DIR": str(cache.parent / "config"),
-        "PHRASE_AUTOMATION_DEBUG": "",
+        "KBW_PROJECT_DIR": str(PROJECT),
+        "KBW_CONFIG_DIR": str(cache.parent / "config"),
+        "KBW_DEBUG": "",
     }
     if path is not None:
         env["PATH"] = str(path)

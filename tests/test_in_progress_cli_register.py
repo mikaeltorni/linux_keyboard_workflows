@@ -64,7 +64,7 @@ def test_register_project_for_path_creates_project_and_binds_jump(tmp_path, monk
     notes_file = tmp_path / "notes.json"
     launch = tmp_path / "coding_tools"
     launch.mkdir()
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_FILE", str(notes_file))
+    monkeypatch.setenv("KBW_NOTES_FILE", str(notes_file))
     binds: list[tuple[str, str]] = []
     reloads: list[int] = []
     monkeypatch.setattr(
@@ -107,7 +107,7 @@ def test_register_project_for_path_is_idempotent_for_same_path(tmp_path, monkeyp
     notes_file = tmp_path / "notes.json"
     launch = tmp_path / "pxpipe"
     launch.mkdir()
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_FILE", str(notes_file))
+    monkeypatch.setenv("KBW_NOTES_FILE", str(notes_file))
     monkeypatch.setattr(
         in_progress_cli,
         "_register_project_jump_binding",
@@ -143,7 +143,7 @@ def test_register_project_for_path_is_idempotent_for_same_path(tmp_path, monkeyp
 def test_register_project_for_path_rejects_missing_directory(tmp_path, monkeypatch):
     """A non-directory path fails closed without creating a project."""
     notes_file = tmp_path / "notes.json"
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_FILE", str(notes_file))
+    monkeypatch.setenv("KBW_NOTES_FILE", str(notes_file))
     missing = tmp_path / "does-not-exist"
 
     result = in_progress_cli.register_project_for_path(
@@ -167,7 +167,7 @@ def test_register_project_for_path_honors_explicit_name_and_skips_jump(
     notes_file = tmp_path / "notes.json"
     launch = tmp_path / "scripts"
     launch.mkdir()
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_FILE", str(notes_file))
+    monkeypatch.setenv("KBW_NOTES_FILE", str(notes_file))
     binds: list[tuple[str, str]] = []
     monkeypatch.setattr(
         in_progress_cli,

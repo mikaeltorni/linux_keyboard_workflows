@@ -6,18 +6,18 @@ import json
 from pathlib import Path
 from typing import Any
 
-PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV = "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID"
-PHRASE_AUTOMATION_NOTES_FILE_ENV = "PHRASE_AUTOMATION_NOTES_FILE"
+KBW_IN_PROGRESS_NOTE_ID_ENV = "KBW_IN_PROGRESS_NOTE_ID"
+KBW_NOTES_FILE_ENV = "KBW_NOTES_FILE"
 REGISTRY_RELATIVE = "sessions/registry.json"
 
 
 def default_state_dir() -> Path:
-    """Return the tracker state directory (``CODEX_AGENT_TRACKER_STATE_DIR``)."""
+    """Return the tracker state directory (``ACC_TRACKER_STATE_DIR``)."""
     import os
 
     return Path(
         os.environ.get(
-            "CODEX_AGENT_TRACKER_STATE_DIR",
+            "ACC_TRACKER_STATE_DIR",
             Path.home() / ".local/state/codex-agent-tracker",
         )
     )
@@ -65,8 +65,8 @@ def phrase_automation_link_from_registry(entry: dict[str, Any]) -> tuple[str, st
     if not isinstance(launch_env, dict):
         launch_env = {}
     return (
-        str(launch_env.get(PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV) or "").strip(),
-        str(launch_env.get(PHRASE_AUTOMATION_NOTES_FILE_ENV) or "").strip(),
+        str(launch_env.get(KBW_IN_PROGRESS_NOTE_ID_ENV) or "").strip(),
+        str(launch_env.get(KBW_NOTES_FILE_ENV) or "").strip(),
     )
 
 

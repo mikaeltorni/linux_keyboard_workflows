@@ -37,7 +37,7 @@ logger = get_logger(__name__, "dispatch_skills.log")
 DEFAULT_DISPATCH_SKILLS_DIR = "~/projects/programming_prompts/dispatch-skills"
 
 # Override for tests, alternate checkouts, and non-default project roots.
-DISPATCH_SKILLS_DIR_ENV = "PHRASE_AUTOMATION_DISPATCH_SKILLS_DIR"
+DISPATCH_SKILLS_DIR_ENV = "KBW_DISPATCH_SKILLS_DIR"
 
 # File carrying one skill's front matter inside its folder.
 SKILL_FILE_NAME = "SKILL.md"
@@ -102,7 +102,7 @@ def dispatch_skills_dir(directory: str | Path | None = None) -> Path:
 
     Args:
         directory: Explicit override; when ``None`` the
-            ``PHRASE_AUTOMATION_DISPATCH_SKILLS_DIR`` environment variable is
+            ``KBW_DISPATCH_SKILLS_DIR`` environment variable is
             consulted before :data:`DEFAULT_DISPATCH_SKILLS_DIR`.
 
     Returns:

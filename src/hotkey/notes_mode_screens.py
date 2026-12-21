@@ -20,8 +20,8 @@ from ..notes.notes_store import NoteEntry, ProjectEntry
 from .notes_agent_launch import _worktree_agent_prompt
 from .notes_keymap import _slot_page_for_index
 from .notes_mode_constants import (
-    PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV,
-    PHRASE_AUTOMATION_NOTES_FILE_ENV,
+    KBW_IN_PROGRESS_NOTE_ID_ENV,
+    KBW_NOTES_FILE_ENV,
     RouteDecision,
     _AGENT_CLIS,
     _FILTER_CATEGORY_LABELS,

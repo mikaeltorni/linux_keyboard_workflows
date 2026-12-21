@@ -272,13 +272,13 @@ def test_probe_treats_subprocess_failure_like_missing_xrandr(monkeypatch):
 
 
 def test_review_monitor_env_constant_matches_drift_guard_name():
-    """The env constant carries the documented PHRASE_AUTOMATION_ name.
+    """The env constant carries the documented KBW_ name.
 
     Parameters: none.
     Returns: None.
     """
     print("parameters=none")
-    assert REVIEW_MONITOR_ENV == "PHRASE_AUTOMATION_REVIEW_MONITOR"
+    assert REVIEW_MONITOR_ENV == "KBW_REVIEW_MONITOR"
     assert review_monitor.REVIEW_MONITOR_ENV == REVIEW_MONITOR_ENV
     print(None)
 

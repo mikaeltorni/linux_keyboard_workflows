@@ -32,8 +32,8 @@ def launch_case(tmp_path, monkeypatch):
     state = tmp_path / "state"
     state.mkdir()
     (state / "codex-instances.json").write_text(json.dumps({"instances": [{"id": 1}, {"id": 2}], "selected": 1}))
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(state))
-    monkeypatch.setenv("PHRASE_AUTOMATION_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(state))
+    monkeypatch.setenv("KBW_PROJECT_DIR", str(tmp_path))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg-state"))
     launcher = MagicMock(return_value=True)
     monkeypatch.setattr("src.hotkey.notes_agent_launch._default_agent_launcher", launcher)
@@ -64,9 +64,9 @@ def test_cli_launch_preserves_prompt_model_linkage_and_project(launch_case, monk
     env = launcher.call_args.kwargs["extra_env"]
     assert argv == ["ca", "-gpt-6.1-terra", "-h", entry.text]
     assert cwd == str(root)
-    assert env["PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID"] == entry.id
-    assert env["PHRASE_AUTOMATION_NOTES_FILE"] == str(store.path)
-    assert env["PHRASE_AUTOMATION_WORKSPACE"] == "5"
+    assert env["KBW_IN_PROGRESS_NOTE_ID"] == entry.id
+    assert env["KBW_NOTES_FILE"] == str(store.path)
+    assert env["KBW_WORKSPACE"] == "5"
     assert "ACC_CODEX_INSTANCE" not in env
     assert store.read_entries_sorted() == []
     progress = NotesStore(store.path, collection="in_progress_notes").read_entries_sorted()
@@ -254,12 +254,12 @@ def test_shared_terminal_dispatch_strips_parent_lifecycle_identity(monkeypatch, 
     from src.hotkey import notes_agent_launch
     from src.notes import workspace_runtime
     inherited = {
-        "AGENT_COMMAND_CENTER_SESSION_RUN": "1",
-        "AGENT_COMMAND_CENTER_RAW_LAUNCH": "1",
+        "ACC_SESSION_RUN": "1",
+        "ACC_RAW_LAUNCH": "1",
         "ACC_WORKFLOW_FILE": str(tmp_path / "parent-workflow.md"),
-        "CODEX_AGENT_RUN_ID": "parent-run",
-        "CODEX_AGENT_FEATURE_KEY": "parent-feature",
-        "CODEX_AGENT_LABEL": "Parent agent",
+        "ACC_RUN_ID": "parent-run",
+        "ACC_FEATURE_KEY": "parent-feature",
+        "ACC_LABEL": "Parent agent",
         "ACC_CODEX_INSTANCE": "3",
         "TMUX": "parent-tmux",
         "TMUX_PANE": "%7",
@@ -272,7 +272,7 @@ def test_shared_terminal_dispatch_strips_parent_lifecycle_identity(monkeypatch, 
     monkeypatch.setattr(notes_agent_launch.subprocess, "Popen", popen)
     monkeypatch.setattr(workspace_runtime, "_terminal_commands", lambda *args, **kwargs: [["kitty", "ca", "task"]])
     monkeypatch.setattr(workspace_runtime, "_watch_terminal_launch", lambda *args, **kwargs: None)
-    extra = {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "new-task", "PHRASE_AUTOMATION_NOTES_FILE": str(tmp_path / "notes.json")}
+    extra = {"KBW_IN_PROGRESS_NOTE_ID": "new-task", "KBW_NOTES_FILE": str(tmp_path / "notes.json")}
     if explicit_account:
         extra["ACC_CODEX_INSTANCE"] = explicit_account
     assert notes_agent_launch._default_agent_launcher(["ca", "task"], str(tmp_path), extra_env=extra, thread_runner=lambda target: target())
@@ -281,6 +281,6 @@ def test_shared_terminal_dispatch_strips_parent_lifecycle_identity(monkeypatch, 
         if key != "ACC_CODEX_INSTANCE":
             assert key not in env, key
     assert env.get("ACC_CODEX_INSTANCE") == explicit_account
-    assert env["PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID"] == "new-task"
-    assert env["PHRASE_AUTOMATION_NOTES_FILE"] == str(tmp_path / "notes.json")
+    assert env["KBW_IN_PROGRESS_NOTE_ID"] == "new-task"
+    assert env["KBW_NOTES_FILE"] == str(tmp_path / "notes.json")
     print(None)

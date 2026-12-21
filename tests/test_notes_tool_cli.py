@@ -305,8 +305,8 @@ def test_note_add_inherited_session_override_retains_managed_git_sync(tmp_path, 
     factory = MagicMock(return_value=sync)
     monkeypatch.setattr("src.notes.in_progress_cli.NotesGitConfig.load", lambda: config)
     monkeypatch.setattr("src.notes.in_progress_cli.NotesGitSync", factory)
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_FILE", str(inherited))
-    monkeypatch.delenv("PHRASE_AUTOMATION_NOTES_SESSION_FILE", raising=False)
+    monkeypatch.setenv("KBW_NOTES_FILE", str(inherited))
+    monkeypatch.delenv("KBW_NOTES_SESSION_FILE", raising=False)
     result = add_note_for_agent("Recreate AFK task", project_dir=tmp_path, backup_dir=tmp_path / "backups")
     assert result["status"] == "added"
     assert result["notes_file"] == str(inherited)

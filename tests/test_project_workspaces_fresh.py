@@ -32,9 +32,9 @@ def test_fresh_agent_launch_receives_workspace_placement_env(tmp_path):
     controller.handle(_event(ecodes.KEY_ENTER), shift_down=set())
 
     extra_env = launcher.call_args.args[2]
-    assert extra_env[PHRASE_AUTOMATION_WORKSPACE_ENV] == "4"
-    assert extra_env[PHRASE_AUTOMATION_MONITOR_ENV] == "2"
-    assert extra_env[PHRASE_AUTOMATION_TILE_ENV] == "right"
+    assert extra_env[KBW_WORKSPACE_ENV] == "4"
+    assert extra_env[KBW_MONITOR_ENV] == "2"
+    assert extra_env[KBW_TILE_ENV] == "right"
     assert WORKSPACE_WINDOW_TITLE_ENV not in extra_env
 
 

@@ -508,7 +508,7 @@ class ModelCatalogPreferences:
     """
 
     def __init__(self, path: str | Path | None = None):
-        configured = path or os.environ.get("PHRASE_AUTOMATION_MODEL_CATALOG")
+        configured = path or os.environ.get("KBW_MODEL_CATALOG")
         if configured:
             self.path = Path(configured).expanduser()
         else:

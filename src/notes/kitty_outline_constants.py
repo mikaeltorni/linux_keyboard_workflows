@@ -50,7 +50,7 @@ OUTLINE_MARGIN = 2
 # shared socket is usually unbound and only produces connection-refused spam.
 DEFAULT_KITTY_LISTEN_ON = "unix:@agent-command-center-kitty"
 
-PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV = "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID"
+KBW_IN_PROGRESS_NOTE_ID_ENV = "KBW_IN_PROGRESS_NOTE_ID"
 
 _PYTHON_CANDIDATES = (
     "/usr/bin/python3",

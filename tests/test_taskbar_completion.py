@@ -26,14 +26,14 @@ def completion_context(tmp_path, monkeypatch):
     source.add("Keep sibling")
     rows = [
         {"id": "session-a", "tmux_name": "acc-selected", "launch_env": {
-            "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": selected,
-            "PHRASE_AUTOMATION_NOTES_FILE": str(path)}},
+            "KBW_IN_PROGRESS_NOTE_ID": selected,
+            "KBW_NOTES_FILE": str(path)}},
         {"id": "session-b", "tmux_name": "acc-sibling", "launch_env": {}},
     ]
     state = tmp_path / "state"
     (state / "sessions").mkdir(parents=True)
     (state / "sessions" / "registry.json").write_text(json.dumps({"sessions": {row["id"]: row for row in rows}}))
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(state))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(state))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg-state"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg-config"))
     events = []
@@ -174,8 +174,8 @@ def recovered_context(completion_context, tmp_path, monkeypatch):
         project_path=str(tmp_path / "acc"), launch_command=["codex", "--", "/goal Selected task"])
     registry = tmp_path / "state" / "sessions" / "registry.json"
     registry.write_text(json.dumps({"sessions": {row["id"]: row for row in rows}}))
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_SESSION_FILE", str(path))
-    monkeypatch.setenv("PHRASE_AUTOMATION_PROJECT_DIR", str(tmp_path))
+    monkeypatch.setenv("KBW_NOTES_SESSION_FILE", str(path))
+    monkeypatch.setenv("KBW_PROJECT_DIR", str(tmp_path))
     print(completion_context)
     return completion_context
 
@@ -280,7 +280,7 @@ def test_native_cli_recovered_task_waits_for_review(recovered_context, monkeypat
     with tempfile.TemporaryDirectory(prefix="acc-close-") as socket_root:
         monkeypatch.setenv("TMUX_TMPDIR", socket_root)
         monkeypatch.delenv("TMUX", raising=False)
-        monkeypatch.delenv("PHRASE_AUTOMATION_NOTES_FILE", raising=False)
+        monkeypatch.delenv("KBW_NOTES_FILE", raising=False)
         for name in ("acc-selected", "acc-sibling"):
             subprocess.run(["tmux", "-f", "/dev/null", "new-session", "-d", "-s", name, "sleep 60"], check=True)
         try:

@@ -97,15 +97,15 @@ as the final step of the change — before telling the user it is done and befor
 validating behavior.
 
 Reload by re-executing just the app window from the **live service
-checkout**. `PHRASE_AUTOMATION_ACTIVE_WORKTREE` is only the launch directory
+checkout**. `KBW_ACTIVE_WORKTREE` is only the launch directory
 for agent terminals. Pointing the interceptor at a worktree destroys/recreates
 uinput and starts mutter's NVIDIA RandR hardware-probe loop.
 
 ```bash
-LIVE="${PHRASE_AUTOMATION_PROJECT_DIR:-$(tmux show-environment -t phrase_automation PHRASE_AUTOMATION_PROJECT_DIR | cut -d= -f2-)}"
+LIVE="${KBW_PROJECT_DIR:-$(tmux show-environment -t phrase_automation KBW_PROJECT_DIR | cut -d= -f2-)}"
 LIVE="${LIVE:-$HOME/projects/linux_keyboard_workflows}"
 printf -v APP_COMMAND \
-  'PHRASE_AUTOMATION_PROJECT_DIR=%q exec bash %q' \
+  'KBW_PROJECT_DIR=%q exec bash %q' \
   "$LIVE" "$LIVE/src/phrase_automation_tmux_runner.sh"
 ~/.local/bin/tmux-background-output start --target phrase_automation:app \
   --archive-dir "$LIVE/.log/scrollback/app" --cwd "$LIVE" -- bash -c "$APP_COMMAND"
@@ -114,7 +114,7 @@ printf -v APP_COMMAND \
 The shared helper preserves the previous app output before re-executing the
 app window. Leave agent conversation panes and other tmux windows running.
 
-Do NOT set `PHRASE_AUTOMATION_ACTIVE_WORKTREE` as part of an interceptor
+Do NOT set `KBW_ACTIVE_WORKTREE` as part of an interceptor
 reload. Do NOT use `systemctl --user restart phrase-automation-tmux.service`
 for a routine code reload — it kills and recreates the whole tmux session
 (and any attached panes) and is heavier than needed. Reserve a full service

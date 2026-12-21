@@ -135,7 +135,7 @@ def _impl_HotkeyInterceptorBuilder__open_live_in_progress_workspace_sessions(sel
 def _impl_HotkeyInterceptorBuilder__resolve_notes_storage(self):
     """Resolve the shared JSON path, legacy sources, and optional Git sync.
 
-    The historical ``PHRASE_AUTOMATION_NOTES_FILE`` override remains
+    The historical ``KBW_NOTES_FILE`` override remains
     compatible with ``.txt`` values: such a path becomes the migration
     source and the JSON document is created beside it.
 
@@ -154,7 +154,7 @@ def _impl_HotkeyInterceptorBuilder__resolve_notes_storage(self):
         print(self._notes_storage_cache, file=sys.stderr)
         return self._notes_storage_cache
     project_root = _facade().Path(__file__).resolve().parent.parent
-    override = _facade().os.environ.get("PHRASE_AUTOMATION_NOTES_FILE")
+    override = _facade().os.environ.get("KBW_NOTES_FILE")
     config = _facade().NotesGitConfig.load()
     persisted_path = (
         _facade().Path(override) if override else config.notes_path(project_root / "notes.json")
@@ -168,7 +168,7 @@ def _impl_HotkeyInterceptorBuilder__resolve_notes_storage(self):
         persisted_path = persisted_path.with_suffix(".json")
     legacy_used_path = _facade().Path(
         _facade().os.environ.get(
-            "PHRASE_AUTOMATION_NOTES_HISTORY_FILE", project_root / "used_notes.txt"
+            "KBW_NOTES_HISTORY_FILE", project_root / "used_notes.txt"
         )
     )
     notes_path = persisted_path

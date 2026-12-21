@@ -483,7 +483,7 @@ class NotesHintsMixin:
         global _COMPLETION_MAX_LINE_CACHE
         if _COMPLETION_MAX_LINE_CACHE is not None:
             return _COMPLETION_MAX_LINE_CACHE
-        budget = os.environ.get("PHRASE_AUTOMATION_COMPLETION_MAX_CHARS")
+        budget = os.environ.get("KBW_COMPLETION_MAX_CHARS")
         if budget:
             try:
                 _COMPLETION_MAX_LINE_CACHE = max(int(budget), 40)

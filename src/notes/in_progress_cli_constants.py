@@ -43,7 +43,7 @@ def _facade():
 
 IN_PROGRESS_COLLECTION = "in_progress_notes"
 
-PHRASE_AUTOMATION_NOTES_FILE_ENV = "PHRASE_AUTOMATION_NOTES_FILE"
+KBW_NOTES_FILE_ENV = "KBW_NOTES_FILE"
 
 # How long the identifier dialog may stay open before failing closed.
 _PROJECT_IDENTIFIER_DIALOG_TIMEOUT_S = 600

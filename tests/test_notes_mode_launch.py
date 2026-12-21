@@ -43,7 +43,7 @@ def test_launch_agent_now_uses_main_checkout_without_agent_worktree(tmp_path):
         None,
         entry.text,
         str(worktree),  # stale path from caller must not win
-        extra_env={PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV: entry.id},
+        extra_env={KBW_IN_PROGRESS_NOTE_ID_ENV: entry.id},
         entry=entry,
     )
     assert launched, "agent launcher should have been called"
@@ -86,7 +86,7 @@ def test_launch_agent_now_honors_explicit_agent_worktree(tmp_path):
         None,
         entry.text,
         str(main),
-        extra_env={PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV: entry.id},
+        extra_env={KBW_IN_PROGRESS_NOTE_ID_ENV: entry.id},
         entry=entry,
     )
     assert launched

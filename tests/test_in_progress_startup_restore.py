@@ -32,7 +32,7 @@ def row(session_id, note_id='active', *, prompt='Fix project'):
     print(f'session_id={session_id} note_id={note_id} prompt={prompt}')
     result = {'id': session_id, 'tmux_name': 'acc-' + session_id, 'kind': 'codex',
         'project_path': '/repo/web', 'launch_command': ['codex', '/goal ' + prompt],
-        'launch_env': {'PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID': note_id} if note_id else {}}
+        'launch_env': {'KBW_IN_PROGRESS_NOTE_ID': note_id} if note_id else {}}
     print(result)
     return result
 
@@ -150,14 +150,14 @@ def test_default_startup_restore_uses_exact_public_attach(monkeypatch, status):
     print(f'monkeypatch={monkeypatch} status={status}')
     import src.notes.session_startup as module
     calls = []
-    monkeypatch.setenv('PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID', 'parent-note')
-    monkeypatch.setenv('PHRASE_AUTOMATION_NOTES_FILE', '/temporary/parent.json')
+    monkeypatch.setenv('KBW_IN_PROGRESS_NOTE_ID', 'parent-note')
+    monkeypatch.setenv('KBW_NOTES_FILE', '/temporary/parent.json')
     monkeypatch.setattr(module.subprocess, 'run', lambda argv, **kw:
         calls.append((argv, kw)) or SimpleNamespace(returncode=status, stdout='ACC_STARTUP_READY_WINDOWS=321\n'))
     assert module.restore_startup_session('exact-conversation') == (('321',) if status == 0 else None)
     assert calls[0][0] == ['agent-command-center', 'sessions', 'attach', 'exact-conversation']
-    assert 'PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID' not in calls[0][1]['env']
-    assert 'PHRASE_AUTOMATION_NOTES_FILE' not in calls[0][1]['env']
+    assert 'KBW_IN_PROGRESS_NOTE_ID' not in calls[0][1]['env']
+    assert 'KBW_NOTES_FILE' not in calls[0][1]['env']
     print(None)
 
 
@@ -173,7 +173,7 @@ def test_startup_attach_marks_automatic_restoration(monkeypatch):
     monkeypatch.setattr(module.subprocess, 'run', lambda argv, **kw:
         calls.append((argv, kw)) or SimpleNamespace(returncode=0, stdout=''))
     assert module.restore_startup_session('one') == ()
-    assert calls[0][1]['env']['PHRASE_AUTOMATION_STARTUP_RESTORE'] == '1'
+    assert calls[0][1]['env']['KBW_STARTUP_RESTORE'] == '1'
     print(None)
 
 
@@ -252,8 +252,8 @@ def test_startup_launches_all_dummy_windows_before_waiting_for_placement(monkeyp
     launcher.write_text("""#!/bin/bash
 set -eu
 [[ "$#" == 3 && "$1" == sessions && "$2" == attach ]]
-[[ "${PHRASE_AUTOMATION_STARTUP_RESTORE:-}" == 1 ]]
-[[ -z "${PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID+x}" ]]
+[[ "${KBW_STARTUP_RESTORE:-}" == 1 ]]
+[[ -z "${KBW_IN_PROGRESS_NOTE_ID+x}" ]]
 cd "$ACC_DUMMY_WINDOWS"
 printf '%s\n' "$3" >> launched
 case "$3" in
@@ -287,7 +287,7 @@ esac
     launcher.chmod(0o755)
     monkeypatch.setenv('PATH', f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv('ACC_DUMMY_WINDOWS', str(tmp_path))
-    monkeypatch.setenv('PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID', 'invalid-parent')
+    monkeypatch.setenv('KBW_IN_PROGRESS_NOTE_ID', 'invalid-parent')
     tile = Mock(return_value=True)
     monkeypatch.setattr(module, 'tile_window_groups', tile)
 
@@ -300,7 +300,7 @@ esac
     notes.append(alias)
     rows[1]['summary'] = 'Recover fast'
     notes_file = str(tmp_path / 'notes.json')
-    rows[1]['launch_env']['PHRASE_AUTOMATION_NOTES_FILE'] = notes_file
+    rows[1]['launch_env']['KBW_NOTES_FILE'] = notes_file
 
     opened = open_in_progress_sessions_on_startup(
         notes, [SimpleNamespace(id='web', path='/repo/web')], session_rows=rows,

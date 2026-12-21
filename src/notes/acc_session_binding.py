@@ -57,7 +57,7 @@ def parse_session_candidates(snapshot, registry):
         name = " ".join(name.split()) or tmux or key
         launch_env = saved.get("launch_env") if isinstance(saved.get("launch_env"), dict) else {}
         result.append(AccSessionCandidate(session_id, tmux, name, key,
-            note_id=str(row.get("note_id") or launch_env.get("PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID") or "").strip(),
+            note_id=str(row.get("note_id") or launch_env.get("KBW_IN_PROGRESS_NOTE_ID") or "").strip(),
             kind=str(row.get("kind") or saved.get("kind") or "").strip(),
             model=str(row.get("model") or saved.get("observed_model") or "").strip(),
             phase=str(row.get("phase") or "").strip(),

@@ -18,7 +18,7 @@ def test_done_cleanup_resolves_then_kills_then_closes_one_kitty_window():
             "id": "session-live",
             "tmux_name": "acc-codex-live",
             "launch_env": {
-                "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-live"
+                "KBW_IN_PROGRESS_NOTE_ID": "note-live"
             },
         }
     ]
@@ -87,7 +87,7 @@ def test_done_cleanup_skips_close_when_window_unresolved():
             "id": "session-orphan",
             "tmux_name": "acc-orphan",
             "launch_env": {
-                "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-orphan"
+                "KBW_IN_PROGRESS_NOTE_ID": "note-orphan"
             },
         }
     ]
@@ -113,14 +113,14 @@ def test_done_cleanup_does_not_close_unrelated_window_ids():
             "id": "session-a",
             "tmux_name": "acc-a",
             "launch_env": {
-                "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-a"
+                "KBW_IN_PROGRESS_NOTE_ID": "note-a"
             },
         },
         {
             "id": "session-b",
             "tmux_name": "acc-b",
             "launch_env": {
-                "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-b"
+                "KBW_IN_PROGRESS_NOTE_ID": "note-b"
             },
         },
     ]

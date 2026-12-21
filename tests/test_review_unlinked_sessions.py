@@ -36,7 +36,7 @@ def direct_launch():
         "project_path": agent["project_path"], "tmux_name": TMUX,
         "summary": "Restore cursor pointer",
         "runtime_session_id": "01a12073-d1aa-7ee3-8668-35e6dc0d075c",
-        "launch_env": {"CODEX_AGENT_FEATURE_KEY": agent["feature_key"],
+        "launch_env": {"ACC_FEATURE_KEY": agent["feature_key"],
                        "CODEX_HOME": "/home/mk/.codex"},
     }
     result = agent, entry
@@ -88,7 +88,7 @@ def test_direct_idle_review_requires_exact_live_launch(direct_launch, rejected):
     if rejected == "nonlive":
         live = []
     elif rejected == "wrong-feature":
-        entry["launch_env"]["CODEX_AGENT_FEATURE_KEY"] = "another-launch"
+        entry["launch_env"]["ACC_FEATURE_KEY"] = "another-launch"
     elif rejected == "wrong-kind":
         entry["kind"] = "claude"
     elif rejected == "wrong-project":
@@ -116,7 +116,7 @@ def test_idle_linked_note_still_requires_in_progress_membership(direct_launch):
     """
     print(f"direct_launch={direct_launch}")
     agent, entry = direct_launch
-    entry["launch_env"]["PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID"] = "linked-note"
+    entry["launch_env"]["KBW_IN_PROGRESS_NOTE_ID"] = "linked-note"
     assert build_review_sessions([agent], registry=[entry], tmux_sessions=[TMUX]) == []
     sessions = build_review_sessions(
         [agent], registry=[entry], tmux_sessions=[TMUX], in_progress_note_ids={"linked-note"},

@@ -15,8 +15,8 @@ from ..notes.notes_store import NoteEntry, ProjectEntry
 from .notes_agent_launch import _worktree_agent_prompt
 from .notes_keymap import _slot_page_for_index
 from .notes_mode_constants import (
-    PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV,
-    PHRASE_AUTOMATION_NOTES_FILE_ENV,
+    KBW_IN_PROGRESS_NOTE_ID_ENV,
+    KBW_NOTES_FILE_ENV,
     RouteDecision,
     _AGENT_CLIS,
     _FILTER_CATEGORY_LABELS,
@@ -258,8 +258,8 @@ def _impl_NotesScreensMixin__enter_agent_config_menu(self):
     self._agent_config_extra_env = {}
     if section == "in_progress":
         self._agent_config_extra_env = {
-            _facade().PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV: entry.id,
-            _facade().PHRASE_AUTOMATION_NOTES_FILE_ENV: str(self.in_progress_store.path),
+            _facade().KBW_IN_PROGRESS_NOTE_ID_ENV: entry.id,
+            _facade().KBW_NOTES_FILE_ENV: str(self.in_progress_store.path),
         }
     self._agent_cli = entry.agent_harness
     self._agent_model_flag = self._agent_model_flag_for(entry.agent_harness or "", entry.agent_model)

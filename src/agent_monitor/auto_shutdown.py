@@ -41,7 +41,7 @@ from pathlib import Path
 from ..base_component import BaseComponent
 
 DEFAULT_CONFIG_PATH = Path.home() / ".config" / "phrase-automation" / "auto-shutdown.json"
-CONFIG_ENV_VAR = "PHRASE_AUTOMATION_AUTOSHUTDOWN_CONFIG"
+CONFIG_ENV_VAR = "KBW_AUTOSHUTDOWN_CONFIG"
 
 # Default quiet window before an armed shutdown fires: long enough that a brief
 # pause between an agent's turns never trips it.

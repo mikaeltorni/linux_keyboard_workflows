@@ -571,8 +571,8 @@ from .notes_mode_constants import (  # noqa: F401  (re-exported on purpose)
     _normalize,
     NOTES_OVERLAY_COLOR,
     NOTIFY_BEFORE_MINUTE_STEP,
-    PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV,
-    PHRASE_AUTOMATION_NOTES_FILE_ENV,
+    KBW_IN_PROGRESS_NOTE_ID_ENV,
+    KBW_NOTES_FILE_ENV,
     PAGE_SIZE,  # noqa: F401 (re-exported for call sites/tests)
     _PROJECT_CONFIG_FIELDS,
     _PROJECT_DEFAULT_COLOR,

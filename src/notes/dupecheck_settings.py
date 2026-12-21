@@ -6,7 +6,7 @@ Rescanning the store on literally every keystroke is wasteful, so the preview is
 throttled to a user-configurable interval that lives in one small JSON file:
 
 * :func:`dupecheck_settings_path` — where the value is stored
-  (``$PHRASE_AUTOMATION_CONFIG_DIR`` / ``$XDG_CONFIG_HOME`` aware).
+  (``$KBW_CONFIG_DIR`` / ``$XDG_CONFIG_HOME`` aware).
 * :func:`read_dupecheck_interval` — the interval used by the compose preview;
   falls back to :data:`DEFAULT_DUPECHECK_INTERVAL_SECONDS` for a missing or
   malformed file so a bad edit never breaks note taking.
@@ -69,11 +69,11 @@ def clamp_dupecheck_interval(seconds: float) -> float:
 def config_dir() -> Path:
     """Return the phrase-automation configuration directory.
 
-    Honors ``PHRASE_AUTOMATION_CONFIG_DIR`` first (tests and sandboxed installs
+    Honors ``KBW_CONFIG_DIR`` first (tests and sandboxed installs
     point it at a temporary directory), then ``XDG_CONFIG_HOME``, then
     ``~/.config/phrase-automation``.
     """
-    explicit = os.environ.get("PHRASE_AUTOMATION_CONFIG_DIR")
+    explicit = os.environ.get("KBW_CONFIG_DIR")
     if explicit:
         return Path(explicit)
     base = os.environ.get("XDG_CONFIG_HOME")

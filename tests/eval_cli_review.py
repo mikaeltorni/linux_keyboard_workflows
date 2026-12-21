@@ -45,7 +45,7 @@ def test_read_cli_frames(cli_review):
     ]
     (evidence / "request.txt").write_text(request)
     (evidence / "command.json").write_text(json.dumps(command))
-    env = dict(os.environ, AGENT_COMMAND_CENTER_RAW_LAUNCH="1", CODEX_AGENT_SKIP_TRACKER="1",
+    env = dict(os.environ, ACC_RAW_LAUNCH="1", ACC_SKIP_TRACKER="1",
                ATTS_SUPPRESS_ANNOUNCEMENTS="1")
     with (evidence / "stdout").open("w") as out, (evidence / "stderr").open("w") as err:
         try:

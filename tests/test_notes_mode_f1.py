@@ -219,7 +219,7 @@ def test_f1_restores_picker_without_synchronous_output(tmp_path, monkeypatch, or
     import builtins
     import threading
 
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(tmp_path / "tracker"))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(tmp_path / "tracker"))
     controller, overlay, store = _controller(tmp_path, notes=["task"])
     store.add_project("project", (1, 2, 3))
     controller._codex_instance_rows = lambda: [{"id": 1}, {"id": 2}]

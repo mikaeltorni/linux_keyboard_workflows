@@ -61,7 +61,7 @@ def test_review_push_job_shows_window_id_in_waiting_on(monkeypatch, tmp_path):
     state = _ledger_dir(tmp_path, [
         {"note_id": "note-1", "instance_id": "note-1", "display_id": 390},
     ])
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(state))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(state))
     job = review_push_job("/repo", _sessions(), runner=lambda *a, **k: "")
     assert job is not None
     assert job.message == "Waiting on 390 (CX1)"
@@ -74,7 +74,7 @@ def test_review_push_job_hides_tmux_name_without_ledger(monkeypatch, tmp_path):
     """
     print(f"monkeypatch={monkeypatch} tmp_path={tmp_path}")
     _fake_state(monkeypatch, tmp_path)
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(tmp_path / "empty-state"))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(tmp_path / "empty-state"))
     job = review_push_job("/repo", _sessions(), runner=lambda *a, **k: "")
     assert job is not None
     assert job.message == "Waiting for review"
@@ -137,7 +137,7 @@ def test_review_push_job_resolves_blocker_via_model_status_worktrees(monkeypatch
         {"tmux_name": "acc-vibe-59bd218f7d6d", "note_id": "note-391",
          "worktrees": ["/wt/acc-fix-cx-weekly"]},
     ])
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(state))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(state))
     monkeypatch.setattr(drq, "live_title_worktree_sessions", lambda lister=None: {})
     job = review_push_job("/repo", (), runner=lambda *a, **k: "")
     assert job is not None
@@ -149,7 +149,7 @@ def test_review_push_job_resolves_live_checkout_blocker_via_worktree_path(monkey
     state = _ledger_dir(tmp_path, [
         {"note_id": "note-388", "instance_id": "acc-antigravity-19b95d256fc8", "display_id": 388},
     ])
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(state))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(state))
     monkeypatch.setattr(drq, "live_title_worktree_sessions", lambda lister=None: {})
     monkeypatch.setattr(drq, "model_status_worktree_owners", lambda state_dir=None: {})
     sessions = [{"tmux_name": "acc-antigravity-19b95d256fc8", "note_id": "note-388",
@@ -167,7 +167,7 @@ def test_review_push_job_hides_hex_fallback_when_no_owner(monkeypatch, tmp_path)
     print(f"monkeypatch={monkeypatch} tmp_path={tmp_path}")
     _fake_state(monkeypatch, tmp_path, blocker="/wt/unknown")
     state = _ledger_dir(tmp_path, [])
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(state))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(state))
     monkeypatch.setattr(drq, "live_title_worktree_sessions", lambda lister=None: {})
     monkeypatch.setattr(drq, "model_status_worktree_owners", lambda state_dir=None: {})
     monkeypatch.setattr(drq, "notes_worktree_owners", lambda notes_path=None: {})
@@ -210,7 +210,7 @@ def test_workflow_worktree_owners_maps_plans_to_identities(tmp_path):
     )
     (state / "sessions").mkdir()
     (state / "sessions" / "registry.json").write_text(json.dumps({"sessions": {
-        "sess1": {"tmux_name": "acc-vibe-aaaa", "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-391"}},
+        "sess1": {"tmux_name": "acc-vibe-aaaa", "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": "note-391"}},
         "sess2": {"tmux_name": "acc-codex-bbbb", "launch_env": {}},
     }}), encoding="utf-8")
     owners = drq.workflow_worktree_owners(state)
@@ -226,7 +226,7 @@ def test_review_push_job_resolves_blocker_via_note_title(monkeypatch, tmp_path):
     notes = _write_notes(tmp_path, [
         {"id": "note-391", "agent_task": "CLI window ID display - proj_fix-thing"},
     ])
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(state))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(state))
     monkeypatch.setattr(drq, "live_title_worktree_sessions", lambda lister=None: {})
     monkeypatch.setattr(drq, "model_status_worktree_owners", lambda state_dir=None: {})
     monkeypatch.setattr(drq, "workflow_worktree_owners", lambda state_dir=None: {})
@@ -248,9 +248,9 @@ def test_review_push_job_resolves_blocker_via_workflow_plan(monkeypatch, tmp_pat
     )
     (state / "sessions").mkdir()
     (state / "sessions" / "registry.json").write_text(json.dumps({"sessions": {
-        "sess9": {"tmux_name": "acc-codex-cccc", "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-333"}},
+        "sess9": {"tmux_name": "acc-codex-cccc", "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": "note-333"}},
     }}), encoding="utf-8")
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(state))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(state))
     monkeypatch.setattr(drq, "live_title_worktree_sessions", lambda lister=None: {})
     monkeypatch.setattr(drq, "model_status_worktree_owners", lambda state_dir=None: {})
     monkeypatch.setattr(drq, "notes_worktree_owners", lambda notes_path=None: {})
@@ -277,7 +277,7 @@ def test_push_panel_uses_cli_numbers_for_requests_and_blockers(monkeypatch, tmp_
         {"note_id": "note-1", "display_id": 402},
         {"note_id": "new", "display_id": 1000},
     ])
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(state))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(state))
     monkeypatch.setattr(drq, "live_title_worktree_sessions", lambda: {})
     monkeypatch.setattr(drq, "model_status_worktree_owners", lambda: {"/repo-new": (("", "new"),)})
     monkeypatch.setattr(drq, "notes_worktree_owners", lambda: {"repo-wt": ("note-1",)})
@@ -301,7 +301,7 @@ def test_push_panel_tracks_older_merges_of_advanced_branch(monkeypatch, tmp_path
     monkeypatch.setattr(drq, "_pending_review_state", lambda primary, *, runner:
                         (default, ("86190e10",), ("0cd008f5",)))
     state = _ledger_dir(tmp_path, [{"note_id": "closed", "display_id": 365}])
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(state))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(state))
     monkeypatch.setattr(drq, "live_title_worktree_sessions", lambda: {})
     monkeypatch.setattr(drq, "notes_worktree_owners", lambda: {})
     monkeypatch.setattr(drq, "workflow_worktree_owners", lambda: {"mt_stack_docs-live-iso-gnome": (("", "closed"),)})

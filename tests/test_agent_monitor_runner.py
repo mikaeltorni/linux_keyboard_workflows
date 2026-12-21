@@ -15,7 +15,7 @@ def test_runner_records_live_model_changes_once_and_exposes_note_model():
             "kind": "codex",
             "tmux_name": "acc-codex-demo",
             "launch_env": {
-                "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": note_id,
+                "KBW_IN_PROGRESS_NOTE_ID": note_id,
             },
         }
     ]
@@ -60,13 +60,13 @@ def test_runner_records_openrouter_and_opencode_models_from_acc_session_names():
             "id": "oa-1",
             "kind": "openrouter",
             "tmux_name": "acc-openrouter-demo",
-            "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "oa-note"},
+            "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": "oa-note"},
         },
         {
             "id": "oca-1",
             "kind": "opencode",
             "tmux_name": "acc-opencode-demo",
-            "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "oca-note"},
+            "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": "oca-note"},
         },
     ]
     runner = AgentMonitorRunner(
@@ -145,7 +145,7 @@ def test_runner_restores_rebooted_inactive_bookmark_as_done_on_initial_poll():
             "kind": "codex",
             "tmux_name": "acc-codex-rebooted",
             "launch_env": {
-                "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": note_id,
+                "KBW_IN_PROGRESS_NOTE_ID": note_id,
             },
         }
     ]

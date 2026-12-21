@@ -27,7 +27,7 @@ run_as_target() {
       LOGNAME="$TARGET_USER" \
       XDG_RUNTIME_DIR="/run/user/${TARGET_UID}" \
       DISPLAY="${DISPLAY:-:0}" \
-      PHRASE_AUTOMATION_PROJECT_DIR="$PROJECT_DIR" \
+      KBW_PROJECT_DIR="$PROJECT_DIR" \
       "$@"
   else
     sudo -H -u "$TARGET_USER" env \
@@ -36,7 +36,7 @@ run_as_target() {
       LOGNAME="$TARGET_USER" \
       XDG_RUNTIME_DIR="/run/user/${TARGET_UID}" \
       DISPLAY="${DISPLAY:-:0}" \
-      PHRASE_AUTOMATION_PROJECT_DIR="$PROJECT_DIR" \
+      KBW_PROJECT_DIR="$PROJECT_DIR" \
       "$@"
   fi
 }
@@ -69,7 +69,7 @@ PA_FEATURE_FLAGS_FILE="$PA_FEATURE_FLAGS_DIR/enabled_features"
 PA_KEY_LOGGING_CONFIG="$PA_FEATURE_FLAGS_DIR/key-logging.conf"
 PA_NOTES_GIT_CONFIG="$PA_FEATURE_FLAGS_DIR/notes-git.conf"
 PA_DEADLINE_CONFIG="$PA_FEATURE_FLAGS_DIR/deadline-notifications.json"
-PA_KEY_LOGGING_EXPLICIT_SELECTION=0
+KBW_KEY_LOGGING_EXPLICIT_SELECTION=0
 # The private notes checkout lives next to this repository checkout so the two
 # directories sit side by side under the same projects root.
 PA_NOTES_GIT_DIR="$(cd "$PROJECT_DIR/.." && pwd)/phrase_automation_notes"
@@ -210,8 +210,8 @@ restart_phrase_automation_service() {
 
 configure_key_logging() {
   key_logging_security_warning
-  if [ "${PA_KEY_LOGGING_EXPLICIT_SELECTION:-0}" != "1" ] && \
-     [ "${PHRASE_AUTOMATION_CONFIRM_KEY_LOGGING:-0}" != "1" ]; then
+  if [ "${KBW_KEY_LOGGING_EXPLICIT_SELECTION:-0}" != "1" ] && \
+     [ "${KBW_CONFIRM_KEY_LOGGING:-0}" != "1" ]; then
     if [[ -t 0 && -t 1 ]]; then
       local confirmation
       read -r -p "Type ENABLE KEY LOGGING to confirm: " confirmation
@@ -221,7 +221,7 @@ configure_key_logging() {
       fi
     else
       msg "ERROR: refusing to enable key logging without explicit confirmation"
-      msg "Use --select key_logging, or set PHRASE_AUTOMATION_CONFIRM_KEY_LOGGING=1 for an audited unattended install"
+      msg "Use --select key_logging, or set KBW_CONFIRM_KEY_LOGGING=1 for an audited unattended install"
       return 1
     fi
   fi
@@ -427,9 +427,9 @@ configure_deadline_notifications() {
 
 configure_deadline_notification_settings() {
   local args=(--config "$PA_DEADLINE_CONFIG")
-  [ -n "${PHRASE_AUTOMATION_NOTIFICATION_RGB:-}" ] && args+=(--rgb "$PHRASE_AUTOMATION_NOTIFICATION_RGB")
-  [ -n "${PHRASE_AUTOMATION_NOTIFICATION_CORNER:-}" ] && args+=(--corner "$PHRASE_AUTOMATION_NOTIFICATION_CORNER")
-  if [ -z "${PHRASE_AUTOMATION_NOTIFICATION_RGB:-}${PHRASE_AUTOMATION_NOTIFICATION_CORNER:-}" ] && [ -r /dev/tty ]; then
+  [ -n "${KBW_NOTIFICATION_RGB:-}" ] && args+=(--rgb "$KBW_NOTIFICATION_RGB")
+  [ -n "${KBW_NOTIFICATION_CORNER:-}" ] && args+=(--corner "$KBW_NOTIFICATION_CORNER")
+  if [ -z "${KBW_NOTIFICATION_RGB:-}${KBW_NOTIFICATION_CORNER:-}" ] && [ -r /dev/tty ]; then
     run_as_target python3 "$PROJECT_DIR/scripts/configure_deadline_notifications.py" "${args[@]}" </dev/tty
   else
     args+=(--non-interactive)
@@ -471,9 +471,9 @@ notes_config_get() {
 configure_git_notes_settings() {
   notes_privacy_warning
   # Selecting or editing this component means Git storage; mode stays
-  # overridable (PHRASE_AUTOMATION_NOTES_MODE=local) for unattended runs that
+  # overridable (KBW_NOTES_MODE=local) for unattended runs that
   # need to switch back to the local fallback.
-  local mode="${PHRASE_AUTOMATION_NOTES_MODE:-git}" repo="${PHRASE_AUTOMATION_NOTES_REPO:-}"
+  local mode="${KBW_NOTES_MODE:-git}" repo="${KBW_NOTES_REPO:-}"
   if [[ "$mode" == "local" ]]; then
     run_as_target env PYTHONPATH="$PROJECT_DIR" python3 "$PROJECT_DIR/scripts/setup_notes_git.py" \
       --mode local --repo-dir "$PA_NOTES_GIT_DIR" \
@@ -586,11 +586,11 @@ configure_name_transformer() {
 # agent_command_center) can hand over its key without leaking unrelated secrets.
 # Idempotent: re-running never blanks an existing key, and a missing source
 # leaves any already-present key untouched.
-acc_checkout="${AGENT_COMMAND_CENTER_DIR:-$TARGET_HOME/projects/linux_agent_command_center}"
-if [[ -z "${AGENT_COMMAND_CENTER_DIR:-}" && ! -d "$acc_checkout" && -d "$TARGET_HOME/projects/agent_command_center" ]]; then
+acc_checkout="${ACC_DIR:-$TARGET_HOME/projects/linux_agent_command_center}"
+if [[ -z "${ACC_DIR:-}" && ! -d "$acc_checkout" && -d "$TARGET_HOME/projects/agent_command_center" ]]; then
   acc_checkout="$TARGET_HOME/projects/agent_command_center"
 fi
-PA_OPENROUTER_SOURCE_ENV="${PA_OPENROUTER_SOURCE_ENV:-$acc_checkout/.env}"
+KBW_OPENROUTER_SOURCE_ENV="${KBW_OPENROUTER_SOURCE_ENV:-$acc_checkout/.env}"
 configure_api_commands() {
   msg "Enabling AI terminal-command generation (§ac)..."
   install_overlay_packages "api commands"
@@ -601,15 +601,15 @@ configure_api_commands() {
   # CLI credential boundary. This copy remains intentionally scoped to §ac, and
   # copy_openrouter_key only writes that one variable, preserving any other
   # content already in the target .env.
-  if [ -f "$PA_OPENROUTER_SOURCE_ENV" ]; then
+  if [ -f "$KBW_OPENROUTER_SOURCE_ENV" ]; then
     if run_as_target python3 "$PROJECT_DIR/scripts/openrouter_env.py" copy-key \
-        "$PA_OPENROUTER_SOURCE_ENV" "$PROJECT_DIR/.env" 2>/dev/null; then
-      msg "Copied OPENROUTER_API_KEY from $PA_OPENROUTER_SOURCE_ENV"
+        "$KBW_OPENROUTER_SOURCE_ENV" "$PROJECT_DIR/.env" 2>/dev/null; then
+      msg "Copied OPENROUTER_API_KEY from $KBW_OPENROUTER_SOURCE_ENV"
     else
-      msg "NOTE: OPENROUTER_API_KEY was not copied (run the installer as the target user, or set PA_OPENROUTER_SOURCE_ENV)."
+      msg "NOTE: OPENROUTER_API_KEY was not copied (run the installer as the target user, or set KBW_OPENROUTER_SOURCE_ENV)."
     fi
   else
-    msg "NOTE: no source .env at $PA_OPENROUTER_SOURCE_ENV; set OPENROUTER_API_KEY in $PROJECT_DIR/.env for §ac to work."
+    msg "NOTE: no source .env at $KBW_OPENROUTER_SOURCE_ENV; set OPENROUTER_API_KEY in $PROJECT_DIR/.env for §ac to work."
   fi
 
   record_feature "api_commands"
@@ -619,7 +619,7 @@ configure_api_commands() {
 ###############################################################################
 # User-level setup: Python package install + tmux service
 ###############################################################################
-# Resolve the review-overlay monitor placement: PHRASE_AUTOMATION_REVIEW_MONITOR
+# Resolve the review-overlay monitor placement: KBW_REVIEW_MONITOR
 # override, an interactive prompt on the controlling terminal, or the default
 # `vertical` (use primary if no portrait monitor is available). The value is
 # forwarded to install_tmux_autostart.sh explicitly because run_as_target
@@ -629,7 +629,7 @@ configure_api_commands() {
 # Parameters: none. Returns: 0 on success, 2 on an invalid override value.
 configure_review_monitor_setting() {
   printf 'parameters=none\n'
-  local value="${PHRASE_AUTOMATION_REVIEW_MONITOR:-}"
+  local value="${KBW_REVIEW_MONITOR:-}"
   if [ -z "$value" ] && { exec 3<>/dev/tty; } 2>/dev/null; then
     printf 'Review overlay monitor: vertical (default, falls back to primary) or primary [vertical]: ' >&3
     IFS= read -r value <&3
@@ -639,13 +639,13 @@ configure_review_monitor_setting() {
     "") value="vertical" ;;
     primary|vertical) ;;
     *)
-      msg "ERROR: PHRASE_AUTOMATION_REVIEW_MONITOR must be primary or vertical (got '$value')"
+      msg "ERROR: KBW_REVIEW_MONITOR must be primary or vertical (got '$value')"
       printf '2\n' >&2
       return 2
       ;;
   esac
-  PHRASE_AUTOMATION_REVIEW_MONITOR="$value"
-  export PHRASE_AUTOMATION_REVIEW_MONITOR
+  KBW_REVIEW_MONITOR="$value"
+  export KBW_REVIEW_MONITOR
   msg "Review overlay monitor placement: $value"
   printf '0\n'
 }
@@ -675,7 +675,7 @@ configure_user_setup() {
   # Set up tmux service autostart
   if [ -f "$PROJECT_DIR/src/install_tmux_autostart.sh" ]; then
     msg "Installing tmux autostup service..."
-    run_as_target env "PHRASE_AUTOMATION_REVIEW_MONITOR=${PHRASE_AUTOMATION_REVIEW_MONITOR:-}" \
+    run_as_target env "KBW_REVIEW_MONITOR=${KBW_REVIEW_MONITOR:-}" \
       bash "$PROJECT_DIR/src/install_tmux_autostart.sh" || {
       msg "WARN: tmux autostart setup failed (continuing)"
     }
@@ -694,7 +694,7 @@ configure_core_setup() {
   msg "Checking Agent Command Center worktree lag dependency..."
   # Fail before configuration, package, input or service changes.
   # The master installation chain installs ACC first; a standalone checkout
-  # can use AGENT_COMMAND_CENTER_DIR without copying ACC's implementation.
+  # can use ACC_DIR without copying ACC's implementation.
   if ! run_as_target env PYTHONPATH="$PROJECT_DIR" python3 -c \
       'from src.notes.worktree_behind import WorktreeBehindCache, compute_behind_count'; then
     printf '1\n' >&2
@@ -731,7 +731,7 @@ apply_optional_plan() {
   if [[ "$ISC_PLAN_ACTION" == install ]]; then
     if [[ "$ISC_ARGUMENT_ORIGIN" == strict ]]; then
       for id in "${ISC_PLAN_APPLY_IDS[@]}"; do
-        if [[ "$id" == key_logging ]]; then PA_KEY_LOGGING_EXPLICIT_SELECTION=1; fi
+        if [[ "$id" == key_logging ]]; then KBW_KEY_LOGGING_EXPLICIT_SELECTION=1; fi
       done
     fi
     sync_feature_flags

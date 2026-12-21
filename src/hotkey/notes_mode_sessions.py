@@ -26,8 +26,8 @@ from ..notes.workspace_runtime import (
     close_tmux_attached_window,
 )
 from .notes_mode_constants import (
-    PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV,
-    PHRASE_AUTOMATION_NOTES_FILE_ENV,
+    KBW_IN_PROGRESS_NOTE_ID_ENV,
+    KBW_NOTES_FILE_ENV,
     RouteDecision,
 )
 
@@ -303,8 +303,8 @@ class NotesSessionsMixin:
         model_flag = self._agent_model_flag_for(cli, entry.agent_model)
         effort_flag = self._agent_effort_flag_for(cli, entry.agent_effort, entry.agent_model)
         extra_env = {
-            PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV: entry.id,
-            PHRASE_AUTOMATION_NOTES_FILE_ENV: str(self.in_progress_store.path),
+            KBW_IN_PROGRESS_NOTE_ID_ENV: entry.id,
+            KBW_NOTES_FILE_ENV: str(self.in_progress_store.path),
         }
         self._launch_agent_now(
             cli,

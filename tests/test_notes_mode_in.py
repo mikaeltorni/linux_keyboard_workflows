@@ -337,7 +337,7 @@ def test_in_progress_console_sync_warning(tmp_path, monkeypatch):
     from src.agent_monitor.tracker_state import read_session_registry
 
     state = tmp_path / "tracker"
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(state))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(state))
     registry = state / "sessions/registry.json"
     registry.parent.mkdir(parents=True)
     controller, overlay, _ = _controller(tmp_path, in_progress=["remote task"], notes=["local todo"])
@@ -356,7 +356,7 @@ def test_in_progress_console_sync_warning(tmp_path, monkeypatch):
     assert any("local todo" in line and "! SYNC" not in line for line in first)
     registry.write_text(json.dumps({"sessions": {"console": {
         "id": "console", "kind": "codex", "tmux_name": "acc-codex-console",
-        "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": entry.id},
+        "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": entry.id},
     }}}))
     monitor.poll_once()
     assert monitor.get_attachable_session_id(entry.id) == "console"

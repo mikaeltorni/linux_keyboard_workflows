@@ -24,8 +24,8 @@ def test_phrase_automation_commit_agent_launch_from_in_progress_sets_linkage_env
     controller._launch_agent()
     launcher.assert_called_once()
     extra_env = launcher.call_args.args[2]
-    assert extra_env[PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV] == entry.id
-    assert extra_env[PHRASE_AUTOMATION_NOTES_FILE_ENV] == str(
+    assert extra_env[KBW_IN_PROGRESS_NOTE_ID_ENV] == entry.id
+    assert extra_env[KBW_NOTES_FILE_ENV] == str(
         controller.in_progress_store.path
     )
 

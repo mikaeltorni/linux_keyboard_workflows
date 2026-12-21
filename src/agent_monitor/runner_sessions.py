@@ -83,7 +83,7 @@ def _facade():
 def _impl_AgentMonitorRunner__update_attachable_session_ids(self, agents: list[dict[str, Any]], registry: list[dict[str, Any]], registry_linked: list[dict[str, Any]], live_tmux: set[str], *, handoff_notes: list[HandoffNote] | None=None, tmux_titles: dict[str, str] | None=None, tmux_models: dict[str, ObservedAgentModel] | None=None):
     """Cache note-to-registry ids that ACC can attach or restore.
 
-    Current ACC launches persist the direct ``PHRASE_AUTOMATION_*`` link in
+    Current ACC launches persist the direct ``KBW_*`` link in
     ``launch_env``. Older registry rows lack it, so recovery also joins a
     tracker agent's note id or exact prompt/project match through the stable
     feature key. If tracker state is gone too, the registry launch command
@@ -526,7 +526,7 @@ def _impl_AgentMonitorRunner__registry_session_id_for_agent(agent: dict[str, Any
         launch_env = entry.get("launch_env") or {}
         if not isinstance(launch_env, dict):
             continue
-        if str(launch_env.get("CODEX_AGENT_FEATURE_KEY") or "").strip() != feature_key:
+        if str(launch_env.get("ACC_FEATURE_KEY") or "").strip() != feature_key:
             continue
         if kind and str(entry.get("kind") or "").strip() != kind:
             continue

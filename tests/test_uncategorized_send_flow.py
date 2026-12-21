@@ -14,7 +14,7 @@ from tests.test_notes_mode import _event, _repo_controller
 def config_home(tmp_path, monkeypatch):
     """Point the remembered-folder settings file at a throwaway config dir."""
     config = tmp_path / "config"
-    monkeypatch.setenv("PHRASE_AUTOMATION_CONFIG_DIR", str(config))
+    monkeypatch.setenv("KBW_CONFIG_DIR", str(config))
     return config
 
 

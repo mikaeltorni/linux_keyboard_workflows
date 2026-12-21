@@ -26,10 +26,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # Prefixes phrase automation owns. Every occurrence of these names anywhere in
 # the shipped source must be documented; names owned by other tools are only
 # required to be documented where the code reads them directly.
-OWNED_PREFIXES = ("PHRASE_AUTOMATION_",)
+OWNED_PREFIXES = ("KBW_",)
 
 # Quoted PA-owned variable name, tolerating a trailing '=' used by prefix
-# matching (``"PHRASE_AUTOMATION_ACTIVE_WORKTREE="``).
+# matching (``"KBW_ACTIVE_WORKTREE="``).
 _OWNED_LITERAL = re.compile(
     r'"((?:%s)[A-Z0-9_]+)=?"' % "|".join(prefix for prefix in OWNED_PREFIXES)
 )
@@ -64,7 +64,7 @@ def _module_string_constants(trees: list[ast.Module]) -> dict[str, str]:
     """Map module-level ``NAME = "VALUE"`` constants to their string values.
 
     Environment names are frequently referenced through such constants (for
-    example ``PHRASE_AUTOMATION_NOTES_FILE_ENV``), so resolving them keeps the
+    example ``KBW_NOTES_FILE_ENV``), so resolving them keeps the
     scan from missing indirect reads.
     """
     constants: dict[str, str] = {}
@@ -142,7 +142,7 @@ def test_every_directly_read_variable_is_documented():
 
 
 def test_every_owned_variable_is_documented():
-    """PHRASE_AUTOMATION_* names must all be described."""
+    """KBW_* names must all be described."""
     undocumented = sorted(_owned_names() - set(ENVIRONMENT_VARIABLES))
     assert not undocumented, (
         "phrase-automation-owned environment variables missing from "
@@ -185,8 +185,8 @@ def test_render_groups_variables_under_section_titles():
 def test_filter_narrows_the_report_case_insensitively():
     """A substring filter keeps only matching names."""
     text = render_environment_reference("tmux")
-    assert "PHRASE_AUTOMATION_TMUX_SESSION" in text
-    assert "PHRASE_AUTOMATION_DEBUG" not in text
+    assert "KBW_TMUX_SESSION" in text
+    assert "KBW_DEBUG" not in text
 
 
 def test_filter_without_matches_explains_itself():
@@ -222,7 +222,7 @@ def test_handle_env_prints_text_report(capsys):
     """The text handler writes the grouped report to stdout."""
     handle_env(argparse.Namespace(filter=None, as_json=False))
     out = capsys.readouterr().out
-    assert "PHRASE_AUTOMATION_DEBUG" in out
+    assert "KBW_DEBUG" in out
 
 
 def test_handle_env_json_stays_machine_readable(capsys):
@@ -232,7 +232,7 @@ def test_handle_env_json_stays_machine_readable(capsys):
     assert payload["count"] >= 1
 
 
-@pytest.mark.parametrize("name", ["PHRASE_AUTOMATION_DEBUG", "OPENROUTER_API_KEY"])
+@pytest.mark.parametrize("name", ["KBW_DEBUG", "OPENROUTER_API_KEY"])
 def test_known_variables_are_present(name):
     """Guard the two most commonly asked-about variables explicitly."""
     assert name in ENVIRONMENT_VARIABLES

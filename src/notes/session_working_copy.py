@@ -29,9 +29,9 @@ def resolve_session_working_copy_path(
     *,
     env: os._Environ[str] | None = None,
 ) -> Path:
-    """Resolve the session path, honoring ``PHRASE_AUTOMATION_NOTES_SESSION_FILE``."""
+    """Resolve the session path, honoring ``KBW_NOTES_SESSION_FILE``."""
     environment = os.environ if env is None else env
-    override = environment.get("PHRASE_AUTOMATION_NOTES_SESSION_FILE")
+    override = environment.get("KBW_NOTES_SESSION_FILE")
     if override:
         return Path(override)
     return session_working_copy_path(project_root)

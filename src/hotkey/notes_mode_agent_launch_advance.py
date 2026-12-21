@@ -57,16 +57,16 @@ from ..notes.codex_accounts import available_codex_instance
 from ..notes.session_monitors import restore_session_monitor_choices
 from ..notes.primary_monitor import default_placement_monitor
 from ..notes.workspace_runtime import (
-    PHRASE_AUTOMATION_MONITOR_ENV,
-    PHRASE_AUTOMATION_TILE_ENV,
-    PHRASE_AUTOMATION_WORKSPACE_ENV,
+    KBW_MONITOR_ENV,
+    KBW_TILE_ENV,
+    KBW_WORKSPACE_ENV,
     move_window_to_workspace,
     normalize_workspace,
     switch_to_workspace,
 )
 from .notes_mode_constants import (
-    PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV,
-    PHRASE_AUTOMATION_NOTES_FILE_ENV,
+    KBW_IN_PROGRESS_NOTE_ID_ENV,
+    KBW_NOTES_FILE_ENV,
     RouteDecision,
     _join_hint_segments,
 )
@@ -518,8 +518,8 @@ def _impl_NotesAgentLaunchMixin__agent_launch_extra_env(self):
     if not any(entry.id == note_id for entry in self.in_progress_entries):
         return {}
     return {
-        _facade().PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV: note_id,
-        _facade().PHRASE_AUTOMATION_NOTES_FILE_ENV: str(self.in_progress_store.path),
+        _facade().KBW_IN_PROGRESS_NOTE_ID_ENV: note_id,
+        _facade().KBW_NOTES_FILE_ENV: str(self.in_progress_store.path),
     }
 
 

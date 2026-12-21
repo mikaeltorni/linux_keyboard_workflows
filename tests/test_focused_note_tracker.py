@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from src.agent_monitor.focused_note import FocusedNoteTracker
-from src.notes.kitty_outline import PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV
+from src.notes.kitty_outline import KBW_IN_PROGRESS_NOTE_ID_ENV
 
 
 def test_tracker_caches_the_focused_note_and_clears_it_for_non_kitty_windows():
@@ -36,7 +36,7 @@ def test_tracker_caches_the_focused_note_and_clears_it_for_non_kitty_windows():
     tracker = FocusedNoteTracker(
         run=run,
         environ_for=lambda pid: (
-            {PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV: "note-1"}
+            {KBW_IN_PROGRESS_NOTE_ID_ENV: "note-1"}
             if pid == 1234 and active_window["id"] == 0x460000B
             else {}
         ),

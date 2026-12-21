@@ -41,7 +41,7 @@ def _registry_entry(*, note_id: str, tmux_name: str) -> dict:
         "kind": "claude",
         "project_path": "/home/mk/projects/phrase_automation",
         "tmux_name": tmux_name,
-        "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": note_id},
+        "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": note_id},
     }
 
 

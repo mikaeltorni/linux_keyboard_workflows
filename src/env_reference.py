@@ -17,7 +17,7 @@ Public surface:
 
 A variable belongs here when phrase automation reads it (``os.environ``) or sets
 it for a child process (terminal launches, tmux session environment). Names
-owned by phrase automation (``PHRASE_AUTOMATION_*``) are enforced by the drift
+owned by phrase automation (``KBW_*``) are enforced by the drift
 guard: adding a new one without documenting it fails the test suite.
 """
 
@@ -25,56 +25,56 @@ from __future__ import annotations
 
 # Variables that select where phrase automation keeps state and configuration.
 _PATHS_AND_STATE: dict[str, str] = {
-    "PHRASE_AUTOMATION_PROJECT_DIR": (
+    "KBW_PROJECT_DIR": (
         "repository checkout the running process treats as its project root "
         "(debug log directory, notes/command files; default: current directory)"
     ),
-    "PHRASE_AUTOMATION_CONFIG_DIR": (
+    "KBW_CONFIG_DIR": (
         "configuration directory holding key-logging.conf and friends "
         "(default: $XDG_CONFIG_HOME/phrase-automation, i.e. ~/.config/phrase-automation)"
     ),
-    "PHRASE_AUTOMATION_STATE_DIR": (
+    "KBW_STATE_DIR": (
         "state/cache root for the OpenRouter response cache "
         "(default: the repository's .cache directory)"
     ),
-    "PHRASE_AUTOMATION_COMPONENTS_FILE": (
+    "KBW_COMPONENTS_FILE": (
         "installer-managed feature-flag document listing enabled components "
         "(default: the packaged enabled_features path)"
     ),
-    "PHRASE_AUTOMATION_NOTES_FILE": (
+    "KBW_NOTES_FILE": (
         "notes JSON document used by the compose editor and the notes CLI "
         "(default: notes.json in the project root)"
     ),
-    "PHRASE_AUTOMATION_NOTES_HISTORY_FILE": (
+    "KBW_NOTES_HISTORY_FILE": (
         "plain-text log of already-used notes (default: used_notes.txt in the project root)"
     ),
-    "PHRASE_AUTOMATION_NOTES_SESSION_FILE": (
+    "KBW_NOTES_SESSION_FILE": (
         "per-session working copy of the notes document; set by the launcher so a "
         "session edits its own snapshot instead of the shared store"
     ),
-    "PHRASE_AUTOMATION_NOTES_GIT_CONFIG": (
+    "KBW_NOTES_GIT_CONFIG": (
         "notes-git.conf path controlling notes commit/auto-pull/auto-push behavior "
         "(default: ~/.config/phrase-automation/notes-git.conf; see `pa ap`)"
     ),
-    "PHRASE_AUTOMATION_SAVED_COMMANDS_FILE": (
+    "KBW_SAVED_COMMANDS_FILE": (
         "saved-command store for the command palette "
         "(default: saved_commands.json in the project root)"
     ),
-    "PHRASE_AUTOMATION_COMMAND_USAGE_FILE": (
+    "KBW_COMMAND_USAGE_FILE": (
         "usage counters that order the command list "
         "(default: command_usage.json in the project root)"
     ),
-    "PHRASE_AUTOMATION_MODEL_CATALOG": (
+    "KBW_MODEL_CATALOG": (
         "model catalog JSON backing the model picker (default: the packaged catalog)"
     ),
-    "PHRASE_AUTOMATION_DISPATCH_SKILLS_DIR": (
+    "KBW_DISPATCH_SKILLS_DIR": (
         "directory scanned for dispatch skills offered when launching an agent "
         "(default: the packaged dispatch-skills directory)"
     ),
-    "PHRASE_AUTOMATION_DEADLINE_CONFIG": (
+    "KBW_DEADLINE_CONFIG": (
         "deadline-notification config path; unset uses the built-in defaults"
     ),
-    "PHRASE_AUTOMATION_AUTOSHUTDOWN_CONFIG": (
+    "KBW_AUTOSHUTDOWN_CONFIG": (
         "auto-shutdown config path "
         "(default: ~/.config/phrase-automation/auto-shutdown.json)"
     ),
@@ -82,41 +82,41 @@ _PATHS_AND_STATE: dict[str, str] = {
 
 # Variables that change interceptor, editor, and overlay behavior at runtime.
 _BEHAVIOR: dict[str, str] = {
-    "PHRASE_AUTOMATION_DEBUG": (
+    "KBW_DEBUG": (
         "set to 1 to enable debug logging to .log/phrase_automation.log and the console"
     ),
-    "PHRASE_AUTOMATION_KEYSTROKE_LOGGING": (
+    "KBW_KEYSTROKE_LOGGING": (
         "developer override for sensitive key-event logging (1/true/yes/on); "
         "unset falls back to the installer-managed key-logging.conf and fails closed"
     ),
-    "PHRASE_AUTOMATION_PRIMARY_MONITOR": (
+    "KBW_PRIMARY_MONITOR": (
         "monitor number (1-6) treated as the main monitor when a project has no "
         "monitor of its own; unset auto-detects the desktop's primary monitor"
     ),
-    "PHRASE_AUTOMATION_REVIEW_MONITOR": (
+    "KBW_REVIEW_MONITOR": (
         "code-review overlay monitor: 'vertical' (default) uses the tallest portrait "
         "display when available and otherwise primary. Set 'primary' to force primary. "
         "Choose at install time or in ~/.config/phrase-automation/env. An explicit "
         "process variable overrides the saved value."
     ),
-    "PHRASE_AUTOMATION_LIST_ROWS": (
+    "KBW_LIST_ROWS": (
         "number of visible rows in the notes/command list (minimum 1; default: auto-sized)"
     ),
-    "PHRASE_AUTOMATION_COMPLETION_MAX_CHARS": (
+    "KBW_COMPLETION_MAX_CHARS": (
         "character budget for a single completion hint line (minimum 40)"
     ),
-    "PHRASE_AUTOMATION_CLIPBOARD": (
+    "KBW_CLIPBOARD": (
         "clipboard contents injected instead of reading the real clipboard "
         "(test and headless override)"
     ),
-    "PHRASE_AUTOMATION_DISABLE_OVERLAY": (
+    "KBW_DISABLE_OVERLAY": (
         "set to disable the GTK overlay window (headless, tests, or bare X sessions)"
     ),
-    "PHRASE_AUTOMATION_OVERLAY_DEBUG": (
+    "KBW_OVERLAY_DEBUG": (
         "set to 1 before runner startup to log overlay subprocess diagnostics "
         "to a private file bounded at 5 MiB"
     ),
-    "PHRASE_AUTOMATION_OVERLAY_PYTHON": (
+    "KBW_OVERLAY_PYTHON": (
         "interpreter used to run the overlay subprocess "
         "(default: /usr/bin/python3, then python3 from PATH)"
     ),
@@ -125,27 +125,27 @@ _BEHAVIOR: dict[str, str] = {
 # Variables exported into launched terminals/agents and read back when phrase
 # automation inspects a running process's launch environment.
 _LAUNCH_ENVIRONMENT: dict[str, str] = {
-    "PHRASE_AUTOMATION_WORKSPACE": (
+    "KBW_WORKSPACE": (
         "workspace number a launched terminal is placed on (1-10)"
     ),
-    "PHRASE_AUTOMATION_MONITOR": (
+    "KBW_MONITOR": (
         "monitor index a launched terminal is placed on"
     ),
-    "PHRASE_AUTOMATION_TILE": (
+    "KBW_TILE": (
         "tile mode applied to a launched terminal window"
     ),
-    "PHRASE_AUTOMATION_WINDOW_TITLE": (
+    "KBW_WINDOW_TITLE": (
         "window title stamped on a launched terminal so it can be found again"
     ),
-    "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": (
+    "KBW_IN_PROGRESS_NOTE_ID": (
         "stable id of the in-progress note a launched agent belongs to; read back "
         "from the agent's launch environment to link notes to running sessions"
     ),
-    "PHRASE_AUTOMATION_ACTIVE_WORKTREE": (
+    "KBW_ACTIVE_WORKTREE": (
         "worktree path recorded in the tmux session environment and reused as the "
         "launch directory for terminal-launched prompts"
     ),
-    "CODEX_AGENT_FEATURE_KEY": (
+    "ACC_FEATURE_KEY": (
         "shared feature key read from an agent's launch environment to group its "
         "session with the tracked feature (set by the agent command center)"
     ),
@@ -153,42 +153,46 @@ _LAUNCH_ENVIRONMENT: dict[str, str] = {
 
 # tmux runner/supervisor knobs consumed by the shipped shell wrappers.
 _TMUX_SERVICE: dict[str, str] = {
-    "PHRASE_AUTOMATION_TMUX_SESSION": (
+    "KBW_TMUX_SESSION": (
         "tmux session hosting the interceptor (default phrase_automation)"
     ),
-    "PHRASE_AUTOMATION_TMUX_APP_WINDOW": (
+    "KBW_TMUX_APP_WINDOW": (
         "tmux window running the interceptor process (default app)"
     ),
-    "PHRASE_AUTOMATION_TMUX_SHELL_WINDOW": (
+    "KBW_TMUX_SHELL_WINDOW": (
         "tmux window kept as a free shell (default shell)"
     ),
-    "PHRASE_AUTOMATION_TMUX_CHECK_SECONDS": (
+    "KBW_TMUX_CHECK_SECONDS": (
         "supervisor poll interval in seconds (default 5)"
     ),
-    "PHRASE_AUTOMATION_RESTART_SECONDS": (
+    "KBW_RESTART_SECONDS": (
         "delay before the runner restarts a crashed interceptor (default 15)"
     ),
-    "PHRASE_AUTOMATION_INPUT_SETTLE_SECONDS": (
+    "KBW_INPUT_SETTLE_SECONDS": (
         "delay letting input devices settle before the interceptor starts (default 10)"
     ),
 }
 
 # Installer-only variables for unattended runs of install.sh.
 _INSTALLER: dict[str, str] = {
-    "PHRASE_AUTOMATION_NOTES_MODE": (
+    "KBW_NOTES_MODE": (
         "notes storage mode chosen non-interactively: git or local (default git)"
     ),
-    "PHRASE_AUTOMATION_NOTES_REPO": (
+    "KBW_NOTES_REPO": (
         "remote notes repository used when the notes mode is git"
     ),
-    "PHRASE_AUTOMATION_CONFIRM_KEY_LOGGING": (
+    "KBW_CONFIRM_KEY_LOGGING": (
         "set to 1 to accept the keystroke-logging component in an unattended install"
     ),
-    "PHRASE_AUTOMATION_NOTIFICATION_RGB": (
+    "KBW_NOTIFICATION_RGB": (
         "notification color passed to the installer as --rgb"
     ),
-    "PHRASE_AUTOMATION_NOTIFICATION_CORNER": (
+    "KBW_NOTIFICATION_CORNER": (
         "notification corner passed to the installer as --corner"
+    ),
+    "KBW_KEY_LOGGING_EXPLICIT_SELECTION": (
+        "set to 1 when the key-logging component was explicitly selected, so an "
+        "unattended run does not prompt again (default 0)"
     ),
 }
 
@@ -232,13 +236,13 @@ _TRELLO: dict[str, str] = {
 _EXTERNAL: dict[str, str] = {
     "ACC_DEFAULT_WORKSPACE": "fallback workspace for unassigned projects (1–10, default 6)",
     "ACC_PROJECTS_BACKEND": "path to the shared ACC project registry Python module",
-    "AGENT_COMMAND_CENTER_DIR": "ACC checkout used for project and worktree helpers",
-    "AGENT_COMMAND_CENTER_STATE_DIR": "fallback ACC state directory for Codex account snapshots",
+    "ACC_DIR": "ACC checkout used for project and worktree helpers",
+    "ACC_STATE_DIR": "fallback ACC state directory for Codex account snapshots",
     "MT_STACK_PROJECTS_DIR": "projects root used by stack review and automatic publishing",
-    "CODEX_AGENT_TRACKER_STATE_DIR": (
+    "ACC_TRACKER_STATE_DIR": (
         "agent command center state root read when pairing notes with tracked sessions"
     ),
-    "AGENT_COMMAND_CENTER_LOG_DIR": (
+    "ACC_LOG_DIR": (
         "agent command center log directory watched for attention events "
         "(checked after ATTS_LOG_DIR)"
     ),

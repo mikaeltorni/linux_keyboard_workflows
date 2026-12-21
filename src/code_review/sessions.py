@@ -55,7 +55,7 @@ def build_review_sessions(
         # launch retains it. Never borrow a link from a different session.
         launch_env = registry_session.get("launch_env")
         if not note_id and isinstance(launch_env, dict):
-            note_id = str(launch_env.get("PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID") or "").strip()
+            note_id = str(launch_env.get("KBW_IN_PROGRESS_NOTE_ID") or "").strip()
         session_id = str(registry_session.get("id") or "").strip()
         if not note_id and session_id in recovered:
             note_id = recovered[session_id]
@@ -360,7 +360,7 @@ def _live_registry_session_for_agent(
             continue
         launch_env = entry.get("launch_env") or {}
         registry_feature = (
-            str(launch_env.get("CODEX_AGENT_FEATURE_KEY") or "").strip()
+            str(launch_env.get("ACC_FEATURE_KEY") or "").strip()
             if isinstance(launch_env, dict)
             else ""
         )

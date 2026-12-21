@@ -82,7 +82,7 @@ class FeatureFlags(BaseComponent):
         """Build flags from the enabled-features file, defaulting to all-on.
 
         The path resolves in order: the explicit ``path`` argument, the
-        ``PHRASE_AUTOMATION_COMPONENTS_FILE`` environment variable, then
+        ``KBW_COMPONENTS_FILE`` environment variable, then
         :data:`DEFAULT_FLAGS_PATH`. When the resolved file does not exist or
         cannot be read, every known feature is enabled so development checkouts
         and tests behave as before any component-based install.
@@ -118,7 +118,7 @@ class FeatureFlags(BaseComponent):
         """
         if path is not None:
             return Path(path)
-        override = os.environ.get("PHRASE_AUTOMATION_COMPONENTS_FILE")
+        override = os.environ.get("KBW_COMPONENTS_FILE")
         if override:
             return Path(override)
         return DEFAULT_FLAGS_PATH

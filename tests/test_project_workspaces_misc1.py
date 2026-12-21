@@ -116,7 +116,7 @@ def test_workspace_runtime_builds_only_workspace_env_when_assigned():
     assert build_workspace_launch_env({"EXISTING": "yes"}, None) == {"EXISTING": "yes"}
     env = build_workspace_launch_env({"EXISTING": "yes"}, 4)
     assert env["EXISTING"] == "yes"
-    assert env[PHRASE_AUTOMATION_WORKSPACE_ENV] == "4"
+    assert env[KBW_WORKSPACE_ENV] == "4"
     assert WORKSPACE_WINDOW_TITLE_ENV not in env
     assert workspace_label(None) == ""
     assert workspace_label(4) == "W4"
@@ -128,9 +128,9 @@ def test_workspace_runtime_builds_only_workspace_env_when_assigned():
 
 def test_build_workspace_launch_env_includes_monitor_and_tile():
     env = build_workspace_launch_env(None, 4, monitor=2, tile="right")
-    assert env[PHRASE_AUTOMATION_WORKSPACE_ENV] == "4"
-    assert env[PHRASE_AUTOMATION_MONITOR_ENV] == "2"
-    assert env[PHRASE_AUTOMATION_TILE_ENV] == "right"
+    assert env[KBW_WORKSPACE_ENV] == "4"
+    assert env[KBW_MONITOR_ENV] == "2"
+    assert env[KBW_TILE_ENV] == "right"
 
 
 
@@ -166,9 +166,9 @@ def test_default_agent_launcher_pipeline_passes_monitor_and_tile(tmp_path, monke
     cwd = str(tmp_path)
     argv = ["ga", "ship it"]
     extra = {
-        PHRASE_AUTOMATION_WORKSPACE_ENV: "4",
-        PHRASE_AUTOMATION_MONITOR_ENV: "2",
-        PHRASE_AUTOMATION_TILE_ENV: "right",
+        KBW_WORKSPACE_ENV: "4",
+        KBW_MONITOR_ENV: "2",
+        KBW_TILE_ENV: "right",
     }
     captured: list[dict[str, object]] = []
 
@@ -198,9 +198,9 @@ def test_default_agent_launcher_pipeline_passes_monitor_and_tile(tmp_path, monke
 def test_session_attach_defer_flag_disables_pid_placement_only(tmp_path, monkeypatch):
     """Resolved session restores must not start the unreliable PID placer."""
     extra = {
-        PHRASE_AUTOMATION_WORKSPACE_ENV: "4",
-        PHRASE_AUTOMATION_MONITOR_ENV: "2",
-        PHRASE_AUTOMATION_TILE_ENV: "right",
+        KBW_WORKSPACE_ENV: "4",
+        KBW_MONITOR_ENV: "2",
+        KBW_TILE_ENV: "right",
         SESSION_ATTACH_DEFER_TERMINAL_PLACEMENT_ENV: "1",
     }
     captured: list[dict[str, object]] = []
@@ -222,9 +222,9 @@ def test_session_attach_defer_flag_disables_pid_placement_only(tmp_path, monkeyp
     assert kwargs["monitor"] is None
     assert kwargs["tile"] is None
     child_env = kwargs["extra_env"]
-    assert child_env[PHRASE_AUTOMATION_WORKSPACE_ENV] == "4"
-    assert child_env[PHRASE_AUTOMATION_MONITOR_ENV] == "2"
-    assert child_env[PHRASE_AUTOMATION_TILE_ENV] == "right"
+    assert child_env[KBW_WORKSPACE_ENV] == "4"
+    assert child_env[KBW_MONITOR_ENV] == "2"
+    assert child_env[KBW_TILE_ENV] == "right"
     assert SESSION_ATTACH_DEFER_TERMINAL_PLACEMENT_ENV not in child_env
 
 
@@ -237,7 +237,7 @@ def test_note_completion_can_deactivate_directly_linked_session():
             "id": "session-live",
             "tmux_name": "acc-codex-live",
             "launch_env": {
-                "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-live"
+                "KBW_IN_PROGRESS_NOTE_ID": "note-live"
             },
         }
     ]

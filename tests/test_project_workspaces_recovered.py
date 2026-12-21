@@ -32,7 +32,7 @@ def test_recovered_agent_attach_receives_workspace_env(tmp_path, monkeypatch):
         "session-42",
     ]
     extra_env = launcher.call_args.args[2]
-    assert extra_env[PHRASE_AUTOMATION_WORKSPACE_ENV] == "4"
+    assert extra_env[KBW_WORKSPACE_ENV] == "4"
     assert extra_env[SESSION_ATTACH_DEFER_TERMINAL_PLACEMENT_ENV] == "1"
 
 
@@ -56,7 +56,7 @@ def test_recovered_agent_attach_switches_to_project_workspace_before_launch(
         lambda workspace, logger=None: actions.append(("switch", workspace)) or True,
     )
     controller.agent_launcher = lambda _argv, _cwd, env: actions.append(
-        ("launch", env[PHRASE_AUTOMATION_WORKSPACE_ENV])
+        ("launch", env[KBW_WORKSPACE_ENV])
     )
     controller.open_for_trigger(ecodes.KEY_DOWN)
 

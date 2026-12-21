@@ -42,7 +42,7 @@ def test_shared_cache_refreshes_without_git_or_input_thread_io(tmp_path, monkeyp
     print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
     import json
     from src.notes.acc_activity import AccActivityCache
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(tmp_path))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(tmp_path))
     project = str(tmp_path / "project")
     alias = str(tmp_path / "alias")
     data = {"daily": {"commits": {"2026-09-24": 3}, "stars": {}, "tokens": {}}, "projects": {project: {"commits": {"2026-09-24": 2}, "stars": {}, "tokens": {}}}, "aliases": {alias: project}}
@@ -118,7 +118,7 @@ def test_notes_menu_paints_acc_runtime_with_commits_and_tokens(tmp_path, monkeyp
             (today - timedelta(days=3)).isoformat(): {"label": "2h60m", "color": "#78ff67"},
         },
     }}
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(tmp_path))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(tmp_path))
     (tmp_path / "daily_activity.json").write_text(json.dumps(data))
     cache = AccActivityCache(tmp_path, thread_factory=lambda worker: worker())
     cache.prime()
@@ -155,7 +155,7 @@ def test_notes_menu_shows_afk_order_and_equal_width_meters(tmp_path, monkeypatch
 
     monkeypatch.setattr(display, "date", MagicMock(wraps=date))
     display.date.today.return_value = date(2026, 11, 25)
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(tmp_path))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(tmp_path))
     (tmp_path / "daily_activity.json").write_text(json.dumps({"daily": {
         "minus_stars": {"2026-11-22": 1},
         "stars": {"2026-11-22": 2},

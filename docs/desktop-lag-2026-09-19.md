@@ -22,7 +22,7 @@ probing when combined with monitor-enumeration flags.
 
 A diagnostic test run intercepted subprocesses before they could execute.
 Within 754 completed tests it caught 592 monitor-enumeration attempts despite
-`PHRASE_AUTOMATION_PRIMARY_MONITOR=1`: the cached resolver still requested a
+`KBW_PRIMARY_MONITOR=1`: the cached resolver still requested a
 layout signature after accepting the override. It also caught unmocked sizing
 and workspace queries. The diagnostic was stopped after locating these callers.
 

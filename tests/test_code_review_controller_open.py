@@ -419,7 +419,7 @@ def test_open_for_title_respects_saved_monitor(tmp_path, monkeypatch):
     controller.close()
     env = tmp_path / ".config/phrase-automation/env"
     env.parent.mkdir(parents=True, exist_ok=True)
-    env.write_text("OTHER=value\nPHRASE_AUTOMATION_REVIEW_MONITOR=primary\n")
+    env.write_text("OTHER=value\nKBW_REVIEW_MONITOR=primary\n")
     overlay.calls.clear()
     controller.open_for_title("first - Demo - no worktree")
     assert not any(call[0] == "center_at" for call in overlay.calls)

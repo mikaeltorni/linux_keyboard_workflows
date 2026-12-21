@@ -18,7 +18,7 @@ class AccActivityCache:
         Returns: None.
         """
         print(f"self={object.__repr__(self)} home={home} on_update={on_update} ttl_seconds={ttl_seconds} thread_factory={thread_factory} logger={logger}")
-        self._path = Path(os.environ.get("CODEX_AGENT_TRACKER_STATE_DIR", Path(home or Path.home()) / ".local/state/codex-agent-tracker")) / "daily_activity.json"
+        self._path = Path(os.environ.get("ACC_TRACKER_STATE_DIR", Path(home or Path.home()) / ".local/state/codex-agent-tracker")) / "daily_activity.json"
         self._on_update = on_update
         self._ttl = max(float(ttl_seconds), 0.0)
         self._thread_factory = thread_factory

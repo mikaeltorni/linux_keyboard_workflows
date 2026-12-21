@@ -11,7 +11,7 @@ launch paths can default to it instead of following the focus.
 
 Resolution order:
 
-1. ``PHRASE_AUTOMATION_PRIMARY_MONITOR`` — explicit override (also used by
+1. ``KBW_PRIMARY_MONITOR`` — explicit override (also used by
    tests and headless runs).
 2. ``org.gnome.Mutter.DisplayConfig.GetCurrentState`` — authoritative. Its
    logical-monitor array is the same list, in the same order, that the Shell
@@ -50,8 +50,8 @@ from collections.abc import Callable
 from .workspace_monitor_placement import MONITOR_COUNT, normalize_monitor
 from .xrandr_current import xrandr_current_argv
 
-#: Explicit override for the main monitor number, e.g. ``PHRASE_AUTOMATION_PRIMARY_MONITOR=2``.
-PRIMARY_MONITOR_ENV = "PHRASE_AUTOMATION_PRIMARY_MONITOR"
+#: Explicit override for the main monitor number, e.g. ``KBW_PRIMARY_MONITOR=2``.
+PRIMARY_MONITOR_ENV = "KBW_PRIMARY_MONITOR"
 
 MUTTER_DISPLAY_CONFIG_BUS = "org.gnome.Mutter.DisplayConfig"
 MUTTER_DISPLAY_CONFIG_PATH = "/org/gnome/Mutter/DisplayConfig"
@@ -200,7 +200,7 @@ def _env_override(environ: dict[str, str] | None, *, logger=None) -> int | None:
         logger: Optional centralized project logger.
 
     Returns:
-        The 1-based monitor from ``PHRASE_AUTOMATION_PRIMARY_MONITOR``, or
+        The 1-based monitor from ``KBW_PRIMARY_MONITOR``, or
         ``None`` when it is unset or not a usable monitor number.
     """
     source_env = os.environ if environ is None else environ

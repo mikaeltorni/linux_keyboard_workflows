@@ -9,7 +9,7 @@ directory to launch the agent in. This module owns that folder:
   a git working copy, so the common setup needs no configuration at all.
 * :func:`read_uncategorized_folder` / :func:`write_uncategorized_folder` — the
   remembered override, in one small JSON file next to the other
-  phrase-automation settings (``$PHRASE_AUTOMATION_CONFIG_DIR`` aware through
+  phrase-automation settings (``$KBW_CONFIG_DIR`` aware through
   :func:`src.notes.dupecheck_settings.config_dir`).
 * :func:`resolve_uncategorized_folder` — remembered folder first, then the
   ``~/projects`` default, then ``None`` meaning "ask the user".

@@ -14,8 +14,8 @@ def test_idle_claude_review_recovers_registry_note_and_live_title():
                  project_path="/repo", feature_key="exact")
     registry = [dict(kind="claude", project_path="/repo", tmux_name="live",
                      summary="Improve code generation", launch_env={
-                         "CODEX_AGENT_FEATURE_KEY": "exact",
-                         "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "target"})]
+                         "ACC_FEATURE_KEY": "exact",
+                         "KBW_IN_PROGRESS_NOTE_ID": "target"})]
     resolved = []
     sessions = build_review_sessions(
         [agent], registry=registry, tmux_sessions=["live"],
@@ -50,7 +50,7 @@ def test_exact_registry_launch_wins_over_legacy_same_folder():
     registry = [
         dict(kind="claude", project_path="/home/test", tmux_name="legacy", summary="Wrong task"),
         dict(kind="claude", project_path="/home/test", tmux_name="target", summary="Clean expired worktrees",
-             launch_env={"CODEX_AGENT_FEATURE_KEY": "exact", "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note"}),
+             launch_env={"ACC_FEATURE_KEY": "exact", "KBW_IN_PROGRESS_NOTE_ID": "note"}),
     ]
     sessions = build_review_sessions([agent], registry=registry,
                                     tmux_sessions=["legacy", "target"], in_progress_note_ids={"note"})
@@ -181,7 +181,7 @@ def test_build_review_sessions_matches_resumed_session_by_registry_summary():
             "project_path": launch_root,
             "tmux_name": "acc-codex-review",
             "summary": "Fix broken desktop",
-            "launch_env": {"CODEX_AGENT_FEATURE_KEY": "launch-123"},
+            "launch_env": {"ACC_FEATURE_KEY": "launch-123"},
         }
     ]
 

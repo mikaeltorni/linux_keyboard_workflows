@@ -12,9 +12,9 @@ from tests.test_notes_mode_support_3 import _StubDatePhraseService, _autopush_fo
 
 
 def test_visible_rows_budget_env_override_and_fallback(monkeypatch):
-    monkeypatch.setenv("PHRASE_AUTOMATION_LIST_ROWS", "37")
+    monkeypatch.setenv("KBW_LIST_ROWS", "37")
     assert visible_rows_for_primary_monitor() == 37
-    monkeypatch.setenv("PHRASE_AUTOMATION_LIST_ROWS", "0")
+    monkeypatch.setenv("KBW_LIST_ROWS", "0")
     assert visible_rows_for_primary_monitor() == 1
 
 
@@ -24,7 +24,7 @@ def test_visible_rows_retries_after_boot_time_display_probe_failure(monkeypatch)
     """A transient login-time xrandr failure must not cache the short fallback."""
     from src.hotkey import notes_mode, notes_mode_constants
 
-    monkeypatch.delenv("PHRASE_AUTOMATION_LIST_ROWS", raising=False)
+    monkeypatch.delenv("KBW_LIST_ROWS", raising=False)
     # The probe and its cache live in the extracted constants module, so patch
     # there — notes_mode only re-exports the (immutable) imported binding.
     monkeypatch.setattr(notes_mode_constants, "_VISIBLE_ROWS_CACHE", None)
@@ -63,7 +63,7 @@ def test_visible_rows_uses_lower_primary_instead_of_monitor_at_origin(monkeypatc
         def info(self, source, **fields):
             self.fields = (source, fields)
 
-    monkeypatch.delenv("PHRASE_AUTOMATION_LIST_ROWS", raising=False)
+    monkeypatch.delenv("KBW_LIST_ROWS", raising=False)
     # The probe and its cache live in the extracted constants module, so patch
     # there — notes_mode only re-exports the (immutable) imported binding.
     monkeypatch.setattr(notes_mode_constants, "_VISIBLE_ROWS_CACHE", None)
@@ -100,7 +100,7 @@ def test_visible_rows_leave_symmetric_top_and_bottom_margins(monkeypatch):
     """The row budget must reserve the top/bottom margin that frees the task bar."""
     from src.hotkey import notes_mode, notes_mode_constants
 
-    monkeypatch.delenv("PHRASE_AUTOMATION_LIST_ROWS", raising=False)
+    monkeypatch.delenv("KBW_LIST_ROWS", raising=False)
     monkeypatch.setattr(notes_mode_constants, "_VISIBLE_ROWS_CACHE", None)
     monkeypatch.setattr(
         notes_mode_constants.subprocess,

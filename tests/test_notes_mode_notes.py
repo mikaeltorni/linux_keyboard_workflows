@@ -63,7 +63,7 @@ def test_notes_menu_displays_published_star_loss(tmp_path, monkeypatch):
 
     monkeypatch.setattr(notes_display, "date", MagicMock(wraps=date))
     notes_display.date.today.return_value = date(2026, 12, 3)
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(tmp_path))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(tmp_path))
     controller, overlay, store = _controller(tmp_path, notes=["Check stars"])
     repo = str(tmp_path / "programming_prompts")
     project = store.add_project("Programming prompts", (10, 20, 30))
@@ -112,7 +112,7 @@ def test_notes_help_input_does_not_print_synchronously(tmp_path, monkeypatch, wi
     import builtins
     import threading
 
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(tmp_path / "tracker"))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(tmp_path / "tracker"))
     controller, _, store = _controller(tmp_path, notes=["task"])
     if with_project:
         project = store.add_project("project", (1, 2, 3))

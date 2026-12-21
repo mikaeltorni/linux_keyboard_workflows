@@ -11,8 +11,8 @@ from functools import partial
 from pathlib import Path
 
 from ..agent_monitor.tracker_state import (
-    PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV,
-    PHRASE_AUTOMATION_NOTES_FILE_ENV,
+    KBW_IN_PROGRESS_NOTE_ID_ENV,
+    KBW_NOTES_FILE_ENV,
     REGISTRY_RELATIVE,
     default_state_dir,
 )
@@ -166,14 +166,14 @@ def default_notes_path() -> Path:
     """Return the live notes document path for this app.
 
     Parameters: none.
-    Returns: the ``PHRASE_AUTOMATION_NOTES_FILE`` override when set, else the
+    Returns: the ``KBW_NOTES_FILE`` override when set, else the
         project's ``.notes-session/notes.json`` when present, else the
         project-root ``notes.json``.
     """
     print("parameters=none")
     import os
 
-    override = os.environ.get(PHRASE_AUTOMATION_NOTES_FILE_ENV)
+    override = os.environ.get(KBW_NOTES_FILE_ENV)
     if override:
         result = Path(override)
         print(result)
@@ -306,7 +306,7 @@ def workflow_worktree_owners(state_dir: Path | None = None) -> dict[str, tuple[t
         launch_env = record.get("launch_env") if isinstance(record.get("launch_env"), dict) else {}
         identity = (
             str(record.get("tmux_name") or ""),
-            str(launch_env.get(PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV) or ""),
+            str(launch_env.get(KBW_IN_PROGRESS_NOTE_ID_ENV) or ""),
         )
         if not any(identity):
             continue

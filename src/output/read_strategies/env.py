@@ -14,6 +14,6 @@ def build_strategies():  # noqa: ANN202
     return [
         ClipboardReadStrategy(
             "env",
-            lambda: os.environ.get("PHRASE_AUTOMATION_CLIPBOARD", "").strip() or None,
+            lambda: os.environ.get("KBW_CLIPBOARD", "").strip() or None,
         )
     ]

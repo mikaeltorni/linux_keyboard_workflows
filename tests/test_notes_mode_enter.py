@@ -124,7 +124,7 @@ def test_enter_on_in_progress_attaches_live_acc_session(tmp_path, monkeypatch, s
         (
             ["agent-command-center", "sessions", "attach", "sess-42"],
             controller.projects_root,
-            {"PHRASE_AUTOMATION_WORKSPACE": "6", "_NOTES_SESSION_ATTACH_DEFER_TERMINAL_PLACEMENT": "1"},
+            {"KBW_WORKSPACE": "6", "_NOTES_SESSION_ATTACH_DEFER_TERMINAL_PLACEMENT": "1"},
         )
     ]
     # The note stays exactly where it was: attach never mutates the lists.
@@ -317,7 +317,7 @@ def test_enter_on_linked_agent_session_opens_its_console_instead_of_relaunching(
     launcher.assert_called_once_with(
         ["agent-command-center", "sessions", "attach", "session-42"],
         str(root / "web"),
-        {"PHRASE_AUTOMATION_WORKSPACE": "6", "_NOTES_SESSION_ATTACH_DEFER_TERMINAL_PLACEMENT": "1"},
+        {"KBW_WORKSPACE": "6", "_NOTES_SESSION_ATTACH_DEFER_TERMINAL_PLACEMENT": "1"},
     )
     assert controller.mode == "view"
     assert session_placement, "session reopen must place the unassigned window"
@@ -369,8 +369,8 @@ def test_enter_on_configured_todo_promotes_and_instasends(tmp_path):
     assert controller.mode == "view"
     entry = controller.in_progress_store.read_entries_sorted()[0]
     extra_env = launcher.call_args.args[2]
-    assert extra_env[PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV] == entry.id
-    assert extra_env[PHRASE_AUTOMATION_NOTES_FILE_ENV] == str(
+    assert extra_env[KBW_IN_PROGRESS_NOTE_ID_ENV] == entry.id
+    assert extra_env[KBW_NOTES_FILE_ENV] == str(
         controller.in_progress_store.path
     )
     print(None)
@@ -410,8 +410,8 @@ def test_enter_on_configured_blocked_promotes_and_instasends(tmp_path):
     assert controller.mode == "view"
     entry = controller.in_progress_store.read_entries_sorted()[0]
     extra_env = launcher.call_args.args[2]
-    assert extra_env[PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV] == entry.id
-    assert extra_env[PHRASE_AUTOMATION_NOTES_FILE_ENV] == str(
+    assert extra_env[KBW_IN_PROGRESS_NOTE_ID_ENV] == entry.id
+    assert extra_env[KBW_NOTES_FILE_ENV] == str(
         controller.in_progress_store.path
     )
     print(None)
@@ -551,8 +551,8 @@ def test_enter_on_recovered_duplicate_link_queues_attach_without_editing_notes(t
         "project_path": "/project", "summary": "Remove UM tags",
         "launch_command": ["codex", "/goal " + prompt],
         "launch_env": {
-            "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "duplicate",
-            "PHRASE_AUTOMATION_NOTES_FILE": str(store.path),
+            "KBW_IN_PROGRESS_NOTE_ID": "duplicate",
+            "KBW_NOTES_FILE": str(store.path),
         },
     }]
     monitor = AgentMonitorRunner(logger=MagicMock())

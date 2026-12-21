@@ -47,7 +47,7 @@ def test_default_dir_points_at_the_prompts_repo() -> None:
 def test_dispatch_skills_dir_prefers_the_environment_override(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("PHRASE_AUTOMATION_DISPATCH_SKILLS_DIR", str(tmp_path))
+    monkeypatch.setenv("KBW_DISPATCH_SKILLS_DIR", str(tmp_path))
 
     assert dispatch_skills_dir() == tmp_path
 
@@ -55,7 +55,7 @@ def test_dispatch_skills_dir_prefers_the_environment_override(
 def test_dispatch_skills_dir_expands_the_default(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("PHRASE_AUTOMATION_DISPATCH_SKILLS_DIR", raising=False)
+    monkeypatch.delenv("KBW_DISPATCH_SKILLS_DIR", raising=False)
 
     resolved = dispatch_skills_dir()
 

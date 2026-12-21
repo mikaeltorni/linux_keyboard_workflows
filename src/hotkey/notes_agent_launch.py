@@ -21,9 +21,9 @@ from ..notes.primary_monitor import default_placement_monitor
 from ..notes.acc_projects import effective_workspace
 from ..notes.workspace_runtime import (
     AGENT_OWNERSHIP_ENV_KEYS,
-    PHRASE_AUTOMATION_MONITOR_ENV,
-    PHRASE_AUTOMATION_TILE_ENV,
-    PHRASE_AUTOMATION_WORKSPACE_ENV,
+    KBW_MONITOR_ENV,
+    KBW_TILE_ENV,
+    KBW_WORKSPACE_ENV,
     launch_terminal_window,
 )
 from .notes_repo_discovery import _git_lines
@@ -189,14 +189,14 @@ def _default_agent_launcher(
     )
     workspace = None
     monitor = None
-    tile = (env.get(PHRASE_AUTOMATION_TILE_ENV) or "").strip() or None
-    raw_workspace = env.get(PHRASE_AUTOMATION_WORKSPACE_ENV)
+    tile = (env.get(KBW_TILE_ENV) or "").strip() or None
+    raw_workspace = env.get(KBW_WORKSPACE_ENV)
     if raw_workspace:
         try:
             workspace = int(raw_workspace)
         except ValueError:
             workspace = None
-    raw_monitor = env.get(PHRASE_AUTOMATION_MONITOR_ENV)
+    raw_monitor = env.get(KBW_MONITOR_ENV)
     if raw_monitor:
         try:
             monitor = int(raw_monitor)

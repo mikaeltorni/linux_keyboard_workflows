@@ -19,7 +19,7 @@ def backend():
     configured = os.environ.get("ACC_PROJECTS_BACKEND")
     candidates = [Path(configured)] if configured else [Path.home() / ".local/bin/acc_project_registry.py"]
     if not configured:
-        override = os.environ.get("AGENT_COMMAND_CENTER_DIR")
+        override = os.environ.get("ACC_DIR")
         if override:
             candidates.append(Path(override).expanduser() / "scripts/acc_project_registry.py")
         candidates.extend(

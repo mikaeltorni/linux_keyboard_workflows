@@ -79,7 +79,7 @@ class NotifyLogTailState:
 def default_notify_log_paths() -> list[Path]:
     """Return candidate notify.log locations (newest existing file wins per poll)."""
     candidates: list[Path] = []
-    for env_name in ("ATTS_LOG_DIR", "AGENT_COMMAND_CENTER_LOG_DIR"):
+    for env_name in ("ATTS_LOG_DIR", "ACC_LOG_DIR"):
         configured = os.environ.get(env_name, "").strip()
         if configured:
             candidates.append(Path(configured).expanduser() / "notify.log")

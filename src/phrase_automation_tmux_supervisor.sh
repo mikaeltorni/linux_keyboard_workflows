@@ -2,12 +2,12 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_DIR="${PHRASE_AUTOMATION_PROJECT_DIR:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
-TMUX_SESSION="${PHRASE_AUTOMATION_TMUX_SESSION:-phrase_automation}"
-APP_WINDOW="${PHRASE_AUTOMATION_TMUX_APP_WINDOW:-app}"
-SHELL_WINDOW="${PHRASE_AUTOMATION_TMUX_SHELL_WINDOW:-shell}"
-CHECK_INTERVAL_SECONDS="${PHRASE_AUTOMATION_TMUX_CHECK_SECONDS:-5}"
-ACTIVE_WORKTREE_ENV="PHRASE_AUTOMATION_ACTIVE_WORKTREE"
+PROJECT_DIR="${KBW_PROJECT_DIR:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
+TMUX_SESSION="${KBW_TMUX_SESSION:-phrase_automation}"
+APP_WINDOW="${KBW_TMUX_APP_WINDOW:-app}"
+SHELL_WINDOW="${KBW_TMUX_SHELL_WINDOW:-shell}"
+CHECK_INTERVAL_SECONDS="${KBW_TMUX_CHECK_SECONDS:-5}"
+ACTIVE_WORKTREE_ENV="KBW_ACTIVE_WORKTREE"
 LOG_DIR="${PROJECT_DIR}/.log"
 LOG_FILE="${LOG_DIR}/phrase_automation_supervisor.log"
 STOP_REQUESTED=0
@@ -64,17 +64,17 @@ session_active_worktree() {
 
 # Print the project directory used by the interceptor process.
 #
-# PHRASE_AUTOMATION_ACTIVE_WORKTREE is only the launch directory for agent
+# KBW_ACTIVE_WORKTREE is only the launch directory for agent
 # terminals (see env_reference). Pointing the interceptor at a worktree
 # respawns main.py, destroys/recreates uinput, and starts mutter's NVIDIA
 # RandR hardware-probe loop.
 session_project_dir() {
   local value
 
-  value="$(session_environment_value PHRASE_AUTOMATION_PROJECT_DIR)"
+  value="$(session_environment_value KBW_PROJECT_DIR)"
   case "$value" in
-    PHRASE_AUTOMATION_PROJECT_DIR=*)
-      printf '%s\n' "${value#PHRASE_AUTOMATION_PROJECT_DIR=}"
+    KBW_PROJECT_DIR=*)
+      printf '%s\n' "${value#KBW_PROJECT_DIR=}"
       ;;
     *)
       printf '%s\n' "$PROJECT_DIR"
@@ -91,7 +91,7 @@ runner_path_for_project() {
 runner_command() {
   local runtime_dir
   runtime_dir="$(session_project_dir)"
-  printf 'PHRASE_AUTOMATION_PROJECT_DIR=%q exec bash %q' \
+  printf 'KBW_PROJECT_DIR=%q exec bash %q' \
     "$runtime_dir" "$(runner_path_for_project "$runtime_dir")"
 }
 
@@ -157,7 +157,7 @@ sync_session_project_dir() {
   pa_log "Correcting stale tmux project directory '${current:-unset}' to '${PROJECT_DIR}'."
   if ! run_tmux "tmux project environment update" \
     tmux set-environment -t "$TMUX_SESSION" \
-      PHRASE_AUTOMATION_PROJECT_DIR "$PROJECT_DIR"; then
+      KBW_PROJECT_DIR "$PROJECT_DIR"; then
     return 0
   fi
   if window_exists "$APP_WINDOW"; then
@@ -199,7 +199,7 @@ start_session() {
   # five seconds later from the canonical checkout.
   if ! run_tmux "tmux initial project environment update" \
     tmux set-environment -t "$TMUX_SESSION" \
-      PHRASE_AUTOMATION_PROJECT_DIR "$PROJECT_DIR"; then
+      KBW_PROJECT_DIR "$PROJECT_DIR"; then
     return 0
   fi
   start_app_window

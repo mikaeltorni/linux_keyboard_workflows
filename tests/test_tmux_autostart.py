@@ -23,8 +23,8 @@ def test_runner_keeps_overlay_protocol_debugging_opt_in():
         encoding="utf-8"
     )
 
-    assert 'PHRASE_AUTOMATION_OVERLAY_DEBUG:-' in runner
-    assert 'export PHRASE_AUTOMATION_OVERLAY_DEBUG="${LOG_DIR}/overlay_debug.log"' not in runner
+    assert 'KBW_OVERLAY_DEBUG:-' in runner
+    assert 'export KBW_OVERLAY_DEBUG="${LOG_DIR}/overlay_debug.log"' not in runner
 
 
 def _run_git(repo: Path, *args: str) -> None:
@@ -73,8 +73,8 @@ def test_installer_pins_reboot_service_to_primary_checkout_from_worktree(tmp_pat
             "HOME": str(home),
             "ISC_COMPONENT_LIB_DIR": str(framework),
             "PATH": f"{fake_bin}:{env['PATH']}",
-            "PHRASE_AUTOMATION_PROJECT_DIR": str(linked),
-            "PHRASE_AUTOMATION_TMUX_SESSION": "phrase_automation_test",
+            "KBW_PROJECT_DIR": str(linked),
+            "KBW_TMUX_SESSION": "phrase_automation_test",
         }
     )
     subprocess.run(
@@ -88,7 +88,7 @@ def test_installer_pins_reboot_service_to_primary_checkout_from_worktree(tmp_pat
     unit = (home / ".config/systemd/user/phrase-automation-tmux.service").read_text(
         encoding="utf-8"
     )
-    assert f"PHRASE_AUTOMATION_PROJECT_DIR={primary}" in unit
+    assert f"KBW_PROJECT_DIR={primary}" in unit
     expected_exec = (
         f"ExecStart=/usr/bin/env bash "
         f"{primary}/src/phrase_automation_tmux_supervisor.sh"
@@ -143,11 +143,11 @@ def _autostart_fixture(tmp_path):
             "HOME": str(home),
             "ISC_COMPONENT_LIB_DIR": str(framework),
             "PATH": f"{fake_bin}:{env['PATH']}",
-            "PHRASE_AUTOMATION_PROJECT_DIR": str(linked),
-            "PHRASE_AUTOMATION_TMUX_SESSION": "phrase_automation_test",
+            "KBW_PROJECT_DIR": str(linked),
+            "KBW_TMUX_SESSION": "phrase_automation_test",
         }
     )
-    env.pop("PHRASE_AUTOMATION_REVIEW_MONITOR", None)
+    env.pop("KBW_REVIEW_MONITOR", None)
     print((linked, home, env))
     return linked, home, env
 
@@ -156,16 +156,16 @@ def _run_autostart(linked, env, review_monitor):
     """Run install_tmux_autostart.sh with one review-monitor value.
 
     Parameters: linked - fixture worktree path; env - base environment dict;
-        review_monitor - value for PHRASE_AUTOMATION_REVIEW_MONITOR, or None to
+        review_monitor - value for KBW_REVIEW_MONITOR, or None to
         leave it unset.
     Returns: None.
     """
     print(f"linked={linked} review_monitor={review_monitor!r}")
     run_env = dict(env)
     if review_monitor is None:
-        run_env.pop("PHRASE_AUTOMATION_REVIEW_MONITOR", None)
+        run_env.pop("KBW_REVIEW_MONITOR", None)
     else:
-        run_env["PHRASE_AUTOMATION_REVIEW_MONITOR"] = review_monitor
+        run_env["KBW_REVIEW_MONITOR"] = review_monitor
     subprocess.run(
         ["bash", str(linked / "src" / "install_tmux_autostart.sh")],
         check=True,
@@ -186,7 +186,7 @@ def test_service_unit_loads_user_editable_env_file(tmp_path):
     linked, home, env = _autostart_fixture(tmp_path)
     config_dir = home / ".config/phrase-automation"
     config_dir.mkdir(parents=True)
-    (config_dir / "env").write_text("PHRASE_AUTOMATION_DEBUG=1\n", encoding="utf-8")
+    (config_dir / "env").write_text("KBW_DEBUG=1\n", encoding="utf-8")
 
     _run_autostart(linked, env, "primary")
 
@@ -195,8 +195,8 @@ def test_service_unit_loads_user_editable_env_file(tmp_path):
     )
     assert "EnvironmentFile=-%h/.config/phrase-automation/env" in unit
     env_text = (config_dir / "env").read_text(encoding="utf-8")
-    assert "PHRASE_AUTOMATION_DEBUG=1\n" in env_text
-    assert env_text.count("PHRASE_AUTOMATION_REVIEW_MONITOR=primary\n") == 1
+    assert "KBW_DEBUG=1\n" in env_text
+    assert env_text.count("KBW_REVIEW_MONITOR=primary\n") == 1
     print(env_text)
 
 
@@ -211,9 +211,9 @@ def test_review_monitor_env_updates_in_place_on_rerun(tmp_path):
     _run_autostart(linked, env, "primary")
     _run_autostart(linked, env, "vertical")
     env_text = (home / ".config/phrase-automation/env").read_text(encoding="utf-8")
-    assert "PHRASE_AUTOMATION_REVIEW_MONITOR=vertical\n" in env_text
-    assert "PHRASE_AUTOMATION_REVIEW_MONITOR=primary" not in env_text
-    assert env_text.count("PHRASE_AUTOMATION_REVIEW_MONITOR=") == 1
+    assert "KBW_REVIEW_MONITOR=vertical\n" in env_text
+    assert "KBW_REVIEW_MONITOR=primary" not in env_text
+    assert env_text.count("KBW_REVIEW_MONITOR=") == 1
     print(env_text)
 
 
@@ -227,7 +227,7 @@ def test_invalid_review_monitor_value_is_ignored(tmp_path):
     linked, home, env = _autostart_fixture(tmp_path)
     _run_autostart(linked, env, "sideways")
     env_file = home / ".config/phrase-automation/env"
-    assert not env_file.exists() or "PHRASE_AUTOMATION_REVIEW_MONITOR" not in env_file.read_text(
+    assert not env_file.exists() or "KBW_REVIEW_MONITOR" not in env_file.read_text(
         encoding="utf-8"
     )
     unit = (home / ".config/systemd/user/phrase-automation-tmux.service").read_text(
@@ -247,7 +247,7 @@ def test_unset_review_monitor_leaves_env_file_untouched(tmp_path):
     linked, home, env = _autostart_fixture(tmp_path)
     _run_autostart(linked, env, None)
     env_file = home / ".config/phrase-automation/env"
-    assert not env_file.exists() or "PHRASE_AUTOMATION_REVIEW_MONITOR" not in env_file.read_text(
+    assert not env_file.exists() or "KBW_REVIEW_MONITOR" not in env_file.read_text(
         encoding="utf-8"
     )
     print("ok")
@@ -261,8 +261,8 @@ def test_review_installer_default_and_override():
     print("parameters=none")
     for value, expected in [("", "vertical"), ("primary", "primary"), ("vertical", "vertical")]:
         result = subprocess.run(
-            ["bash", "-c", 'source ./install.sh; configure_review_monitor_setting; echo "$PHRASE_AUTOMATION_REVIEW_MONITOR"'],
-            cwd=PROJECT_ROOT, env={**os.environ, "PHRASE_AUTOMATION_REVIEW_MONITOR": value},
+            ["bash", "-c", 'source ./install.sh; configure_review_monitor_setting; echo "$KBW_REVIEW_MONITOR"'],
+            cwd=PROJECT_ROOT, env={**os.environ, "KBW_REVIEW_MONITOR": value},
             start_new_session=True, capture_output=True, text=True, check=True,
         )
         assert result.stdout.splitlines()[-1] == expected, value

@@ -29,9 +29,9 @@ from typing import Callable, Iterable, Mapping, Sequence
 
 from .workspace_monitor_placement import normalize_monitor, normalize_tile_mode
 from .workspace_runtime import (
-    PHRASE_AUTOMATION_MONITOR_ENV,
-    PHRASE_AUTOMATION_TILE_ENV,
-    PHRASE_AUTOMATION_WORKSPACE_ENV,
+    KBW_MONITOR_ENV,
+    KBW_TILE_ENV,
+    KBW_WORKSPACE_ENV,
     normalize_workspace,
 )
 
@@ -118,12 +118,12 @@ def parse_placement(
             return None
 
     workspace = _parse(
-        "workspace", PHRASE_AUTOMATION_WORKSPACE_ENV, lambda raw: normalize_workspace(int(raw))
+        "workspace", KBW_WORKSPACE_ENV, lambda raw: normalize_workspace(int(raw))
     )
     monitor = _parse(
-        "monitor", PHRASE_AUTOMATION_MONITOR_ENV, lambda raw: normalize_monitor(int(raw))
+        "monitor", KBW_MONITOR_ENV, lambda raw: normalize_monitor(int(raw))
     )
-    tile = _parse("tile", PHRASE_AUTOMATION_TILE_ENV, normalize_tile_mode)
+    tile = _parse("tile", KBW_TILE_ENV, normalize_tile_mode)
     return workspace, monitor, tile
 
 
