@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ..notes.project_unpushed import UnpushedPushCandidate
 
 
 @dataclass(frozen=True)
@@ -57,6 +61,7 @@ class ReviewWorkspace:
     dismissed_merge: bool = False
     push_files: tuple[DiffFile, ...] = field(default=(), repr=False)
     task_snapshot: str = ""
+    close_delivery: UnpushedPushCandidate | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)

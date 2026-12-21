@@ -47,7 +47,7 @@ from .session_review import SessionReview
 from .local_range import LocalRange
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
-from .inline_delivery import reload_task, reviewed_changes
+from .inline_delivery import reload_task, review_changed, reviewed_changes, submit_delivery
 from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
@@ -364,13 +364,14 @@ def _impl_CodeReviewController__advance_or_accept(self):
     print(None)
 
 
-def _impl_CodeReviewController__accept(self):
+def _impl_CodeReviewController__accept(self, action=None):
     """Verify and accept the current review on a background worker.
 
-    Parameters: self - review controller with the selected workspace.
+    Parameters: self - review controller with the selected workspace; action - final delivery choice.
     Returns: None.
     """
-    print(f"self={object.__repr__(self)}")
+    print(f"self={object.__repr__(self)} action={action}")
+    pinned = self.workspace.close_delivery if action else None
     session = self.sessions[self.session_index]
     root = self._worktree_path()
     baseline = self._baseline
@@ -409,17 +410,16 @@ def _impl_CodeReviewController__accept(self):
                 reload_task(self.repository, root, full_base, offer_push, _facade().build_session_review_candidates)
                 if full_base else self._load_selected_review(root, completion_review, required_close)
             )
-            if reviewed_snapshot and (
-                refreshed.snapshot != reviewed_snapshot or (required_close and refreshed.files != reviewed_files)
-            ):
-                self._apply_review_refresh(
-                    root,
-                    refreshed,
-                    "Worktree changed during review; the diff was refreshed. Review it again before accepting.",
-                )
+            reason = review_changed(refreshed, reviewed_snapshot, reviewed_files, required_close, pinned)
+            if reason:
+                with self._lock:
+                    if generation == self._generation:
+                        self._apply_review_refresh(root, refreshed, reason)
                 print(None)
                 return
             dirty = self.repository.load_workspace(root)
+            if pinned and dirty.files:
+                raise _facade().WorktreeChangedError("Checkout changed. Review it again.")
             if (completion_review or full_base) and not dirty.files:
                 commit, subject = self.repository.head_identity(root)
                 result_label = "Reviewed"
@@ -454,6 +454,15 @@ def _impl_CodeReviewController__accept(self):
                     self.state_store.discard(accepted)
             except OSError as error:
                 self._log("state_clear_failed", error=str(error), level="warn")
+        if pinned:
+            with self._lock:
+                if self.active and generation == self._generation:
+                    submit_delivery(
+                        action, pinned, session, self._record_delivery_review, self.close,
+                        self._queue_side_push, self._queue_note_completion,
+                    )
+            print(None)
+            return
         if (session.note_id or required_close) and self._confirm_completion:
             # Scoped entry (F4 / notes-menu Right): completing the feature
             # also closes its tmux session, so ask before moving it to Done.

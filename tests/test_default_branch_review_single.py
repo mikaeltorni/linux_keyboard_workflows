@@ -45,14 +45,13 @@ def test_single_worktree_can_review_consecutive_deliveries_together(deliveries, 
     assert [file.path for file in controller.workspace.files] == ["earlier.txt", "guide.txt"]
     controller.handle_key(ecodes.KEY_RIGHT)
     controller.handle_key(ecodes.KEY_RIGHT)
-    controller.handle_key(ecodes.KEY_ENTER)
     assert "Enter = push or queue" in overlay.last_text()
     controller._apply_confirmed_note = Mock(return_value=True)
     controller.handle_key(ecodes.KEY_ENTER if revisions else ecodes.KEY_P)
     controller.job_coordinator.enqueue.assert_called_once()
     request = controller.job_coordinator.enqueue.call_args.kwargs
     assert request["kind"] == ("task_complete" if revisions else "repo_push")
-    assert controller.active is (not revisions)
+    assert not controller.active
     request["work"](Mock())
     assert _git(remote, "rev-parse", "refs/heads/master") == tip
     print(None)

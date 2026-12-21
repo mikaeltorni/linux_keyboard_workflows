@@ -47,7 +47,7 @@ from .session_review import SessionReview
 from .local_range import LocalRange
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
-from .inline_delivery import is_push_copy
+from .inline_delivery import delivery_action, final_delivery, is_push_copy
 from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
@@ -206,6 +206,15 @@ def _impl_CodeReviewController_handle_key(self, code: int, *, ctrl_down: bool=Fa
         ):
             print(False, None, None)
             return False, None, None
+        if (self.confirm_accept and not self.accepting and not self.loading and self.sessions
+                and final_delivery(workspace, self.sessions[self.session_index].review_worktrees,
+                                   self._accepted_worktrees, self.job_coordinator)):
+            action = delivery_action(code, ctrl_down, alt_down, shift_down)
+            if action:
+                if action != "ignore":
+                    self._accept(action)
+                print(False, None, None)
+                return False, None, None
         ordered_candidate = (
             self._push_candidate if self._push_review else self._final_review_push_candidate()
         )
@@ -624,7 +633,15 @@ def _impl_CodeReviewController__file_controls(self, session: ReviewSession):
     if self._can_decline():
         lines.append(_facade().DECLINE_BUTTON)
     if self.confirm_accept:
-        if self._completion_review:
+        candidate = final_delivery(self.workspace, session.review_worktrees,
+                                   self._accepted_worktrees, self.job_coordinator)
+        if candidate:
+            close = "move to Done and close session" if session.note_id else "close session"
+            lines.extend((
+                f"Enter = push or queue {candidate.display_target} and close · P = push only",
+                f"C = {close} · Esc = cancel",
+            ))
+        elif self._completion_review:
             lines.append(
                 "✓ review complete · Enter continue to close confirmation · ← cancels"
                 if self._required_close else

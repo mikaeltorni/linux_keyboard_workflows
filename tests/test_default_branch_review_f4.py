@@ -43,12 +43,12 @@ def test_f4_offers_push_after_reviewing_the_only_delivery(deliveries, push_key, 
     controller.handle_key(ecodes.KEY_P)
     controller.job_coordinator.enqueue.assert_not_called()
     controller.handle_key(ecodes.KEY_RIGHT)
-    controller.handle_key(ecodes.KEY_ENTER)
     final_text = overlay.last_text()
     assert _git(remote, "rev-parse", "refs/heads/master") == base
-    controller.handle_key(ecodes.KEY_ENTER, ctrl_down=True)
+    controller.handle_key(ecodes.KEY_ENTER, shift_down=True)
     controller.job_coordinator.enqueue.assert_not_called()
     controller.handle_key(getattr(ecodes, push_key))
+    assert not controller.active
     request = controller.job_coordinator.enqueue.call_args.kwargs
     assert request["kind"] == "repo_push"
     assert "Enter = push or queue" in final_text
@@ -69,11 +69,5 @@ def test_f4_offers_push_after_reviewing_the_only_delivery(deliveries, push_key, 
         controller.handle_key(ecodes.KEY_ESC)
     else:
         assert not controller.handle_queued_review_hint(ecodes.KEY_F5)
-    assert "C = move to Done" in overlay.last_text()
-    assert controller.sessions[controller.session_index].tmux_name == "acc-earlier"
-    controller.handle_key(ecodes.KEY_C)
-    completion = controller.job_coordinator.enqueue.call_args.kwargs
-    assert completion["kind"] == "task_complete"
-    completion["work"](lambda *_: None)
-    assert completed == ["note-1"]
+    assert not controller.active
     print(None)

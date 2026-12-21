@@ -25,21 +25,22 @@ def delivery_diff(repository, root, candidates):
 def include_delivery(workspace: ReviewWorkspace, repository, resolve) -> ReviewWorkspace:
     """Append distinct push versions with independent checklist and resume identities.
     Parameters: workspace - original task diff; repository - Git reader; resolve - session target lookup.
-    Returns: a combined review or the original task if no separate file needs checking.
+    Returns: a combined review with its clean checkout delivery pinned for confirmation.
     """
     print(f"workspace={workspace.root} repository={object.__repr__(repository)} resolve={resolve}")
     result = workspace
     if workspace.files and workspace.review_base:
         candidates = resolve((workspace.root,))
-        if candidates and candidates[0].delivery_head:
+        # Acceptance creates a new commit for dirty files, invalidating the old target.
+        if (candidates and candidates[0].delivery_repo
+                and not repository.load_workspace(workspace.root).files):
             candidate, files = delivery_diff(repository, workspace.root, candidates)
             extras = tuple(file for file in files if file not in workspace.files)
-            # A dirty checkout will create a new commit on acceptance. Its old
-            # merged tip is not the patch that will be offered for publication.
-            if extras and not repository.load_workspace(workspace.root).files:
+            result = replace(workspace, close_delivery=candidate)
+            if extras:
                 labels = delivery_labels(workspace.files, extras)
                 result = replace(
-                    workspace, files=workspace.files + labels, push_files=extras,
+                    result, files=workspace.files + labels, push_files=extras,
                     task_snapshot=workspace.snapshot,
                     snapshot=f"{workspace.snapshot}:push:{candidate.review_base}:{candidate.review_head}",
                 )
@@ -100,3 +101,80 @@ def is_push_copy(workspace: ReviewWorkspace, index: int) -> bool:
     result = bool(workspace.push_files and index >= len(workspace.files) - len(workspace.push_files))
     print(result)
     return result
+
+
+def final_delivery(workspace, paths, accepted, coordinator):
+    """Offer the checked delivery only on the last checkout of the session.
+    Parameters: workspace - selected diff; paths - session checkouts; accepted - completed paths;
+        coordinator - job panel available for submission.
+    Returns: the pinned delivery or None.
+    """
+    print(f"workspace={object.__repr__(workspace)} paths={paths} accepted={accepted} "
+          f"coordinator={object.__repr__(coordinator)}")
+    candidate = None
+    if workspace and coordinator is not None and workspace.close_delivery:
+        remaining = set(paths or ()) - (accepted or set()) - {str(workspace.root)}
+        if not remaining:
+            candidate = workspace.close_delivery
+    print(candidate.review_head if candidate else None)
+    return candidate
+
+
+def delivery_action(code, ctrl, alt, shift):
+    """Route final review keys without interpreting modified shortcuts as approval.
+    Parameters: code - evdev key; ctrl - Control held; alt - Alt held; shift - Shift held.
+    Returns: selected action, ignore for modified submission, or None for navigation.
+    """
+    print(f"code={code} ctrl={ctrl} alt={alt} shift={shift}")
+    from evdev import ecodes
+    from ..hotkey.notes_keymap import REVIEW_CLOSE_KEYCODE, REVIEW_PUSH_KEYCODE
+
+    action = {
+        ecodes.KEY_ENTER: "push_close", ecodes.KEY_KPENTER: "push_close",
+        REVIEW_PUSH_KEYCODE: "push", REVIEW_CLOSE_KEYCODE: "close",
+    }.get(code)
+    if ctrl and not (alt or shift) and action == "push_close":
+        action = None  # Ctrl+Enter retains the separate skip-review flow.
+    elif action and (ctrl or alt or shift):
+        action = "ignore"
+    print(action)
+    return action
+
+
+def review_changed(refreshed, snapshot, files, required, pinned):
+    """Check the target as well as file contents before honoring a review.
+    Parameters: refreshed - latest workspace; snapshot - expected checkout state; files - reviewed rows;
+        required - scoped close review; pinned - destination approved on the file screen, if any.
+    Returns: reason to restart the review, or an empty string.
+    """
+    print(f"refreshed={refreshed.root} snapshot={snapshot} files={len(files)} required={required} "
+          f"pinned={pinned.review_head if pinned else None}")
+    reason = ""
+    if pinned and refreshed.close_delivery != pinned:
+        reason = "Push target changed. Review again before submitting."
+    elif ((snapshot and refreshed.snapshot != snapshot)
+          or (required and (snapshot or pinned) and refreshed.files != files)):
+        reason = "Worktree changed during review; the diff was refreshed. Review it again before accepting."
+    print(reason)
+    return reason
+
+
+def submit_delivery(action, candidate, session, record, dismiss, push, complete):
+    """Apply a verified purple-menu choice to the initiating session.
+    Parameters: action - selected operation; candidate - verified delivery; session - original target;
+        record - save review; dismiss - release input; push - enqueue push; complete - enqueue completion.
+    Returns: None.
+    """
+    print(f"action={action} candidate={candidate.review_head} session=<redacted> "
+          f"record={record} dismiss={dismiss} push={push} complete={complete}")
+    if candidate.delivery_head:
+        record(candidate)
+    if action == "push":
+        dismiss()
+        push(candidate)
+    else:
+        complete(
+            [session.note_id], session.task_description or session.project_name,
+            tmux_name=session.tmux_name, push_candidate=candidate if action == "push_close" else None,
+        )
+    print(None)
