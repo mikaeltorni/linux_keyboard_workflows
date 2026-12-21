@@ -307,7 +307,11 @@ def workflow_worktree_owners(state_dir: Path | None = None) -> dict[str, tuple[t
         launch_env = record.get("launch_env") if isinstance(record.get("launch_env"), dict) else {}
         identity = (
             str(record.get("tmux_name") or ""),
-            str(launch_env.get(KBW_IN_PROGRESS_NOTE_ID_ENV) or ""),
+            str(
+                launch_env.get(KBW_IN_PROGRESS_NOTE_ID_ENV)
+                or launch_env.get("PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID")
+                or ""
+            ),
         )
         if not any(identity):
             continue
