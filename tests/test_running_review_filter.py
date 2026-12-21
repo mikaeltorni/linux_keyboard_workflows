@@ -512,3 +512,72 @@ def test_is_running_session_handles_flags_casing_and_invalid_rows():
     ):
         assert is_running_session(row) is expected, f"row={row!r}"
     print(None)
+
+
+def test_running_active_plan_commits_and_legacy_note_env_exclude_deliveries(
+    deliveries, monkeypatch, tmp_path
+):
+    """Exclude deliveries recorded in a running session's active plan or legacy-linked registry row.
+
+    Parameters: deliveries - isolated origin and two integrated worktrees;
+        monkeypatch - env isolation; tmp_path - isolated tracker state.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries} monkeypatch={monkeypatch} tmp_path={tmp_path}")
+    primary, _remote, earlier, later, _base, first, second = deliveries
+    state_dir = tmp_path / "tracker-state"
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(state_dir))
+    monkeypatch.setenv("KBW_NOTES_FILE", str(tmp_path / "absent-notes.json"))
+
+    workflow_dir = state_dir / "workflow"
+    workflow_dir.mkdir(parents=True)
+    # Active plan records first's short merge hash in Microsteps (outside ## Edited worktrees),
+    # while an archived .previous.md plan mentions second's hash and must NOT block second.
+    (workflow_dir / "sess543.md").write_text(
+        f"# Workflow\n\n## Microsteps\n| 6 | Write code | - | 3.3 | Merge | in_progress | Merged: managed {first[:7]}. |\n",
+        encoding="utf-8",
+    )
+    (workflow_dir / "sess543.20261221.previous.md").write_text(
+        f"# Old Workflow\n\n| 6 | Write code | - | 3.3 | Merge | complete | Merged: managed {second[:7]}. |\n",
+        encoding="utf-8",
+    )
+    sessions_dir = state_dir / "sessions"
+    sessions_dir.mkdir(parents=True)
+    # Legacy PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID key in registry (without tmux_name match).
+    (sessions_dir / "registry.json").write_text(
+        json.dumps({"sessions": {
+            "sess543": {
+                "tmux_name": "acc-vibe-other-name",
+                "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-543"},
+            },
+        }}),
+        encoding="utf-8",
+    )
+
+    running = [
+        _session_row("acc-vibe-7400de9616f0", "note-543", "RUNNING",
+                     worktree_path=str(tmp_path / "unrelated"), review_worktrees=[]),
+    ]
+    job = reconcile_review_job(str(primary), running, discover=True, refresh=False)
+    assert job is not None
+    assert job.review_blockers == (second,)
+
+    # Also verify a feature-branch introducing commit (side parent of the merge) in the active plan excludes first.
+    first_side_parent = _git(primary, "rev-parse", f"{first}^2")
+    (workflow_dir / "sess543.md").write_text(
+        f"# Workflow\n\n- Introducing commit hash: `{first_side_parent[:7]}`\n",
+        encoding="utf-8",
+    )
+    job_side = reconcile_review_job(str(primary), running, discover=True, refresh=False)
+    assert job_side is not None
+    assert job_side.review_blockers == (second,)
+
+    # Also verify legacy PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID resolves ## Edited worktrees via workflow_worktree_owners.
+    (workflow_dir / "sess543.md").write_text(
+        f"# Workflow\n\n## Edited worktrees\n- `{earlier}`\n",
+        encoding="utf-8",
+    )
+    job_after = reconcile_review_job(str(primary), running, discover=True, refresh=False)
+    assert job_after is not None
+    assert job_after.review_blockers == (second,)
+    print(None)

@@ -10,10 +10,14 @@ import subprocess
 from typing import Any
 
 from ..agent_monitor import published_status
+from ..agent_monitor.tracker_state import KBW_IN_PROGRESS_NOTE_ID_ENV, default_state_dir
 from .default_branch_review import DefaultBranch
 from .project_unpushed import _run_git, session_branch_start
 
 _MERGE_BRANCH_RE = re.compile(r"Merge branch '([^']+)'(?:\s.*)?$")
+_ACTIVE_PLAN_COMMIT_RE = re.compile(r"\b[0-9a-f]{7,40}\b")
+_ACTIVE_PLAN_PATH_RE = re.compile(r"/[^\s`'\"<>|),;]+")
+_LEGACY_NOTE_ID_ENV = "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID"
 _MAX_ANCESTRY_STEPS = "512"
 
 
@@ -65,16 +69,67 @@ def _normalize_path(raw: object) -> str:
     return result
 
 
+def _running_active_plan_evidence(
+    running_tmux: set[str],
+    running_notes: set[str],
+) -> tuple[set[str], set[str]]:
+    """Read current active workflow plans (excluding archives) for running sessions.
+
+    Parameters: running_tmux - active ACC tmux session names;
+        running_notes - active ACC note ids.
+    Returns: (normalized path candidates, lowercase 7-40 hex commit prefixes) from active plans.
+    """
+    print(f"running_tmux={sorted(running_tmux)} running_notes={sorted(running_notes)}")
+    from . import default_review_queue as queue
+
+    paths: set[str] = set()
+    commits: set[str] = set()
+    if not running_tmux and not running_notes:
+        result = (paths, commits)
+        print(result)
+        return result
+    workflow_dir = default_state_dir() / queue.WORKFLOW_DIRNAME
+    registry = queue._registry_sessions(None)
+    for session_id, record in registry.items():
+        if not isinstance(record, dict):
+            continue
+        tmux = str(record.get("tmux_name") or "").strip()
+        launch_env = record.get("launch_env") if isinstance(record.get("launch_env"), dict) else {}
+        note = str(
+            launch_env.get(KBW_IN_PROGRESS_NOTE_ID_ENV)
+            or launch_env.get(_LEGACY_NOTE_ID_ENV)
+            or ""
+        ).strip()
+        if not ((tmux and tmux in running_tmux) or (note and note in running_notes)):
+            continue
+        plan = workflow_dir / f"{session_id}.md"
+        try:
+            text = plan.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for match in _ACTIVE_PLAN_PATH_RE.findall(text):
+            cleaned = match.rstrip(".,:")
+            if "/.worktrees/" in cleaned:
+                norm = _normalize_path(cleaned)
+                if norm:
+                    paths.add(norm)
+        for token in _ACTIVE_PLAN_COMMIT_RE.findall(text.lower()):
+            commits.add(token)
+    result = (paths, commits)
+    print(result)
+    return result
+
+
 def _running_owner_scope(
     primary: str,
     running_sessions: Sequence[Mapping[str, Any]],
-) -> tuple[set[str], set[str], bool]:
-    """Collect linked worktree paths, worktree basenames, and primary ownership for running agents.
+) -> tuple[set[str], set[str], bool, set[str]]:
+    """Collect linked worktree paths, basenames, primary activity, and plan commit prefixes for running agents.
 
     Parameters: primary - primary Git checkout path; running_sessions - active ACC rows.
-    Returns: (linked worktree paths, linked worktree names, whether primary itself is active).
+    Returns: (linked worktree paths, linked worktree names, whether primary is active, active-plan commit prefixes).
     """
-    print(f"primary={primary} running_count={len(running_sessions)}")
+    print(f"primary={primary} running_sessions=<{len(running_sessions)} sessions>")
     from . import default_review_queue as queue
 
     primary_norm = _normalize_path(primary)
@@ -82,6 +137,7 @@ def _running_owner_scope(
     running_names: set[str] = set()
     running_tmux: set[str] = set()
     running_notes: set[str] = set()
+    running_commits: set[str] = set()
     primary_running = False
 
     for row in running_sessions:
@@ -112,6 +168,12 @@ def _running_owner_scope(
                 running_names.add(Path(wt_norm).name)
 
     if running_tmux or running_notes:
+        plan_paths, plan_commits = _running_active_plan_evidence(running_tmux, running_notes)
+        running_commits.update(plan_commits)
+        for norm in plan_paths:
+            if norm != primary_norm:
+                running_paths.add(norm)
+                running_names.add(Path(norm).name)
         for path, pairs in queue.model_status_worktree_owners().items():
             if any((t and t in running_tmux) or (n and n in running_notes) for t, n in pairs):
                 norm = _normalize_path(path)
@@ -130,8 +192,8 @@ def _running_owner_scope(
             if tmux in running_tmux:
                 running_names.add(name)
 
-    result = (running_paths, running_names, primary_running)
-    print(f"paths={len(running_paths)} names={len(running_names)} primary_running={primary_running}")
+    result = (running_paths, running_names, primary_running, running_commits)
+    print(result)
     return result
 
 
@@ -239,12 +301,14 @@ def running_delivery_tips(
         print(result)
         return result
 
-    running_paths, running_names, primary_running = _running_owner_scope(default.path, running_sessions)
+    running_paths, running_names, primary_running, running_commits = _running_owner_scope(
+        default.path, running_sessions,
+    )
     linked = _list_linked_worktrees(default.path, runner=runner)
     running_linked = tuple(
         wt for wt in linked if wt[0] in running_paths or Path(wt[0]).name in running_names
     )
-    if not running_linked and not primary_running:
+    if not running_linked and not primary_running and not running_commits:
         result = frozenset()
         print(result)
         return result
@@ -260,6 +324,12 @@ def running_delivery_tips(
     excluded: set[str] = set()
     for tip in tips:
         parents, subject = metadata.get(tip, ([], ""))
+        commit_ids = (tip, *parents[1:])
+        if running_commits and any(
+            cid.lower().startswith(prefix) for cid in commit_ids for prefix in running_commits
+        ):
+            excluded.add(tip)
+            continue
         if running_linked and _worktree_owns_tip(default, tip, parents, subject, running_linked, runner=runner):
             excluded.add(tip)
         elif primary_running and len(parents) <= 1 and not _MERGE_BRANCH_RE.fullmatch(subject):
