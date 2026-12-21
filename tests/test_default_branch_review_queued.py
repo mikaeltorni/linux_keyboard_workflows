@@ -109,7 +109,6 @@ def test_queued_hint_walks_oldest_blockers_and_publishes(deliveries):
     controller.session_provider = lambda: [original]
     controller.open_for_title("Last task", tmux_name="acc-last")
     controller.handle_key(ecodes.KEY_RIGHT)
-    controller.handle_key(ecodes.KEY_ENTER)
     assert "C = move to Done" in overlay.last_text()
     controller.handle_key(ecodes.KEY_P)
     progress = Mock()
@@ -132,9 +131,13 @@ def test_queued_hint_walks_oldest_blockers_and_publishes(deliveries):
     assert not controller.handle_queued_review_hint(ecodes.KEY_F5)
     assert completed == []
     controller.handle_key(ecodes.KEY_ESC)
+    assert not controller.active
+    controller.open_for_title("Last task", tmux_name="acc-last")
     assert controller.sessions[controller.session_index].tmux_name == "acc-last"
-    assert "C = move to Done" in overlay.last_text()
-    controller.handle_key(ecodes.KEY_C)
+    assert "No remaining task diff" in overlay.last_text()
+    controller.handle_key(ecodes.KEY_ENTER)
+    assert "Enter = move to Done" in overlay.last_text()
+    controller.handle_key(ecodes.KEY_ENTER)
     completion = controller.job_coordinator.enqueue.call_args.kwargs
     assert completion["kind"] == "task_complete"
     completion["work"](lambda *_: None)

@@ -64,7 +64,6 @@ def test_changed_merge_offers_committed_review_before_push(deliveries, interleav
     controller._apply_confirmed_note = completed
     controller.job_coordinator.enqueue.assert_not_called()
     controller.handle_key(ecodes.KEY_RIGHT)
-    controller.handle_key(ecodes.KEY_ENTER)
     assert "Enter = push or queue" in overlay.last_text()
     controller.handle_key(ecodes.KEY_ENTER)
     assert sum(call[0] == "show" for call in overlay.calls) == 1 + int(resume)
