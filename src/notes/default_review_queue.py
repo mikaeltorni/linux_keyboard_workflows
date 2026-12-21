@@ -245,24 +245,24 @@ def _registry_sessions(state_dir: Path | None) -> dict[str, dict]:
         mtime = path.stat().st_mtime
     except OSError:
         result: dict[str, dict] = {}
-        print(result)
+        print(f"session_count={len(result)}")
         return result
     key = str(path)
     cached = _REGISTRY_CACHE.get(key)
     if cached is not None and cached[0] == mtime:
         result = cached[1]
-        print(result)
+        print(f"session_count={len(result)}")
         return result
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         result = {}
-        print(result)
+        print(f"session_count={len(result)}")
         return result
     sessions = payload.get("sessions") if isinstance(payload, dict) else None
     result = sessions if isinstance(sessions, dict) else {}
     _REGISTRY_CACHE[key] = (mtime, result)
-    print(result)
+    print(f"session_count={len(result)}")
     return result
 
 
