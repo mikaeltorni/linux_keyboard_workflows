@@ -63,7 +63,7 @@ def test_compose_lists_agent_presets_with_super_hotkeys(tmp_path):
     assert "models" in text
     assert " 1 ca · gpt-6-astra · xhigh" in text
     assert " 1 ca · gpt-6-astra · xhigh ✓" not in text
-    assert "Super+1 ca" not in text
+    assert "Ctrl+Super+1 ca" not in text
 
     controller._apply_compose_agent_preset_by_slot(0)  # slots are zero-based
     assert " 1 ca · gpt-6-astra · xhigh ✓" in _expanded_overlay(controller._render_compose())

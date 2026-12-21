@@ -639,7 +639,7 @@ def test_return_to_exact_suspended_review(tmp_path):
     assert not review.return_to_review()
     review.open()
     review.handle_key(ecodes.KEY_RIGHT)
-    assert "Super+J" in overlay.last_text()
+    assert "Ctrl+Super+J" in overlay.last_text()
     review.open_editor()
     assert review.return_to_review()
     assert review.active and review.file_index == 1

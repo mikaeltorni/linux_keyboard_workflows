@@ -533,7 +533,7 @@ def _impl_NotesInputMixin__handle_agent_presets(self, event: InputEvent, alt_dow
     """Manage reusable presets without touching selected-note data.
 
     Alt+Up/Down persists the selected row one slot earlier/later so the
-    order shown here remains the source of truth for Super+digit quick
+    order shown here remains the source of truth for Ctrl+Super+digit quick
     application.
     Parameters: self - Notes controller, event - private key event, alt_down - Alt state.
     Returns: routing decision.

@@ -135,7 +135,7 @@ def _facade():
 _BROWSE_GIT_REPAINT_DELAY_SECONDS = 0.1
 
 # Width of the slot column in the compose project/model catalogs. The chord
-# prefixes ("LCtrl+"/"RCtrl+"/"Super+") are named once in the hint line instead
+# prefixes ("LCtrl+"/"RCtrl+"/"Ctrl+Super+") are named once in the hint line instead
 # of on every row, so the column only has to fit the widest bare slot number
 # ("20"), keeping the names at the same start column in both blocks.
 _COMPOSE_SLOT_WIDTH = 2

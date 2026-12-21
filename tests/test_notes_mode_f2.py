@@ -101,7 +101,7 @@ def test_f2_keeps_all_other_notes_visible_while_editing(tmp_path):
     assert "📝 editing" in rendered
     assert "Enter/Esc save & stop" in rendered
     assert "Ctrl+H/M/L priority" in rendered
-    assert "Super+1-0 model" in rendered
+    assert "Ctrl+Super+1-0 model" in rendered
     print(None)
 
 

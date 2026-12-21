@@ -294,7 +294,7 @@ def _impl_NotesRenderingMixin__compose_project_catalog_lines(self):
 def _impl_NotesRenderingMixin__compose_model_catalog_lines(self):
     """Return the compose-view agent-preset catalog: one row per model + hotkey.
 
-    The sibling of :meth:`_compose_project_catalog_lines` for the Super+digit
+    The sibling of :meth:`_compose_project_catalog_lines` for the Ctrl+Super+digit
     agent presets, rendered with the same slot column so the two blocks read
     as one catalog. Row text matches the preset picker
     (:meth:`_render_agent_presets`) — harness · model · effort with fixed

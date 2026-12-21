@@ -33,6 +33,7 @@ from ..overlay.notes_display import (
 )
 from .bind_directory_mode import BindDirectoryModeController
 from . import notes_keymap
+from .desktop_shortcuts import desktop_key
 from .api_command_executor import ApiCommandExecutor
 from .code_question import Question
 from .command_mode import CommandModeController
@@ -177,6 +178,8 @@ def _impl_EventRouter_route(self, event: InputEvent):
     )
     wheel_direction = _facade().parse_wheel_direction(event)
     if wheel_direction is not None:
+        if self._modifiers.meta_pressed:
+            return True, None, None
         if self._prompt_history_active:
             self._scroll_focused_prompt_history(3 if wheel_direction == "down" else -3)
             return False, None, None
@@ -201,8 +204,13 @@ def _impl_EventRouter_route(self, event: InputEvent):
 
     self._modifiers.observe(event)
     question = self._context.question
-    if question.editing and self._modifiers.is_forwarded_down(event.code):
+    if desktop_key(event, self._modifiers, self.in_notes_mode,
+                   self.in_review_mode or question.editing, self._acc_hover_target):
         return self._forward(event)
+    # A repeat from a key already captured before Super must not navigate
+    # the overlay or be delivered as a desktop press without its key-down.
+    if event.value == 2 and self._modifiers.meta_pressed:
+        return False, None, None
     if question.consume(event, self._modifiers, self.translator):
         return False, None, None
 

@@ -131,7 +131,7 @@ class NotesAutorepeatMixin:
             return False
         if mode == "compose":
             if meta_down:
-                # Super+digit is the agent-preset slot (single-fire), matching
+                # Ctrl+Super+digit is the agent-preset slot (single-fire), matching
                 # the browse list and inline text editor so a held chord never
                 # re-toggles the draft's preset.
                 return False

@@ -545,7 +545,7 @@ def _assert_selected_line_visible(
 
 
 def _seed_fable_astra_oa_presets(store):
-    """Seed the user's canonical agent-preset catalog order for Super+digit tests.
+    """Seed the user's canonical agent-preset catalog order for Ctrl+Super+digit tests.
     Parameters: store - test Notes store.
     Returns: None.
     """

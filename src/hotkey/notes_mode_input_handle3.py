@@ -146,7 +146,7 @@ def _impl_NotesInputMixin__handle_text_edit(self, event: InputEvent, shift_down:
     if self._editor.apply_editing_key(code, ctrl_down):
         self.overlay.update(self._render_view())
         return False, None, None
-    # Never type while a metadata modifier is held (e.g. Super+1 must not
+    # Never type while a metadata modifier is held (e.g. Ctrl+Super+1 must not
     # fall through and insert "1"; Alt+k must not insert "k").
     if not ctrl_down and not alt_down and not meta_down:
         char = self._resolve_char(code, shift_down, caps_lock)

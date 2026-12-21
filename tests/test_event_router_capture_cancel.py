@@ -88,7 +88,7 @@ def test_unmatched_key_flush_drops_section_trigger():
 
 
 def test_charless_key_flush_drops_section_trigger():
-    """A charless key (e.g. Meta) aborts capture without replaying the trigger.
+    """A charless key (e.g. Insert) aborts capture without replaying the trigger.
     Parameters: none.
     Returns: None.
     """
@@ -99,10 +99,10 @@ def test_charless_key_flush_drops_section_trigger():
     router.route(_event(section, 1))
     assert router._context.active is True
 
-    forward, binding, flush = router.route(_event(ecodes.KEY_LEFTMETA, 1))
+    forward, binding, flush = router.route(_event(ecodes.KEY_INSERT, 1))
     assert forward is False
     assert binding is None
-    assert flush == [ecodes.KEY_LEFTMETA]
+    assert flush == [ecodes.KEY_INSERT]
     assert section not in (flush or [])
     assert router._context.active is False
     print(None)

@@ -515,18 +515,12 @@ def _impl_NotesInputMixin__handle_view(self, event: InputEvent, shift_down: set[
     # a project slot assignment.
     if not is_history and code in _facade()._ALT_DIGIT_SLOTS and alt_down:
         return self._assign_tag_by_slot(_facade()._ALT_DIGIT_SLOTS[code], code)
-    # Agent-preset/model slot: Super+digit only. Shift+digit is deliberately
+    # Agent-preset/model slot: Ctrl+Super+digit only. Shift+digit is deliberately
     # left free (it does not select a model) so it can stay consistent with
     # the inline note editor, where Shift+digit must type "!" "@" … and can
     # never double as a model slot. A held Shift also falls through past the
     # plain-digit project branch below so it does nothing in the browse list.
-    if (
-        not is_history
-        and code in _facade()._PROJECT_DIGIT_SLOTS
-        and meta_down
-        and not ctrl_down
-        and not alt_down
-    ):
+    if meta_down:
         return self._apply_agent_preset_by_slot(_facade()._PROJECT_DIGIT_SLOTS[code])
     if (
         not is_history

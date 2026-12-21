@@ -229,7 +229,7 @@ def _impl_NotesAgentConfigMixin__apply_compose_agent_preset(self, preset: AgentP
 def _impl_NotesAgentConfigMixin__apply_compose_agent_preset_by_slot(self, slot: int):
     """Apply or clear a catalog agent preset on the compose draft by slot.
 
-    Super+digit mirrors the browse list's :meth:`_apply_agent_preset_by_slot`
+    Ctrl+Super+digit mirrors the browse list's :meth:`_apply_agent_preset_by_slot`
     and the inline text editor: the preset in ``slot`` is copied onto the
     draft's agent fields, and pressing the same slot again (when the draft
     already carries that preset) clears them. Empty slots are a silent no-op
@@ -306,7 +306,7 @@ def _impl_NotesAgentConfigMixin__clear_compose_model(self):
 def _impl_NotesAgentConfigMixin__apply_agent_preset_by_slot(self, slot: int):
     """Apply or clear a catalog agent preset on the browse-selected note.
 
-    Pressing the slot's Super+digit directly mirrors project/tag quick-assign:
+    Pressing the slot's Ctrl+Super+digit directly mirrors project/tag quick-assign:
     the preset is written onto the note under the cursor, and pressing the
     same slot again clears the stored agent config when it already matches.
     Empty slots are a silent no-op.

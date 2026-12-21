@@ -12,9 +12,9 @@ from tests.test_notes_mode_support_3 import _StubDatePhraseService, _autopush_fo
 
 
 def test_compose_super_digit_applies_agent_preset_to_draft(tmp_path):
-    """Super+1 applies the slot-1 agent preset while composing a new note.
+    """Ctrl+Super+1 applies the slot-1 agent preset while composing a new note.
 
-    This mirrors the browse-list and inline-editor Super+digit slot so the
+    This mirrors the browse-list and inline-editor Ctrl+Super+digit slot so the
     model slot is reachable the same way in every note-text context.
     Parameters: tmp_path - isolated test directory.
     Returns: None.
@@ -25,7 +25,7 @@ def test_compose_super_digit_applies_agent_preset_to_draft(tmp_path):
     controller.open_for_trigger(ecodes.KEY_LEFT)
     _type(controller, "hi")
 
-    controller.handle(_event(ecodes.KEY_1), shift_down=set(), meta_down=True)
+    controller.handle(_event(ecodes.KEY_1), shift_down=set(), ctrl_down=True, meta_down=True)
 
     assert controller.mode == "compose"
     # The "1" was applied as a slot, not typed into the note text.
@@ -51,10 +51,10 @@ def test_compose_super_digit_toggles_preset_off_when_repressed(tmp_path):
     controller.open_for_trigger(ecodes.KEY_LEFT)
     _type(controller, "hi")
 
-    controller.handle(_event(ecodes.KEY_1), shift_down=set(), meta_down=True)
+    controller.handle(_event(ecodes.KEY_1), shift_down=set(), ctrl_down=True, meta_down=True)
     assert controller._compose_agent_model == "gpt-6-astra"
 
-    controller.handle(_event(ecodes.KEY_1), shift_down=set(), meta_down=True)
+    controller.handle(_event(ecodes.KEY_1), shift_down=set(), ctrl_down=True, meta_down=True)
 
     assert (
         controller._compose_agent_harness,
@@ -68,7 +68,7 @@ def test_compose_super_digit_toggles_preset_off_when_repressed(tmp_path):
 
 
 def test_compose_super_digit_empty_slot_is_noop(tmp_path):
-    """An out-of-range Super+digit slot leaves the draft untouched and open.
+    """An out-of-range Ctrl+Super+digit slot leaves the draft untouched and open.
     Parameters: tmp_path - isolated test directory.
     Returns: None.
     """
@@ -77,7 +77,7 @@ def test_compose_super_digit_empty_slot_is_noop(tmp_path):
     controller.open_for_trigger(ecodes.KEY_LEFT)
     _type(controller, "hi")
 
-    controller.handle(_event(ecodes.KEY_9), shift_down=set(), meta_down=True)
+    controller.handle(_event(ecodes.KEY_9), shift_down=set(), ctrl_down=True, meta_down=True)
 
     assert controller.mode == "compose"
     assert controller._editor.buffer == "hi"

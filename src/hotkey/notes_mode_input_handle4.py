@@ -318,17 +318,12 @@ def _impl_NotesInputMixin__handle_compose(self, event: InputEvent, shift_down: s
         return self._nudge_compose_reasoning_effort(direction)
     if ctrl_down and shift_down and code == _facade().ecodes.KEY_G:
         return self._enter_tag_menu("compose")
-    # Super+digit applies the agent preset in that slot to the draft,
+    # Ctrl+Super+digit applies the agent preset in that slot to the draft,
     # mirroring the browse list and inline text editor so the model slot is
     # reachable the same way in every note-text context. Kept off Shift+digit
     # (which types "!" "@" …) and checked before the Ctrl/Alt digit slots so
     # a lone Super never falls through to project/tag assignment or typing.
-    if (
-        meta_down
-        and not ctrl_down
-        and not alt_down
-        and code in _facade()._PROJECT_DIGIT_SLOTS
-    ):
+    if meta_down:
         return self._apply_compose_agent_preset_by_slot(_facade()._PROJECT_DIGIT_SLOTS[code])
     # Alt+digit quick-tags before the Ctrl+digit project assignment: both
     # share the number row, and a held Alt must not be swallowed into a

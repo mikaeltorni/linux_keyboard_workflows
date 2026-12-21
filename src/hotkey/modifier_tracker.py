@@ -23,7 +23,7 @@ _CTRL_KEYCODES = (ecodes.KEY_LEFTCTRL, ecodes.KEY_RIGHTCTRL)
 _ALT_KEYCODES = (ecodes.KEY_LEFTALT, ecodes.KEY_RIGHTALT)
 _SHIFT_KEYCODES = (ecodes.KEY_LEFTSHIFT, ecodes.KEY_RIGHTSHIFT)
 # The Super/Meta ("Windows") keys. Tracked so the notes inline editor can use
-# Super+digit for agent-preset (model) slots, which stays typing-safe: unlike
+# Ctrl+Super+digit for agent-preset (model) slots, which stays typing-safe: unlike
 # Shift+digit it never has to double as a symbol (! @ # …) in the text editor.
 _META_KEYCODES = (ecodes.KEY_LEFTMETA, ecodes.KEY_RIGHTMETA)
 

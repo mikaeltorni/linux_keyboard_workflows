@@ -648,9 +648,9 @@ importlib.reload(notes_hotkeys)
 help_module = importlib.reload(notes_help)
 entries = {entry.keys: entry.action for section in help_module.HELP_SECTIONS for entry in section.entries}
 for label in ("Ctrl+7 / 8 (inline edit)", "Right Ctrl+7 / 8 (inline edit)",
-              "Super+7 / 8 (inline edit)", "Super+7 / 8 (compose)",
+              "Ctrl+Super+7 / 8 (inline edit)", "Ctrl+Super+7 / 8 (compose)",
               "Ctrl+7 / 8 (compose)", "Right Ctrl+7 / 8 (compose)",
-              "7 / 8 (agent picker)", "7 / 8 (preset picker)", "Super+7 / 8",
+              "7 / 8 (agent picker)", "7 / 8 (preset picker)", "Ctrl+Super+7 / 8",
               "7 / 8", "Ctrl+7 / 8 (list)", "Right Ctrl+7 / 8",
               "Right Ctrl+7 / 8 (Alt+W)", "  7 / 8 / r", "P then 7 / 8",
               "P then Ctrl+Shift+Alt+7 / 8", "7 / 8 (filter)"):

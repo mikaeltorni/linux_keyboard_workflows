@@ -91,7 +91,7 @@ def test_text_edit_ctrl_digit_assigns_project(tmp_path):
 
 
 def test_text_edit_super_digit_applies_agent_preset_model(tmp_path):
-    """Super+1 assigns the agent preset (model) in slot 1 while editing text.
+    """Ctrl+Super+1 assigns the agent preset (model) in slot 1 while editing text.
     Parameters: tmp_path - isolated test directory.
     Returns: None.
     """
@@ -101,7 +101,7 @@ def test_text_edit_super_digit_applies_agent_preset_model(tmp_path):
     controller.open_for_trigger(ecodes.KEY_DOWN)
     controller.handle(_event(ecodes.KEY_F2), shift_down=set())
 
-    controller.handle(_event(ecodes.KEY_1), shift_down=set(), meta_down=True)
+    controller.handle(_event(ecodes.KEY_1), shift_down=set(), ctrl_down=True, meta_down=True)
 
     assert controller.mode == "text_edit"
     assert controller._editor.buffer == "hi"  # the "1" was not typed

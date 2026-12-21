@@ -458,7 +458,7 @@ def _impl_CodeReviewController__render_unpushed_review(self):
         else:
             lines.extend(self._render_page_with_map())
             if local:
-                controls.append("A agent · Super+J return")
+                controls.append("A agent · Ctrl+Super+J return")
             else:
                 controls.append(_facade().EDITOR_BUTTON)
             if self._can_decline():

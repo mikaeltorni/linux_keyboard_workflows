@@ -36,7 +36,7 @@ def test_compose_agent_badge_matches_browse_badge(tmp_path):
     expected = build_agent_config_badge("ca", "gpt-6-astra", "xhigh")
     assert expected in text
     # Badge assertions cover the draft line only: the model catalog rendered
-    # below it deliberately spells out the harness for each Super+digit slot.
+    # below it deliberately spells out the harness for each Ctrl+Super+digit slot.
     draft = text.splitlines()[0]
     # Robot glyph must be gone from the edit-note model display.
     assert "🤖" not in draft
