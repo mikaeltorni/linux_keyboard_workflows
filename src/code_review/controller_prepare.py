@@ -397,7 +397,7 @@ def _impl_CodeReviewController__queue_note_completion(self, note_ids: list[str],
         push_candidate - optional approved delivery to persist before closing.
     Returns: key routing decision after scheduling completion.
     """
-    print(f"self={object.__repr__(self)} note_ids={note_ids} display={display} tmux_name={tmux_name} push_candidate={push_candidate}")
+    print(f"self={object.__repr__(self)} note_ids={note_ids} display=<redacted> tmux_name={tmux_name} push_candidate={object.__repr__(push_candidate) if push_candidate else None}")
     coordinator = self.job_coordinator
     assert coordinator is not None
     pending = [note_id for note_id in dict.fromkeys(note_ids) if (note_id or tmux_name) not in self._completion_jobs]

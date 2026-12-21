@@ -199,7 +199,7 @@ def _impl_CodeReviewController__apply_accept_pending(self, session: ReviewSessio
         push_candidate - pinned delivery when available; push_reviewed - whether the delivery diff was reviewed.
     Returns: None.
     """
-    print(f"self={object.__repr__(self)} session={session} commit={commit} subject={subject} result_label={result_label} generation={generation} push_candidate={push_candidate} push_reviewed={push_reviewed}")
+    print(f"self={object.__repr__(self)} session=<redacted> commit={commit} subject=<redacted> result_label={result_label} generation={generation} push_candidate={object.__repr__(push_candidate) if push_candidate else None} push_reviewed={push_reviewed}")
     with self._lock:
         if not self.active or (generation is not None and generation != self._generation):
             print(None)

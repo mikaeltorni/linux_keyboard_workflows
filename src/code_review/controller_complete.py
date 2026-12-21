@@ -459,7 +459,7 @@ def _impl_CodeReviewController__continue_scoped_worktree_review(self, session: R
     Parameters: self - review controller; session - selected tracked session.
     Returns: whether another checkout review was opened.
     """
-    print(f"self={object.__repr__(self)} session={session}")
+    print(f"self={object.__repr__(self)} session=<redacted>")
     if not session.review_worktrees or self.workspace is None or self._accepted_worktrees is None:
         print(False)
         return False
@@ -504,7 +504,7 @@ def _impl_CodeReviewController__complete_pending_note(self, note_id: str, commit
         subject - summary; result_label - acceptance label; tmux_name - captured terminal.
     Returns: None.
     """
-    print(f"self={object.__repr__(self)} note_id={note_id} commit={commit} subject={subject} result_label={result_label} tmux_name={tmux_name}")
+    print(f"self={object.__repr__(self)} note_id={note_id} commit={commit} subject=<redacted> result_label={result_label} tmux_name={tmux_name}")
     note_completed = False
     note_error = ""
     try:
