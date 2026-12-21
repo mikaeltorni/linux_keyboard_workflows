@@ -823,25 +823,32 @@ the approved history through that point. **Esc** leaves it local. Discovery
 alone never grants permission to push.
 
 With the ACC model status extension active, **right-click the queued count**
-(for example, **4 queued**) to review the current push queue in the centered
-overlay. Left-click opens the usual job details. Review starts with the bottom
-repository and works upward, oldest delivery first within each repository.
-Deliveries owned by still-running ACC agents—including worktrees published from
-child subagents and commits or worktrees recorded in an active running workflow
-plan (excluding `.previous.md` archives)—are excluded from discovery and
-never opened by the bottom-bar queue until those agents stop running; finished
-deliveries remain reviewable and Git still enforces ancestry order before
-pushing.
-The queue moves skipped walkthroughs that only need push confirmation to the
-end of the batch. Git still publishes in ancestry order. A newer request
-can wait for you to confirm an earlier skipped delivery.
+to review pending work by completed CLI session. Left-click opens job details.
+The taskbar counts repositories, so **4 queued** can open as **Queued review 1/1**
+when all four belong to one session. To review a specific CLI, use **F4** in
+that terminal. Both views list the session’s worktrees and files in the
+**WORKTREES** box on the right when there are multiple checkouts.
 
-The taskbar counts queued repositories. The overlay counts patches,
-including confirmation screens. **Total left** counts the work still to
-review. For example, after skipping a refactor and adding a new patch, the
-new patch opens first. The refactor contributes zero lines and commits to
-**Total left** and remains local until you confirm publication. **Esc** exits
-without submitting the current patch. Requests waiting for a merge stay queued.
+In the queue, use **Ctrl+↑** and **Ctrl+↓** to switch worktrees. **Right**
+visits pages and checks files. **P** or **Enter** submits the selected patch
+for push and leaves the CLI open. The queue stays on that session until its
+patches are submitted, then opens the next session. **Esc** exits without
+submitting the current patch.
+
+The queue scans from the bottom up and opens sessions in the order it finds
+them. Consecutive merges from one worktree can share a diff. If another
+session merged in between, the sidebar shows separate entries with short
+commit IDs. Patches without a unique session owner open individually.
+Work owned by running agents waits, including child worktrees and commits
+or worktrees recorded in the active workflow plan. Archived plans
+(`.previous.md`) do not mark work as running.
+
+Skipped patches that only need push confirmation come last in their session.
+Sessions with only skipped patches come last in the batch. **Total left**
+counts work still to review. For example, a skipped refactor contributes zero
+lines and commits, but a newer patch may still wait for you to confirm the
+refactor because Git publishes in ancestry order. Requests waiting for a
+merge stay queued.
 
 Confirmed skips are stored under
 `$XDG_STATE_HOME/phrase-automation/skipped-reviews` (by default
@@ -1434,13 +1441,13 @@ The confirmation covers the complete merge through the displayed commit,
 including skipped changes. Earlier local approvals cannot publish it on their
 own. Later deliveries remain separate.
 
-Right-clicking the queued indicator opens each repository's earliest
-unreviewed deliveries from non-running agents first so approved prefixes push
-gradually, skips deliveries owned by agents that are still running (showing
-`Waiting on <owner> (running)` or `Waiting for running agent` when a saved
-push request is blocked only by a running session), and when no blockers await
-review it advances ready pushes and reports any diverged or unmerged
-repositories. **Alt+Right-click** (or **Right-Alt/AltGr+click**)
+Right-clicking the queued indicator groups pending work by completed CLI
+session. If a running agent is the only blocker for a saved push request,
+the panel shows `Waiting on <owner> (running)` or `Waiting for running agent`.
+When no blockers need review, the queue advances ready pushes and reports
+diverged or unmerged repositories.
+
+**Alt+Right-click** (or **Right-Alt/AltGr+click**)
 on the indicator clears failed jobs — removing failed transient rows from the
 job queue and deleting diverged `refs/acc/push/` requests while preserving
 `refs/acc/review/` approvals and active queued jobs. A dismissed divergence
