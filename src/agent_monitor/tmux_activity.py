@@ -318,7 +318,7 @@ def resolve_tmux_session_for_agent(
 ) -> str | None:
     """Return the live ``acc-*`` tmux session linked to one tracker agent.
 
-    The tracker and ACC registry share ``CODEX_AGENT_FEATURE_KEY`` for each
+    The tracker and ACC registry share ``ACC_FEATURE_KEY`` for each
     launched instance. It is the exact session identity and must win over the
     project fallback. A project-only fallback is accepted only when exactly one
     live registry row remains, because recency is not an instance identity.
@@ -336,7 +336,7 @@ def resolve_tmux_session_for_agent(
             launch_env = entry.get("launch_env") or {}
             if not isinstance(launch_env, dict):
                 continue
-            if str(launch_env.get("CODEX_AGENT_FEATURE_KEY") or "").strip() != feature_key:
+            if str(launch_env.get("ACC_FEATURE_KEY") or "").strip() != feature_key:
                 continue
             if kind and str(entry.get("kind") or "").strip() != kind:
                 continue

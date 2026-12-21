@@ -22,15 +22,15 @@ def test_default_agent_launcher_spawns_single_terminal_without_tmux_inheritance(
     print(f"monkeypatch={monkeypatch} tmp_path={tmp_path}")
     monkeypatch.setenv("TMUX", "/tmp/tmux-0/phrase_automation,1,0")
     monkeypatch.setenv("TMUX_PANE", "%1")
-    monkeypatch.setenv("CODEX_AGENT_LABEL", "Stale parent agent")
-    monkeypatch.setenv("CODEX_AGENT_FEATURE_KEY", "stale-parent-feature")
-    monkeypatch.setenv("CODEX_AGENT_RUN_ID", "stale-parent-run")
-    monkeypatch.setenv("AGENT_COMMAND_CENTER_SESSION_RUN", "1")
-    monkeypatch.setenv("AGENT_COMMAND_CENTER_RAW_LAUNCH", "1")
+    monkeypatch.setenv("ACC_LABEL", "Stale parent agent")
+    monkeypatch.setenv("ACC_FEATURE_KEY", "stale-parent-feature")
+    monkeypatch.setenv("ACC_RUN_ID", "stale-parent-run")
+    monkeypatch.setenv("ACC_SESSION_RUN", "1")
+    monkeypatch.setenv("ACC_RAW_LAUNCH", "1")
     monkeypatch.setenv("ACC_WORKFLOW_FILE", str(tmp_path / "parent.md"))
     cwd = str(tmp_path)
     argv = ["ga", "ship it"]
-    extra = {PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV: "note-99"}
+    extra = {KBW_IN_PROGRESS_NOTE_ID_ENV: "note-99"}
 
     def fake_which(name):
         """Choose the deterministic terminal executable for this launch.
@@ -78,13 +78,13 @@ def test_default_agent_launcher_spawns_single_terminal_without_tmux_inheritance(
     child_env = kwargs["env"]
     assert "TMUX" not in child_env
     assert "TMUX_PANE" not in child_env
-    assert "CODEX_AGENT_LABEL" not in child_env
-    assert "CODEX_AGENT_FEATURE_KEY" not in child_env
-    assert child_env[PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV] == "note-99"
+    assert "ACC_LABEL" not in child_env
+    assert "ACC_FEATURE_KEY" not in child_env
+    assert child_env[KBW_IN_PROGRESS_NOTE_ID_ENV] == "note-99"
     launch_logger.info.assert_any_call(
         "workspace_runtime.py:agent_ownership_scrubbed",
-        keys=["CODEX_AGENT_FEATURE_KEY", "CODEX_AGENT_LABEL", "CODEX_AGENT_RUN_ID",
-              "AGENT_COMMAND_CENTER_SESSION_RUN", "AGENT_COMMAND_CENTER_RAW_LAUNCH", "ACC_WORKFLOW_FILE"],
+        keys=["ACC_FEATURE_KEY", "ACC_LABEL", "ACC_RUN_ID",
+              "ACC_SESSION_RUN", "ACC_RAW_LAUNCH", "ACC_WORKFLOW_FILE"],
     )
 
     print(None)

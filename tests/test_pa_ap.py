@@ -30,9 +30,9 @@ def _write_conf(path, *, auto_commit: bool = True, auto_push: bool = False, mode
 
 
 def test_notes_git_config_path_honors_env(tmp_path, monkeypatch):
-    """PHRASE_AUTOMATION_NOTES_GIT_CONFIG selects the conf file."""
+    """KBW_NOTES_GIT_CONFIG selects the conf file."""
     conf = tmp_path / "notes-git.conf"
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_GIT_CONFIG", str(conf))
+    monkeypatch.setenv("KBW_NOTES_GIT_CONFIG", str(conf))
     assert notes_git_config_path() == conf
 
 
@@ -65,7 +65,7 @@ def test_handle_ap_status_prints_disabled(tmp_path, monkeypatch, capsys):
     """Bare ``pa ap`` reports disabled when conf has auto_push=false."""
     conf = tmp_path / "notes-git.conf"
     _write_conf(conf, auto_push=False)
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_GIT_CONFIG", str(conf))
+    monkeypatch.setenv("KBW_NOTES_GIT_CONFIG", str(conf))
     monkeypatch.setattr("sys.argv", ["pa", "ap"])
 
     args = CLIArgumentsParser(logger=MagicMock()).parse()
@@ -82,7 +82,7 @@ def test_handle_ap_status_prints_enabled(tmp_path, monkeypatch, capsys):
     """Bare ``pa ap`` reports enabled when conf has auto_push=true."""
     conf = tmp_path / "notes-git.conf"
     _write_conf(conf, auto_push=True)
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_GIT_CONFIG", str(conf))
+    monkeypatch.setenv("KBW_NOTES_GIT_CONFIG", str(conf))
     monkeypatch.setattr("sys.argv", ["pa", "ap"])
 
     handle_ap(CLIArgumentsParser(logger=MagicMock()).parse())
@@ -94,7 +94,7 @@ def test_handle_ap_enable_then_status(tmp_path, monkeypatch, capsys):
     """``pa ap on`` flips the conf and a later status query shows enabled."""
     conf = tmp_path / "notes-git.conf"
     _write_conf(conf, auto_push=False)
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_GIT_CONFIG", str(conf))
+    monkeypatch.setenv("KBW_NOTES_GIT_CONFIG", str(conf))
 
     monkeypatch.setattr("sys.argv", ["pa", "ap", "on"])
     handle_ap(CLIArgumentsParser(logger=MagicMock()).parse())
@@ -111,7 +111,7 @@ def test_handle_ap_disable_then_status(tmp_path, monkeypatch, capsys):
     """``pa ap off`` flips the conf and a later status query shows disabled."""
     conf = tmp_path / "notes-git.conf"
     _write_conf(conf, auto_push=True)
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_GIT_CONFIG", str(conf))
+    monkeypatch.setenv("KBW_NOTES_GIT_CONFIG", str(conf))
 
     monkeypatch.setattr("sys.argv", ["pa", "ap", "off"])
     handle_ap(CLIArgumentsParser(logger=MagicMock()).parse())
@@ -131,7 +131,7 @@ def test_handle_ap_accepts_common_mode_tokens(tmp_path, monkeypatch, capsys, tok
     """Enable/disable accept the usual on/off synonyms (case-insensitive)."""
     conf = tmp_path / "notes-git.conf"
     _write_conf(conf, auto_push=False)
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_GIT_CONFIG", str(conf))
+    monkeypatch.setenv("KBW_NOTES_GIT_CONFIG", str(conf))
     monkeypatch.setattr("sys.argv", ["pa", "ap", token])
 
     handle_ap(CLIArgumentsParser(logger=MagicMock()).parse())
@@ -146,7 +146,7 @@ def test_handle_ap_rejects_unknown_mode(tmp_path, monkeypatch):
     """Unknown mode tokens exit non-zero with a clear error."""
     conf = tmp_path / "notes-git.conf"
     _write_conf(conf, auto_push=False)
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_GIT_CONFIG", str(conf))
+    monkeypatch.setenv("KBW_NOTES_GIT_CONFIG", str(conf))
     monkeypatch.setattr("sys.argv", ["pa", "ap", "maybe"])
 
     args = CLIArgumentsParser(logger=MagicMock()).parse()
@@ -203,7 +203,7 @@ def test_sync_re_reads_auto_push_from_conf(tmp_path, monkeypatch):
         "auto_commit=true\nauto_push=false\n",
         encoding="utf-8",
     )
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_GIT_CONFIG", str(conf))
+    monkeypatch.setenv("KBW_NOTES_GIT_CONFIG", str(conf))
 
     config = NotesGitConfig.load(conf)
     assert config.auto_push is False

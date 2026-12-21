@@ -3,7 +3,7 @@
 ACC is the source of truth: its tracker polls the linked repositories'
 stargazers and records starred, unstarred and forked events -- including the
 username of who removed a star -- into
-``$CODEX_AGENT_TRACKER_STATE_DIR/github_activity.json``. This monitor only
+``$ACC_TRACKER_STATE_DIR/github_activity.json``. This monitor only
 reads that document on its own daemon thread, so the notes UI and the
 dedicated notifier stay dependent on ACC and never call the GitHub API
 themselves. The first poll establishes a baseline without notifications;
@@ -22,7 +22,7 @@ from ..base_component import BaseComponent
 from .notes_store import GithubActivityEntry
 
 POLL_SECONDS = 60.0
-ACC_STATE_DIR_ENV = "CODEX_AGENT_TRACKER_STATE_DIR"
+ACC_STATE_DIR_ENV = "ACC_TRACKER_STATE_DIR"
 ACC_DEFAULT_STATE_DIR = Path.home() / ".local/state/codex-agent-tracker"
 ACC_ACTIVITY_FILENAME = "github_activity.json"
 ACTIVITY_KINDS = ("starred", "unstarred", "forked")
@@ -33,7 +33,7 @@ def acc_github_activity_path(home: Path | None = None) -> Path:
     """Return ACC's published GitHub activity document path.
 
     Args:
-        home: User home used when ``CODEX_AGENT_TRACKER_STATE_DIR`` is unset.
+        home: User home used when ``ACC_TRACKER_STATE_DIR`` is unset.
 
     Returns:
         Path of ``github_activity.json`` inside ACC's state directory.

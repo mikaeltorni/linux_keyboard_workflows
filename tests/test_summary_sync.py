@@ -24,8 +24,8 @@ def test_cli_rename_updates_linked_notes_summary(tmp_path):
     root = tmp_path / 'tracker'
     entry = record_session(kind='codex', project_path='/tmp/demo', project_name='demo',
                            summary='Original summary', tmux_name='acc-demo', session_id='session-one', root=root,
-                           launch_env={'PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID': note.id,
-                                       'PHRASE_AUTOMATION_NOTES_FILE': str(store.path)})
+                           launch_env={'KBW_IN_PROGRESS_NOTE_ID': note.id,
+                                       'KBW_NOTES_FILE': str(store.path)})
     titles = {'acc-demo': session_window_title(entry)}
     monitor = AgentMonitorRunner(state_dir=root, read_state=lambda: {},
                                  read_registry=lambda: list_sessions(root=root),

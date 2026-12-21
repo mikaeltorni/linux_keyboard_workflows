@@ -30,8 +30,8 @@ def recovery_inputs():
         "tmux_name": "acc-codex-saved",
         "launch_command": ["codex", "-m", "model", "/goal " + PROMPT + "\n\nBefore starting work, read every skill listed below"],
         "launch_env": {
-            "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "duplicate",
-            "PHRASE_AUTOMATION_NOTES_FILE": "/notes.json",
+            "KBW_IN_PROGRESS_NOTE_ID": "duplicate",
+            "KBW_NOTES_FILE": "/notes.json",
         },
     }]
     return notes, registry
@@ -82,7 +82,7 @@ def test_recovery_never_borrows_an_unrelated_session(mismatch):
     elif mismatch == "owner_title":
         notes[1] = replace(notes[1], agent_task="Other task - project_fix-other")
     elif mismatch == "notes_file":
-        row["launch_env"]["PHRASE_AUTOMATION_NOTES_FILE"] = "/other-notes.json"
+        row["launch_env"]["KBW_NOTES_FILE"] = "/other-notes.json"
     elif mismatch == "embedded_prompt":
         row["launch_command"] = ["codex", "Discuss this old request: " + PROMPT]
     runner = AgentMonitorRunner(logger=MagicMock())
@@ -106,7 +106,7 @@ def test_recovery_refuses_ambiguous_titles(duplicate):
 def test_saved_identity_beats_an_unrelated_live_project_fallback():
     notes, registry = recovery_inputs()
     # A sole unrelated agent must not win merely by sharing a repository.
-    registry.append({"id": "wrong-session", "kind": "codex", "tmux_name": "acc-codex-other", "launch_env": {"CODEX_AGENT_FEATURE_KEY": "other"}})
+    registry.append({"id": "wrong-session", "kind": "codex", "tmux_name": "acc-codex-other", "launch_env": {"ACC_FEATURE_KEY": "other"}})
     agents = [{"kind": "codex", "feature_key": "other", "cwd": "/project", "active_turn": True}]
     runner = AgentMonitorRunner(logger=MagicMock())
     refresh(runner, notes, registry, agents=agents)
@@ -156,7 +156,7 @@ def test_recovered_link_diagnostics_only_log_changes():
 def test_unresolved_saved_title_cannot_fall_back_to_a_foreign_project_agent():
     notes, registry = recovery_inputs()
     registry[0]["summary"] = "Different title"
-    registry.append({"id": "wrong-session", "kind": "codex", "tmux_name": "acc-codex-other", "launch_env": {"CODEX_AGENT_FEATURE_KEY": "other"}})
+    registry.append({"id": "wrong-session", "kind": "codex", "tmux_name": "acc-codex-other", "launch_env": {"ACC_FEATURE_KEY": "other"}})
     agents = [{"kind": "codex", "feature_key": "other", "cwd": "/project", "active_turn": True}]
     runner = AgentMonitorRunner(logger=MagicMock())
     refresh(runner, notes[:1], registry, agents=agents)

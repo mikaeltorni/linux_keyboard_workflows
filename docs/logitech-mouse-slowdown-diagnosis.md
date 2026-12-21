@@ -77,7 +77,7 @@ Code intentionally merges hybrid `EV_REL` onto the `section-interceptor` uinput 
 
 - High-rate mouse reports many `REL_X`/`REL_Y` packets; each crosses Python + a synchronous `syn` on the **same hotkey thread** that also drains agent refresh, external-edit completion, API commands, and (when open) pointer-capture attach/detach and menu routing.
 - Any stall on that thread (topology rediscovery ungrab→regrab ~0.5–0.8s in the log window; brief work during § attach/detach; residual hotkey-thread work) **pauses only devices that are exclusively grabbed** — i.e. the hybrid Logitech — while pure mice keep talking to the compositor.
-- A later 2026-08-15 check found the temporary `PHRASE_AUTOMATION_DEBUG=1`
+- A later 2026-08-15 check found the temporary `KBW_DEBUG=1`
   service override had remained enabled since 2026-07-15. That made the same
   hotkey thread synchronously write every route/forward/modifier trace and
   perform a `chmod` after every record. The resulting log reached 3.0 GB, so

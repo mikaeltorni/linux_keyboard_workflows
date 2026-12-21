@@ -302,7 +302,7 @@ class TestHotkeyInterceptorBuilder:
             with patch.dict("os.environ", {}, clear=False) as _:
                 import os
 
-                os.environ.pop("PHRASE_AUTOMATION_NOTES_FILE", None)
+                os.environ.pop("KBW_NOTES_FILE", None)
                 active = builder._build_notes_store()
                 history = builder._build_notes_history_store()
                 done = builder._build_notes_done_store()
@@ -342,7 +342,7 @@ def test_background_push_uses_taskbar_helper(monkeypatch):
     from src.notes.job_queue import KIND_REPO_PUSH
 
     monkeypatch.setenv("DISPLAY", ":99")
-    monkeypatch.delenv("PHRASE_AUTOMATION_DISABLE_OVERLAY", raising=False)
+    monkeypatch.delenv("KBW_DISABLE_OVERLAY", raising=False)
     builder = HotkeyInterceptorBuilder(logger=MagicMock())
     process = MagicMock()
     process.poll.return_value = None

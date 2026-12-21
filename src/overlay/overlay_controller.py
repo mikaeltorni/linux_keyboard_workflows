@@ -32,7 +32,7 @@ from .text_protocol import escape_overlay_text
 # Interpreter candidates probed (in order) for a PyGObject-capable Python. The
 # system interpreter is preferred because the app's own venv lacks ``gi``.
 _PYTHON_CANDIDATES = (
-    os.environ.get("PHRASE_AUTOMATION_OVERLAY_PYTHON"),
+    os.environ.get("KBW_OVERLAY_PYTHON"),
     "/usr/bin/python3",
     "python3",
 )
@@ -106,7 +106,7 @@ def _overlay_helper_environment(
 
 def _ctrl_debug(message: str) -> None:
     """Append a line to the overlay debug log when the env var is set (no-op otherwise)."""
-    path = os.environ.get("PHRASE_AUTOMATION_OVERLAY_DEBUG")
+    path = os.environ.get("KBW_OVERLAY_DEBUG")
     if not path:
         return
     try:
@@ -548,7 +548,7 @@ def build_overlay_controller(
 
     Attempts to start a :class:`SubprocessOverlayController`. When no display or
     PyGObject-capable interpreter is available, or when
-    ``PHRASE_AUTOMATION_DISABLE_OVERLAY`` is truthy, a
+    ``KBW_DISABLE_OVERLAY`` is truthy, a
     :class:`NullOverlayController` is returned so the interceptor keeps working
     without an overlay.
 
@@ -556,7 +556,7 @@ def build_overlay_controller(
     Returns: subprocess controller on a graphical session, otherwise a null controller.
     """
     print(f"logger={logger} helper_module={helper_module}")
-    disabled = os.environ.get("PHRASE_AUTOMATION_DISABLE_OVERLAY", "").lower() in {
+    disabled = os.environ.get("KBW_DISABLE_OVERLAY", "").lower() in {
         "1", "true", "yes", "on",
     }
     has_display = os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")

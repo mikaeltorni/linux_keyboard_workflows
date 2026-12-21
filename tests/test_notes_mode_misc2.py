@@ -185,7 +185,7 @@ def test_opening_notes_refreshes_boot_time_fallback_row_budget(tmp_path, monkeyp
 
 
 def test_viewport_reaches_monitor_row_budget(tmp_path, monkeypatch):
-    monkeypatch.setenv("PHRASE_AUTOMATION_LIST_ROWS", "40")
+    monkeypatch.setenv("KBW_LIST_ROWS", "40")
     controller, overlay, _ = _controller(tmp_path, notes=[f"note {i}" for i in range(60)])
     controller.open_for_trigger(ecodes.KEY_DOWN)
     rows = [line for line in overlay.last_update().splitlines() if line[:2] in ("▶ ", "  ")]

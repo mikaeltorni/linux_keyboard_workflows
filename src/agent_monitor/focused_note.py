@@ -14,7 +14,7 @@ from ..base_component import BaseComponent
 from ..hotkey import focus_probe
 from ..hotkey.focus_probe import xprop_active_kitty_window, xprop_active_window_id
 from ..notes.kitty_outline import (
-    PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV,
+    KBW_IN_PROGRESS_NOTE_ID_ENV,
     environ_from_pid,
 )
 
@@ -83,7 +83,7 @@ class FocusedNoteTracker(BaseComponent):
             if focused is not None:
                 environment = self._environ_for(focused.pid)
                 note_id = (
-                    environment.get(PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV) or ""
+                    environment.get(KBW_IN_PROGRESS_NOTE_ID_ENV) or ""
                 ).strip() or None
 
         focus_probe.active_kitty = focused

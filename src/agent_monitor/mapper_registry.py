@@ -55,7 +55,7 @@ def select_direct_registry_entries_by_note_id(
 
     Duplicate direct note links can remain after a note launches a replacement
     agent. Registry iteration order is not an identity: when duplicates exist,
-    the active tracker's shared ``CODEX_AGENT_FEATURE_KEY`` wins. Without that
+    the active tracker's shared ``ACC_FEATURE_KEY`` wins. Without that
     exact match, one sole live tmux row is safe; multiple live or inactive rows
     remain ambiguous and are omitted.
 
@@ -103,7 +103,7 @@ def select_direct_registry_entries_by_note_id(
                 if not isinstance(launch_env, dict):
                     continue
                 if (
-                    str(launch_env.get("CODEX_AGENT_FEATURE_KEY") or "").strip()
+                    str(launch_env.get("ACC_FEATURE_KEY") or "").strip()
                     != feature_key
                 ):
                     continue
@@ -152,7 +152,7 @@ def _linked_agents_by_note_id(
         if registry_entry is not None:
             launch_env = registry_entry.get("launch_env") or {}
             feature_key = (
-                str(launch_env.get("CODEX_AGENT_FEATURE_KEY") or "").strip()
+                str(launch_env.get("ACC_FEATURE_KEY") or "").strip()
                 if isinstance(launch_env, dict)
                 else ""
             )

@@ -105,7 +105,7 @@ ACC_EXECUTABLES = frozenset({"agent-command-center", "acc"})
 ACC_ATTACH_COMMANDS = frozenset({"attach", "n", "open", "resume"})
 
 # Session registry written by Agent Command Center; read-only here.
-ACC_STATE_DIR_ENV = "CODEX_AGENT_TRACKER_STATE_DIR"
+ACC_STATE_DIR_ENV = "ACC_TRACKER_STATE_DIR"
 ACC_DEFAULT_STATE_DIR = Path.home() / ".local/state/codex-agent-tracker"
 ACC_REGISTRY_RELATIVE = "sessions/registry.json"
 
@@ -115,7 +115,7 @@ def acc_registry_path(state_dir: Path | None = None) -> Path:
 
     Args:
         state_dir: Optional state-directory override (tests, sandboxes).
-            Defaults to ``$CODEX_AGENT_TRACKER_STATE_DIR`` or ACC's default.
+            Defaults to ``$ACC_TRACKER_STATE_DIR`` or ACC's default.
 
     Returns:
         Path of ``sessions/registry.json`` inside the resolved state directory.

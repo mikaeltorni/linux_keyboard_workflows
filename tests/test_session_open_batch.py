@@ -14,20 +14,20 @@ from src.notes.session_open_batch import (
     plan_workspace_batches,
 )
 from src.notes.workspace_runtime import (
-    PHRASE_AUTOMATION_MONITOR_ENV,
-    PHRASE_AUTOMATION_TILE_ENV,
-    PHRASE_AUTOMATION_WORKSPACE_ENV,
+    KBW_MONITOR_ENV,
+    KBW_TILE_ENV,
+    KBW_WORKSPACE_ENV,
 )
 
 
 def _env(workspace=None, monitor=None, tile=None) -> dict[str, str]:
     env: dict[str, str] = {}
     if workspace is not None:
-        env[PHRASE_AUTOMATION_WORKSPACE_ENV] = str(workspace)
+        env[KBW_WORKSPACE_ENV] = str(workspace)
     if monitor is not None:
-        env[PHRASE_AUTOMATION_MONITOR_ENV] = str(monitor)
+        env[KBW_MONITOR_ENV] = str(monitor)
     if tile is not None:
-        env[PHRASE_AUTOMATION_TILE_ENV] = tile
+        env[KBW_TILE_ENV] = tile
     return env
 
 
@@ -51,8 +51,8 @@ def test_parse_placement_reports_invalid_values_and_drops_them() -> None:
     seen: list[tuple[str, str, str]] = []
     workspace, monitor, tile = parse_placement(
         {
-            PHRASE_AUTOMATION_WORKSPACE_ENV: "nope",
-            PHRASE_AUTOMATION_MONITOR_ENV: "2",
+            KBW_WORKSPACE_ENV: "nope",
+            KBW_MONITOR_ENV: "2",
         },
         note_id="n1",
         on_invalid=lambda field, raw, note_id: seen.append((field, raw, note_id)),

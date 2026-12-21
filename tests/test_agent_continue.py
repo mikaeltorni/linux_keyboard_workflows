@@ -23,7 +23,7 @@ def _row(tmux_name: str, note_id: str = NOTE_ID, **extra: object) -> dict[str, o
     row: dict[str, object] = {
         "id": f"sess-{tmux_name}",
         "tmux_name": tmux_name,
-        "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": note_id},
+        "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": note_id},
     }
     row.update(extra)
     return row

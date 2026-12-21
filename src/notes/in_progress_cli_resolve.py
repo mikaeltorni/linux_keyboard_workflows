@@ -52,7 +52,7 @@ def _tmux_environment_dir(variable: str) -> Path | None:
     Returns:
         The resolved directory when the variable is set to an existing path.
     """
-    session = _facade().os.environ.get("PHRASE_AUTOMATION_TMUX_SESSION", "phrase_automation")
+    session = _facade().os.environ.get("KBW_TMUX_SESSION", "phrase_automation")
     try:
         result = _facade().subprocess.run(
             [
@@ -79,11 +79,11 @@ def _tmux_environment_dir(variable: str) -> Path | None:
 
 def _tmux_active_project_dir() -> Path | None:
     """Return the worktree used as the launch directory for agent terminals."""
-    return _facade()._tmux_environment_dir("PHRASE_AUTOMATION_ACTIVE_WORKTREE")
+    return _facade()._tmux_environment_dir("KBW_ACTIVE_WORKTREE")
 
 def _tmux_interceptor_project_dir() -> Path | None:
     """Return the service checkout that owns the desktop interceptor."""
-    return _facade()._tmux_environment_dir("PHRASE_AUTOMATION_PROJECT_DIR")
+    return _facade()._tmux_environment_dir("KBW_PROJECT_DIR")
 
 def resolve_project_dir(project_dir: Path | None = None) -> Path:
     """Resolve the Phrase Automation root used by terminal bridge commands.
@@ -96,7 +96,7 @@ def resolve_project_dir(project_dir: Path | None = None) -> Path:
     launches then wrote their in-progress note into the worktree's own
     ``.notes-session`` document and never showed up in the running app.
     Explicit selections (an in-process root, the tmux active worktree, or
-    ``PHRASE_AUTOMATION_PROJECT_DIR``) are deliberate and stay untouched.
+    ``KBW_PROJECT_DIR``) are deliberate and stay untouched.
 
     Args:
         project_dir: Explicit root supplied by an in-process caller.
@@ -274,7 +274,7 @@ def _resolve_notes_storage(
     Returns: exact document path and its in-progress store, with sync for a managed session path.
     """
     print(f"project_dir={project_dir}, logger={logger}", file=_facade().sys.stderr)
-    override = _facade().os.environ.get(_facade().PHRASE_AUTOMATION_NOTES_FILE_ENV)
+    override = _facade().os.environ.get(_facade().KBW_NOTES_FILE_ENV)
     if override:
         override_path = _facade().Path(override).expanduser()
         if (

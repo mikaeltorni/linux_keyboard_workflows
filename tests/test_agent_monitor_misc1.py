@@ -193,7 +193,7 @@ def test_map_tracker_agents_uses_tmux_pane_write_for_last_activity():
             "project_path": "/proj/demo",
             "tmux_name": "acc-codex-demo",
             "launch_env": {
-                "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "n-tmux",
+                "KBW_IN_PROGRESS_NOTE_ID": "n-tmux",
             },
         }
     ]
@@ -690,8 +690,8 @@ def test_map_tracker_agents_registry_tmux_fallback_for_codex_instance():
             "kind": "codex",
             "tmux_name": "acc-codex-sessionabc",
             "launch_env": {
-                "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "n4",
-                "PHRASE_AUTOMATION_NOTES_FILE": "/tmp/n.json",
+                "KBW_IN_PROGRESS_NOTE_ID": "n4",
+                "KBW_NOTES_FILE": "/tmp/n.json",
             },
             "started_at": (NOW - timedelta(seconds=3)).isoformat(),
         }

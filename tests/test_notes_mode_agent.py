@@ -52,23 +52,23 @@ def test_agent_launch_env_strips_tmux_markers_for_outer_terminal(monkeypatch):
     """Outer kitty launches must not inherit nested-tmux markers from phrase_automation."""
     monkeypatch.setenv("TMUX", "/tmp/tmux-0/phrase_automation,1,0")
     monkeypatch.setenv("TMUX_PANE", "%1")
-    monkeypatch.setenv("CODEX_AGENT_FEATURE_KEY", "stale-parent-feature")
-    monkeypatch.setenv("CODEX_AGENT_LABEL", "Stale parent agent")
+    monkeypatch.setenv("ACC_FEATURE_KEY", "stale-parent-feature")
+    monkeypatch.setenv("ACC_LABEL", "Stale parent agent")
     monkeypatch.setenv(ACC_CODEX_INSTANCE_ENV, "3")
     monkeypatch.setenv("HOME", "/home/tester")
     extra = {
-        PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV: "note-42",
-        PHRASE_AUTOMATION_NOTES_FILE_ENV: "/tmp/notes.json",
+        KBW_IN_PROGRESS_NOTE_ID_ENV: "note-42",
+        KBW_NOTES_FILE_ENV: "/tmp/notes.json",
     }
     env = _agent_launch_env(extra)
     assert "TMUX" not in env
     assert "TMUX_PANE" not in env
-    assert "CODEX_AGENT_FEATURE_KEY" not in env
-    assert "CODEX_AGENT_LABEL" not in env
+    assert "ACC_FEATURE_KEY" not in env
+    assert "ACC_LABEL" not in env
     assert ACC_CODEX_INSTANCE_ENV not in env
     assert env["HOME"] == "/home/tester"
-    assert env[PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV] == "note-42"
-    assert env[PHRASE_AUTOMATION_NOTES_FILE_ENV] == "/tmp/notes.json"
+    assert env[KBW_IN_PROGRESS_NOTE_ID_ENV] == "note-42"
+    assert env[KBW_NOTES_FILE_ENV] == "/tmp/notes.json"
 
 
 

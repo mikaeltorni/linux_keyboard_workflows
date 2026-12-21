@@ -33,5 +33,5 @@ def test_runtime_reload_retains_background_output_and_other_sessions():
     assert '--archive-dir "$LIVE/.log/scrollback/app" --cwd "$LIVE"' in guidance
     assert "tmux respawn-window -k" not in guidance
     assert "Do NOT use `systemctl --user restart phrase-automation-tmux.service`" in guidance
-    assert "Do NOT set `PHRASE_AUTOMATION_ACTIVE_WORKTREE`" in guidance
+    assert "Do NOT set `KBW_ACTIVE_WORKTREE`" in guidance
     print(None)

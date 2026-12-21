@@ -66,8 +66,8 @@ def test_taskbar_close_resolves_one_live_launch(tmp_path, observation):
             "id": "selected", "kind": "codex", "project_path": str(tmp_path),
             "tmux_name": name, "summary": "Selected task",
             "launch_env": {
-                "CODEX_AGENT_FEATURE_KEY": "launch-selected",
-                "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-1",
+                "ACC_FEATURE_KEY": "launch-selected",
+                "KBW_IN_PROGRESS_NOTE_ID": "note-1",
             },
         }],
         tmux_sessions=[name],

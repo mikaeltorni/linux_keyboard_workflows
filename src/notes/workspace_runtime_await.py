@@ -111,13 +111,13 @@ def build_workspace_launch_env(
     result = dict(base or {})
     resolved_workspace = _facade().normalize_workspace(workspace)
     if resolved_workspace is not None:
-        result[_facade().PHRASE_AUTOMATION_WORKSPACE_ENV] = str(resolved_workspace)
+        result[_facade().KBW_WORKSPACE_ENV] = str(resolved_workspace)
     resolved_monitor = _facade().normalize_monitor(monitor)
     if resolved_monitor is not None:
-        result[_facade().PHRASE_AUTOMATION_MONITOR_ENV] = str(resolved_monitor)
+        result[_facade().KBW_MONITOR_ENV] = str(resolved_monitor)
     resolved_tile = _facade().normalize_tile_mode(tile)
     if resolved_tile is not None:
-        result[_facade().PHRASE_AUTOMATION_TILE_ENV] = resolved_tile
+        result[_facade().KBW_TILE_ENV] = resolved_tile
     return result
 
 def _close_stderr_sink(sink) -> None:

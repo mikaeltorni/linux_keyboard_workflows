@@ -7,7 +7,7 @@ import pytest
 from evdev import ecodes
 
 from src.notes import acc_projects
-from src.notes.workspace_runtime import PHRASE_AUTOMATION_WORKSPACE_ENV
+from src.notes.workspace_runtime import KBW_WORKSPACE_ENV
 from tests.test_project_workspaces import _project_note_controller
 
 ACC_SOURCE = Path(os.environ["ACC_PROJECTS_BACKEND"]) if os.environ.get("ACC_PROJECTS_BACKEND") else next(parent / "agent_command_center/scripts/acc_project_registry.py"
@@ -63,9 +63,9 @@ def test_inherited_launch(shared_settings, tmp_path):
     store.set_workspace_tile(6, "right")
     entry = target.read_entries_sorted()[0]
     env = controller._workspace_env_for_entry(entry, {"EXISTING": "yes"})
-    assert env[PHRASE_AUTOMATION_WORKSPACE_ENV] == "6"
-    assert env["PHRASE_AUTOMATION_MONITOR"] == "2"
-    assert env["PHRASE_AUTOMATION_TILE"] == "right"
+    assert env[KBW_WORKSPACE_ENV] == "6"
+    assert env["KBW_MONITOR"] == "2"
+    assert env["KBW_TILE"] == "right"
     assert env["EXISTING"] == "yes"
     print(None)
 
@@ -80,7 +80,7 @@ def test_explicit_launch(shared_settings, tmp_path):
     controller, overlay, store, project, target = _project_note_controller(tmp_path)
     store.set_project_workspace(project.id, 4)
     env = controller._workspace_env_for_entry(target.read_entries_sorted()[0], None)
-    assert env[PHRASE_AUTOMATION_WORKSPACE_ENV] == "4"
+    assert env[KBW_WORKSPACE_ENV] == "4"
     print(None)
 
 
@@ -102,7 +102,7 @@ def test_unassigned_fresh_and_startup_launch(shared_settings, monkeypatch):
     opened = open_live_in_progress_sessions(
         [SimpleNamespace(id="note-one", project="project-web")],
         [SimpleNamespace(id="project-web", workspace=None, path="/projects/web")],
-        session_rows=[{"id": "session-one", "tmux_name": "acc-one", "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-one"}}],
+        session_rows=[{"id": "session-one", "tmux_name": "acc-one", "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": "note-one"}}],
         has_session=lambda name: True, attached=lambda name: False,
         launch_window=lambda *args: captured.append(args),
     )
@@ -130,7 +130,7 @@ def test_shared_workspace_roundtrip(shared_settings, tmp_path):
     controller._projects = store.read_projects()
     assert "W3" in controller._render_project_menu()
     env = controller._workspace_env_for_entry(target.read_entries_sorted()[0], None)
-    assert env[PHRASE_AUTOMATION_WORKSPACE_ENV] == "3"
+    assert env[KBW_WORKSPACE_ENV] == "3"
     updated = store.set_project_workspace(project.id, 4)
     assert updated.workspace == 4
     assert shared.project_rows(legacy)[0]["workspace"] == 4

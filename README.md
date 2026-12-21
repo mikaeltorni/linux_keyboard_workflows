@@ -78,7 +78,7 @@ pa help
 ```
 
 The installer requires ACC’s worktree lag API before changing installed state.
-It looks first in `~/.local/bin` and then under `AGENT_COMMAND_CENTER_DIR/scripts`.
+It looks first in `~/.local/bin` and then under `ACC_DIR/scripts`.
 The default source checkout is `~/projects/linux_agent_command_center`. For local
 development, run `uv sync` in this checkout.
 
@@ -124,7 +124,7 @@ Ages use `s/m/h/d/w/m/y` units that roll over at their natural maximums (59s →
 1m, 59m → 1h, 23h → 1d, 6d → 1w, 4w → 1m, 11m → 1y). Never-used commands follow
 in their configuration order without an age. Timestamps are stored in the
 gitignored, runtime-generated `command_usage.json` at the repo root (override
-with `PHRASE_AUTOMATION_COMMAND_USAGE_FILE`), deliberately outside the
+with `KBW_COMMAND_USAGE_FILE`), deliberately outside the
 committed configuration.
 
 ### Saved terminal commands (prototype)
@@ -134,7 +134,7 @@ the focused terminal's current directory; `§scg` saves it globally. The focused
 cwd is resolved using the same active-terminal lookup as the Kitty launchers,
 but on a background worker so the input interceptor never waits on X11 or
 `/proc`. The commands are stored in gitignored `saved_commands.json` (override
-with `PHRASE_AUTOMATION_SAVED_COMMANDS_FILE`) and remain completely separate
+with `KBW_SAVED_COMMANDS_FILE`) and remain completely separate
 from notes and hotkey configuration.
 
 Press `§e` to open the saved-command search overlay. Type a fragment after it,
@@ -330,7 +330,7 @@ Cancelling clears the latch, so the shutdown can be armed again afterwards.
 
 Detection reuses the same per-pane write fingerprinting the monitor already performs, so scrollback growth and CLI status chrome (elapsed-work counters, usage notices) do **not** count as output. Further safeguards: the countdown restarts from the moment you arm (already-quiet panes never trip an instant shutdown) and the command fires at most once per countdown.
 
-Timing and the commands are optional overrides in `~/.config/Linux Keyboard Workflows/auto-shutdown.json` (path override: `PHRASE_AUTOMATION_AUTOSHUTDOWN_CONFIG`). No config file is needed — the hotkey works out of the box:
+Timing and the commands are optional overrides in `~/.config/Linux Keyboard Workflows/auto-shutdown.json` (path override: `KBW_AUTOSHUTDOWN_CONFIG`). No config file is needed — the hotkey works out of the box:
 
 ```json
 {
@@ -360,7 +360,7 @@ Bindings with `"action": "command_overlay"` open a second, colored overlay after
 
 Overlay commands can embed other § sequences as variables: typing `§cat ls` expands `§cat` to that binding's payload (`cd ~/projects/linux_automatic_window_tiling`) and inserts `&&` before `ls` before the command is handed to the launcher, so you can hop into any project and run something there in one go. Explicit separators still work, so `§cat && ls` produces the same command. `change_directory` bindings expand to `cd <path>`, `type_command` bindings to their command; unknown or partial tokens are left as typed. The trigger prefix is configurable via the top-level `"command_variable_prefix"` key (default `§`).
 
-A binding can pin its working directory with `"base_dir"` (the default config uses `$HOME/projects` for `§ki`, `§km`, and `§ks`, so the actual user home is resolved at runtime instead of being hardcoded); it is passed to the launcher as `--cwd`. Without `base_dir`, the target directory resolves in order: `--cwd` argument → `PHRASE_AUTOMATION_KITTY_CWD` env var → the focused X11 window's shell cwd (via `xprop` + `/proc`) → `$HOME`. Launchers log to `.log/kitty_single_launcher.log` / `.log/kitty_multi_launcher.log` / `.log/kitty_split_launcher.log`, the executor logs script output to `.log/command_overlay.log`, and the launcher scripts support `--dry-run` to print the launch plans as JSON:
+A binding can pin its working directory with `"base_dir"` (the default config uses `$HOME/projects` for `§ki`, `§km`, and `§ks`, so the actual user home is resolved at runtime instead of being hardcoded); it is passed to the launcher as `--cwd`. Without `base_dir`, the target directory resolves in order: `--cwd` argument → `KBW_KITTY_CWD` env var → the focused X11 window's shell cwd (via `xprop` + `/proc`) → `$HOME`. Launchers log to `.log/kitty_single_launcher.log` / `.log/kitty_multi_launcher.log` / `.log/kitty_split_launcher.log`, the executor logs script output to `.log/command_overlay.log`, and the launcher scripts support `--dry-run` to print the launch plans as JSON:
 
 ```bash
 python3 scripts/kitty_multi_launcher.py --command ls --cwd ~/projects --dry-run
@@ -462,11 +462,11 @@ while the diff scrolls above them. On narrow displays, the shortcuts wrap
 onto additional lines.
 
 To always use the primary monitor, choose `primary` at the installer prompt
-or run `PHRASE_AUTOMATION_REVIEW_MONITOR=primary bash install.sh`. Choose
+or run `KBW_REVIEW_MONITOR=primary bash install.sh`. Choose
 `vertical` to restore automatic portrait selection.
 
-After installation, set `PHRASE_AUTOMATION_REVIEW_MONITOR=primary` or
-`PHRASE_AUTOMATION_REVIEW_MONITOR=vertical` in
+After installation, set `KBW_REVIEW_MONITOR=primary` or
+`KBW_REVIEW_MONITOR=vertical` in
 `~/.config/phrase-automation/env`. Reopen review to pick up the file change.
 An explicit process environment value takes precedence. If the running app
 inherited the old setting, update it there too and relaunch the app.
@@ -2035,7 +2035,7 @@ redraw; the last successful counts stay visible if GitHub is temporarily down.
 GitHub star and fork activity is published by Agent Command Center, which polls
 the linked repositories' stargazers every minute and records every event —
 including the username of who removed a star — in
-`$CODEX_AGENT_TRACKER_STATE_DIR/github_activity.json`. This app subscribes to
+`$ACC_TRACKER_STATE_DIR/github_activity.json`. This app subscribes to
 that ACC document; it never calls the GitHub activity API itself. Open the
 notes list with `§` then `Down`, press `P` for projects, then `L` for the
 timestamped activity log. Opening the log requests a fresh read and updates
@@ -2088,7 +2088,7 @@ When daily token totals are supplied, a cell prints a compact value next to
 its commit count (for example, `6.7M` means 6,700,000 tokens). Empty totals
 leave that part of the cell blank.
 ACC combines its published `daily_token_usage.json` into `daily_activity.json`
-in `$CODEX_AGENT_TRACKER_STATE_DIR` (default
+in `$ACC_TRACKER_STATE_DIR` (default
 `~/.local/state/codex-agent-tracker/`), alongside commits and stars. Daily and weekly totals measure all
 processed tokens: input (including cached context) plus output. Cached context
 counts on each request that uses it, so long sessions can accumulate hundreds
@@ -2196,7 +2196,7 @@ project row shows the fallback as a **red** `M#`, next to any `W#`/`TILE-*` it
 does have; an assigned monitor keeps the normal row color. The main monitor is
 read from Mutter (`org.gnome.Mutter.DisplayConfig`, whose logical-monitor order
 is the `MoveToMonitorN` numbering), falling back to `xrandr --current --query` output
-order, and can be forced with `PHRASE_AUTOMATION_PRIMARY_MONITOR`. Opening the
+order, and can be forced with `KBW_PRIMARY_MONITOR`. Opening the
 notes UI re-checks the layout with one `xrandr --current --query` fingerprint
 and only re-probes when a screen was actually added, removed, moved, or
 re-primaried. An explicit monitor override skips all display probes. Avoid
@@ -2300,16 +2300,16 @@ notes (`§p…` family incl. `§pp`, `§pe`, `§pa`), worktree/task (`§tw`, `§
 (`§ac`), devbuild (`§d`), and more — run `pa ls` / read `default.json` for the
 full list.
 
-Environment variables: `pa env` prints every `PHRASE_AUTOMATION_*` variable
-the interceptor reads (48 documented), grouped by purpose, with an optional
+Environment variables: `pa env` prints every `KBW_*` variable
+the interceptor reads (42 documented), grouped by purpose, with an optional
 substring filter and `--json`; the machine-readable source is
 `src/env_reference.py`. The main groups:
 
 | Group | Examples (defaults) |
 | --- | --- |
-| Paths & state | `PHRASE_AUTOMATION_CONFIG_DIR` (`~/.config/phrase-automation`), `PHRASE_AUTOMATION_STATE_DIR` (repo `.cache`), `PHRASE_AUTOMATION_NOTES_FILE` (`notes.json`), `PHRASE_AUTOMATION_NOTES_HISTORY_FILE` (`used_notes.txt`), `PHRASE_AUTOMATION_SAVED_COMMANDS_FILE` (`saved_commands.json`), `PHRASE_AUTOMATION_COMMAND_USAGE_FILE` (`command_usage.json`), `PHRASE_AUTOMATION_NOTES_GIT_CONFIG` (`~/.config/phrase-automation/notes-git.conf`) |
-| tmux service | `PHRASE_AUTOMATION_TMUX_SESSION` (`phrase_automation`), `…_TMUX_APP_WINDOW` (`app`), `…_TMUX_SHELL_WINDOW` (`shell`), `…_TMUX_CHECK_SECONDS` (5), `PHRASE_AUTOMATION_RESTART_SECONDS` (15), `PHRASE_AUTOMATION_INPUT_SETTLE_SECONDS` (10) |
-| Installer (unattended) | `PHRASE_AUTOMATION_NOTES_MODE` (`git`), `PHRASE_AUTOMATION_NOTES_REPO`, `PHRASE_AUTOMATION_CONFIRM_KEY_LOGGING` (must be `1` to accept key logging) |
+| Paths & state | `KBW_CONFIG_DIR` (`~/.config/phrase-automation`), `KBW_STATE_DIR` (repo `.cache`), `KBW_NOTES_FILE` (`notes.json`), `KBW_NOTES_HISTORY_FILE` (`used_notes.txt`), `KBW_SAVED_COMMANDS_FILE` (`saved_commands.json`), `KBW_COMMAND_USAGE_FILE` (`command_usage.json`), `KBW_NOTES_GIT_CONFIG` (`~/.config/phrase-automation/notes-git.conf`) |
+| tmux service | `KBW_TMUX_SESSION` (`phrase_automation`), `…_TMUX_APP_WINDOW` (`app`), `…_TMUX_SHELL_WINDOW` (`shell`), `…_TMUX_CHECK_SECONDS` (5), `KBW_RESTART_SECONDS` (15), `KBW_INPUT_SETTLE_SECONDS` (10) |
+| Installer (unattended) | `KBW_NOTES_MODE` (`git`), `KBW_NOTES_REPO`, `KBW_CONFIRM_KEY_LOGGING` (must be `1` to accept key logging) |
 | API keys (from `.env` / env) | `OPENROUTER_API_KEY`, `OPENROUTER_*_MODEL`, `OPENROUTER_ENDPOINT`, `OPENROUTER_ENV_FILE`; `TRELLO_API_KEY`/`TRELLO_API_TOKEN` (see `.env.example`) |
 
 `pa mark-in-progress-done` moves one linked task from In Progress to Done.
@@ -2354,12 +2354,12 @@ before pushing; an open notes list refreshes its display in about one second.
 Enabling does not immediately push a backlog: the next normal notes commit or
 sync push opportunity uses the updated setting.
 
-`PHRASE_AUTOMATION_NOTES_GIT_CONFIG` selects the settings file, defaulting to
+`KBW_NOTES_GIT_CONFIG` selects the settings file, defaulting to
 `~/.config/Linux Keyboard Workflows/notes-git.conf`. There is no separate environment
 variable that switches auto-push on or off. For an explicit profile:
 
 ```bash
-PHRASE_AUTOMATION_NOTES_GIT_CONFIG="$HOME/.config/Linux Keyboard Workflows/notes-git.conf" pa ap on
+KBW_NOTES_GIT_CONFIG="$HOME/.config/Linux Keyboard Workflows/notes-git.conf" pa ap on
 ```
 
 Effective automatic push requires valid Git-backed notes configuration,
@@ -2430,7 +2430,7 @@ pa env --json        # machine-readable output for scripts
 ```
 
 The reference lives in `src/env_reference.py` and is drift-guarded by
-`tests/test_env_reference.py`: a new `PHRASE_AUTOMATION_*` variable, or any
+`tests/test_env_reference.py`: a new `KBW_*` variable, or any
 variable read from `os.environ`, fails the test suite until it is documented.
 
 Fresh terminal agent launches from Agent Command Center use two machine-readable
@@ -2615,7 +2615,7 @@ note contents still require an explicit user request; see [AGENTS.md](AGENTS.md)
 
 ```sh
 LIVE="$HOME/projects/linux_keyboard_workflows"
-printf -v APP_COMMAND 'PHRASE_AUTOMATION_PROJECT_DIR=%q exec bash %q' \
+printf -v APP_COMMAND 'KBW_PROJECT_DIR=%q exec bash %q' \
   "$LIVE" "$LIVE/src/phrase_automation_tmux_runner.sh"
 ~/.local/bin/tmux-background-output start --target phrase_automation:app \
   --archive-dir "$LIVE/.log/scrollback/app" --cwd "$LIVE" -- bash -c "$APP_COMMAND"
@@ -2631,9 +2631,104 @@ Primary keyboard interfaces such as `/input0` are ranked above secondary split-k
 
 Backspace is always forwarded immediately and cancels any active hotkey capture, so deletion keeps working even after an incomplete prefix sequence.
 
-The tmux runner waits for input devices to settle before it starts the interceptor. The default wait is 10 seconds and can be changed with `PHRASE_AUTOMATION_INPUT_SETTLE_SECONDS`; set it to `0` to skip the delay.
+The tmux runner waits for input devices to settle before it starts the interceptor. The default wait is 10 seconds and can be changed with `KBW_INPUT_SETTLE_SECONDS`; set it to `0` to skip the delay.
 
 Git updates during tmux startup are best-effort. If the configured remote host is not resolvable yet during boot, the runner skips the update for that startup and starts the local checkout without printing a `git fetch` fatal error.
+
+## Environment variables
+
+All environment variables owned by this repository use the `KBW_` prefix
+(formerly `PHRASE_AUTOMATION` and `PA` prefixed). `pa env` prints the same reference
+from `src/env_reference.py`. Variables the installer persists into the user's
+system — the `Environment=` lines of `~/.config/systemd/user/phrase-automation-tmux.service`
+and the `~/.config/phrase-automation/env` file, both written by
+`src/install_tmux_autostart.sh` — are first checked against the current
+environment, `~/.bashrc` / `~/.profile` / `~/.zshrc`, `/etc/environment`,
+`systemctl --user show-environment`, and the existing env/unit files; when a
+variable already exists there, the installer prints a
+`Notice: <VAR> already exists in <where> ...` line before overwriting it.
+
+### Paths and State
+
+| Variable | Meaning (default) | Read / written where |
+| --- | --- | --- |
+| `KBW_PROJECT_DIR` | repository checkout the running process treats as its project root (debug log directory, notes/command files; default: current directory) | `install.sh`, `src/app.py`, `src/env_reference.py` |
+| `KBW_CONFIG_DIR` | configuration directory holding key-logging.conf and friends (default: $XDG_CONFIG_HOME/phrase-automation, i.e. ~/.config/phrase-automation) | `src/app.py`, `src/env_reference.py`, `src/notes/dupecheck_settings.py` |
+| `KBW_STATE_DIR` | state/cache root for the OpenRouter response cache (default: the repository's .cache directory) | `src/env_reference.py`, `src/openrouter_client.py` |
+| `KBW_COMPONENTS_FILE` | installer-managed feature-flag document listing enabled components (default: the packaged enabled_features path) | `src/env_reference.py`, `src/feature_flags.py` |
+| `KBW_NOTES_FILE` | notes JSON document used by the compose editor and the notes CLI (default: notes.json in the project root) | `src/agent_monitor/tracker_state.py`, `src/env_reference.py`, `src/hotkey/notes_mode_constants.py` |
+| `KBW_NOTES_HISTORY_FILE` | plain-text log of already-used notes (default: used_notes.txt in the project root) | `src/env_reference.py`, `src/interceptor_builder_build2.py` |
+| `KBW_NOTES_SESSION_FILE` | per-session working copy of the notes document; set by the launcher so a session edits its own snapshot instead of the shared store | `src/env_reference.py`, `src/notes/session_working_copy.py` |
+| `KBW_NOTES_GIT_CONFIG` | notes-git.conf path controlling notes commit/auto-pull/auto-push behavior (default: ~/.config/phrase-automation/notes-git.conf; see `pa ap`) | `src/env_reference.py`, `src/notes/git_sync.py` |
+| `KBW_SAVED_COMMANDS_FILE` | saved-command store for the command palette (default: saved_commands.json in the project root) | `src/env_reference.py`, `src/interceptor_builder_build.py` |
+| `KBW_COMMAND_USAGE_FILE` | usage counters that order the command list (default: command_usage.json in the project root) | `src/env_reference.py`, `src/interceptor_builder_build.py` |
+| `KBW_MODEL_CATALOG` | model catalog JSON backing the model picker (default: the packaged catalog) | `src/env_reference.py`, `src/hotkey/model_catalog.py` |
+| `KBW_DISPATCH_SKILLS_DIR` | directory scanned for dispatch skills offered when launching an agent (default: the packaged dispatch-skills directory) | `src/env_reference.py`, `src/notes/dispatch_skills.py` |
+| `KBW_DEADLINE_CONFIG` | deadline-notification config path; unset uses the built-in defaults | `src/env_reference.py`, `src/interceptor_builder_build.py` |
+| `KBW_AUTOSHUTDOWN_CONFIG` | auto-shutdown config path (default: ~/.config/phrase-automation/auto-shutdown.json) | `src/agent_monitor/auto_shutdown.py`, `src/env_reference.py` |
+
+### Runtime Behavior
+
+| Variable | Meaning (default) | Read / written where |
+| --- | --- | --- |
+| `KBW_DEBUG` | set to 1 to enable debug logging to .log/phrase_automation.log and the console | `src/app.py`, `src/env_reference.py` |
+| `KBW_KEYSTROKE_LOGGING` | developer override for sensitive key-event logging (1/true/yes/on); unset falls back to the installer-managed key-logging.conf and fails closed | `src/app.py`, `src/env_reference.py` |
+| `KBW_PRIMARY_MONITOR` | monitor number (1-6) treated as the main monitor when a project has no monitor of its own; unset auto-detects the desktop's primary monitor | `src/env_reference.py`, `src/notes/primary_monitor.py` |
+| `KBW_REVIEW_MONITOR` | code-review overlay monitor: 'vertical' (default) uses the tallest portrait display when available and otherwise primary. Set 'primary' to force primary. Choose at install time or in ~/.config/phrase-automation/env. An explicit process variable overrides the saved value. | `install.sh`, `src/code_review/review_monitor.py`, `src/env_reference.py` |
+| `KBW_LIST_ROWS` | number of visible rows in the notes/command list (minimum 1; default: auto-sized) | `src/env_reference.py`, `src/hotkey/notes_mode_constants.py` |
+| `KBW_COMPLETION_MAX_CHARS` | character budget for a single completion hint line (minimum 40) | `src/env_reference.py`, `src/hotkey/notes_mode_hints.py` |
+| `KBW_CLIPBOARD` | clipboard contents injected instead of reading the real clipboard (test and headless override) | `src/env_reference.py`, `src/output/read_strategies/env.py` |
+| `KBW_DISABLE_OVERLAY` | set to disable the GTK overlay window (headless, tests, or bare X sessions) | `src/env_reference.py`, `src/overlay/overlay_controller.py`, `src/phrase_automation_tmux_runner.sh` |
+| `KBW_OVERLAY_DEBUG` | set to 1 before runner startup to log overlay subprocess diagnostics to a private file bounded at 5 MiB | `src/env_reference.py`, `src/overlay/overlay_controller.py`, `src/overlay/overlay_helper.py` |
+| `KBW_OVERLAY_PYTHON` | interpreter used to run the overlay subprocess (default: /usr/bin/python3, then python3 from PATH) | `src/env_reference.py`, `src/overlay/overlay_controller.py` |
+
+### Launch Environment (Set On Launched Terminals/Agents)
+
+| Variable | Meaning (default) | Read / written where |
+| --- | --- | --- |
+| `KBW_WORKSPACE` | workspace number a launched terminal is placed on (1-10) | `src/env_reference.py`, `src/notes/workspace_runtime_constants.py` |
+| `KBW_MONITOR` | monitor index a launched terminal is placed on | `src/env_reference.py`, `src/notes/workspace_runtime_constants.py` |
+| `KBW_TILE` | tile mode applied to a launched terminal window | `src/env_reference.py`, `src/notes/workspace_runtime_constants.py` |
+| `KBW_WINDOW_TITLE` | window title stamped on a launched terminal so it can be found again | `src/env_reference.py`, `src/notes/workspace_runtime_constants.py` |
+| `KBW_IN_PROGRESS_NOTE_ID` | stable id of the in-progress note a launched agent belongs to; read back from the agent's launch environment to link notes to running sessions | `src/agent_monitor/tracker_state.py`, `src/code_review/sessions.py`, `src/env_reference.py` |
+| `KBW_ACTIVE_WORKTREE` | worktree path recorded in the tmux session environment and reused as the launch directory for terminal-launched prompts | `src/env_reference.py`, `src/notes/in_progress_cli_resolve.py`, `src/phrase_automation_tmux_supervisor.sh` |
+| `ACC_FEATURE_KEY` | shared feature key read from an agent's launch environment to group its session with the tracked feature (set by the agent command center) | `src/agent_monitor/mapper_registry.py`, `src/agent_monitor/runner_sessions.py`, `src/agent_monitor/tmux_activity.py` |
+
+### Tmux Service
+
+| Variable | Meaning (default) | Read / written where |
+| --- | --- | --- |
+| `KBW_TMUX_SESSION` | tmux session hosting the interceptor (default phrase_automation) | `src/env_reference.py`, `src/install_tmux_autostart.sh`, `src/notes/in_progress_cli_resolve.py` |
+| `KBW_TMUX_APP_WINDOW` | tmux window running the interceptor process (default app) | `src/env_reference.py`, `src/phrase_automation_tmux_supervisor.sh` |
+| `KBW_TMUX_SHELL_WINDOW` | tmux window kept as a free shell (default shell) | `src/env_reference.py`, `src/phrase_automation_tmux_supervisor.sh` |
+| `KBW_TMUX_CHECK_SECONDS` | supervisor poll interval in seconds (default 5) | `src/env_reference.py`, `src/phrase_automation_tmux_supervisor.sh` |
+| `KBW_RESTART_SECONDS` | delay before the runner restarts a crashed interceptor (default 15) | `src/env_reference.py`, `src/phrase_automation_tmux_runner.sh` |
+| `KBW_INPUT_SETTLE_SECONDS` | delay letting input devices settle before the interceptor starts (default 10) | `src/env_reference.py`, `src/phrase_automation_tmux_runner.sh` |
+
+### Installer (Install.Sh)
+
+| Variable | Meaning (default) | Read / written where |
+| --- | --- | --- |
+| `KBW_NOTES_MODE` | notes storage mode chosen non-interactively: git or local (default git) | `install.sh`, `src/env_reference.py` |
+| `KBW_NOTES_REPO` | remote notes repository used when the notes mode is git | `install.sh`, `src/env_reference.py` |
+| `KBW_CONFIRM_KEY_LOGGING` | set to 1 to accept the keystroke-logging component in an unattended install | `install.sh`, `src/env_reference.py` |
+| `KBW_NOTIFICATION_RGB` | notification color passed to the installer as --rgb | `install.sh`, `src/env_reference.py` |
+| `KBW_NOTIFICATION_CORNER` | notification corner passed to the installer as --corner | `install.sh`, `src/env_reference.py` |
+| `KBW_KEY_LOGGING_EXPLICIT_SELECTION` | set to 1 when the key-logging component was explicitly selected, so an unattended run does not prompt again (default 0) | `install.sh`, `src/env_reference.py` |
+
+### Additional owned variables
+
+| Variable | Meaning (default) | Read / written where |
+| --- | --- | --- |
+| `KBW_STARTUP_RESTORE` | set to 1 on a launched agent's environment to mark a startup-restore launch (read by the agent command center launcher) | `src/notes/session_startup.py` |
+| `KBW_OPENROUTER_SOURCE_ENV` | source .env file the installer copies OPENROUTER_API_KEY from (default: the agent command center checkout's .env) | `install.sh` |
+
+Stack-owned `ACC_*` variables referenced here (owned by
+`linux_agent_command_center`) were renamed per the cross-repo rule
+`(the `AGENT_COMMAND_CENTER` and `CODEX_AGENT` prefixed variables -> `ACC_*`; `ACC_WORKFLOW_FILE`
+already had the prefix and is unchanged): `ACC_DIR`, `ACC_STATE_DIR`,
+`ACC_LOG_DIR`, `ACC_TRACKER_STATE_DIR`, `ACC_FEATURE_KEY`, `ACC_LABEL`,
+`ACC_RUN_ID`, `ACC_SESSION_RUN`, `ACC_RAW_LAUNCH`, `ACC_WORKFLOW_FILE`.
 
 ## Todo
 
@@ -2683,7 +2778,7 @@ Optional components:
 
 Normal diagnostics rotate automatically at 25 MiB and retain two backups
 (75 MiB maximum across the active file and rotations). General
-`PHRASE_AUTOMATION_DEBUG=1` diagnostics exclude per-input-event and repeated
+`KBW_DEBUG=1` diagnostics exclude per-input-event and repeated
 browse-render traces; those high-volume, potentially sensitive details require
 the explicit `key_logging` component below.
 
@@ -2709,8 +2804,8 @@ The deadline-notification component has an installer configurator. Press
 **R/G/B** to select a color channel, **↑/↓** to adjust it from 0–255, and **→**
 to cycle top-left, top-right, bottom-right, and bottom-left on the primary
 monitor. Press **Enter** to save. Unattended installs can set
-`PHRASE_AUTOMATION_NOTIFICATION_RGB=R,G,B` and
-`PHRASE_AUTOMATION_NOTIFICATION_CORNER=<corner>`; otherwise idempotent reruns
+`KBW_NOTIFICATION_RGB=R,G,B` and
+`KBW_NOTIFICATION_CORNER=<corner>`; otherwise idempotent reruns
 preserve the existing configuration.
 
 ## Detect, reconfigure, and uninstall

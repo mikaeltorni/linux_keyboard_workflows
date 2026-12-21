@@ -44,8 +44,8 @@ from .in_progress_cli_constants import PromptProjectIdentifier, RandomColor
 
 
 def _env_project_dir() -> Path | None:
-    """Return the root pinned by ``PHRASE_AUTOMATION_PROJECT_DIR``, if set."""
-    configured = _facade().os.environ.get("PHRASE_AUTOMATION_PROJECT_DIR", "").strip()
+    """Return the root pinned by ``KBW_PROJECT_DIR``, if set."""
+    configured = _facade().os.environ.get("KBW_PROJECT_DIR", "").strip()
     return _facade().Path(configured) if configured else None
 
 def _git_common_root(path: Path) -> Path | None:
@@ -224,7 +224,7 @@ def _jump_sequence_from_identifier(identifier: str) -> str:
 def _hotkey_config_path() -> Path:
     """Return the live checkout ``default.json`` used for § jump bindings.
 
-    Prefer the active worktree / ``PHRASE_AUTOMATION_PROJECT_DIR`` so the
+    Prefer the active worktree / ``KBW_PROJECT_DIR`` so the
     installed ``pa`` tool does not write into a uv-tools package tree.
     """
     return _facade().resolve_project_dir() / "default.json"

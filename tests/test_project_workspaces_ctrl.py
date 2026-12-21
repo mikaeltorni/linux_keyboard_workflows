@@ -71,7 +71,7 @@ def test_ctrl_shift_r_places_each_attach_on_its_project_workspace(
         (
             "launch",
             (
-                env[PHRASE_AUTOMATION_WORKSPACE_ENV],
+                env[KBW_WORKSPACE_ENV],
                 env.get("_NOTES_SESSION_ATTACH_DEFER_TERMINAL_PLACEMENT"),
             ),
         )

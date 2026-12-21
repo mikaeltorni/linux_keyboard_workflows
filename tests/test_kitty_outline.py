@@ -108,7 +108,7 @@ def test_build_outline_commands_edge_only_no_resize_or_move():
     assert "inactive_border_color=" in joined
     assert "set-spacing" in joined
     assert "margin=" in joined
-    assert "env:PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID=note-abc" in joined
+    assert "env:KBW_IN_PROGRESS_NOTE_ID=note-abc" in joined
     assert "--to" in joined
     assert "unix:@test-kitty" in joined
     color_cmds = [c for c in commands if c.action in {"apply_colors", "clear_colors"}]
@@ -129,7 +129,7 @@ def test_build_clear_outline_commands_reset_edge_only():
     assert "set-spacing" in joined
     assert "margin=0" in joined or "margin=default" in joined
     assert "resize" not in joined
-    assert "env:PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID=note-gone" in joined
+    assert "env:KBW_IN_PROGRESS_NOTE_ID=note-gone" in joined
     clear_color = [c for c in commands if c.action == "clear_colors"]
     assert clear_color and "--configured" in clear_color[0].argv
 

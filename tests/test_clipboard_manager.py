@@ -129,7 +129,7 @@ class TestClipboardManager:
         """ClipboardReadStrategyBuilder env strategies should return stripped content."""
         builder = ClipboardReadStrategyBuilder(logger=mock_logger)
 
-        with patch.dict(os.environ, {"PHRASE_AUTOMATION_CLIPBOARD": "  env text  "}):
+        with patch.dict(os.environ, {"KBW_CLIPBOARD": "  env text  "}):
             strategies = builder._build_env_strategies()
             assert len(strategies) == 1
             result = strategies[0].reader()

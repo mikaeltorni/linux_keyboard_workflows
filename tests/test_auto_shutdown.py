@@ -95,7 +95,7 @@ def test_config_legacy_enabled_maps_to_arm_on_start(tmp_path):
 def test_config_env_override(tmp_path, monkeypatch):
     path = tmp_path / "env-config.json"
     path.write_text(json.dumps({"idle_seconds": 300}), encoding="utf-8")
-    monkeypatch.setenv("PHRASE_AUTOMATION_AUTOSHUTDOWN_CONFIG", str(path))
+    monkeypatch.setenv("KBW_AUTOSHUTDOWN_CONFIG", str(path))
     assert AutoShutdownConfig.load().idle_seconds == 300
 
 

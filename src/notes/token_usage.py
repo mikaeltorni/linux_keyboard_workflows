@@ -27,12 +27,12 @@ def acc_daily_path(home: Path) -> Path:
     """Return the ACC daily-token document path for this machine or test home.
 
     Args:
-        home: User home used when ``CODEX_AGENT_TRACKER_STATE_DIR`` is unset.
+        home: User home used when ``ACC_TRACKER_STATE_DIR`` is unset.
 
     Returns:
         Path of ``daily_token_usage.json``.
     """
-    override = os.environ.get("CODEX_AGENT_TRACKER_STATE_DIR")
+    override = os.environ.get("ACC_TRACKER_STATE_DIR")
     if override:
         return Path(override) / DAILY_PAYLOAD_FILENAME
     return home / ".local" / "state" / "codex-agent-tracker" / DAILY_PAYLOAD_FILENAME

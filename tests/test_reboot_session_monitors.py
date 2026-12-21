@@ -38,7 +38,7 @@ def test_reopen_keeps_monitor_saved_before_reboot(tmp_path, monkeypatch, trigger
     saved = {'connector': 'HDMI-0', 'vendor': 'Vendor', 'product': 'Side', 'serial': 'panel-side'}
     (state / 'sessions/registry.json').write_text(json.dumps({'sessions': {
         'saved-session': {'id': 'saved-session', 'tmux_name': 'acc-saved', 'terminal_monitor': saved}}}))
-    monkeypatch.setenv('CODEX_AGENT_TRACKER_STATE_DIR', str(state))
+    monkeypatch.setenv('ACC_TRACKER_STATE_DIR', str(state))
     # The shared ACC resolver is independently tested against real display payloads.
     backend = SimpleNamespace(saved_monitor_target=lambda value: 3 if value == saved else None)
     import src.notes.session_monitors as bridge

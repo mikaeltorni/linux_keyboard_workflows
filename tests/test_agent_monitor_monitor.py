@@ -60,12 +60,12 @@ def test_monitor_exposes_persisted_registry_session_ids_for_handoff_notes():
         {
             "id": "session-live",
             "tmux_name": "acc-codex-live",
-            "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-live"},
+            "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": "note-live"},
         },
         {
             "id": "session-stale",
             "tmux_name": "acc-codex-stale",
-            "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-stale"},
+            "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": "note-stale"},
         },
     ]
     linked = registry_rows_with_phrase_automation_link(registry)
@@ -91,8 +91,8 @@ def test_monitor_prefers_active_feature_key_for_duplicate_direct_note_links():
             "kind": "codex",
             "tmux_name": "acc-codex-correct",
             "launch_env": {
-                "CODEX_AGENT_FEATURE_KEY": "feature-correct",
-                "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-shared",
+                "ACC_FEATURE_KEY": "feature-correct",
+                "KBW_IN_PROGRESS_NOTE_ID": "note-shared",
             },
         },
         {
@@ -100,8 +100,8 @@ def test_monitor_prefers_active_feature_key_for_duplicate_direct_note_links():
             "kind": "codex",
             "tmux_name": "acc-codex-ghost",
             "launch_env": {
-                "CODEX_AGENT_FEATURE_KEY": "feature-ghost",
-                "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-shared",
+                "ACC_FEATURE_KEY": "feature-ghost",
+                "KBW_IN_PROGRESS_NOTE_ID": "note-shared",
             },
         },
     ]
@@ -143,8 +143,8 @@ def test_monitor_refuses_ambiguous_duplicate_direct_note_links():
             "kind": "codex",
             "tmux_name": f"acc-codex-{suffix}",
             "launch_env": {
-                "CODEX_AGENT_FEATURE_KEY": f"feature-{suffix}",
-                "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-shared",
+                "ACC_FEATURE_KEY": f"feature-{suffix}",
+                "KBW_IN_PROGRESS_NOTE_ID": "note-shared",
             },
         }
         for suffix in ("alpha", "beta")
@@ -175,8 +175,8 @@ def test_monitor_activity_uses_feature_matched_tmux_for_duplicate_note_links():
             "kind": "codex",
             "tmux_name": "acc-codex-correct",
             "launch_env": {
-                "CODEX_AGENT_FEATURE_KEY": "feature-correct",
-                "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-shared",
+                "ACC_FEATURE_KEY": "feature-correct",
+                "KBW_IN_PROGRESS_NOTE_ID": "note-shared",
             },
         },
         {
@@ -184,8 +184,8 @@ def test_monitor_activity_uses_feature_matched_tmux_for_duplicate_note_links():
             "kind": "codex",
             "tmux_name": "acc-codex-ghost",
             "launch_env": {
-                "CODEX_AGENT_FEATURE_KEY": "feature-ghost",
-                "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-shared",
+                "ACC_FEATURE_KEY": "feature-ghost",
+                "KBW_IN_PROGRESS_NOTE_ID": "note-shared",
             },
         },
     ]
@@ -216,7 +216,7 @@ def test_monitor_activity_uses_feature_matched_tmux_for_duplicate_note_links():
 
 
 def test_monitor_links_session_ids_via_tracker_agents_when_registry_env_filtered():
-    """Registry launch_env whitelists drop PHRASE_AUTOMATION_*; the tracker
+    """Registry launch_env whitelists drop KBW_*; the tracker
     agent's note link plus its tmux token guess must still map the note to the
     live registry session id so Enter can attach."""
     runner = AgentMonitorRunner()
@@ -225,13 +225,13 @@ def test_monitor_links_session_ids_via_tracker_agents_when_registry_env_filtered
             "id": "session-live",
             "kind": "codex",
             "tmux_name": "acc-codex-tok12345678",
-            "launch_env": {"CODEX_AGENT_FEATURE_KEY": "demo"},
+            "launch_env": {"ACC_FEATURE_KEY": "demo"},
         },
         {
             "id": "session-dead",
             "kind": "codex",
             "tmux_name": "acc-codex-gone",
-            "launch_env": {"CODEX_AGENT_FEATURE_KEY": "demo"},
+            "launch_env": {"ACC_FEATURE_KEY": "demo"},
         },
     ]
     agents = [
@@ -273,7 +273,7 @@ def test_monitor_recovers_live_session_id_after_reboot_loses_direct_note_link():
             "kind": "codex",
             "project_path": "/proj/demo",
             "tmux_name": "acc-codex-recovered",
-            "launch_env": {"CODEX_AGENT_FEATURE_KEY": "feature-recovered"},
+            "launch_env": {"ACC_FEATURE_KEY": "feature-recovered"},
         }
     ]
     agents = [
@@ -325,14 +325,14 @@ def test_monitor_reboot_recovery_refuses_ambiguous_same_project_sessions():
             "kind": "codex",
             "project_path": "/proj/demo",
             "tmux_name": "acc-codex-alpha",
-            "launch_env": {"CODEX_AGENT_FEATURE_KEY": "feature-alpha"},
+            "launch_env": {"ACC_FEATURE_KEY": "feature-alpha"},
         },
         {
             "id": "session-beta",
             "kind": "codex",
             "project_path": "/proj/demo",
             "tmux_name": "acc-codex-beta",
-            "launch_env": {"CODEX_AGENT_FEATURE_KEY": "feature-beta"},
+            "launch_env": {"ACC_FEATURE_KEY": "feature-beta"},
         },
     ]
     agents = [
@@ -382,7 +382,7 @@ def test_monitor_recovers_inactive_registry_session_from_exact_handoff_prompt():
             "kind": "codex",
             "project_path": "/proj/demo",
             "tmux_name": "acc-codex-bookmark",
-            "launch_env": {"CODEX_AGENT_FEATURE_KEY": "feature-bookmark"},
+            "launch_env": {"ACC_FEATURE_KEY": "feature-bookmark"},
             "launch_command": ["codex", "/goal", "restore this exact task"],
         }
     ]
@@ -542,8 +542,8 @@ def test_monitor_skips_titles_of_a_session_claimed_by_two_notes():
             "project_path": "/proj/demo",
             "tmux_name": "acc-codex-shared",
             "launch_env": {
-                "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-one",
-                "PHRASE_AUTOMATION_NOTES_FILE": "/tmp/notes.json",
+                "KBW_IN_PROGRESS_NOTE_ID": "note-one",
+                "KBW_NOTES_FILE": "/tmp/notes.json",
             },
         },
         {
@@ -552,8 +552,8 @@ def test_monitor_skips_titles_of_a_session_claimed_by_two_notes():
             "project_path": "/proj/demo",
             "tmux_name": "acc-codex-shared",
             "launch_env": {
-                "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-two",
-                "PHRASE_AUTOMATION_NOTES_FILE": "/tmp/notes.json",
+                "KBW_IN_PROGRESS_NOTE_ID": "note-two",
+                "KBW_NOTES_FILE": "/tmp/notes.json",
             },
         },
     ]

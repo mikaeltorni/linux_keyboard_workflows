@@ -69,7 +69,7 @@ def test_interceptor_builder_uses_session_working_copy_when_not_overridden(
         "src.interceptor_builder.resolve_session_working_copy_path",
         lambda _root: session,
     )
-    monkeypatch.delenv("PHRASE_AUTOMATION_NOTES_FILE", raising=False)
+    monkeypatch.delenv("KBW_NOTES_FILE", raising=False)
 
     from src.notes.git_sync import NotesGitConfig
 

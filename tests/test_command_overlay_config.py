@@ -15,12 +15,12 @@ def _load(tmp_path, data):
     config_file.write_text(json.dumps(data), encoding="utf-8")
     # Point feature resolution at a missing file so the test never reads this
     # machine's real enabled_features selection (missing file = all features on).
-    os.environ["PHRASE_AUTOMATION_COMPONENTS_FILE"] = str(tmp_path / "no-features")
+    os.environ["KBW_COMPONENTS_FILE"] = str(tmp_path / "no-features")
     try:
         loader = HotkeyConfigLoader()
         return loader.load(str(config_file))
     finally:
-        del os.environ["PHRASE_AUTOMATION_COMPONENTS_FILE"]
+        del os.environ["KBW_COMPONENTS_FILE"]
 
 
 def test_binding_sound_field_is_parsed(tmp_path):

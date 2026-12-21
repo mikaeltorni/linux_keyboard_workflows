@@ -17,13 +17,13 @@ def test_startup_opens_only_live_unattached_in_progress_sessions():
             "id": "session-live",
             "tmux_name": "acc-codex-live",
             "project_path": "/repo/web",
-            "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-live"},
+            "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": "note-live"},
         },
         {
             "id": "session-missing",
             "tmux_name": "acc-codex-missing",
             "project_path": "/repo/web",
-            "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-live"},
+            "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": "note-live"},
         },
     ]
     placement = MagicMock(monitor=2, tile="right")
@@ -67,8 +67,8 @@ def test_startup_opens_only_feature_matched_duplicate_note_session():
             "tmux_name": "acc-codex-correct",
             "project_path": "/repo/web",
             "launch_env": {
-                "CODEX_AGENT_FEATURE_KEY": "feature-correct",
-                "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-live",
+                "ACC_FEATURE_KEY": "feature-correct",
+                "KBW_IN_PROGRESS_NOTE_ID": "note-live",
             },
         },
         {
@@ -77,8 +77,8 @@ def test_startup_opens_only_feature_matched_duplicate_note_session():
             "tmux_name": "acc-codex-ghost",
             "project_path": "/repo/other",
             "launch_env": {
-                "CODEX_AGENT_FEATURE_KEY": "feature-ghost",
-                "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-live",
+                "ACC_FEATURE_KEY": "feature-ghost",
+                "KBW_IN_PROGRESS_NOTE_ID": "note-live",
             },
         },
     ]
@@ -120,8 +120,8 @@ def test_startup_refuses_ambiguous_duplicate_note_sessions():
             "tmux_name": f"acc-codex-{suffix}",
             "project_path": "/repo/web",
             "launch_env": {
-                "CODEX_AGENT_FEATURE_KEY": f"feature-{suffix}",
-                "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-live",
+                "ACC_FEATURE_KEY": f"feature-{suffix}",
+                "KBW_IN_PROGRESS_NOTE_ID": "note-live",
             },
         }
         for suffix in ("alpha", "beta")
@@ -157,7 +157,7 @@ def test_startup_claims_once_and_only_when_opening():
             "id": f"session-{note_id}",
             "tmux_name": f"acc-codex-{note_id}",
             "project_path": "/repo/web",
-            "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": note_id},
+            "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": note_id},
         }
         for note_id in ("note-a", "note-b")
     ]
@@ -189,7 +189,7 @@ def test_startup_refused_claim_opens_nothing():
             "id": "session-live",
             "tmux_name": "acc-codex-live",
             "project_path": "/repo/web",
-            "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-live"},
+            "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": "note-live"},
         }
     ]
 
@@ -253,7 +253,7 @@ def test_startup_reopen_defaults_to_the_main_monitor():
             "id": "session-live",
             "tmux_name": "acc-codex-live",
             "project_path": "/repo/web",
-            "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-live"},
+            "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": "note-live"},
         }
     ]
 

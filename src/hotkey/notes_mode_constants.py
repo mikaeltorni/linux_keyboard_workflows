@@ -121,7 +121,7 @@ _EVENT_WEEKDAY_KEYCODES: dict[int, int] = {
 def visible_rows_for_primary_monitor(logger=None) -> int:
     """Return how many list rows fit the configured primary monitor.
 
-    Resolution order: the ``PHRASE_AUTOMATION_LIST_ROWS`` environment variable
+    Resolution order: the ``KBW_LIST_ROWS`` environment variable
     (explicit override, also used by tests), then the primary monitor height
     reported by authenticated ``xrandr`` minus :data:`_VERTICAL_MARGIN_PIXELS`
     at the top and the bottom, then :data:`MAX_VISIBLE_ROWS`.
@@ -130,7 +130,7 @@ def visible_rows_for_primary_monitor(logger=None) -> int:
     first opened.
     """
     global _VISIBLE_ROWS_CACHE
-    override = os.environ.get("PHRASE_AUTOMATION_LIST_ROWS")
+    override = os.environ.get("KBW_LIST_ROWS")
     if override:
         try:
             return max(int(override), 1)
@@ -450,9 +450,9 @@ _FILTER_CATEGORY_LABELS = (
     ("effort", "effort"),
 )
 
-PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV = "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID"
+KBW_IN_PROGRESS_NOTE_ID_ENV = "KBW_IN_PROGRESS_NOTE_ID"
 
-PHRASE_AUTOMATION_NOTES_FILE_ENV = "PHRASE_AUTOMATION_NOTES_FILE"
+KBW_NOTES_FILE_ENV = "KBW_NOTES_FILE"
 
 
 def _color_hex(color: tuple[int, int, int]) -> str:

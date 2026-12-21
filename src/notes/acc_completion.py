@@ -79,7 +79,7 @@ def merge_done_session_rows(payload, registry, done_ids):
             continue
         session_id = str(entry.get("id") or "").strip()
         env = entry.get("launch_env")
-        source_id = str(env.get("PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID") or "").strip() if isinstance(env, dict) else ""
+        source_id = str(env.get("KBW_IN_PROGRESS_NOTE_ID") or "").strip() if isinstance(env, dict) else ""
         if session_id:
             owners.setdefault(session_id, []).append((source_id, entry))
     for session_id, matches in owners.items():
@@ -112,7 +112,7 @@ def read_done_session_snapshot(done_store, registry_reader):
     registry = []
     for entry in registry_reader():
         env = entry.get("launch_env") if isinstance(entry, dict) else None
-        source = env.get("PHRASE_AUTOMATION_NOTES_FILE") if isinstance(env, dict) else None
+        source = env.get("KBW_NOTES_FILE") if isinstance(env, dict) else None
         if source and Path(str(source)).expanduser().resolve() == path:
             registry.append(entry)
     result = (registry, {entry.id for entry in done_store.read_entries_sorted()})

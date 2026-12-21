@@ -20,8 +20,8 @@ def private_state(tmp_path, monkeypatch):
     """
     print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(tmp_path / "tracker"))
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_FILE", str(tmp_path / "absent"))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(tmp_path / "tracker"))
+    monkeypatch.setenv("KBW_NOTES_FILE", str(tmp_path / "absent"))
     print(None)
 
 

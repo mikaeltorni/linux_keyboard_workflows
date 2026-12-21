@@ -169,7 +169,7 @@ def test_note_send_ignores_removed_project_codex_account(tmp_path, monkeypatch, 
         "selected": 1,
         "instances": [{"id": 1}, *([{"id": 3}] if registered else [])],
     }))
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(state))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(state))
     controller, _overlay, store, launcher, root = _repo_controller(tmp_path, notes=["Create an afk indicator"])
     project = store.add_project("web", (10, 20, 30))
     store.set_project_path(project.id, str(root / "web"))
@@ -188,6 +188,6 @@ def test_note_send_ignores_removed_project_codex_account(tmp_path, monkeypatch, 
     assert cwd == str(root / "web")
     assert launch_env.get(ACC_CODEX_INSTANCE_ENV) == ("3" if registered else None)
     entry = controller.in_progress_store.read_entries_sorted()[0]
-    assert launch_env["PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID"] == entry.id
+    assert launch_env["KBW_IN_PROGRESS_NOTE_ID"] == entry.id
     assert store.read_projects()[0].agent_codex_instance == 3
     print(None)

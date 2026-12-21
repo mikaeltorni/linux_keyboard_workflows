@@ -285,7 +285,7 @@ def test_consumer_can_use_acc_checkout_without_installed_module(tmp_path):
         (source / name).write_text((acc / name).read_text())
     home = tmp_path / "home"
     home.mkdir()
-    env = dict(os.environ, HOME=str(home), AGENT_COMMAND_CENTER_DIR=str(source.parent))
+    env = dict(os.environ, HOME=str(home), ACC_DIR=str(source.parent))
     result = subprocess.run([sys.executable, "-c",
         "from src.notes.worktree_behind import compute_behind_count, WorktreeBehindCache; "
         "import inspect; print(inspect.getmodule(compute_behind_count).__file__); "

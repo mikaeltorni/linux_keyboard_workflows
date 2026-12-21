@@ -9,7 +9,7 @@ notes written there become Trello cards.
 Only the *binding* lives here (board id, human names, the id of the list that
 means "Done"). It is configuration, not a secret, and not note content, so it
 sits next to the other small JSON settings files under
-``$PHRASE_AUTOMATION_CONFIG_DIR`` / ``$XDG_CONFIG_HOME`` — never inside
+``$KBW_CONFIG_DIR`` / ``$XDG_CONFIG_HOME`` — never inside
 ``notes.json`` (which sibling worktrees share) and never inside the repository.
 Credentials stay in ``.env`` (see ``docs/trello-setup.md``).
 
@@ -95,11 +95,11 @@ class TrelloBinding:
 def config_dir() -> Path:
     """Return the phrase-automation configuration directory.
 
-    Honors ``PHRASE_AUTOMATION_CONFIG_DIR`` first (tests and sandboxed installs
+    Honors ``KBW_CONFIG_DIR`` first (tests and sandboxed installs
     point it at a temporary directory), then ``XDG_CONFIG_HOME``, then
     ``~/.config/phrase-automation``.
     """
-    explicit = os.environ.get("PHRASE_AUTOMATION_CONFIG_DIR")
+    explicit = os.environ.get("KBW_CONFIG_DIR")
     if explicit:
         return Path(explicit)
     base = os.environ.get("XDG_CONFIG_HOME")

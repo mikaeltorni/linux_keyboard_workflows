@@ -199,7 +199,7 @@ def resolve_target_cwd(explicit_cwd: str | None, logger: logging.Logger | None =
 
     Resolution order:
         1. An explicit ``--cwd`` argument.
-        2. The ``PHRASE_AUTOMATION_KITTY_CWD`` environment variable.
+        2. The ``KBW_KITTY_CWD`` environment variable.
         3. The cwd of the shell inside the currently focused window (X11).
         4. The user's home directory.
 
@@ -212,7 +212,7 @@ def resolve_target_cwd(explicit_cwd: str | None, logger: logging.Logger | None =
     """
     for source, candidate in (
         ("argument", explicit_cwd),
-        ("environment", os.environ.get("PHRASE_AUTOMATION_KITTY_CWD")),
+        ("environment", os.environ.get("KBW_KITTY_CWD")),
         ("active window", _active_window_cwd(logger)),
     ):
         expanded_candidate = (

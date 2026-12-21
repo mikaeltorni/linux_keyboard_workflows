@@ -104,7 +104,7 @@ def test_terminal_command_clones_only_a_clipboard_url(tmp_path, clipboard_text, 
     env = os.environ | {
         "HOME": str(home),
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
-        "PHRASE_AUTOMATION_CLIPBOARD": source.as_uri(),
+        "KBW_CLIPBOARD": source.as_uri(),
         "GCL_TEST_CLIPBOARD": f"  {url}\n",
         "GIT_CONFIG_GLOBAL": str(home / ".gitconfig"),
     }

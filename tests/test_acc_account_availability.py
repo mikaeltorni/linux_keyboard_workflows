@@ -17,7 +17,7 @@ def test_picker_uses_current_registry_with_stale_and_missing_status(tmp_path, mo
     Returns: None.
     """
     print(f"tmp_path={tmp_path}, monkeypatch={monkeypatch}")
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(tmp_path))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(tmp_path))
     (tmp_path / "codex-instances.json").write_text(json.dumps({"selected": 1, "instances": [{"id": 1}, {"id": 2}]}))
     status = tmp_path / "status.json"
     status.write_text(json.dumps({"clis": {"codex": {"instances": [{"id": 1, "windows": [{"used_percent": 10}]}, {"id": 3}]}}}))
@@ -39,7 +39,7 @@ def test_picker_rejects_removed_account_after_open(tmp_path, monkeypatch):
     Returns: None.
     """
     print(f"tmp_path={tmp_path}, monkeypatch={monkeypatch}")
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(tmp_path))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(tmp_path))
     (tmp_path / "codex-instances.json").write_text(json.dumps({"instances": [{"id": 1}, {"id": 2}]}))
     picker = NotesCodexInstanceMixin()
     picker.mode = "codex_instance"

@@ -340,12 +340,12 @@ def test_launcher_succeeds_when_exclusions_remove_every_plan(tmp_path):
 
 
 def test_resolve_target_cwd_prefers_explicit_argument(tmp_path, monkeypatch):
-    monkeypatch.setenv("PHRASE_AUTOMATION_KITTY_CWD", "/elsewhere")
+    monkeypatch.setenv("KBW_KITTY_CWD", "/elsewhere")
     assert launcher_common.resolve_target_cwd(str(tmp_path)) == str(tmp_path)
 
 
 def test_resolve_target_cwd_uses_env_override(tmp_path, monkeypatch):
-    monkeypatch.setenv("PHRASE_AUTOMATION_KITTY_CWD", str(tmp_path))
+    monkeypatch.setenv("KBW_KITTY_CWD", str(tmp_path))
     assert launcher_common.resolve_target_cwd(None) == str(tmp_path)
 
 
@@ -358,7 +358,7 @@ def test_resolve_target_cwd_expands_user_environment_variables(tmp_path, monkeyp
 
 
 def test_resolve_target_cwd_falls_back_to_home(monkeypatch):
-    monkeypatch.delenv("PHRASE_AUTOMATION_KITTY_CWD", raising=False)
+    monkeypatch.delenv("KBW_KITTY_CWD", raising=False)
     monkeypatch.setattr(launcher_common, "_active_window_cwd", lambda logger=None: None)
     assert launcher_common.resolve_target_cwd(None) == os.path.expanduser("~")
 

@@ -277,7 +277,7 @@ def test_factory_falls_back_to_null_without_display(monkeypatch):
     """With no display environment the factory returns a NullOverlayController."""
     monkeypatch.delenv("DISPLAY", raising=False)
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
-    monkeypatch.delenv("PHRASE_AUTOMATION_DISABLE_OVERLAY", raising=False)
+    monkeypatch.delenv("KBW_DISABLE_OVERLAY", raising=False)
     overlay = oc.build_overlay_controller()
     assert isinstance(overlay, NullOverlayController)
 
@@ -285,7 +285,7 @@ def test_factory_falls_back_to_null_without_display(monkeypatch):
 def test_factory_falls_back_to_null_when_overlay_disabled(monkeypatch):
     """The overlay can be disabled without disabling the hotkey interceptor."""
     monkeypatch.setenv("DISPLAY", ":0")
-    monkeypatch.setenv("PHRASE_AUTOMATION_DISABLE_OVERLAY", "1")
+    monkeypatch.setenv("KBW_DISABLE_OVERLAY", "1")
     overlay = oc.build_overlay_controller()
     assert isinstance(overlay, NullOverlayController)
 
@@ -293,7 +293,7 @@ def test_factory_falls_back_to_null_when_overlay_disabled(monkeypatch):
 def test_factory_falls_back_to_null_without_gi(monkeypatch):
     """With no PyGObject interpreter the factory returns a NullOverlayController."""
     monkeypatch.setenv("DISPLAY", ":0")
-    monkeypatch.delenv("PHRASE_AUTOMATION_DISABLE_OVERLAY", raising=False)
+    monkeypatch.delenv("KBW_DISABLE_OVERLAY", raising=False)
     monkeypatch.setattr(oc, "_find_gi_interpreter", lambda: None)
     overlay = oc.build_overlay_controller()
     assert isinstance(overlay, NullOverlayController)

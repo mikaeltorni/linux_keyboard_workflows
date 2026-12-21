@@ -631,7 +631,7 @@ def _picker_controller(tmp_path, monkeypatch, names=("alpha", "beta", "gamma")):
     """Controller in browse mode with a stub dispatchable-skill catalog.
 
     The picker reads the catalog from the folder named by
-    ``PHRASE_AUTOMATION_DISPATCH_SKILLS_DIR``, so each test points that at a
+    ``KBW_DISPATCH_SKILLS_DIR``, so each test points that at a
     temporary folder holding one ``SKILL.md`` per requested name.
 
     Args:
@@ -650,7 +650,7 @@ def _picker_controller(tmp_path, monkeypatch, names=("alpha", "beta", "gamma")):
             f"---\nname: {name}\ndescription: v1.0.0 — {name} skill.\n---\n",
             encoding="utf-8",
         )
-    monkeypatch.setenv("PHRASE_AUTOMATION_DISPATCH_SKILLS_DIR", str(skills_dir))
+    monkeypatch.setenv("KBW_DISPATCH_SKILLS_DIR", str(skills_dir))
     controller, overlay, store = _controller(tmp_path, notes=["ship it"])
     controller.open_for_trigger(ecodes.KEY_DOWN)
     return controller, overlay, store
@@ -683,7 +683,7 @@ def _dispatch_run_controller(tmp_path, monkeypatch, names=("alpha", "beta")):
             f"---\nname: {name}\ndescription: v1.0.0 — {name} skill.\n---\n",
             encoding="utf-8",
         )
-    monkeypatch.setenv("PHRASE_AUTOMATION_DISPATCH_SKILLS_DIR", str(skills_dir))
+    monkeypatch.setenv("KBW_DISPATCH_SKILLS_DIR", str(skills_dir))
     controller, overlay, store, launcher, root = _repo_controller(
         tmp_path, notes=["ship it"]
     )

@@ -21,7 +21,7 @@ def test_app_reload_does_not_open_sessions_that_appeared_after_first_startup(
             "id": "session-dead",
             "tmux_name": "acc-codex-dead",
             "project_path": "/repo/web",
-            "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "note-live"},
+            "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": "note-live"},
         }
     ]
 

@@ -116,8 +116,8 @@ def launch_note_for_agent(note_id, *, notes_file=None, model=None, effort=None, 
     controller._projects = projects
     controller._launch_agent_now(
         harness, model_flag, effort_flag, entry.text, project.path,
-        extra_env={"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": entry.id,
-                   "PHRASE_AUTOMATION_NOTES_FILE": str(path)},
+        extra_env={"KBW_IN_PROGRESS_NOTE_ID": entry.id,
+                   "KBW_NOTES_FILE": str(path)},
         entry=launch_entry,
     )
     argv, cwd, env = require_prepared_launch(plans)

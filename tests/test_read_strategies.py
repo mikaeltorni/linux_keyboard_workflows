@@ -27,7 +27,7 @@ class TestReadStrategiesEnv:
     def test_env_strategy_reads_variable(self, monkeypatch):
         from src.output.read_strategies import env  # noqa: F811
 
-        monkeypatch.setenv("PHRASE_AUTOMATION_CLIPBOARD", "  hello world  ")
+        monkeypatch.setenv("KBW_CLIPBOARD", "  hello world  ")
         strategies = env.build_strategies()
         assert len(strategies) == 1
         assert strategies[0].name == "env"
@@ -36,7 +36,7 @@ class TestReadStrategiesEnv:
     def test_env_strategy_empty_variable(self, monkeypatch):
         from src.output.read_strategies import env  # noqa: F811
 
-        monkeypatch.setenv("PHRASE_AUTOMATION_CLIPBOARD", "")
+        monkeypatch.setenv("KBW_CLIPBOARD", "")
         strategies = env.build_strategies()
         assert strategies[0].reader() is None
 

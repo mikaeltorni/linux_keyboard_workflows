@@ -87,13 +87,13 @@ HOVER_POLL_INTERVAL_MS = 100
 def _debug(message: str) -> None:
     """Append a timestamped line to the overlay debug log when enabled.
 
-    Controlled by the ``PHRASE_AUTOMATION_OVERLAY_DEBUG`` environment variable,
+    Controlled by the ``KBW_OVERLAY_DEBUG`` environment variable,
     which names the log file path. A no-op when the variable is unset.
 
     Args:
         message: The line to record.
     """
-    path = os.environ.get("PHRASE_AUTOMATION_OVERLAY_DEBUG")
+    path = os.environ.get("KBW_OVERLAY_DEBUG")
     if not path:
         return
     try:

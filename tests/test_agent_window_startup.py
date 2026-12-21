@@ -60,7 +60,7 @@ def _registry() -> list[dict]:
             "kind": "claude",
             "project_path": "/home/mk/projects/phrase_automation",
             "tmux_name": SESSION,
-            "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "n1"},
+            "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": "n1"},
         }
     ]
 

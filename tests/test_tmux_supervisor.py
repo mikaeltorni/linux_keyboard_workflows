@@ -69,9 +69,9 @@ case "$cmd" in
     exit 0
     ;;
   show-environment)
-    if [[ "$*" == *PHRASE_AUTOMATION_ACTIVE_WORKTREE* ]]; then
+    if [[ "$*" == *KBW_ACTIVE_WORKTREE* ]]; then
       if [ -n "${{FAKE_TMUX_ACTIVE_WORKTREE:-}}" ]; then
-        echo "PHRASE_AUTOMATION_ACTIVE_WORKTREE=$FAKE_TMUX_ACTIVE_WORKTREE"
+        echo "KBW_ACTIVE_WORKTREE=$FAKE_TMUX_ACTIVE_WORKTREE"
       fi
       exit 0
     fi
@@ -80,9 +80,9 @@ case "$cmd" in
       exit 0
     fi
     if grep -qx environment-updated "$STATE_FILE" 2>/dev/null; then
-      echo "PHRASE_AUTOMATION_PROJECT_DIR=$PHRASE_AUTOMATION_PROJECT_DIR"
+      echo "KBW_PROJECT_DIR=$KBW_PROJECT_DIR"
     else
-      echo "PHRASE_AUTOMATION_PROJECT_DIR=${{FAKE_TMUX_PROJECT_DIR:-$PHRASE_AUTOMATION_PROJECT_DIR}}"
+      echo "KBW_PROJECT_DIR=${{FAKE_TMUX_PROJECT_DIR:-$KBW_PROJECT_DIR}}"
     fi
     exit 0
     ;;
@@ -144,9 +144,9 @@ def _supervisor_env(tmp_path: Path) -> dict[str, str]:
     env.update(
         {
             "HOME": str(tmp_path),
-            "PHRASE_AUTOMATION_PROJECT_DIR": str(tmp_path),
-            "PHRASE_AUTOMATION_TMUX_CHECK_SECONDS": "1",
-            "PHRASE_AUTOMATION_TMUX_SESSION": "phrase_automation_test",
+            "KBW_PROJECT_DIR": str(tmp_path),
+            "KBW_TMUX_CHECK_SECONDS": "1",
+            "KBW_TMUX_SESSION": "phrase_automation_test",
         }
     )
     return env
@@ -177,7 +177,7 @@ def test_runner_recovers_newest_mutter_xauthority_before_app_start(tmp_path):
     env = os.environ.copy()
     env.update(
         {
-            "PHRASE_AUTOMATION_PROJECT_DIR": str(tmp_path),
+            "KBW_PROJECT_DIR": str(tmp_path),
             "XDG_RUNTIME_DIR": str(runtime_dir),
         }
     )
@@ -262,7 +262,7 @@ def test_supervisor_seeds_cold_session_before_starting_app(tmp_path):
     commands = command_log.read_text(encoding="utf-8").splitlines()
     environment_command = (
         "set-environment -t phrase_automation_test "
-        f"PHRASE_AUTOMATION_PROJECT_DIR {tmp_path}"
+        f"KBW_PROJECT_DIR {tmp_path}"
     )
     app_commands = [line for line in commands if line.startswith("new-window ")]
     assert environment_command in commands
@@ -301,7 +301,7 @@ def test_supervisor_repins_stale_tmux_project_and_respawns_app(tmp_path):
     commands = command_log.read_text(encoding="utf-8")
     assert (
         "set-environment -t phrase_automation_test "
-        f"PHRASE_AUTOMATION_PROJECT_DIR {tmp_path}"
+        f"KBW_PROJECT_DIR {tmp_path}"
     ) in commands
     assert (
         f"respawn-window -k -c {tmp_path} -t phrase_automation_test:app"
@@ -346,7 +346,7 @@ def test_supervisor_does_not_move_interceptor_to_active_worktree(tmp_path):
     commands = command_log.read_text(encoding="utf-8")
     assert f"respawn-window -k -c {active_worktree}" not in commands
     assert (
-        f"PHRASE_AUTOMATION_PROJECT_DIR={active_worktree} exec bash "
+        f"KBW_PROJECT_DIR={active_worktree} exec bash "
         f"{active_worktree}/src/phrase_automation_tmux_runner.sh"
     ) not in commands
     log_text = (tmp_path / ".log" / "phrase_automation_supervisor.log").read_text(

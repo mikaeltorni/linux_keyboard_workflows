@@ -20,9 +20,9 @@ def test_recover_only_abandoned_terminal_launches(tmp_path, monkeypatch, interru
     """
     print(f"{tmp_path=} {monkeypatch=} {interruption=}")
     path = tmp_path / "notes.json"
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_FILE", str(path))
+    monkeypatch.setenv("KBW_NOTES_FILE", str(path))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(tmp_path))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(tmp_path))
     progress = NotesStore(path, collection="in_progress_notes")
     todo = NotesStore(path, collection="current_notes")
     progress.add("manual", agent_harness="ca", note_id="manual")
@@ -38,7 +38,7 @@ def test_recover_only_abandoned_terminal_launches(tmp_path, monkeypatch, interru
     path.write_text(json.dumps(document))
     registry = [
         {"id": sid, "tmux_name": "acc-" + sid,
-         "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": uid}}
+         "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": uid}}
         for sid, uid in [("active", active), ("saved", restoring)]
     ]
     panes = {"acc-active": "Active"}

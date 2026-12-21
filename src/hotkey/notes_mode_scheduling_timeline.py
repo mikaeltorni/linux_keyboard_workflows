@@ -20,8 +20,8 @@ from ..notes.notes_store import (
 from ..overlay.notes_display import TimelineItem, timeline_payload
 from .notes_mode_constants import (
     _join_hint_segments,
-    PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV,
-    PHRASE_AUTOMATION_NOTES_FILE_ENV,
+    KBW_IN_PROGRESS_NOTE_ID_ENV,
+    KBW_NOTES_FILE_ENV,
     RECURRENCE_WINDOW_OVERLAY_COLOR,
     RouteDecision,
     TIMELINE_DEFAULT_DIRECTION,

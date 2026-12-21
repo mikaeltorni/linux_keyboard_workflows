@@ -314,11 +314,11 @@ def test_done_session_snapshot_requires_matching_notes_document(tmp_path):
     store.add("done source")
     source = store.read_entries_sorted()[0]
     entries = [
-        {"id": "ours", "launch_env": {"PHRASE_AUTOMATION_NOTES_FILE": str(store.path),
-                                        "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": source.id}},
-        {"id": "other", "launch_env": {"PHRASE_AUTOMATION_NOTES_FILE": str(tmp_path / "other.json"),
-                                         "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": source.id}},
-        {"id": "unknown", "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": source.id}},
+        {"id": "ours", "launch_env": {"KBW_NOTES_FILE": str(store.path),
+                                        "KBW_IN_PROGRESS_NOTE_ID": source.id}},
+        {"id": "other", "launch_env": {"KBW_NOTES_FILE": str(tmp_path / "other.json"),
+                                         "KBW_IN_PROGRESS_NOTE_ID": source.id}},
+        {"id": "unknown", "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": source.id}},
     ]
     matched, done_ids = read_done_session_snapshot(store, lambda: entries)
     assert [entry["id"] for entry in matched] == ["ours"]
@@ -335,7 +335,7 @@ def test_done_evidence_requires_unique_session_and_done_source():
     print("parameters=none")
     from src.notes.acc_completion import merge_done_session_rows, completed_session_for
 
-    entry = {"id": "a", "summary": "Source", "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": "source"}}
+    entry = {"id": "a", "summary": "Source", "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": "source"}}
     assert completed_session_for(merge_done_session_rows({}, [entry], {"different"}), "a", "", "") is None
     assert completed_session_for(merge_done_session_rows({}, [entry, dict(entry)], {"source"}), "a", "", "") is None
     assert completed_session_for(merge_done_session_rows({}, [entry], {"source"}), "a", "", "") == ("notes-done:source", "Source")

@@ -38,7 +38,7 @@ def startup_session_rows(
     active = [note for note in notes if getattr(note, 'benched', False) is not True]
     ids = {str(note.id) for note in active}
     direct = [row for row in rows if (row.get('launch_env') or {}).get(
-        'PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID') in ids]
+        'KBW_IN_PROGRESS_NOTE_ID') in ids]
     live = {name for row in direct if (name := str(row.get('tmux_name') or '')) and has_session(name)}
     selected, ambiguous = select_direct_registry_entries_by_note_id(direct, agents=agents, live_tmux=live)
     paths = {str(project.id): str(getattr(project, 'path', '') or '') for project in projects}
@@ -82,10 +82,10 @@ def restore_startup_session(session_id: str) -> tuple[str, ...] | None:
     """
     print(f'session_id={session_id}', file=sys.stderr)
     env = dict(os.environ)
-    env['PHRASE_AUTOMATION_STARTUP_RESTORE'] = '1'
+    env['KBW_STARTUP_RESTORE'] = '1'
     # This is an ACC-owned new terminal, not a command typed in a Notes window.
-    for key in ('PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID', 'PHRASE_AUTOMATION_NOTES_FILE',
-                'CODEX_AGENT_FEATURE_KEY', 'CODEX_AGENT_LABEL'):
+    for key in ('KBW_IN_PROGRESS_NOTE_ID', 'KBW_NOTES_FILE',
+                'ACC_FEATURE_KEY', 'ACC_LABEL'):
         env.pop(key, None)
     try:
         response = subprocess.run(['agent-command-center', 'sessions', 'attach', session_id],

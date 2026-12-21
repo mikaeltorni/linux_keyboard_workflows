@@ -57,16 +57,16 @@ from ..notes.codex_accounts import available_codex_instance
 from ..notes.session_monitors import restore_session_monitor_choices
 from ..notes.primary_monitor import default_placement_monitor
 from ..notes.workspace_runtime import (
-    PHRASE_AUTOMATION_MONITOR_ENV,
-    PHRASE_AUTOMATION_TILE_ENV,
-    PHRASE_AUTOMATION_WORKSPACE_ENV,
+    KBW_MONITOR_ENV,
+    KBW_TILE_ENV,
+    KBW_WORKSPACE_ENV,
     move_window_to_workspace,
     normalize_workspace,
     switch_to_workspace,
 )
 from .notes_mode_constants import (
-    PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV,
-    PHRASE_AUTOMATION_NOTES_FILE_ENV,
+    KBW_IN_PROGRESS_NOTE_ID_ENV,
+    KBW_NOTES_FILE_ENV,
     RouteDecision,
     _join_hint_segments,
 )
@@ -323,7 +323,7 @@ def _impl_NotesAgentLaunchMixin__launch_agent_now(self, cli: str, model_flag: st
         )
         cli = resolved_cli
     launch_entry = entry or self._entry_by_id(
-        (extra_env or {}).get(_facade().PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV)
+        (extra_env or {}).get(_facade().KBW_IN_PROGRESS_NOTE_ID_ENV)
         or getattr(self, "_agent_note_id", None)
     )
     launch_note = note
@@ -394,7 +394,7 @@ def _impl_NotesAgentLaunchMixin__launch_agent_now(self, cli: str, model_flag: st
         image_count=len(image_paths),
         codex_instance=codex_instance,
         in_progress_note_id=(extra_env or {}).get(
-            _facade().PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV, ""
+            _facade().KBW_IN_PROGRESS_NOTE_ID_ENV, ""
         ),
     )
     launch_env = self._workspace_env_for_entry(launch_entry, extra_env)
@@ -506,8 +506,8 @@ def _impl_NotesAgentLaunchMixin__launch_agent(self):
             extra_env: dict[str, str] = {}
             if self.in_progress_store is not None:
                 extra_env = {
-                    _facade().PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV: entry.id,
-                    _facade().PHRASE_AUTOMATION_NOTES_FILE_ENV: str(
+                    _facade().KBW_IN_PROGRESS_NOTE_ID_ENV: entry.id,
+                    _facade().KBW_NOTES_FILE_ENV: str(
                         self.in_progress_store.path
                     ),
                 }

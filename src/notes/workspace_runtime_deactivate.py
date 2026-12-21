@@ -268,7 +268,7 @@ def _default_session_rows() -> list[dict[str, Any]]:
     """Read ACC's session registry without invoking any restore command."""
     root = _facade().Path(
         _facade().os.environ.get(
-            "CODEX_AGENT_TRACKER_STATE_DIR",
+            "ACC_TRACKER_STATE_DIR",
             _facade().Path.home() / ".local/state/codex-agent-tracker",
         )
     )
@@ -540,7 +540,7 @@ def deactivate_session_by_note_id(
             )
             if isinstance(value.get("launch_env"), _facade().Mapping)
             and str(
-                value["launch_env"].get(_facade().PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV)
+                value["launch_env"].get(_facade().KBW_IN_PROGRESS_NOTE_ID_ENV)
                 or ""
             ).strip()
             == wanted

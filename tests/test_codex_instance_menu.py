@@ -139,7 +139,7 @@ def test_load_codex_instance_rows_reads_snapshot(tmp_path: Path, monkeypatch) ->
     Returns: None.
     """
     print(f"tmp_path={tmp_path}, monkeypatch={monkeypatch}")
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(tmp_path))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(tmp_path))
     (tmp_path / "codex-instances.json").write_text(json.dumps({"instances": [{"id": 1}, {"id": 2}, {"id": 3}]}))
     status = tmp_path / "status.json"
     status.write_text(
@@ -390,7 +390,7 @@ def test_account_picker_hides_weekly_floor_until_reset(tmp_path, monkeypatch):
     print(f"tmp_path={tmp_path}, monkeypatch={monkeypatch}")
     import time
 
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(tmp_path))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(tmp_path))
     (tmp_path / "codex-instances.json").write_text(json.dumps({
         "instances": [{"id": instance} for instance in (1, 2, 3)],
     }))

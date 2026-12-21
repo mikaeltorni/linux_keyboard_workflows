@@ -374,7 +374,7 @@ def test_no_timeline_when_only_far_future_event(tmp_path):
 def test_timeline_reserves_rows_from_viewport(tmp_path, monkeypatch):
     # With the timeline pinned on top, its lines are reserved out of the row
     # budget so the total render still fits the monitor.
-    monkeypatch.setenv("PHRASE_AUTOMATION_LIST_ROWS", "20")
+    monkeypatch.setenv("KBW_LIST_ROWS", "20")
     controller, _overlay, store = _controller(
         tmp_path,
         events=[("dentist", timedelta(hours=3)), ("deploy", timedelta(hours=9))],

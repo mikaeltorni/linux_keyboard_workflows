@@ -10,7 +10,7 @@ def test_resolve_project_dir_prefers_the_tmux_active_worktree(tmp_path, monkeypa
     """Machine commands and their logs share the worktree selected by the app."""
     stale_root = tmp_path / "stale"
     active_root = tmp_path / "active"
-    monkeypatch.setenv("PHRASE_AUTOMATION_PROJECT_DIR", str(stale_root))
+    monkeypatch.setenv("KBW_PROJECT_DIR", str(stale_root))
     monkeypatch.setattr(
         in_progress_cli,
         "_tmux_active_project_dir",
@@ -37,7 +37,7 @@ def test_resolve_project_dir_canonicalizes_a_worktree_package_checkout(
     worktree = tmp_path / ".worktrees" / "phrase_automation-wt-old"
     canonical.mkdir(parents=True)
     worktree.mkdir(parents=True)
-    monkeypatch.delenv("PHRASE_AUTOMATION_PROJECT_DIR", raising=False)
+    monkeypatch.delenv("KBW_PROJECT_DIR", raising=False)
     monkeypatch.setattr(in_progress_cli, "_tmux_active_project_dir", lambda: None)
     monkeypatch.setattr(in_progress_cli, "_package_checkout_root", lambda: worktree)
     monkeypatch.setattr(
@@ -57,7 +57,7 @@ def test_resolve_project_dir_keeps_the_package_checkout_outside_git(
     """Without git metadata the package checkout stays the resolved root."""
     checkout = tmp_path / "phrase_automation"
     checkout.mkdir(parents=True)
-    monkeypatch.delenv("PHRASE_AUTOMATION_PROJECT_DIR", raising=False)
+    monkeypatch.delenv("KBW_PROJECT_DIR", raising=False)
     monkeypatch.setattr(in_progress_cli, "_tmux_active_project_dir", lambda: None)
     monkeypatch.setattr(in_progress_cli, "_package_checkout_root", lambda: checkout)
     monkeypatch.setattr(in_progress_cli, "_git_common_root", lambda path: None)
@@ -68,10 +68,10 @@ def test_resolve_project_dir_keeps_the_package_checkout_outside_git(
 
 
 def test_resolve_project_dir_still_honors_an_explicit_env_root(tmp_path, monkeypatch):
-    """An explicit ``PHRASE_AUTOMATION_PROJECT_DIR`` is never canonicalized."""
+    """An explicit ``KBW_PROJECT_DIR`` is never canonicalized."""
     chosen = tmp_path / ".worktrees" / "phrase_automation-wt-active"
     chosen.mkdir(parents=True)
-    monkeypatch.setenv("PHRASE_AUTOMATION_PROJECT_DIR", str(chosen))
+    monkeypatch.setenv("KBW_PROJECT_DIR", str(chosen))
     monkeypatch.setattr(in_progress_cli, "_tmux_active_project_dir", lambda: None)
     monkeypatch.setattr(
         in_progress_cli,

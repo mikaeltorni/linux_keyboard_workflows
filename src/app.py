@@ -54,13 +54,13 @@ def _key_logging_enabled() -> bool:
     read from the installer-managed ``key-logging.conf`` file. Missing or
     malformed settings fail closed.
     """
-    environment_value = os.environ.get("PHRASE_AUTOMATION_KEYSTROKE_LOGGING")
+    environment_value = os.environ.get("KBW_KEYSTROKE_LOGGING")
     if environment_value is not None:
         return environment_value.strip().lower() in {"1", "true", "yes", "on"}
 
     config_dir = Path(
         os.environ.get(
-            "PHRASE_AUTOMATION_CONFIG_DIR",
+            "KBW_CONFIG_DIR",
             Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
             / "phrase-automation",
         )
@@ -82,9 +82,9 @@ def build_debug_logger(
         project_dir: Repository root whose ``.log`` directory receives logs.
         console_output: Whether diagnostics are mirrored to stdout.
     """
-    resolved_project_dir = project_dir or Path(os.environ.get("PHRASE_AUTOMATION_PROJECT_DIR", Path.cwd()))
+    resolved_project_dir = project_dir or Path(os.environ.get("KBW_PROJECT_DIR", Path.cwd()))
     return DebugLogger(
-        enabled=os.environ.get("PHRASE_AUTOMATION_DEBUG", "") == "1",
+        enabled=os.environ.get("KBW_DEBUG", "") == "1",
         keystroke_logging=_key_logging_enabled(),
         log_path=resolved_project_dir / ".log" / "phrase_automation.log",
         console_output=console_output,
@@ -164,7 +164,7 @@ def main() -> None:
     project_dir = (
         resolve_project_dir()
         if machine_command
-        else Path(os.environ.get("PHRASE_AUTOMATION_PROJECT_DIR", Path.cwd()))
+        else Path(os.environ.get("KBW_PROJECT_DIR", Path.cwd()))
     )
     logger = build_debug_logger(project_dir, console_output=not machine_command)
     logger.info(

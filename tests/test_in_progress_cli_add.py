@@ -10,7 +10,7 @@ def test_add_in_progress_preserves_prompt_metadata_and_project(tmp_path, monkeyp
     """A terminal prompt is stored in the active collection with launch metadata."""
     notes_file = tmp_path / "notes.json"
     project_id = _seed_project(notes_file, tmp_path)
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_FILE", str(notes_file))
+    monkeypatch.setenv("KBW_NOTES_FILE", str(notes_file))
 
     result = add_in_progress_note(
         "  quick   terminal idea  ",
@@ -54,7 +54,7 @@ def test_add_in_progress_matches_a_worktree_to_its_configured_project(
     )
     notes_file = tmp_path / "notes.json"
     project_id = _seed_project(notes_file, repo)
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_FILE", str(notes_file))
+    monkeypatch.setenv("KBW_NOTES_FILE", str(notes_file))
 
     add_in_progress_note(
         "worktree idea",
@@ -72,7 +72,7 @@ def test_add_in_progress_matches_a_worktree_to_its_configured_project(
 def test_add_in_progress_blank_prompt_is_a_noop(tmp_path, monkeypatch):
     """Blank terminal input must not create an in-progress note."""
     notes_file = tmp_path / "notes.json"
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_FILE", str(notes_file))
+    monkeypatch.setenv("KBW_NOTES_FILE", str(notes_file))
 
     result = add_in_progress_note("  ", project_dir=tmp_path)
 
@@ -90,13 +90,13 @@ def test_add_in_progress_uses_the_running_session_copy_without_override(
     tmp_path, monkeypatch
 ):
     """Without an explicit file, the bridge writes the same session copy as the app."""
-    monkeypatch.delenv("PHRASE_AUTOMATION_NOTES_FILE", raising=False)
+    monkeypatch.delenv("KBW_NOTES_FILE", raising=False)
     monkeypatch.setenv(
-        "PHRASE_AUTOMATION_NOTES_GIT_CONFIG",
+        "KBW_NOTES_GIT_CONFIG",
         str(tmp_path / "missing-notes-git.conf"),
     )
     session_file = tmp_path / ".notes-session" / "notes.json"
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_SESSION_FILE", str(session_file))
+    monkeypatch.setenv("KBW_NOTES_SESSION_FILE", str(session_file))
 
     result = add_in_progress_note("session-backed prompt", project_dir=tmp_path)
 
@@ -116,13 +116,13 @@ def test_add_in_progress_prefers_the_tmux_active_worktree_over_stale_env(
     stale_root = tmp_path / "stale"
     active_root = tmp_path / "active"
     monkeypatch.setenv(
-        "PHRASE_AUTOMATION_NOTES_FILE",
+        "KBW_NOTES_FILE",
         str(stale_root / ".notes-session" / "notes.json"),
     )
-    monkeypatch.delenv("PHRASE_AUTOMATION_NOTES_SESSION_FILE", raising=False)
-    monkeypatch.setenv("PHRASE_AUTOMATION_PROJECT_DIR", str(stale_root))
+    monkeypatch.delenv("KBW_NOTES_SESSION_FILE", raising=False)
+    monkeypatch.setenv("KBW_PROJECT_DIR", str(stale_root))
     monkeypatch.setenv(
-        "PHRASE_AUTOMATION_NOTES_GIT_CONFIG",
+        "KBW_NOTES_GIT_CONFIG",
         str(tmp_path / "missing-notes-git.conf"),
     )
     monkeypatch.setattr(
@@ -143,13 +143,13 @@ def test_add_in_progress_preserves_legacy_root_notes_before_app_start(
     tmp_path, monkeypatch
 ):
     """A terminal launch cannot overwrite an unseeded legacy notes file."""
-    monkeypatch.delenv("PHRASE_AUTOMATION_NOTES_FILE", raising=False)
+    monkeypatch.delenv("KBW_NOTES_FILE", raising=False)
     monkeypatch.setenv(
-        "PHRASE_AUTOMATION_NOTES_GIT_CONFIG",
+        "KBW_NOTES_GIT_CONFIG",
         str(tmp_path / "missing-notes-git.conf"),
     )
     monkeypatch.setenv(
-        "PHRASE_AUTOMATION_NOTES_SESSION_FILE",
+        "KBW_NOTES_SESSION_FILE",
         str(tmp_path / ".notes-session" / "notes.json"),
     )
     (tmp_path / "notes.txt").write_text("legacy idea\n", encoding="utf-8")
@@ -176,7 +176,7 @@ def test_add_in_progress_known_path_does_not_prompt(tmp_path, monkeypatch):
     notes_file = tmp_path / "notes.json"
     project_id = _seed_project(notes_file, tmp_path / "known-repo")
     (tmp_path / "known-repo").mkdir()
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_FILE", str(notes_file))
+    monkeypatch.setenv("KBW_NOTES_FILE", str(notes_file))
     prompts: list[str] = []
 
     add_in_progress_note(
@@ -201,7 +201,7 @@ def test_add_in_progress_unknown_path_accept_creates_project(
     notes_file = tmp_path / "notes.json"
     launch = tmp_path / "rocket-ship"
     launch.mkdir()
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_FILE", str(notes_file))
+    monkeypatch.setenv("KBW_NOTES_FILE", str(notes_file))
     fixed_color = (11, 22, 33)
     seen: list[tuple[str, str]] = []
     binds: list[tuple[str, str]] = []
@@ -247,7 +247,7 @@ def test_add_in_progress_unknown_path_decline_leaves_untagged(
     notes_file = tmp_path / "notes.json"
     launch = tmp_path / "orphan-repo"
     launch.mkdir()
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_FILE", str(notes_file))
+    monkeypatch.setenv("KBW_NOTES_FILE", str(notes_file))
 
     add_in_progress_note(
         "declined project",
@@ -269,7 +269,7 @@ def test_add_in_progress_unknown_path_blank_identifier_skips(tmp_path, monkeypat
     notes_file = tmp_path / "notes.json"
     launch = tmp_path / "silent-repo"
     launch.mkdir()
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_FILE", str(notes_file))
+    monkeypatch.setenv("KBW_NOTES_FILE", str(notes_file))
 
     result = add_in_progress_note(
         "silent launch",
@@ -306,7 +306,7 @@ def test_add_in_progress_unknown_worktree_binds_main_checkout(
         check=True,
     )
     notes_file = tmp_path / "notes.json"
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_FILE", str(notes_file))
+    monkeypatch.setenv("KBW_NOTES_FILE", str(notes_file))
     seen: list[tuple[str, str]] = []
 
     def prompt(path: str, suggested: str) -> str:
@@ -349,7 +349,7 @@ def test_add_in_progress_full_project_list_still_records_untagged_note(
         assert created is not None
     launch = tmp_path / "overflow-app"
     launch.mkdir()
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_FILE", str(notes_file))
+    monkeypatch.setenv("KBW_NOTES_FILE", str(notes_file))
 
     monkeypatch.setattr(
         in_progress_cli,
@@ -384,7 +384,7 @@ def test_add_in_progress_expands_browse_filter_so_project_note_is_visible(
     but an active project whitelist omitted the launch project, so browse hid it.
     """
     notes_file = tmp_path / "notes.json"
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_FILE", str(notes_file))
+    monkeypatch.setenv("KBW_NOTES_FILE", str(notes_file))
     store = NotesStore(path=notes_file, collection="in_progress_notes")
     visible = store.add_project("Visible", (10, 20, 30))
     cat = store.add_project("CAT", (40, 50, 60))
@@ -431,7 +431,7 @@ def test_add_in_progress_expands_browse_filter_so_project_note_is_visible(
 def test_add_in_progress_expands_harness_filter_when_active(tmp_path, monkeypatch):
     """An active harness whitelist gains the launch harness so the row is visible."""
     notes_file = tmp_path / "notes.json"
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_FILE", str(notes_file))
+    monkeypatch.setenv("KBW_NOTES_FILE", str(notes_file))
     store = NotesStore(path=notes_file, collection="in_progress_notes")
     store.write_browse_filters(BrowseFilterState(harness=["cca"]))
 
@@ -453,7 +453,7 @@ def test_add_in_progress_leaves_empty_browse_filters_untouched(tmp_path, monkeyp
     """Empty filter dimensions mean show-all; the bridge must not invent a whitelist."""
     notes_file = tmp_path / "notes.json"
     project_id = _seed_project(notes_file, tmp_path)
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_FILE", str(notes_file))
+    monkeypatch.setenv("KBW_NOTES_FILE", str(notes_file))
 
     add_in_progress_note(
         "no filter active",

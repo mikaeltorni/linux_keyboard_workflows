@@ -8,9 +8,9 @@ from src.app import build_debug_logger
 
 def test_build_debug_logger_uses_project_log_path(tmp_path, monkeypatch):
     """Key logging must default off when no explicit opt-in exists."""
-    monkeypatch.delenv("PHRASE_AUTOMATION_DEBUG", raising=False)
-    monkeypatch.delenv("PHRASE_AUTOMATION_KEYSTROKE_LOGGING", raising=False)
-    monkeypatch.setenv("PHRASE_AUTOMATION_CONFIG_DIR", str(tmp_path / "config"))
+    monkeypatch.delenv("KBW_DEBUG", raising=False)
+    monkeypatch.delenv("KBW_KEYSTROKE_LOGGING", raising=False)
+    monkeypatch.setenv("KBW_CONFIG_DIR", str(tmp_path / "config"))
 
     logger = build_debug_logger(tmp_path)
 
@@ -24,8 +24,8 @@ def test_build_debug_logger_reads_explicit_local_opt_in(tmp_path, monkeypatch):
     config_dir = tmp_path / "config"
     config_dir.mkdir()
     (config_dir / "key-logging.conf").write_text("enabled=true\n", encoding="utf-8")
-    monkeypatch.delenv("PHRASE_AUTOMATION_KEYSTROKE_LOGGING", raising=False)
-    monkeypatch.setenv("PHRASE_AUTOMATION_CONFIG_DIR", str(config_dir))
+    monkeypatch.delenv("KBW_KEYSTROKE_LOGGING", raising=False)
+    monkeypatch.setenv("KBW_CONFIG_DIR", str(config_dir))
 
     logger = build_debug_logger(tmp_path)
 
@@ -34,8 +34,8 @@ def test_build_debug_logger_reads_explicit_local_opt_in(tmp_path, monkeypatch):
 
 def test_build_debug_logger_honors_environment_flags(tmp_path, monkeypatch):
     """Environment flags should enable debug logs and suppress keystroke logs."""
-    monkeypatch.setenv("PHRASE_AUTOMATION_DEBUG", "1")
-    monkeypatch.setenv("PHRASE_AUTOMATION_KEYSTROKE_LOGGING", "0")
+    monkeypatch.setenv("KBW_DEBUG", "1")
+    monkeypatch.setenv("KBW_KEYSTROKE_LOGGING", "0")
 
     logger = build_debug_logger(tmp_path)
 
@@ -45,8 +45,8 @@ def test_build_debug_logger_honors_environment_flags(tmp_path, monkeypatch):
 
 def test_build_debug_logger_environment_can_enable_key_logging(tmp_path, monkeypatch):
     """A developer can temporarily override the persisted setting explicitly."""
-    monkeypatch.setenv("PHRASE_AUTOMATION_CONFIG_DIR", str(tmp_path / "config"))
-    monkeypatch.setenv("PHRASE_AUTOMATION_KEYSTROKE_LOGGING", "1")
+    monkeypatch.setenv("KBW_CONFIG_DIR", str(tmp_path / "config"))
+    monkeypatch.setenv("KBW_KEYSTROKE_LOGGING", "1")
 
     logger = build_debug_logger(tmp_path)
 

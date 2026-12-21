@@ -154,20 +154,20 @@ def block_real_uinput(monkeypatch):
 def isolate_phrase_automation_state(monkeypatch, tmp_path):
     """Keep tests independent from installed feature and notes settings."""
     monkeypatch.setenv(
-        "PHRASE_AUTOMATION_COMPONENTS_FILE",
+        "KBW_COMPONENTS_FILE",
         str(tmp_path / "missing-enabled-features"),
     )
     monkeypatch.setenv(
-        "PHRASE_AUTOMATION_NOTES_GIT_CONFIG",
+        "KBW_NOTES_GIT_CONFIG",
         str(tmp_path / "missing-notes-git.conf"),
     )
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_FILE", str(tmp_path / "notes.json"))
+    monkeypatch.setenv("KBW_NOTES_FILE", str(tmp_path / "notes.json"))
     monkeypatch.setenv(
-        "PHRASE_AUTOMATION_NOTES_HISTORY_FILE",
+        "KBW_NOTES_HISTORY_FILE",
         str(tmp_path / "used_notes.json"),
     )
     monkeypatch.setenv(
-        "PHRASE_AUTOMATION_NOTES_SESSION_FILE",
+        "KBW_NOTES_SESSION_FILE",
         str(tmp_path / ".notes-session" / "notes.json"),
     )
 
@@ -217,7 +217,7 @@ def pin_primary_monitor(monkeypatch):
     through Mutter/xrandr. Tests must never depend on the developer's physical
     screen layout (or spawn probe processes), so the override env var is pinned
     to monitor 1 and the probe cache is cleared around every test. Tests that
-    need a different default set ``PHRASE_AUTOMATION_PRIMARY_MONITOR``
+    need a different default set ``KBW_PRIMARY_MONITOR``
     themselves; :mod:`tests.test_primary_monitor` exercises the real probes
     with injected runners.
     """
@@ -234,8 +234,8 @@ def pin_notes_desktop_geometry(monkeypatch):
     Probe-specific tests remove the override and inject their own runner. Patch
     workspace discovery where the browse methods resolve it, not a re-export.
     """
-    monkeypatch.setenv("PHRASE_AUTOMATION_LIST_ROWS", "76")
-    monkeypatch.setenv("PHRASE_AUTOMATION_COMPLETION_MAX_CHARS", "400")
+    monkeypatch.setenv("KBW_LIST_ROWS", "76")
+    monkeypatch.setenv("KBW_COMPLETION_MAX_CHARS", "400")
     monkeypatch.setattr("src.hotkey.notes_mode_hints._COMPLETION_MAX_LINE_CACHE", None)
     monkeypatch.setattr("src.hotkey.notes_mode_browse.current_workspace", lambda **kwargs: 1)
     # Controller tests use their fixed row budget; probe tests inject their own

@@ -46,9 +46,9 @@ def test_read_acc_github_activity_validates_entries(tmp_path) -> None:
 
 
 def test_acc_github_activity_path_honors_state_dir_env(tmp_path, monkeypatch) -> None:
-    monkeypatch.setenv("CODEX_AGENT_TRACKER_STATE_DIR", str(tmp_path))
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(tmp_path))
     assert acc_github_activity_path() == tmp_path / "github_activity.json"
-    monkeypatch.delenv("CODEX_AGENT_TRACKER_STATE_DIR")
+    monkeypatch.delenv("ACC_TRACKER_STATE_DIR")
     assert acc_github_activity_path(home=tmp_path) == tmp_path / ".local/state/codex-agent-tracker/github_activity.json"
 
 

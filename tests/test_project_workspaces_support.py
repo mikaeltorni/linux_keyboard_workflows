@@ -43,9 +43,9 @@ from src.overlay.notes_display import RED_FG_END, RED_FG_MARKER
 
 
 from src.notes.workspace_runtime import (
-    PHRASE_AUTOMATION_MONITOR_ENV,
-    PHRASE_AUTOMATION_TILE_ENV,
-    PHRASE_AUTOMATION_WORKSPACE_ENV,
+    KBW_MONITOR_ENV,
+    KBW_TILE_ENV,
+    KBW_WORKSPACE_ENV,
     WORKSPACE_WINDOW_TITLE_ENV,
     build_workspace_launch_env,
     claim_startup_open_for_boot,

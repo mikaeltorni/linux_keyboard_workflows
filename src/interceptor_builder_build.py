@@ -321,7 +321,7 @@ def _impl_HotkeyInterceptorBuilder__build_deadline_notifier(self, notes_store: N
     if notes_store is None or not self.feature_flags.is_enabled(_facade().DEADLINE_NOTIFICATIONS):
         self.log_entry("interceptor_builder.py__build_deadline_notifier", enabled=False)
         return None
-    config_path = _facade().os.environ.get("PHRASE_AUTOMATION_DEADLINE_CONFIG")
+    config_path = _facade().os.environ.get("KBW_DEADLINE_CONFIG")
     config = (
         _facade().DeadlineNotificationConfig.load(config_path)
         if config_path
@@ -832,7 +832,7 @@ def _impl_HotkeyInterceptorBuilder__build_command_usage_store(self):
 
     The backing JSON lives at the gitignored repo-root
     ``command_usage.json`` (runtime state, deliberately outside the
-    committed config); ``PHRASE_AUTOMATION_COMMAND_USAGE_FILE`` overrides
+    committed config); ``KBW_COMMAND_USAGE_FILE`` overrides
     the path for tests and custom setups.
 
     Returns:
@@ -841,7 +841,7 @@ def _impl_HotkeyInterceptorBuilder__build_command_usage_store(self):
     project_root = _facade().Path(__file__).resolve().parent.parent
     path = _facade().Path(
         _facade().os.environ.get(
-            "PHRASE_AUTOMATION_COMMAND_USAGE_FILE",
+            "KBW_COMMAND_USAGE_FILE",
             project_root / "command_usage.json",
         )
     )
@@ -852,14 +852,14 @@ def _impl_HotkeyInterceptorBuilder__build_command_usage_store(self):
 def _impl_HotkeyInterceptorBuilder__build_saved_command_store(self):
     """Create the gitignored runtime store for ``§scp``, ``§scg``, and ``§e``.
 
-    ``PHRASE_AUTOMATION_SAVED_COMMANDS_FILE`` provides an isolated test or
+    ``KBW_SAVED_COMMANDS_FILE`` provides an isolated test or
     custom location; normal installations use ``saved_commands.json`` at the
     repository root, deliberately separate from notes and configuration.
     """
     project_root = _facade().Path(__file__).resolve().parent.parent
     path = _facade().Path(
         _facade().os.environ.get(
-            "PHRASE_AUTOMATION_SAVED_COMMANDS_FILE",
+            "KBW_SAVED_COMMANDS_FILE",
             project_root / "saved_commands.json",
         )
     )

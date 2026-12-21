@@ -82,11 +82,11 @@ PA_NOTES_GIT_CONFIG={config_file}
 run_as_target() {{ "$@"; }}
 restart_phrase_automation_service() {{ :; }}
 python3() {{ echo "provisioning must not run at prompt time" >&2; exit 9; }}
-PHRASE_AUTOMATION_NOTES_REPO=owner/my-notes configure_git_notes_settings
+KBW_NOTES_REPO=owner/my-notes configure_git_notes_settings
 grep -qxF pending_repo=owner/my-notes "$PA_NOTES_GIT_CONFIG"
 ! grep -q '^mode=git' "$PA_NOTES_GIT_CONFIG"
 test "$(git_notes_status)" = "pending: owner/my-notes"
-if PHRASE_AUTOMATION_NOTES_REPO='bad name!' configure_git_notes_settings; then exit 1; fi
+if KBW_NOTES_REPO='bad name!' configure_git_notes_settings; then exit 1; fi
 """
 
     subprocess.run(["bash", "-c", script], check=True, cwd=project_root)
@@ -118,8 +118,8 @@ def test_deadline_notification_component_is_default_on_and_configurable():
     assert "deadline_notifications|Deadline notification overlay|on" in manifest
     assert "configure_deadline_notification_settings" in manifest
     assert "deadline_notification_status" in manifest
-    assert "PHRASE_AUTOMATION_NOTIFICATION_RGB" in installer
-    assert "PHRASE_AUTOMATION_NOTIFICATION_CORNER" in installer
+    assert "KBW_NOTIFICATION_RGB" in installer
+    assert "KBW_NOTIFICATION_CORNER" in installer
     assert 'install_apt_packages "deadline notification sound" ffmpeg yaru-theme-sound' in installer
 
 
@@ -363,7 +363,7 @@ def test_core_setup_checks_acc_before_input_packages_or_services(tmp_path):
     root = Path(__file__).resolve().parents[1]
     script = """
     source ./install.sh
-    export AGENT_COMMAND_CENTER_DIR="$1/missing-source-checkout"
+    export ACC_DIR="$1/missing-source-checkout"
     # Preserve the installer invocation while substituting external effects.
     target_home="$1"
     run_as_target() { env HOME="$target_home" "$@"; }

@@ -20,8 +20,8 @@ def managed_builder(monkeypatch, session, config):
     Returns: store factory and registered exit callbacks.
     """
     print(f"monkeypatch={monkeypatch} session={session} config={config}")
-    monkeypatch.delenv("PHRASE_AUTOMATION_NOTES_FILE", raising=False)
-    monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_SESSION_FILE", str(session))
+    monkeypatch.delenv("KBW_NOTES_FILE", raising=False)
+    monkeypatch.setenv("KBW_NOTES_SESSION_FILE", str(session))
     monkeypatch.setattr(NotesGitConfig, "load", lambda: config)
     exits = []
     monkeypatch.setattr("src.interceptor_builder.atexit", Mock(register=exits.append))

@@ -6,7 +6,7 @@ Runner: `ACC_PROJECTS_BACKEND=/home/mk/projects/.worktrees/agent_command_center/
 | --- | --- | --- |
 | inherited display | project workspace None => W6 (default); saved default 8 => W8 (default) | test_inherited_labels |
 | explicit display | project W4 => W4 without default marker | test_inherited_labels |
-| inherited launch | no assignment => PHRASE_AUTOMATION_WORKSPACE=6; W6 placement has monitor 2/tile right | test_inherited_launch |
+| inherited launch | no assignment => KBW_WORKSPACE=6; W6 placement has monitor 2/tile right | test_inherited_launch |
 | explicit launch | assigned W4 overrides default 6 | test_explicit_launch |
 | notes preservation | reading/displaying metadata leaves notes file bytes unchanged | test_inherited_labels |
 

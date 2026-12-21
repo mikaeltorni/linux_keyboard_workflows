@@ -80,7 +80,7 @@ class TextResult(NamedTuple):
 
 def _state_dir() -> Path:
     """Return the repository-local state directory for the cache."""
-    override = (os.environ.get("PHRASE_AUTOMATION_STATE_DIR") or "").strip()
+    override = (os.environ.get("KBW_STATE_DIR") or "").strip()
     if override:
         return Path(override).expanduser()
     return Path(__file__).resolve().parent.parent / ".cache"

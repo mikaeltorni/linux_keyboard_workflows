@@ -299,7 +299,7 @@ def test_dispatch_run_without_repo_backed_projects_stays_in_browse(
         "---\nname: alpha\ndescription: v1.0.0 — alpha skill.\n---\n",
         encoding="utf-8",
     )
-    monkeypatch.setenv("PHRASE_AUTOMATION_DISPATCH_SKILLS_DIR", str(skills_dir))
+    monkeypatch.setenv("KBW_DISPATCH_SKILLS_DIR", str(skills_dir))
     controller, _overlay, store, _launcher, _root = _repo_controller(
         tmp_path, notes=["ship it"]
     )

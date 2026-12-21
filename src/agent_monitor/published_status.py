@@ -6,7 +6,7 @@ state dir so PA reloads never clear outlines or become the sole phase owner.
 
 Snapshot path (ACC)::
 
-    $CODEX_AGENT_TRACKER_STATE_DIR/agent_status_snapshot.json
+    $ACC_TRACKER_STATE_DIR/agent_status_snapshot.json
 
 Expected keys (forward-compatible; unknown keys ignored)::
 

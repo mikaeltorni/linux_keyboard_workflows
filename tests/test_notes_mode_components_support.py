@@ -48,7 +48,7 @@ COMPONENT_REEXPORTS: dict[str, tuple[str, ...]] = {
         "NAV_JUMP_SIZE",
         "NOTES_OVERLAY_COLOR",
         "PAGE_SIZE",
-        "PHRASE_AUTOMATION_NOTES_FILE_ENV",
+        "KBW_NOTES_FILE_ENV",
         "RouteDecision",
         "SEARCH_QUERY_MARKER",
         "TIMELINE_DEFAULT_HOURS",

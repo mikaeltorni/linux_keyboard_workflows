@@ -220,7 +220,7 @@ def _match_clause(
     wid = (window_id or "").strip()
     if wid:
         return f"id:{wid}"
-    return f"env:{_facade().PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID_ENV}={note_id}"
+    return f"env:{_facade().KBW_IN_PROGRESS_NOTE_ID_ENV}={note_id}"
 
 def resolve_platform_window_id(
     *,

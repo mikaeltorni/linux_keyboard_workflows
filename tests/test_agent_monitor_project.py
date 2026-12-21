@@ -32,13 +32,13 @@ def test_project_handoffs_match_individual_agent_feature_key_sessions():
             "kind": "claude",
             "project_path": project,
             "tmux_name": "acc-claude-alpha",
-            "launch_env": {"CODEX_AGENT_FEATURE_KEY": "launch-alpha"},
+            "launch_env": {"ACC_FEATURE_KEY": "launch-alpha"},
         },
         {
             "kind": "claude",
             "project_path": project,
             "tmux_name": "acc-claude-beta",
-            "launch_env": {"CODEX_AGENT_FEATURE_KEY": "launch-beta"},
+            "launch_env": {"ACC_FEATURE_KEY": "launch-beta"},
         },
     ]
     handoff_notes = [

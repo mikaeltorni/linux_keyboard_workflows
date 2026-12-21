@@ -2,25 +2,25 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_DIR="${PHRASE_AUTOMATION_PROJECT_DIR:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
-RESTART_DELAY_SECONDS="${PHRASE_AUTOMATION_RESTART_SECONDS:-15}"
-INPUT_SETTLE_SECONDS="${PHRASE_AUTOMATION_INPUT_SETTLE_SECONDS:-10}"
+PROJECT_DIR="${KBW_PROJECT_DIR:-$(cd "${SCRIPT_DIR}/.." && pwd)}"
+RESTART_DELAY_SECONDS="${KBW_RESTART_SECONDS:-15}"
+INPUT_SETTLE_SECONDS="${KBW_INPUT_SETTLE_SECONDS:-10}"
 LOG_DIR="${PROJECT_DIR}/.log"
 LOG_FILE="${LOG_DIR}/phrase_automation_runner.log"
 export PATH="${HOME}/.local/bin:${HOME}/.cargo/bin:/usr/local/bin:/usr/bin:/bin:${PATH:-}"
 # The § sequence overlay spawns a GTK helper that needs an X display. Default to
 # :0 when the service environment does not already provide one; the overlay is
 # enabled by default and can be turned off with
-# PHRASE_AUTOMATION_DISABLE_OVERLAY=1 (the interceptor itself is unaffected).
+# KBW_DISABLE_OVERLAY=1 (the interceptor itself is unaffected).
 export DISPLAY="${DISPLAY:-:0}"
 # Overlay protocol tracing is extremely high volume and therefore opt-in. A
-# caller enables it with PHRASE_AUTOMATION_OVERLAY_DEBUG=1; the app receives a
+# caller enables it with KBW_OVERLAY_DEBUG=1; the app receives a
 # private, bounded file path rather than the flag value.
-if [ "${PHRASE_AUTOMATION_OVERLAY_DEBUG:-}" = "1" ]; then
+if [ "${KBW_OVERLAY_DEBUG:-}" = "1" ]; then
   OVERLAY_DEBUG_PATH="${LOG_DIR}/overlay_debug.log"
-  export PHRASE_AUTOMATION_OVERLAY_DEBUG="$OVERLAY_DEBUG_PATH"
+  export KBW_OVERLAY_DEBUG="$OVERLAY_DEBUG_PATH"
 else
-  unset PHRASE_AUTOMATION_OVERLAY_DEBUG
+  unset KBW_OVERLAY_DEBUG
 fi
 source "${SCRIPT_DIR}/logging.sh"
 

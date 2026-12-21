@@ -15,8 +15,8 @@ def _acc_state_dir() -> Path:
     Returns: the ACC directory containing instance and status snapshots.
     """
     print("parameters=none")
-    result = Path(os.environ.get("CODEX_AGENT_TRACKER_STATE_DIR")
-                  or os.environ.get("AGENT_COMMAND_CENTER_STATE_DIR")
+    result = Path(os.environ.get("ACC_TRACKER_STATE_DIR")
+                  or os.environ.get("ACC_STATE_DIR")
                   or Path.home() / ".local/state/codex-agent-tracker")
     print(result)
     return result

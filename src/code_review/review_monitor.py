@@ -1,10 +1,10 @@
 """Choose the monitor the code-review overlay is placed on.
 
 Prefer the tallest portrait monitor and fall back to the primary monitor.
-Set PHRASE_AUTOMATION_REVIEW_MONITOR=primary to keep reviews on primary.
+Set KBW_REVIEW_MONITOR=primary to keep reviews on primary.
 
 Set the variable during installation
-(``PHRASE_AUTOMATION_REVIEW_MONITOR=primary bash install.sh``, or answer the
+(``KBW_REVIEW_MONITOR=primary bash install.sh``, or answer the
 installer prompt) or afterwards in ``~/.config/phrase-automation/env``, which
 the ``phrase-automation-tmux`` user service loads through its
 ``EnvironmentFile=`` line; restart the service to apply a post-install edit.
@@ -42,7 +42,7 @@ from ..notes.xrandr_current import (
 )
 
 #: Environment variable overriding the review-overlay monitor choice.
-REVIEW_MONITOR_ENV = "PHRASE_AUTOMATION_REVIEW_MONITOR"
+REVIEW_MONITOR_ENV = "KBW_REVIEW_MONITOR"
 
 #: Override: always keep the review overlay on the primary monitor.
 REVIEW_MONITOR_PRIMARY = "primary"
@@ -65,7 +65,7 @@ class ReviewTarget(NamedTuple):
     Fields: geometry - selected monitor ``(x, y, width, height)`` or ``None``
     when the probe failed; anchor_center - screen centre the overlay should be
     anchored to (``None`` leaves placement to the helper's primary monitor);
-    mode - the normalized ``PHRASE_AUTOMATION_REVIEW_MONITOR`` mode; source -
+    mode - the normalized ``KBW_REVIEW_MONITOR`` mode; source -
     ``"vertical"``, ``"primary"`` or ``"probe-failed"``.
     """
 

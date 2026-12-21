@@ -123,7 +123,7 @@ def test_bound_note_alerts_when_source_task_is_done_and_session_disappears(tmp_p
     store.toggle_pin_at(pinned)
     store.set_watched_acc_session_by_id(dependent.id, "session-7", "acc-seven", "Syntax highlighting", "turn-7")
     payload = {"providers": [{"agents": [{"session_id": "session-7", "tmux_name": "acc-seven", "phase": "RUNNING"}]}]}
-    registry = [{"id": "session-7", "summary": "Syntax highlighting", "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": source.id}}]
+    registry = [{"id": "session-7", "summary": "Syntax highlighting", "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": source.id}}]
     poller = AccCompletionPoller(lambda: read_note_bindings([store]), lambda: payload, controller.update_acc_completion_alerts,
                                  read_done_sessions=lambda: (registry, {item.id for item in controller.done_store.read_entries_sorted()}))
     controller.set_acc_completion_poller(poller)
@@ -159,7 +159,7 @@ def test_bound_note_alerts_for_source_already_done_at_startup(tmp_path):
     source = controller.done_store.read_entries_sorted()[0]
     dependent = store.read_entries_sorted()[0]
     store.set_watched_acc_session_by_id(dependent.id, "session-7", "acc-seven", "Syntax highlighting", "turn-7")
-    registry = [{"id": "session-7", "summary": "Syntax highlighting", "launch_env": {"PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": source.id}}]
+    registry = [{"id": "session-7", "summary": "Syntax highlighting", "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": source.id}}]
     poller = AccCompletionPoller(lambda: read_note_bindings([store]), lambda: {"providers": []}, controller.update_acc_completion_alerts,
                                  read_done_sessions=lambda: (registry, {source.id}))
     controller.set_acc_completion_poller(poller)

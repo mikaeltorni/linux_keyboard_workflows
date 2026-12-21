@@ -31,12 +31,12 @@ def notes_git_config_path(
 
     Args:
         path: Optional explicit conf path (tests, alternate profiles). When
-            omitted, uses ``PHRASE_AUTOMATION_NOTES_GIT_CONFIG`` or the default
+            omitted, uses ``KBW_NOTES_GIT_CONFIG`` or the default
             under ``~/.config/phrase-automation/notes-git.conf``.
     """
     if path is not None:
         return Path(path)
-    env = os.environ.get("PHRASE_AUTOMATION_NOTES_GIT_CONFIG")
+    env = os.environ.get("KBW_NOTES_GIT_CONFIG")
     if env:
         return Path(env)
     return Path.home() / ".config/phrase-automation/notes-git.conf"

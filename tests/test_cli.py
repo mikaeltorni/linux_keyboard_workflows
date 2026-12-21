@@ -342,7 +342,7 @@ class TestInProgressCLIHandlers:
     def test_add_handler_emits_one_json_line(self, tmp_path, monkeypatch, capsys):
         """A successful add returns linkage JSON and no logger diagnostics."""
         notes_file = tmp_path / "notes.json"
-        monkeypatch.setenv("PHRASE_AUTOMATION_NOTES_FILE", str(notes_file))
+        monkeypatch.setenv("KBW_NOTES_FILE", str(notes_file))
         monkeypatch.setattr(
             "sys.argv",
             ["pa", "add-in-progress", "--text", "launch this idea", "--harness", "ca"],
