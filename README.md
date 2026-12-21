@@ -538,9 +538,15 @@ If checkout names repeat, the list includes parent directories.
   Git verifies that the review still covers the current changes.
   If consecutive merges from one task edit the same file, **F4** can reuse
   your checks when each merge matches its task snapshot and the combined
-  diff still shows every affected path. Press **Enter** at the final prompt
-  to push or queue and close. If the push includes changes you haven't
-  reviewed, ACC shows the committed patch for approval first.
+  diff still shows every affected path.
+  If another task merged in between or a conflict was resolved differently,
+  the patch on the default branch can differ from your task diff. For a clean
+  checkout, **F4** adds only the differing files to the same checklist.
+  The right panel explains why. For example, check `README.md` for the task
+  changes and `README.md [push]` for the exact merged patch. The **[push]**
+  entry is read-only and has its own checkmark. Use **Right** for both.
+  Press **Enter** at the final prompt to push or queue and close. A change
+  to the reviewed range requires fresh approval.
 
 Switching worktrees or sessions, opening the editor, and closing with **Esc**
 save the selected file, line, visited pages and checked files for each checkout.
