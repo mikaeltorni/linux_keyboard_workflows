@@ -12,65 +12,79 @@ from tests.test_notes_mode_support_3 import _StubDatePhraseService, _autopush_fo
 
 
 def test_super_agent_preset_quick_apply_slots_1_2_3(tmp_path):
-    """Super+digit instantly applies browse-list presets without leaving view."""
+    """Ctrl+Super+digit instantly applies browse-list presets without leaving view.
+    Parameters: tmp_path - isolated test directory.
+    Returns: None.
+    """
+    print(f"{tmp_path=}")
     controller, overlay, store = _controller(tmp_path, notes=["task"])
     _seed_fable_astra_oa_presets(store)
     controller.open_for_trigger(ecodes.KEY_DOWN)
     assert controller.mode == "view"
 
-    controller.handle(_event(ecodes.KEY_1), shift_down=set(), meta_down=True)
+    controller.handle(_event(ecodes.KEY_1), shift_down=set(), ctrl_down=True, meta_down=True)
     assert controller.mode == "view"
     entry = store.read_entries_sorted()[0]
     assert (entry.agent_harness, entry.agent_model, entry.agent_effort) == (
         "cca", "fable", "low"
     )
 
-    controller.handle(_event(ecodes.KEY_2), shift_down=set(), meta_down=True)
+    controller.handle(_event(ecodes.KEY_2), shift_down=set(), ctrl_down=True, meta_down=True)
     entry = store.read_entries_sorted()[0]
     assert (entry.agent_harness, entry.agent_model, entry.agent_effort) == (
         "ca", "gpt-6-astra", "medium"
     )
 
-    controller.handle(_event(ecodes.KEY_3), shift_down=set(), meta_down=True)
+    controller.handle(_event(ecodes.KEY_3), shift_down=set(), ctrl_down=True, meta_down=True)
     entry = store.read_entries_sorted()[0]
     assert (entry.agent_harness, entry.agent_model, entry.agent_effort) == (
         "oa", None, None
     )
     assert build_agent_config_badge("oa", "stealth/ox-alpha", "high") in overlay.last_update()
+    print(None)
 
 
 
 
 def test_super_agent_preset_toggles_off_when_repressed(tmp_path):
-    """Pressing the same Super+digit again clears a matching agent preset."""
+    """Pressing the same Ctrl+Super+digit again clears a matching agent preset.
+    Parameters: tmp_path - isolated test directory.
+    Returns: None.
+    """
+    print(f"{tmp_path=}")
     controller, overlay, store = _controller(tmp_path, notes=["task"])
     _seed_fable_astra_oa_presets(store)
     controller.open_for_trigger(ecodes.KEY_DOWN)
 
-    controller.handle(_event(ecodes.KEY_1), shift_down=set(), meta_down=True)
+    controller.handle(_event(ecodes.KEY_1), shift_down=set(), ctrl_down=True, meta_down=True)
     entry = store.read_entries_sorted()[0]
     assert (entry.agent_harness, entry.agent_model, entry.agent_effort) == (
         "cca", "fable", "low"
     )
     assert build_agent_config_badge("cca", "fable", "low") in overlay.last_update()
 
-    controller.handle(_event(ecodes.KEY_1), shift_down=set(), meta_down=True)
+    controller.handle(_event(ecodes.KEY_1), shift_down=set(), ctrl_down=True, meta_down=True)
     entry = store.read_entries_sorted()[0]
     assert (entry.agent_harness, entry.agent_model, entry.agent_effort) == (
         None, None, None
     )
     assert "🤖" not in overlay.last_update().split("task")[0]
+    print(None)
 
 
 
 
 def test_super_agent_preset_empty_slot_is_noop(tmp_path):
-    """Super+digit on an empty preset slot leaves the note unchanged."""
+    """Ctrl+Super+digit on an empty preset slot leaves the note unchanged.
+    Parameters: tmp_path - isolated test directory.
+    Returns: None.
+    """
+    print(f"{tmp_path=}")
     controller, _, store = _controller(tmp_path, notes=["task"])
     store.add("other", agent_harness="ca", agent_model="gpt-6-astra", agent_effort="high")
     controller.open_for_trigger(ecodes.KEY_DOWN)
     before = store.read_entries_sorted()[0]
-    controller.handle(_event(ecodes.KEY_1), shift_down=set(), meta_down=True)
+    controller.handle(_event(ecodes.KEY_1), shift_down=set(), ctrl_down=True, meta_down=True)
     after = store.read_entries_sorted()[0]
     assert (
         after.agent_harness,
@@ -82,23 +96,29 @@ def test_super_agent_preset_empty_slot_is_noop(tmp_path):
         before.agent_effort,
     )
     assert controller.mode == "view"
+    print(None)
 
 
 
 
 def test_super_agent_preset_in_progress_note(tmp_path):
-    """Super+digit applies the preset through the in-progress backing store."""
+    """Ctrl+Super+digit applies the preset through the in-progress backing store.
+    Parameters: tmp_path - isolated test directory.
+    Returns: None.
+    """
+    print(f"{tmp_path=}")
     controller, _, store = _controller(tmp_path, notes=["waiting"], in_progress=["active"])
     _seed_fable_astra_oa_presets(store)
     controller.open_for_trigger(ecodes.KEY_DOWN)
     while controller._cursor_section() != "in_progress":
         controller.handle(_event(ecodes.KEY_DOWN), shift_down=set())
-    controller.handle(_event(ecodes.KEY_2), shift_down=set(), meta_down=True)
+    controller.handle(_event(ecodes.KEY_2), shift_down=set(), ctrl_down=True, meta_down=True)
     entry = controller.in_progress_store.read_entries_sorted()[0]
     assert (entry.agent_harness, entry.agent_model, entry.agent_effort) == (
         "ca", "gpt-6-astra", "medium"
     )
     assert controller.mode == "view"
+    print(None)
 
 
 

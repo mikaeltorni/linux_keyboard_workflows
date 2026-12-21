@@ -53,7 +53,7 @@ class NotesEditingMixin:
         surrounding notes remain visible the entire time. Metadata is edited
         with the same universal, typing-safe keymap the list uses, but under a
         modifier so number/letter keys still type text: Ctrl+H/M/L priority,
-        LCtrl/RCtrl+digit project slot (1–10 / 11–20), Super+digit agent-preset
+        LCtrl/RCtrl+digit project slot (1–10 / 11–20), Ctrl+Super+digit agent-preset
         (model) slot, Alt+digit tag slot, Alt+K/L model, Alt+I/O provider,
         Alt+,/. effort. The text is saved by stable id
         (:meth:`NotesStore.update_text_by_id`) so it survives the list re-sorting
@@ -108,28 +108,17 @@ class NotesEditingMixin:
             Ctrl+H/M/L           set/clear priority
             LCtrl+1-0            assign/clear project in slots 1–10
             RCtrl+1-0            assign/clear project in slots 11–20
-            Super+1-0            apply/clear the agent preset (model) in that slot
+            Ctrl+Super+1-0            apply/clear the agent preset (model) in that slot
             Alt+1-0              assign/clear the tag in that slot
             Alt+K / Alt+L        step the agent model back / forward
             Alt+I / Alt+O        step the provider back / forward
             Alt+, / Alt+.        nudge the reasoning effort down / up
-
-        Args:
-            code: The pressed key code.
-            ctrl_down: Whether Ctrl is held.
-            alt_down: Whether Alt is held.
-            meta_down: Whether Super/Meta is held.
-            left_ctrl_down: Whether Left Ctrl is held (project bank 1–10);
-                omitted callers infer it from Ctrl/Right Ctrl.
-            right_ctrl_down: Whether Right Ctrl is held (project bank 11–20).
-
-        Returns:
-            The route decision when a metadata key was handled, otherwise
-            ``None`` so the caller falls through to text editing.
+        Parameters: self - Notes controller, code - keycode, ctrl_down - Ctrl state, alt_down - Alt state, meta_down - Super state, left_ctrl_down - left Ctrl state, right_ctrl_down - right Ctrl state.
+        Returns: routing decision or None if unhandled.
         """
-        # Super+digit → agent-preset/model slot (kept off Shift+digit, which
+        # Ctrl+Super+digit → agent-preset/model slot (kept off Shift+digit, which
         # types "!" "@" … into the note text).
-        if meta_down and not ctrl_down and not alt_down and code in _PROJECT_DIGIT_SLOTS:
+        if meta_down:
             return self._apply_agent_preset_by_slot(_PROJECT_DIGIT_SLOTS[code])
         if ctrl_down and not alt_down and not meta_down:
             if code in PRIORITY_KEYS:

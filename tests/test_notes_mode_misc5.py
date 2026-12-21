@@ -658,7 +658,7 @@ def test_review_return_chord_is_documented_on_the_f1_help_screen(tmp_path):
     controller.handle(_event(HELP_SEARCH_KEYCODE), shift_down=set(), ctrl_down=True)
     _type(controller, "return to review")
     _wait_help_render(controller)
-    assert "Super+J" in overlay.last_update()
+    assert "Ctrl+Super+J" in overlay.last_update()
     assert "agent" in overlay.last_update()
     assert "return to review" in overlay.last_update()
     print(None)

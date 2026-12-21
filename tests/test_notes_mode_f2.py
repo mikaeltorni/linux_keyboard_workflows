@@ -82,7 +82,11 @@ def test_f2_edits_selected_note_and_preserves_metadata(tmp_path):
 
 
 def test_f2_keeps_all_other_notes_visible_while_editing(tmp_path):
-    """The whole list stays on screen; only the selected row becomes an editor."""
+    """The whole list stays on screen; only the selected row becomes an editor.
+    Parameters: tmp_path - isolated test directory.
+    Returns: None.
+    """
+    print(f"{tmp_path=}")
     controller, overlay, store = _controller(tmp_path, notes=["first", "second", "third"])
     controller.open_for_trigger(ecodes.KEY_DOWN)  # cursor on "third" (newest)
 
@@ -97,7 +101,8 @@ def test_f2_keeps_all_other_notes_visible_while_editing(tmp_path):
     assert "📝 editing" in rendered
     assert "Enter/Esc save & stop" in rendered
     assert "Ctrl+H/M/L priority" in rendered
-    assert "Super+1-0 model" in rendered
+    assert "Ctrl+Super+1-0 model" in rendered
+    print(None)
 
 
 

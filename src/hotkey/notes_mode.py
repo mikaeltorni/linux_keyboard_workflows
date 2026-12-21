@@ -40,7 +40,7 @@ While the list is open:
                    Metadata is editable inline with a
                    typing-safe, modifier-guarded keymap (so number/letter keys
                    still type): Ctrl+H/M/L priority, LCtrl+1-0 / RCtrl+11-20
-                   project slot, Super+1-0 agent-preset/model slot, Alt+1-0 tag
+                   project slot, Ctrl+Super+1-0 agent-preset/model slot, Alt+1-0 tag
                    slot,
                    Alt+K/L model, Alt+I/O provider, Alt+,/. effort,
                    Alt+Backspace clears the model
@@ -197,7 +197,7 @@ While the list is open:
     Ctrl+U         open the reusable agent-preset menu (A add, E edit, Delete
                    remove, Alt+↑/↓ reorder); U still edits only the selected
                    note's config.
-    Super+1-0      instantly apply the agent preset in slot 1-10 to the
+    Ctrl+Super+1-0      instantly apply the agent preset in slot 1-10 to the
                    selected note (same catalog order as Ctrl+U); it is the only
                    number-row alias for the model slot and also works inside the
                    inline note editor (where Shift+1-0 must type "!"…, so
@@ -266,10 +266,10 @@ While composing a note:
                    directly (the same list order the tag submenu shows), without
                    leaving the text editor; pressing the tagged slot again
                    clears it (matches the browse-list Alt+digit quick-tag)
-    Super+1-0      apply the agent preset in slot 1-10 to the note being written
+    Ctrl+Super+1-0      apply the agent preset in slot 1-10 to the note being written
                    (same catalog order as Ctrl+U); pressing the slot again on a
                    draft already carrying that preset clears its agent config
-                   (matches the browse-list and inline-editor Super+digit slot)
+                   (matches the browse-list and inline-editor Ctrl+Super+digit slot)
     Ctrl+T         add/remove a time: deadline (hour/min/day/month/year) when
                    no event date is set, or notify-before offset
                    (hour/minute/second) when an event date is configured;

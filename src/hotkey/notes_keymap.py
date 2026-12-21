@@ -192,7 +192,7 @@ CODEX_INSTANCE_OVERRIDE_DIGITS: dict[int, int | None] = {
 }
 
 # Ctrl+Shift+number assigns a project CX default (or an untagged note override).
-# Ctrl+digits tags projects, Alt+digits tags notes, Super+digits applies presets,
+# Ctrl+digits tags projects, Alt+digits tags notes, Ctrl+Super+digits applies presets,
 # and Ctrl+Alt+digits places monitors. Ctrl+Shift is free and Nordic-safe.
 CODEX_INSTANCE_QUICK_DIGITS = CODEX_INSTANCE_OVERRIDE_DIGITS
 
@@ -331,7 +331,7 @@ REVIEW_SKIP_MODIFIERS = frozenset({ecodes.KEY_LEFTALT})
 REVIEW_SKIP_KEYS = frozenset({ecodes.KEY_ENTER, ecodes.KEY_KPENTER})
 # D for decline opens a file-specific confirmation.
 REVIEW_DECLINE_KEYCODE = ecodes.KEY_D
-# Super+J returns from the editor or agent.
+# Ctrl+Super+J returns from the editor or agent.
 REVIEW_RETURN_KEYCODE = ecodes.KEY_J
 # Ctrl arrows follow the vertical order of the terminal's review worktrees.
 REVIEW_WORKTREE_DIRECTIONS = {ecodes.KEY_UP: -1, ecodes.KEY_DOWN: 1}
@@ -556,6 +556,27 @@ _PROJECT_DIGIT_SLOTS = {
 # Tags reuse the same number-row quick-assign slots as projects, but the
 # trigger is Alt (both view and compose) rather than plain digit keys.
 _ALT_DIGIT_SLOTS = _PROJECT_DIGIT_SLOTS
+
+
+def ctrl_super(ctrl, meta, shift, alt):
+    """Match the exact modifier pair reserved for overlay shortcuts.
+    Parameters: ctrl, meta, shift, alt - held modifier states.
+    Returns: whether Ctrl and Super alone are held.
+
+    Stay silent on the grabbed input thread.
+    """
+    return ctrl and meta and not shift and not alt
+
+
+def preset_chord(code, ctrl, meta, shift, alt):
+    """Identify a Notes preset shortcut before project or tag assignment.
+    Parameters: code - physical key, ctrl, meta, shift, alt - held modifier states.
+    Returns: whether this chord selects a preset.
+
+    Stay silent on the grabbed input thread.
+    """
+    return code in _PROJECT_DIGIT_SLOTS and ctrl_super(ctrl, meta, shift, alt)
+
 
 # Number-row keys mapped to monitor numbers for workspace placement.
 _MONITOR_DIGIT_SLOTS = {

@@ -7,7 +7,7 @@ import socket
 CODE_REVIEW_OVERLAY_COLOR = "rgba(44, 30, 65, 0.97)"
 REVIEW_FOOTER = "\n\ue0f8\n"
 DECLINE_BUTTON = "[ Decline file · D ]"
-EDITOR_BUTTON = "[ Open repository · Ctrl+Shift+E ]   A agent · Super+J return"
+EDITOR_BUTTON = "[ Open repository · Ctrl+Shift+E ]   A agent · Ctrl+Super+J return"
 
 
 REVIEW_ACTIONS = {EDITOR_BUTTON: b"review-editor", DECLINE_BUTTON: b"review-decline"}

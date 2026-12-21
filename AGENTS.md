@@ -166,6 +166,20 @@ When adding hotkey-thread work, ask whether it can stall or deadlock the loop;
 add a regression test that would fail if input forwarding or prompt return is
 lost.
 
+# Super shortcuts in overlays
+
+Keep Super available to the desktop while review, Notes, or another keyboard
+overlay is open. Route desktop keys before modal actions in EventRouter.
+Preserve modifier-first screenshots (Shift+Super+S), repeats and releases
+even when Super comes up first. Keep hovered console keys on the shared
+taskbar dispatch path.
+
+Use exact Ctrl+Super for any new overlay shortcut involving Super. Register
+it in notes_keymap.py, restrict it to its owning context and document it in
+F1. Ctrl+Super+J resumes a suspended review. Ctrl+Super+1–0 applies presets
+in editable Notes views. Outside those contexts, leave the chords available
+to the desktop. Test both paths with tests/test_event_router_super.py.
+
 # Nordic keyboard hotkeys
 
 Primary keyboards in this environment are Nordic (Finnish/Swedish) ISO layouts.

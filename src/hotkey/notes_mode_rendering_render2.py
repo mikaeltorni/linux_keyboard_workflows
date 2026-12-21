@@ -616,7 +616,10 @@ def _impl_NotesRenderingMixin__render_brain_dump(self):
 
 
 def _impl_NotesRenderingMixin__render_compose(self):
-    """Return color-marked priority, inline time, note text, and hotkey legend."""
+    """Return color-marked priority, inline time, note text, and hotkey legend.
+    Parameters: self - Notes controller.
+    Returns: rendered draft.
+    """
     if self._brain_dump:
         # The brain dump owns its own interface; every compose call site
         # (typing, navigation, save) routes through here, so dispatching
@@ -739,7 +742,7 @@ def _impl_NotesRenderingMixin__render_compose(self):
     # The project and agent-preset catalogs sit between the draft and the
     # hint line: the compose overlay has the vertical room the notes list
     # lacks, so both slot catalogs are shown outright instead of only being
-    # named by the hint's "LCtrl+1-0" / "Super+1-0" segments.
+    # named by the hint's "LCtrl+1-0" / "Ctrl+Super+1-0" segments.
     return "\n".join(
         [
             body,

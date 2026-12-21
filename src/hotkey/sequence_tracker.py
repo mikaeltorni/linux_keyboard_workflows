@@ -244,7 +244,7 @@ class HotkeySequenceTracker(BaseComponent):
         Returns: whether the input loop should suppress this event.
         """
         print(f"{self=} {event=}")
-        from .notes_keymap import REVIEW_RETURN_KEYCODE
+        from .notes_keymap import REVIEW_RETURN_KEYCODE, ctrl_super
 
         modifiers = self._router._modifiers
         review = self._router._review
@@ -252,8 +252,8 @@ class HotkeySequenceTracker(BaseComponent):
         if event.code == REVIEW_RETURN_KEYCODE:
             if event.value == 1:
                 self._return_held = bool(
-                    modifiers.meta_pressed and not modifiers.shift_down
-                    and not modifiers.ctrl_pressed and not modifiers.alt_pressed
+                    ctrl_super(modifiers.ctrl_pressed, modifiers.meta_pressed,
+                               modifiers.shift_down, modifiers.alt_pressed)
                     and review is not None and review.return_to_review()
                 )
             handled = self._return_held

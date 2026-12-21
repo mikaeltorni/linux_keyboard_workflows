@@ -27,6 +27,7 @@ from typing import cast
 from evdev import InputEvent, ecodes
 from ..notes.project_unpushed import UnpushedPushCandidate
 from .notes_keymap import (
+    preset_chord,
     _ALT_DIGIT_SLOTS,
     _DAILY_NUMPAD_SLOTS,
     _MONITOR_DIGIT_SLOTS,
@@ -129,6 +130,15 @@ class NotesInputMixin:
         """
         # Help and picker transitions require silent input dispatch. Never
         # print here or wait for disk synchronization.
+        # Only an exact preset chord may enter a Notes handler with Super.
+        if meta_down and event.value and not (
+            preset_chord(event.code, ctrl_down, meta_down, shift_down, alt_down)
+            and self._date_editor_popup is None
+            and (self.mode == "compose" or (
+                self.mode in ("view", "text_edit") and self.list_kind in ("active", "daily")
+            ))
+        ):
+            return forward(event) if forward else (True, None, None)
         drafts = getattr(self.store, "drafts", None)
         previous_mode = self.mode
         previous_id = self._summary_session_id if previous_mode == "summary_edit" else self._editing_note_id

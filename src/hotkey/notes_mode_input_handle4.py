@@ -105,22 +105,8 @@ def _facade():
 
 def _impl_NotesInputMixin__handle_compose(self, event: InputEvent, shift_down: set[int], ctrl_down: bool, alt_down: bool, caps_lock: bool, meta_down: bool=False, left_ctrl_down: bool | None=None, right_ctrl_down: bool=False):
     """Handle a key while composing a new note.
-
-    Args:
-        event: The pressed/autorepeated key event.
-        shift_down: Shift keycodes currently held.
-        ctrl_down: Whether Ctrl is held (word/line editing shortcuts).
-        alt_down: Whether Alt is held for unrelated compose chords.
-        caps_lock: Whether Caps Lock is toggled on.
-        meta_down: Whether Super/Meta is held (Super+1-0 applies the agent
-            preset in that slot to the draft, mirroring the browse list and
-            inline text editor).
-        left_ctrl_down: Whether Left Ctrl is held (project bank 1–10);
-            omitted callers infer it from Ctrl/Right Ctrl.
-        right_ctrl_down: Whether Right Ctrl is held (project bank 11–20).
-
-    Returns:
-        A route decision for the key.
+    Parameters: self - Notes controller, event - private key event, shift_down - held Shift keys, ctrl_down - Ctrl state, alt_down - Alt state, caps_lock - Caps Lock state, meta_down - Super state, left_ctrl_down - left Ctrl state, right_ctrl_down - right Ctrl state.
+    Returns: routing decision.
     """
     code = _handle_compose_0(self, event, shift_down, ctrl_down, alt_down, caps_lock, meta_down, left_ctrl_down, right_ctrl_down)
     if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
@@ -332,17 +318,12 @@ def _impl_NotesInputMixin__handle_compose(self, event: InputEvent, shift_down: s
         return self._nudge_compose_reasoning_effort(direction)
     if ctrl_down and shift_down and code == _facade().ecodes.KEY_G:
         return self._enter_tag_menu("compose")
-    # Super+digit applies the agent preset in that slot to the draft,
+    # Ctrl+Super+digit applies the agent preset in that slot to the draft,
     # mirroring the browse list and inline text editor so the model slot is
     # reachable the same way in every note-text context. Kept off Shift+digit
     # (which types "!" "@" …) and checked before the Ctrl/Alt digit slots so
     # a lone Super never falls through to project/tag assignment or typing.
-    if (
-        meta_down
-        and not ctrl_down
-        and not alt_down
-        and code in _facade()._PROJECT_DIGIT_SLOTS
-    ):
+    if meta_down:
         return self._apply_compose_agent_preset_by_slot(_facade()._PROJECT_DIGIT_SLOTS[code])
     # Alt+digit quick-tags before the Ctrl+digit project assignment: both
     # share the number row, and a held Alt must not be swallowed into a

@@ -50,7 +50,11 @@ def test_compose_lists_projects_added_after_last_browse(tmp_path):
 
 
 def test_compose_lists_agent_presets_with_super_hotkeys(tmp_path):
-    """Compose shows stored agent presets with their bare slot numbers."""
+    """Compose shows stored agent presets with their bare slot numbers.
+    Parameters: tmp_path - isolated test directory.
+    Returns: None.
+    """
+    print(f"{tmp_path=}")
     controller, overlay, store = _controller(tmp_path)
     store.add_agent_preset("ca", "gpt-6-astra", "xhigh")
     controller.enter_compose()
@@ -59,7 +63,8 @@ def test_compose_lists_agent_presets_with_super_hotkeys(tmp_path):
     assert "models" in text
     assert " 1 ca · gpt-6-astra · xhigh" in text
     assert " 1 ca · gpt-6-astra · xhigh ✓" not in text
-    assert "Super+1 ca" not in text
+    assert "Ctrl+Super+1 ca" not in text
 
     controller._apply_compose_agent_preset_by_slot(0)  # slots are zero-based
     assert " 1 ca · gpt-6-astra · xhigh ✓" in _expanded_overlay(controller._render_compose())
+    print(None)
