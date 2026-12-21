@@ -114,7 +114,8 @@ def test_queued_hint_walks_oldest_blockers_and_publishes(deliveries):
     progress = Mock()
     controller.job_coordinator.enqueue.call_args.kwargs["work"](progress)
     assert progress.call_args.args[1].startswith("Queued")
-    assert str(earlier) in toast.present_corner_toast.call_args.args[0]
+    toast.present_corner_toast.assert_not_called()
+    assert controller.queued_review_hint.candidate is not None
     focus.assert_not_called()
     assert _git(remote, "rev-parse", "refs/heads/master") == base
 
@@ -125,7 +126,7 @@ def test_queued_hint_walks_oldest_blockers_and_publishes(deliveries):
         controller.handle_key(ecodes.KEY_RIGHT)
         if checkout == earlier:
             assert _git(remote, "rev-parse", "refs/heads/master") == base
-            assert str(later) in toast.present_corner_toast.call_args.args[0]
+            toast.present_corner_toast.assert_not_called()
 
     assert _git(remote, "rev-parse", "refs/heads/master") == last
     assert not controller.handle_queued_review_hint(ecodes.KEY_F5)

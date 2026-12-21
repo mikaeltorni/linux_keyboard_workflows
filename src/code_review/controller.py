@@ -439,8 +439,8 @@ class CodeReviewController:
         return _impl_CodeReviewController__open_close_side_review(self, candidate, close_after=close_after)
     def _record_delivery_review(self, candidate: UnpushedPushCandidate):
         return _impl_CodeReviewController__record_delivery_review(self, candidate)
-    def refresh_queued_review_hint(self, primary: str, *, waiting: str='', published: bool=False, runner=subprocess.run):
-        return _impl_CodeReviewController_refresh_queued_review_hint(self, primary, waiting=waiting, published=published, runner=runner)
+    def refresh_queued_review_hint(self, primary: str, *, waiting: str='', published: bool=False, announce: bool=True, runner=subprocess.run):
+        return _impl_CodeReviewController_refresh_queued_review_hint(self, primary, waiting=waiting, published=published, announce=announce, runner=runner)
     def handle_queued_review_hint(self, code: int, *, allow_open: bool=True):
         return _impl_CodeReviewController_handle_queued_review_hint(self, code, allow_open=allow_open)
     def _open_queued_review(self, hinted: UnpushedPushCandidate, generation: int):

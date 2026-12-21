@@ -25,19 +25,21 @@ class QueuedReviewHint:
         self.generation = 0
         print(None)
 
-    def show(self, text: str, candidate: UnpushedPushCandidate | None) -> None:
-        """Show the next blocker or a waiting status for ten seconds.
+    def show(self, text: str, candidate: UnpushedPushCandidate | None, *, present: bool = True) -> None:
+        """Arm the next blocker or a waiting status for ten seconds, optionally rendering the toast.
 
-        Parameters: self - hint; text - message; candidate - actionable blocker, if present.
+        Parameters: self - hint; text - message; candidate - actionable blocker, if present;
+            present - whether to draw the corner toast; arming (F5 target, expiry timer) happens either way.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} text={text} candidate={candidate}")
+        print(f"self={object.__repr__(self)} text={text} candidate={candidate} present={present}")
         with self.lock:
             self.dismiss()
             self.candidate = candidate
             generation = self.generation
-            keys = "F5 = open review · Esc = dismiss" if candidate else "Esc = dismiss"
-            self.overlay.present_corner_toast(f"{text}\n{keys}", corner="top-center", color="rgba(66, 45, 92, 0.96)")
+            if present:
+                keys = "F5 = open review · Esc = dismiss" if candidate else "Esc = dismiss"
+                self.overlay.present_corner_toast(f"{text}\n{keys}", corner="top-center", color="rgba(66, 45, 92, 0.96)")
             self.timer = self.timer_factory(10.0, lambda: self.dismiss(generation))
             self.timer.daemon = True
             self.timer.start()

@@ -140,7 +140,7 @@ def _impl_CodeReviewController__record_delivery_review(self, candidate: Unpushed
         print("parameters=none")
         if _facade().record_default_review(candidate):
             published = _facade().advance_review_push_queue(candidate.delivery_repo)
-            self.refresh_queued_review_hint(candidate.delivery_repo, published=bool(published))
+            self.refresh_queued_review_hint(candidate.delivery_repo, published=bool(published), announce=False)
         print(None)
 
     if candidate.delivery_head:
@@ -148,14 +148,15 @@ def _impl_CodeReviewController__record_delivery_review(self, candidate: Unpushed
     print(None)
 
 
-def _impl_CodeReviewController_refresh_queued_review_hint(self, primary: str, *, waiting: str='', published: bool=False, runner=subprocess.run):
-    """Show the first blocker after a push request or a completed review.
+def _impl_CodeReviewController_refresh_queued_review_hint(self, primary: str, *, waiting: str='', published: bool=False, announce: bool=True, runner=subprocess.run):
+    """Arm the first blocker after a push request or a completed review, optionally presenting the toast.
 
     Parameters: self - controller; primary - owning checkout; waiting - queue result;
-        published - whether a push succeeded; runner - Git subprocess runner.
+        published - whether a push succeeded; announce - whether to draw the corner toast
+            (the F5 target and expiry timer are armed either way); runner - Git subprocess runner.
     Returns: None.
     """
-    print(f"self={object.__repr__(self)} primary={primary} waiting={waiting} published={published} runner={runner}")
+    print(f"self={object.__repr__(self)} primary={primary} waiting={waiting} published={published} announce={announce} runner={runner}")
     panel = getattr(self.job_coordinator, "panel", None)
     if panel is not None:
         panel.sync_review_push(primary)
@@ -168,9 +169,10 @@ def _impl_CodeReviewController_refresh_queued_review_hint(self, primary: str, *,
                 f"Push queued · next review for {candidate.display_target}\n"
                 f"{candidate.project_name} · {summary}\n{candidate.repo_path}",
                 candidate,
+                present=announce,
             )
         elif waiting or published:
-            hint.show(waiting or f"Queued push published · {_facade().Path(primary).name}", None)
+            hint.show(waiting or f"Queued push published · {_facade().Path(primary).name}", None, present=announce)
     print(None)
 
 

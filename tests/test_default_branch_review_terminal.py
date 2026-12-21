@@ -52,8 +52,9 @@ def test_terminal_review_keys_queue_and_publish_after_preceding_review(deliverie
     assert controller.workspace.root == earlier
     assert [file.path for file in controller.workspace.files] == ["earlier.txt"]
     assert _git(remote, "rev-parse", "refs/heads/master") == base
+    toast_calls = toast.present_corner_toast.call_count
     controller.handle_key(ecodes.KEY_RIGHT)
     assert "reviewed" in overlay.last_text()
     assert _git(remote, "rev-parse", "refs/heads/master") == later_merge
-    assert "Queued push published" in toast.present_corner_toast.call_args.args[0]
+    assert toast.present_corner_toast.call_count == toast_calls
     print(None)

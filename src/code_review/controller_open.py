@@ -468,7 +468,7 @@ def _impl_CodeReviewController__open_queued_review(self, hinted: UnpushedPushCan
             if generation == self._generation:
                 self._open_close_side_review(candidate)
     elif still_current and candidate is not None:
-        self.refresh_queued_review_hint(hinted.delivery_repo)
+        self.refresh_queued_review_hint(hinted.delivery_repo, announce=False)
     print(None)
 
 
