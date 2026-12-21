@@ -7,32 +7,51 @@ from tests.test_code_review_controller_support import _Overlay, _Repository, _St
 
 
 def test_held_arrow_coalesces_to_one_presentation_worker_and_latest_frame(tmp_path):
+    """Measure coalescing after the first diff frame has reached the overlay.
+
+    Parameters: tmp_path - isolated review checkout.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
     controller, overlay, _state, repository, *_ = _controller(tmp_path, submit=None)
     repository.workspace = _paged_workspace(tmp_path, line_count=500)
     controller.open()
     deadline = time.monotonic() + 2.0
-    while (
-        controller.loading
-        or not any(call[0] == "update" for call in overlay.calls)
-    ) and time.monotonic() < deadline:
+    while time.monotonic() < deadline:
+        if any(call[0] == "update" and "line 1/500" in call[1] for call in overlay.calls):
+            break
         time.sleep(0.01)
     assert controller.loading is False
+    assert "line 1/500" in overlay.last_text()
 
     started = threading.Event()
     release = threading.Event()
 
     def blocked_update(text):
+        """Pause delivery of the first navigation frame.
+        Parameters: text - private overlay contents.
+        Returns: None.
+        """
+        print(f"text={len(text)} chars")
         started.set()
         release.wait(2.0)
         overlay.calls.append(("update", text))
+        print(None)
 
     render_calls = 0
     original_render = controller._render
 
     def counted_render():
+        """Count frames rendered during navigation.
+        Parameters: none.
+        Returns: the private review frame.
+        """
+        print("parameters=none")
         nonlocal render_calls
         render_calls += 1
-        return original_render()
+        frame = original_render()
+        print(f"frame={len(frame)} chars")
+        return frame
 
     controller._render = counted_render
     overlay.update = blocked_update
@@ -63,3 +82,4 @@ def test_held_arrow_coalesces_to_one_presentation_worker_and_latest_frame(tmp_pa
     while "line 201/500" not in overlay.last_text() and time.monotonic() < deadline:
         time.sleep(0.01)
     assert "line 201/500" in overlay.last_text()
+    print(None)
