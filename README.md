@@ -545,8 +545,9 @@ If checkout names repeat, the list includes parent directories.
   The right panel explains why. For example, check `README.md` for the task
   changes and `README.md [push]` for the exact merged patch. The **[push]**
   entry is read-only and has its own checkmark. Use **Right** for both.
-  Press **Enter** at the final prompt to push or queue and close. A change
-  to the reviewed range requires fresh approval.
+  When the last file is checked, the purple review shows the push destination.
+  Press **Enter** once to push or queue and close. Git rechecks the patch
+  and destination in the background. A change requires fresh approval.
 
 Switching worktrees or sessions, opening the editor, and closing with **Esc**
 save the selected file, line, visited pages and checked files for each checkout.
@@ -734,17 +735,19 @@ repository.
   session for changes that still need review. The Notes **Right**
   action and focused **F11**, **F12**, and **§ then Home** actions also require
   review before they close a stack session. Use **Right** after inspecting all
-  pages of each file, then **Enter** to continue to the confirmation.
+  pages of each file, then choose an action in the purple review.
 - **Ctrl+Enter** skips the close review without requesting a push.
   **Enter** confirms the original close action and **Esc** cancels.
   This also works when the stack diff is unavailable. Use **Left Alt+Enter**
   during F4 review to confirm push requests and finish the task together.
 - **F3** or a click on the terminal’s outgoing commit count opens the selected
-  session’s committed diff. When the final F4 or taskbar close screen offers
-  a push, **Enter** saves the approved push request and closes the initiating session. If the patch
-  differs from the close review, Enter first opens that exact patch for approval.
-  **P** on the close screen requests a push while leaving the session open.
-  **C** closes the session without requesting a push.
+  session’s committed diff.
+- When **F4** or the taskbar offers a push on the final purple review screen,
+  **Enter** requests the push and closes the initiating session. **P** requests
+  the push and dismisses the reviewer while leaving the session open.
+  **C** closes without pushing. **Esc** cancels. A confirmed push releases
+  the keyboard without a second prompt. The green push confirmation appears
+  only when there is nothing left to review.
 - **P** or **Enter** in the committed review requests a push to the repository's
   default branch, typically `master` or `main`. If an earlier integration
   still needs review, or if the reviewed worktree has yet to merge, the request
@@ -881,9 +884,9 @@ for ten seconds. After confirming a close with Enter, the hint appears after
 the initiating session closes. F5 focuses the uniquely matched ACC terminal
 and opens only the blocking delivery’s committed patch. If the terminal is
 unavailable, the patch can still be reviewed. **Esc** dismisses the hint.
-The blocker’s session stays open. If you requested a push with **P** from
-the close screen, leaving the blocker review returns to the original close
-confirmation. F5 keeps its usual behavior outside an actionable hint.
+The blocker’s session stays open. If you pressed **P** in the purple review,
+leaving the blocker review returns you to normal input. Open **F4** again
+to close the original session. F5 keeps its usual behavior outside an actionable hint.
 
 For example, review and queue a newer worktree with **F3**, **Right** through
 each file, then **P**. Use **F5** on the hint to review the next blocker. A new
