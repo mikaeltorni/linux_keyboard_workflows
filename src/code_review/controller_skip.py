@@ -149,7 +149,7 @@ def _publish(controller, prompt):
                 if detail.startswith("Push blocked"):
                     failures.append(f"{item.project_name}: {detail}")
                 elif detail.startswith("Queued"):
-                    controller.refresh_queued_review_hint(item.delivery_repo, waiting=detail)
+                    controller.refresh_queued_review_hint(item.delivery_repo, waiting=detail, announce=False)
             else:
                 results = push_session_review_candidate(item)
                 if not results or not all(ok for _, ok, _ in results):

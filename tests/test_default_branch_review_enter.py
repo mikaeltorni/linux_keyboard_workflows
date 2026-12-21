@@ -87,7 +87,7 @@ def test_enter_queues_once_then_closes_before_offering_blocker(deliveries, block
     controller._apply_confirmed_note.assert_called_once()
     controller.focus_queued_review.assert_not_called()
     if blocked:
-        assert str(earlier) in toast.present_corner_toast.call_args.args[0]
+        toast.present_corner_toast.assert_not_called()
         assert timer.call_args.args[0] == 10.0
         assert controller.handle_queued_review_hint(ecodes.KEY_F5)
         controller.focus_queued_review.assert_called_once()

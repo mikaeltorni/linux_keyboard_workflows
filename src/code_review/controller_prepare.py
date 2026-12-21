@@ -328,7 +328,7 @@ def _impl_CodeReviewController__queue_side_push(self, candidate: UnpushedPushCan
             detail = _facade().request_review_push(candidate)
             progress(100, detail)
             if detail.startswith("Queued"):
-                self.refresh_queued_review_hint(candidate.delivery_repo, waiting=detail)
+                self.refresh_queued_review_hint(candidate.delivery_repo, waiting=detail, announce=False)
             print(None)
             return
         results = _facade().push_unpushed_repos((candidate,), logger=self.logger)
@@ -435,7 +435,7 @@ def _impl_CodeReviewController__queue_note_completion(self, note_ids: list[str],
                     if waiting.startswith("Queued") and push_candidate is not None:
                         primary = push_candidate.delivery_repo
                         published = _facade().advance_review_push_queue(primary)
-                        self.refresh_queued_review_hint(primary, waiting="" if published else waiting)
+                        self.refresh_queued_review_hint(primary, waiting="" if published else waiting, announce=False)
                     progress(100, "Moved to Done" if target else "Session closed")
                 finally:
                     with self._lock:

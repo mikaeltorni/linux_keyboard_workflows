@@ -635,15 +635,13 @@ def _impl_HotkeyInterceptorBuilder__build_code_review_controller(self, *, overla
     )
 
     def complete_note(note_id: str, *, session_id: str = ""):
-        """Complete the confirmed note and show its Done notification.
+        """Complete the confirmed session note without presenting the Done corner toast.
 
         Parameters: note_id - stable id of the confirmed in-progress note; session_id - exact session, if known.
         Returns: moved note, or None if it is no longer in progress.
         """
         print(f"note_id={note_id} session_id={session_id}")
         moved = self._apply_review_note_action(note_id, completion.complete, session_id=session_id)
-        if moved is not None and workflow_notifier is not None:
-            workflow_notifier.show_done(moved, notes_store)
         print(moved)
         return moved
 
