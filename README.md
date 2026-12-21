@@ -487,12 +487,16 @@ For a tracked ACC session, **F3** reviews committed changes in the linked
 checkouts recorded as edited by that exact session. When the terminal shows
 an outgoing commit count, click the **top-right activity and Git status box**
 to open the same review. **F4** and the Notes finish action use the same list,
-including edits in several repositories. With no recorded edits,
-**F3** reports that there is nothing to open, while **F4** or the taskbar's
-**Alt+click → Close and mark Done** closes the session immediately through the
-normal completion path without showing a review or confirmation overlay. A
-branch push review waits if the proposed range
-would include inherited commits outside the task's own history.
+including edits in several repositories. When ACC reports no edited
+worktrees, **F3** reports that there is nothing to open. **F4**, the Notes
+finish action and the taskbar’s **Alt+click → Close and mark Done** ask for
+confirmation. **Enter** closes the selected session and moves its linked
+task to Done. **Esc** keeps both open. No changes are approved or pushed.
+If you expected a diff, cancel and retry once ACC has refreshed its session
+list. Missing or stale session data can also leave the list of edits empty.
+
+A branch push review waits if the proposed range would include inherited
+commits outside the task's own history.
 
 **Release imports in F3 and F4.** When a task starts by merging a verified
 upstream release, the review shows the imported line counts separately.
