@@ -263,7 +263,7 @@ def _impl_CodeReviewController__close_confirmation_text(self, session: ReviewSes
     Parameters: self - active review controller; session - selected session.
     Returns: confirmation and cancellation controls.
     """
-    print(f"self={object.__repr__(self)} session={session}")
+    print(f"self={object.__repr__(self)} session={object.__repr__(session)}")
     name = session.task_description or session.project_name
     push_hint = self._side_push_hint()
     candidate = self._final_review_push_candidate()
@@ -286,7 +286,7 @@ def _impl_CodeReviewController__close_confirmation_text(self, session: ReviewSes
         )
     else:
         result = f"Close “{name}”?\nEnter = close session · {push_hint}Esc = cancel"
-    print(result)
+    print(f"confirmation_chars={len(result)}")
     return result
 
 
@@ -297,7 +297,7 @@ def _impl_CodeReviewController__complete_scoped_session(self, session: ReviewSes
         subject - review summary; result_label - acceptance label; silent - close without presenting progress or result.
     Returns: key routing decision after scheduling completion or closing.
     """
-    print(f"self={object.__repr__(self)} session={session} commit={commit} subject={subject} result_label={result_label} silent={silent}")
+    print(f"self={object.__repr__(self)} session={object.__repr__(session)} commit={commit} subject=<redacted> result_label=<redacted> silent={silent}")
     if not session.note_id:
         result = self.close()
         if session.tmux_name.startswith("acc-"):

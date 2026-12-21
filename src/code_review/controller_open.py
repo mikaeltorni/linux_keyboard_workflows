@@ -316,7 +316,7 @@ def _impl_CodeReviewController__open_scoped(self, generation: int, *, sessions: 
         required_close - enforce review for a stack session; window_action - confirmed note operation.
     Returns: a decision swallowing the review shortcut.
     """
-    print(f"self={object.__repr__(self)} generation={generation} sessions={len(sessions)} origin={origin} empty_message={len(empty_message)} chars on_close={on_close} vibe_names={vibe_names} required_close={required_close} window_action={window_action}")
+    print(f"self={object.__repr__(self)} generation={generation} sessions={len(sessions)} origin={origin} empty_message={len(empty_message)} chars on_close={object.__repr__(on_close) if on_close is not None else None} vibe_names={vibe_names} required_close={required_close} window_action={window_action}")
     result = (False, None, None)
     with self._lock:
         if generation != self._generation:
