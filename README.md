@@ -826,7 +826,9 @@ With the ACC model status extension active, **right-click the queued count**
 (for example, **4 queued**) to review the current push queue in the centered
 overlay. Left-click opens the usual job details. Review starts with the bottom
 repository and works upward, oldest delivery first within each repository.
-Deliveries owned by still-running ACC agents are excluded from discovery and
+Deliveries owned by still-running ACC agents—including worktrees published from
+child subagents and commits or worktrees recorded in an active running workflow
+plan (excluding `.previous.md` archives)—are excluded from discovery and
 never opened by the bottom-bar queue until those agents stop running; finished
 deliveries remain reviewable and Git still enforces ancestry order before
 pushing.
