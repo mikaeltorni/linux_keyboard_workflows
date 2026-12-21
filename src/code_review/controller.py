@@ -480,7 +480,18 @@ class CodeReviewController:
     def _complete_scoped_session(self, session: ReviewSession, *, commit: str='', subject: str='', result_label: str='', silent: bool=False):
         return _impl_CodeReviewController__complete_scoped_session(self, session, commit=commit, subject=subject, result_label=result_label, silent=silent)
     def _queue_note_completion(self, note_ids: list[str], display: str, *, tmux_name: str='', push_candidate: UnpushedPushCandidate | None=None):
-        return _impl_CodeReviewController__queue_note_completion(self, note_ids, display, tmux_name=tmux_name, push_candidate=push_candidate)
+        """Forward a confirmed task completion to the job coordinator.
+        Parameters: self - reviewer; note_ids - selected notes; display - private job label;
+            tmux_name - initiating terminal; push_candidate - optional approved delivery.
+        Returns: the input routing decision.
+        """
+        print(f"self={object.__repr__(self)} note_ids={note_ids} display=<redacted> tmux_name={tmux_name} "
+              f"push_candidate={object.__repr__(push_candidate) if push_candidate else None}")
+        result = _impl_CodeReviewController__queue_note_completion(
+            self, note_ids, display, tmux_name=tmux_name, push_candidate=push_candidate,
+        )
+        print(result)
+        return result
     def _complete_pending_note(self, note_id: str, commit: str, subject: str, *, result_label: str, tmux_name: str=''):
         return _impl_CodeReviewController__complete_pending_note(self, note_id, commit, subject, result_label=result_label, tmux_name=tmux_name)
     def _apply_accept_success(self, commit: str, subject: str, *, linked_note: bool, note_completed: bool, note_error: str, result_label: str='Committed'):
