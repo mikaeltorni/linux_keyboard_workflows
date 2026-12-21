@@ -249,6 +249,17 @@ tests/
 
 ## Hotkeys
 
+Hold either **Super** key to use desktop shortcuts while review, Notes or
+another keyboard overlay stays open. For example, **Shift+Super+S** opens
+the GNOME screenshot tool on desktops with that binding. You can press
+Shift or Super first. Release Super to resume navigating the overlay.
+
+Two shortcuts use **Ctrl+Super** in specific contexts. **Ctrl+Super+J**
+returns to a suspended review. **Ctrl+Super+1** through **Ctrl+Super+0**
+apply agent presets in the editable Notes list, inline editor and composer.
+Outside those contexts the chords pass to the desktop, so you can still
+select numbered terminals while reviewing a diff.
+
 Hold either Super key and press the key above Tab (`§` on Nordic layouts) to
 use Agent Command Center's unread finished-task cycle. Hold Left Alt with that
 same key to open the Agent Command Center status taskbar menu. Linux Keyboard Workflows
@@ -999,7 +1010,7 @@ windows while the bottom-right card tracks the search.
 
 **Right Alt+Enter** opens the proposed line in Grok Build, falling back to
 Cursor. Both the line number and the quoted text must still match. In an
-editable review, **Super+J** takes you back to your saved position.
+editable review, **Ctrl+Super+J** takes you back to your saved position.
 Read-only reviews and pending decisions retain their editor restrictions.
 **Right Alt+Esc** dismisses the card or cancels further requests from
 anywhere. An already submitted request can still finish. Starting another
@@ -1091,7 +1102,7 @@ cached launch metadata and structured tool calls; it never edits notes.
   can type a follow-up. **F3** keeps the originating ACC terminal across
   worktrees. Other reviews use the selected session or a unique live match
   for the checkout. If the window is unavailable, the review stays open.
-  Press **Super+J** to return.
+  Press **Ctrl+Super+J** to return.
 - **Decline file** or **D** — check the filename, branch and checkout, then
   press **Enter** to create a local commit restoring just that file to the
   start of the reviewed range. **Esc**, **Backspace** or **←** cancels.
@@ -1106,7 +1117,7 @@ cached launch metadata and structured tool calls; it never edits notes.
   (`grok-build`) takes precedence over `cursor`. The editor uses the full
   folder path to focus an existing classic window for that checkout. A deleted
   file opens its repository only. Published history stays read-only.
-- **Super+J** — return from anywhere while a review is suspended. With no
+- **Ctrl+Super+J** — return from anywhere while a review is suspended. With no
   saved changes, the same session, file, line and review progress reappear.
   Opening a different review replaces the suspended one.
 - **Esc / Backspace** — save and close ordinary review.
@@ -1114,13 +1125,13 @@ cached launch metadata and structured tool calls; it never edits notes.
 #### Review edits before the full diff
 
 For example, open an ACC session review with **F3**, click **Open repository**,
-save a correction and press **Super+J**. The reviewer compares the checkout
+save a correction and press **Ctrl+Super+J**. The reviewer compares the checkout
 with its contents when review loaded. This includes nonignored new files,
 deletions and saves by other processes. Unsaved editor buffers are invisible.
 
 1. Enter a commit message in the Zenity dialog and choose **Review edits**.
    **Keep editing** or a blank message leaves review suspended. Press
-   **Super+J** again when ready.
+   **Ctrl+Super+J** again when ready.
 2. Walk the changed files with **→** and visit each page. Press **Enter** to
    approve the local commit. **Esc** cancels the edit review. If older changes
    overlap and cannot be separated, inspect the combined patch and confirm
@@ -1666,7 +1677,7 @@ While the list is open:
   the selected preset, and provider glyphs and colors identify each entry.
   Use **Alt+↑ / Alt+↓** to move the
   selected preset earlier or later, immediately renumbering its
-  **Super+1 … Super+0** quick-apply slot. A compose draft can apply one with
+  **Ctrl+Super+1 … Ctrl+Super+0** quick-apply slot. A compose draft can apply one with
   **Ctrl+U**, including a draft that will be added to In Progress.
 
 You can also focus the tracked CLI window on the X11 desktop and press **F2**:
