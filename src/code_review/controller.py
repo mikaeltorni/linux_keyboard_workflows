@@ -417,7 +417,14 @@ class CodeReviewController:
     def _skip_review(self):
         return _impl_CodeReviewController__skip_review(self)
     def _accept(self):
-        return _impl_CodeReviewController__accept(self)
+        """Start verification of the selected review.
+        Parameters: self - active review controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        result = _impl_CodeReviewController__accept(self)
+        print(result)
+        return result
     def _approved_close_delivery(self, root: Path, reviewed_files: tuple[DiffFile, ...]):
         return _impl_CodeReviewController__approved_close_delivery(self, root, reviewed_files)
     def _side_push_hint(self):
