@@ -19,7 +19,10 @@ def test_compose_agent_badge_matches_browse_badge(tmp_path):
     reasoning effort — exactly like :meth:`NotesModeController._agent_config_badge`
     — and must NOT carry the robot glyph or the bare harness/env-var name a
     legacy ``[🤖 ca · ...]`` badge would have shown.
+    Parameters: tmp_path - isolated test directory.
+    Returns: None.
     """
+    print(f"{tmp_path=}")
     controller, overlay, store = _controller(tmp_path, notes=["task"])
     store.add_agent_preset("ca", "gpt-6-astra", "xhigh")
     controller.enter_compose()
@@ -40,6 +43,7 @@ def test_compose_agent_badge_matches_browse_badge(tmp_path):
     # The harness/env-var name (e.g. "ca") must not leak into the badge.
     assert "ca ·" not in draft
     assert "[ca" not in draft
+    print(None)
 
 
 

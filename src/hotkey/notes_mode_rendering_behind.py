@@ -301,10 +301,8 @@ def _impl_NotesRenderingMixin__compose_model_catalog_lines(self):
     defaults resolved — and the preset already applied to the draft is
     checked, matching the toggle-off comparison in
     :meth:`_apply_compose_agent_preset_by_slot`.
-
-    Returns:
-        Header plus one line per preset, or an empty list when no presets
-        are stored.
+    Parameters: self - Notes controller.
+    Returns: header and one row per preset, or an empty list.
     """
     if not self._agent_presets:
         return []

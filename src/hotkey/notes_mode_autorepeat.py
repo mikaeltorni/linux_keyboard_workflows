@@ -38,6 +38,8 @@ class NotesAutorepeatMixin:
         toggles marks/filters, confirms submenu actions, launches agents, pastes,
         or saves is single-fire. The armed hold-to-sweep key is blocked earlier
         in :meth:`handle`; plain ↑/↓ autorepeat still applies sweep on repeats.
+        Parameters: self - Notes controller, code - keycode, shift_down - held Shift keys, ctrl_down - Ctrl state, alt_down - Alt state, meta_down - Super state, caps_lock - Caps Lock state.
+        Returns: whether to repeat.
         """
         mode = self.mode
         if (

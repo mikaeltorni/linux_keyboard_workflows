@@ -91,7 +91,11 @@ def test_text_edit_ctrl_digit_assigns_project(tmp_path):
 
 
 def test_text_edit_super_digit_applies_agent_preset_model(tmp_path):
-    """Super+1 assigns the agent preset (model) in slot 1 while editing text."""
+    """Super+1 assigns the agent preset (model) in slot 1 while editing text.
+    Parameters: tmp_path - isolated test directory.
+    Returns: None.
+    """
+    print(f"{tmp_path=}")
     controller, overlay, store = _controller(tmp_path, notes=["hi"])
     store.add_agent_preset("ca", "gpt-6-astra", "high")
     controller.open_for_trigger(ecodes.KEY_DOWN)
@@ -105,6 +109,7 @@ def test_text_edit_super_digit_applies_agent_preset_model(tmp_path):
     assert (entry.agent_harness, entry.agent_model, entry.agent_effort) == (
         "ca", "gpt-6-astra", "high"
     )
+    print(None)
 
 
 

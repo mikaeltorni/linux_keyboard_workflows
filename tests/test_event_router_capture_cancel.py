@@ -88,7 +88,11 @@ def test_unmatched_key_flush_drops_section_trigger():
 
 
 def test_charless_key_flush_drops_section_trigger():
-    """A charless key (e.g. Meta) aborts capture without replaying the trigger."""
+    """A charless key (e.g. Meta) aborts capture without replaying the trigger.
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
     section = ecodes.KEY_GRAVE
     router = _make_router(section)
 
@@ -101,3 +105,4 @@ def test_charless_key_flush_drops_section_trigger():
     assert flush == [ecodes.KEY_LEFTMETA]
     assert section not in (flush or [])
     assert router._context.active is False
+    print(None)

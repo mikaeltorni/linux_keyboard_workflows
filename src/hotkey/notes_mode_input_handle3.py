@@ -105,22 +105,8 @@ def _facade():
 
 def _impl_NotesInputMixin__handle_text_edit(self, event: InputEvent, shift_down: set[int], ctrl_down: bool, alt_down: bool, meta_down: bool, caps_lock: bool, left_ctrl_down: bool | None=None, right_ctrl_down: bool=False):
     """Route a key while editing the selected note's text inline in the list.
-
-    Args:
-        event: The pressed/autorepeated key event.
-        shift_down: Shift keycodes currently held (Shift+Enter = newline;
-            Shift+digit still types the shifted symbol into the note).
-        ctrl_down: Whether Ctrl is held (priority, project slot, word/line
-            editing shortcuts).
-        alt_down: Whether Alt is held (tag slot, model/provider/effort).
-        meta_down: Whether Super/Meta is held (agent-preset/model slot).
-        caps_lock: Whether Caps Lock is toggled on.
-        left_ctrl_down: Whether Left Ctrl is held (project bank 1–10);
-            omitted callers infer it from Ctrl/Right Ctrl.
-        right_ctrl_down: Whether Right Ctrl is held (project bank 11–20).
-
-    Returns:
-        A swallowed route decision; the list re-renders after every edit.
+    Parameters: self - Notes controller, event - private key event, shift_down - held Shift keys, ctrl_down - Ctrl state, alt_down - Alt state, meta_down - Super state, caps_lock - Caps Lock state, left_ctrl_down - left Ctrl state, right_ctrl_down - right Ctrl state.
+    Returns: routing decision.
     """
     code = event.code
     if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):

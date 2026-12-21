@@ -113,19 +113,8 @@ class NotesEditingMixin:
             Alt+K / Alt+L        step the agent model back / forward
             Alt+I / Alt+O        step the provider back / forward
             Alt+, / Alt+.        nudge the reasoning effort down / up
-
-        Args:
-            code: The pressed key code.
-            ctrl_down: Whether Ctrl is held.
-            alt_down: Whether Alt is held.
-            meta_down: Whether Super/Meta is held.
-            left_ctrl_down: Whether Left Ctrl is held (project bank 1–10);
-                omitted callers infer it from Ctrl/Right Ctrl.
-            right_ctrl_down: Whether Right Ctrl is held (project bank 11–20).
-
-        Returns:
-            The route decision when a metadata key was handled, otherwise
-            ``None`` so the caller falls through to text editing.
+        Parameters: self - Notes controller, code - keycode, ctrl_down - Ctrl state, alt_down - Alt state, meta_down - Super state, left_ctrl_down - left Ctrl state, right_ctrl_down - right Ctrl state.
+        Returns: routing decision or None if unhandled.
         """
         # Super+digit → agent-preset/model slot (kept off Shift+digit, which
         # types "!" "@" … into the note text).

@@ -545,10 +545,15 @@ def _assert_selected_line_visible(
 
 
 def _seed_fable_astra_oa_presets(store):
-    """Seed the user's canonical agent-preset catalog order for Super+digit tests."""
+    """Seed the user's canonical agent-preset catalog order for Super+digit tests.
+    Parameters: store - test Notes store.
+    Returns: None.
+    """
+    print("store=<test Notes store>")
     store.add_agent_preset("cca", "fable", "low")
     store.add_agent_preset("ca", "gpt-6-astra", "medium")
     store.add_agent_preset("oa", None, None)
+    print(None)
 
 
 

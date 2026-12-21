@@ -105,22 +105,8 @@ def _facade():
 
 def _impl_NotesInputMixin__handle_compose(self, event: InputEvent, shift_down: set[int], ctrl_down: bool, alt_down: bool, caps_lock: bool, meta_down: bool=False, left_ctrl_down: bool | None=None, right_ctrl_down: bool=False):
     """Handle a key while composing a new note.
-
-    Args:
-        event: The pressed/autorepeated key event.
-        shift_down: Shift keycodes currently held.
-        ctrl_down: Whether Ctrl is held (word/line editing shortcuts).
-        alt_down: Whether Alt is held for unrelated compose chords.
-        caps_lock: Whether Caps Lock is toggled on.
-        meta_down: Whether Super/Meta is held (Super+1-0 applies the agent
-            preset in that slot to the draft, mirroring the browse list and
-            inline text editor).
-        left_ctrl_down: Whether Left Ctrl is held (project bank 1–10);
-            omitted callers infer it from Ctrl/Right Ctrl.
-        right_ctrl_down: Whether Right Ctrl is held (project bank 11–20).
-
-    Returns:
-        A route decision for the key.
+    Parameters: self - Notes controller, event - private key event, shift_down - held Shift keys, ctrl_down - Ctrl state, alt_down - Alt state, caps_lock - Caps Lock state, meta_down - Super state, left_ctrl_down - left Ctrl state, right_ctrl_down - right Ctrl state.
+    Returns: routing decision.
     """
     code = _handle_compose_0(self, event, shift_down, ctrl_down, alt_down, caps_lock, meta_down, left_ctrl_down, right_ctrl_down)
     if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):

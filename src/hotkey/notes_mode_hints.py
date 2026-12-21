@@ -53,7 +53,10 @@ class NotesHintsMixin:
     """Compose the overlay's hint line, pinned headers, footers, and viewport."""
 
     def _compose_hint(self) -> str:
-        """Return only the compose hotkeys available for the current state."""
+        """Return only the compose hotkeys available for the current state.
+        Parameters: self - Notes controller.
+        Returns: hint text.
+        """
         metadata = _join_hint_segments(
             "Ctrl+H/M/L priority",
             "Ctrl+J pin",
@@ -387,7 +390,10 @@ class NotesHintsMixin:
 
     @staticmethod
     def _text_edit_hint() -> str:
-        """Return the hint row shown while editing a note's text inline in the list."""
+        """Return the hint row shown while editing a note's text inline in the list.
+        Parameters: none.
+        Returns: hint text.
+        """
         return _join_hint_segments(
             "📝 editing",
             "Shift+Enter newline",

@@ -616,7 +616,10 @@ def _impl_NotesRenderingMixin__render_brain_dump(self):
 
 
 def _impl_NotesRenderingMixin__render_compose(self):
-    """Return color-marked priority, inline time, note text, and hotkey legend."""
+    """Return color-marked priority, inline time, note text, and hotkey legend.
+    Parameters: self - Notes controller.
+    Returns: rendered draft.
+    """
     if self._brain_dump:
         # The brain dump owns its own interface; every compose call site
         # (typing, navigation, save) routes through here, so dispatching

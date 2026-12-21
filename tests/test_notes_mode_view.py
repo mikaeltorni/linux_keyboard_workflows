@@ -124,7 +124,11 @@ def test_view_right_ctrl_digit_toggle_clears_project(tmp_path):
 
 
 def test_view_super_digit_applies_agent_preset_like_shift_digit(tmp_path):
-    """Super+1 is the canonical number-row alias for the agent-preset slot."""
+    """Super+1 is the canonical number-row alias for the agent-preset slot.
+    Parameters: tmp_path - isolated test directory.
+    Returns: None.
+    """
+    print(f"{tmp_path=}")
     controller, overlay, store = _controller(tmp_path, notes=["hi"])
     store.add_agent_preset("ca", "gpt-6-astra", "high")
     controller.open_for_trigger(ecodes.KEY_DOWN)
@@ -135,6 +139,7 @@ def test_view_super_digit_applies_agent_preset_like_shift_digit(tmp_path):
     assert (entry.agent_harness, entry.agent_model, entry.agent_effort) == (
         "ca", "gpt-6-astra", "high"
     )
+    print(None)
 
 
 

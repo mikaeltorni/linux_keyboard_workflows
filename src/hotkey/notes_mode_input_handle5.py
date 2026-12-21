@@ -535,10 +535,8 @@ def _impl_NotesInputMixin__handle_agent_presets(self, event: InputEvent, alt_dow
     Alt+Up/Down persists the selected row one slot earlier/later so the
     order shown here remains the source of truth for Super+digit quick
     application.
-
-    Args:
-        event: Pressed or repeated key event.
-        alt_down: Whether either Alt modifier is currently held.
+    Parameters: self - Notes controller, event - private key event, alt_down - Alt state.
+    Returns: routing decision.
     """
     code = event.code
     if (
