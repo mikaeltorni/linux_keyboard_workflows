@@ -305,9 +305,8 @@ def _impl_CodeReviewController__open_scoped(self, generation: int, *, sessions: 
     Unlike :meth:`open`, the caller supplies the exact session instead of
     requesting a global scan. Accepting asks before moving the linked
     feature to Done because completion closes its tmux session. A single
-    session with no edited worktrees skips the overlay and completes or
-    closes immediately for the normal review/close action; other window
-    actions still confirm first.
+    session with no reported edits goes directly to confirmation because
+    an unavailable ACC snapshot can also produce an empty worktree list.
 
     Parameters: self - review controller; generation - current request id;
         sessions - exact sessions to review;
@@ -368,19 +367,12 @@ def _impl_CodeReviewController__open_scoped(self, generation: int, *, sessions: 
         if len(self.sessions) == 1 and self.sessions[0].review_worktrees == ():
             session = self.sessions[0]
             self.loading = False
-            if window_action == _facade().WINDOW_ACTION_COMPLETE:
-                result = self._complete_scoped_session(
-                    session, result_label="No edited worktrees", silent=True,
-                )
-            else:
-                self._completion_without_review = True
-                self.pending_completion = (session.note_id, "", "", "No edited worktrees")
-                self.message = f"No edited worktrees recorded for this session.\n{self._close_confirmation_text(session)}"
-                self._present(reopen=True)
-        else:
-            self._present(reopen=True)
-            if self.sessions:
-                self._queue_initial_load()
+            self._completion_without_review = True
+            self.pending_completion = (session.note_id, "", "", "No edited worktrees")
+            self.message = f"No edited worktrees reported by ACC. No diff reviewed.\n{self._close_confirmation_text(session)}"
+        self._present(reopen=True)
+        if self.loading:
+            self._queue_initial_load()
         self.preparing_open = False
     self._log("open_scoped", origin=origin, sessions=len(self.sessions))
     print(result)

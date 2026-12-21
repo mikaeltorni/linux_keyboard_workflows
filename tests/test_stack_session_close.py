@@ -257,50 +257,42 @@ def test_stack_scope_resolves_renamed_checkout_by_manifest_origin(tmp_path, monk
     print(None)
 
 
-@pytest.mark.parametrize("with_edits", [False, True])
-def test_f4_reviews_only_recorded_worktrees_across_repositories(tmp_path, with_edits):
-    """Close a no-edit session without Git or require each edited checkout first.
+def test_f4_reviews_only_recorded_worktrees_across_repositories(tmp_path):
+    """Require each edited checkout before allowing completion.
 
-    Parameters: tmp_path - isolated review paths; with_edits - whether two checkouts were edited.
+    Parameters: tmp_path - isolated review paths.
     Returns: None.
     """
-    print(f"tmp_path={tmp_path} with_edits={with_edits}")
+    print(f"tmp_path={tmp_path}")
     from tests.test_code_review_controller import _workspace
 
-    controller, overlay, _state, repository, _cursor, completed = _controller(tmp_path)
+    controller, _overlay, _state, repository, _cursor, completed = _controller(tmp_path)
     session = controller.session_provider()[0]
     paths = (tmp_path / "first", tmp_path / "second")
     repository.completion_workspaces = {path: _workspace(path) for path in paths}
     controller.session_provider = lambda: [
         replace(session, tmux_name="acc-selected",
-                review_worktrees=tuple(map(str, paths)) if with_edits else ())
+                review_worktrees=tuple(map(str, paths)))
     ]
     controller.open_for_title("Demo", tmux_name="acc-selected")
-    if with_edits:
-        # The synchronous worker also inventories the sibling for the sidebar.
-        assert repository.completion_loads == list(paths)
-        assert controller.workspace.root == paths[0]
-        for path in paths:
-            assert controller.workspace.root == path
-            controller.handle_key(ecodes.KEY_RIGHT)
-            controller.handle_key(ecodes.KEY_RIGHT)
-            controller.handle_key(ecodes.KEY_ENTER)
-            assert completed == []
+    # The synchronous worker also inventories the sibling for the sidebar.
+    assert repository.completion_loads == list(paths)
+    assert controller.workspace.root == paths[0]
+    for path in paths:
+        assert controller.workspace.root == path
+        controller.handle_key(ecodes.KEY_RIGHT)
+        controller.handle_key(ecodes.KEY_RIGHT)
         controller.handle_key(ecodes.KEY_ENTER)
-        assert completed == ["note-1"]
-    else:
-        assert repository.completion_loads == []
-        assert completed == ["note-1"]
-        assert not controller.active
-        assert controller.pending_completion is None
-        assert not any(call[0] in {"show", "update"} for call in overlay.calls)
+        assert completed == []
+    controller.handle_key(ecodes.KEY_ENTER)
+    assert completed == ["note-1"]
     print(None)
 
 
 @pytest.mark.parametrize("tmux_name", ["", "acc-selected"])
 @pytest.mark.parametrize("linked_note", [True, False])
-def test_no_edit_close_skips_overlay_and_closes_normally(tmp_path, tmux_name, linked_note):
-    """F4 and taskbar close finish no-edit sessions immediately without showing review.
+def test_no_edit_close_waits_for_confirmation(tmp_path, tmux_name, linked_note):
+    """Cancel a no-edit close, then confirm only the selected session on retry.
 
     Parameters: tmp_path - isolated review paths; tmux_name - hovered target or empty focused title;
         linked_note - whether the session owns an in-progress note.
@@ -313,15 +305,27 @@ def test_no_edit_close_skips_overlay_and_closes_normally(tmp_path, tmux_name, li
     session = replace(
         session,
         note_id="note-1" if linked_note else "",
+        task_description="Console slow startup",
         tmux_name="acc-selected",
         review_worktrees=(),
     )
     controller.session_provider = lambda: [session]
-    controller.open_for_title("first - Demo - feature/review", tmux_name=tmux_name)
+    title = "Console slow startup - no worktree"
+    controller.open_for_title(title, tmux_name=tmux_name)
+    assert completed == []
+    controller.close_session.assert_not_called()
+    assert "No edited worktrees" in overlay.last_text()
+    assert ("move to Done" if linked_note else "close session") in overlay.last_text()
+    assert "Esc" in overlay.last_text()
+    controller.handle_key(ecodes.KEY_ESC)
     assert not controller.active
-    assert controller.pending_completion is None
+    assert completed == []
+    controller.close_session.assert_not_called()
+
+    controller.open_for_title(title, tmux_name=tmux_name)
+    controller.handle_key(ecodes.KEY_ENTER)
     assert repository.completion_loads == []
-    assert not any(call[0] in {"show", "update"} for call in overlay.calls)
+    assert not repository.commits
     if linked_note:
         assert completed == ["note-1"]
         assert controller.close_session.mock_calls == []

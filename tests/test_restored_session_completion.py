@@ -202,3 +202,32 @@ def test_first_poll_publishes_review_scope_before_ready(restored_review, monkeyp
         ("acc-selected", (WORKTREE,))
     ]
     print(None)
+
+
+@pytest.mark.parametrize("snapshot_state", ["missing", "stale", "duplicate"])
+def test_unavailable_review_scope_never_auto_completes(restored_review, monkeypatch, snapshot_state):
+    """Keep the live note and pane when ACC cannot identify one fresh scope.
+
+    Parameters: restored_review - isolated monitor and reviewer; monkeypatch - snapshot overrides;
+        snapshot_state - reason the session's scope cannot be trusted.
+    Returns: None.
+    """
+    print(f"restored_review=<isolated> monkeypatch={monkeypatch} snapshot_state={snapshot_state}")
+    from src.agent_monitor import runner
+
+    controller, monitor, stores, selected, events, jobs, *_ = restored_review
+    controller._vibe_project_provider = lambda: set()
+    row = {"tmux_name": "acc-selected", "review_worktrees": [WORKTREE]}
+    entries = {"missing": [], "stale": [row], "duplicate": [row, row]}[snapshot_state]
+    monkeypatch.setattr(runner, "read_published_snapshot", lambda path: {"entries": entries})
+    monkeypatch.setattr(runner, "snapshot_is_fresh", lambda data: snapshot_state != "stale")
+    monitor.poll_once()
+    controller.open_for_note(selected.id)
+    jobs.enqueue.assert_not_called()
+    assert controller.pending_completion is not None
+    controller.handle_key(ecodes.KEY_ESC)
+    assert not controller.active
+    assert events == []
+    assert stores["done_notes"].read_entries_sorted() == []
+    assert selected.id in {entry.id for entry in stores["in_progress_notes"].read_entries_sorted()}
+    print(None)
