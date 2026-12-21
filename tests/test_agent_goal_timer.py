@@ -80,6 +80,27 @@ def test_panes_without_the_goal_status_line_are_not_goal_active(pane_text):
     assert pane_has_active_goal(pane_text) is False
 
 
+def test_goal_sharing_the_custom_statusline_row_is_detected():
+    """Detect the goal glyph beside custom statusline text, but not quoted copies.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    row = "  Opus 5.6 · medium | 107.2k/1.0M (27%) | +0/-0 | $1.91" + " " * 40 + "◎ /goal active (6m)"
+    rule = "─" * 60
+    footer = "\n  ⏵⏵ bypass permissions on · 1 shell · esc to interrupt\n"
+    assert pane_has_active_goal(f"● Working\n{rule}\n❯ \n{rule}\n{row}{footer}") is True
+    plain = "  Opus 5.6 · medium | $1.91"
+    for label, pane in {
+        "transcript": f"{row}\n{rule}\n❯ \n{rule}\n{plain}{footer}",
+        "draft": f"{rule}\n❯ {row}\n{rule}\n{plain}{footer}",
+        "no input box": f"{row}\n",
+    }.items():
+        assert pane_has_active_goal(pane) is False, label
+    print(None)
+
+
 def test_mapper_marks_a_goal_pane_run_as_goal_active():
     """A linked run whose pane shows the goal line carries ``goal_active``."""
     session = "acc-claude-goal"

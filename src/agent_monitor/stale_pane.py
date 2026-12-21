@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sys
 
 from .status import AgentRunPhase
 
@@ -50,6 +51,11 @@ _GOAL_STATUS_LINE_RE = re.compile(
     r"^[^\S\n]*◎[^\S\n]*/goal[^\S\n]+active[^\S\n]*\(",
     re.MULTILINE,
 )
+# With a custom statusline, Claude paints the glyph at the end of that row
+# instead. Only the footer below the input box's closing rule may match, so
+# transcript and draft copies of such a row do not count.
+_INPUT_BOX_RULE_RE = re.compile(r"^[^\S\n]*─{10,}[^\S\n]*$", re.MULTILINE)
+_SHARED_GOAL_STATUS_RE = re.compile(r"[^\S\n]◎[^\S\n]*/goal[^\S\n]+active[^\S\n]*\(")
 
 
 def _sgr_is_dim(params: str) -> bool:
@@ -399,22 +405,22 @@ def live_text_box_has_draft(pane_text: str) -> bool:
 
 
 def pane_has_active_goal(pane_text: str) -> bool:
-    """Return whether the pane shows the ``/goal`` Stop-hook status line.
+    """Return whether the pane shows the ``/goal`` Stop-hook status.
 
-    Claude Code paints ``◎ /goal active (19m)`` right-aligned on its status
-    line while a session-scoped goal hook is armed. Matching the rendered line
-    (glyph + ``/goal active`` + parenthesised age) keeps chatter that merely
-    mentions ``/goal`` — transcript text, this very sentence — from counting.
+    Claude Code paints ``◎ /goal active (19m)`` on its own right-aligned line,
+    or at the end of the custom statusline row, while a session goal is armed.
 
-    Args:
-        pane_text: Raw tmux pane capture for the run's session.
-
-    Returns:
-        ``True`` when a goal is currently active in that pane.
+    Parameters: pane_text - raw tmux pane capture for the run's session.
+    Returns: True when a goal is currently active in that pane.
     """
-    if not pane_text:
-        return False
-    return bool(_GOAL_STATUS_LINE_RE.search(strip_pane_styling(pane_text)))
+    print(f"pane_text=<{len(pane_text or '')} chars>", file=sys.stderr)
+    text = strip_pane_styling(pane_text) if pane_text else ""
+    active = bool(_GOAL_STATUS_LINE_RE.search(text))
+    if text and not active:
+        rules = list(_INPUT_BOX_RULE_RE.finditer(text))
+        active = bool(rules and _SHARED_GOAL_STATUS_RE.search(text, rules[-1].end()))
+    print(active, file=sys.stderr)
+    return active
 
 
 # Harness welcome banners reuse the thinking glyph (``✻ Welcome to Claude
