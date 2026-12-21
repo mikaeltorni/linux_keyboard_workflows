@@ -245,33 +245,47 @@ def _registry_sessions(state_dir: Path | None) -> dict[str, dict]:
         mtime = path.stat().st_mtime
     except OSError:
         result: dict[str, dict] = {}
-        print(result)
+        print(f"session_count={len(result)}")
         return result
     key = str(path)
     cached = _REGISTRY_CACHE.get(key)
     if cached is not None and cached[0] == mtime:
         result = cached[1]
-        print(result)
+        print(f"session_count={len(result)}")
         return result
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         result = {}
-        print(result)
+        print(f"session_count={len(result)}")
         return result
     sessions = payload.get("sessions") if isinstance(payload, dict) else None
     result = sessions if isinstance(sessions, dict) else {}
     _REGISTRY_CACHE[key] = (mtime, result)
-    print(result)
+    print(f"session_count={len(result)}")
     return result
 
 
 def workflow_worktree_owners(state_dir: Path | None = None) -> dict[str, tuple[tuple[str, str], ...]]:
-    """Map worktree directory names from saved workflow plans to window identities.
+    """Index workflow identities by basename for legacy taskbar labels.
+    Parameters: state_dir - optional ACC state root.
+    Returns: unique terminal and note pairs by checkout name.
+    """
+    print(f"state_dir={state_dir}")
+    owners = {}
+    for path, pairs in workflow_checkout_owners(state_dir).items():
+        owners.setdefault(Path(path).name, []).extend(pairs)
+    result = {name: tuple(dict.fromkeys(pairs)) for name, pairs in owners.items()}
+    print(result)
+    return result
+
+
+def workflow_checkout_owners(state_dir: Path | None = None) -> dict[str, tuple[tuple[str, str], ...]]:
+    """Map absolute checkout paths from saved workflow plans to window identities.
 
     Parameters: state_dir - tracker state root override; defaults to the tracker
         state directory.
-    Returns: map from worktree directory name to ``(tmux_name, note_id)`` pairs.
+    Returns: map from absolute checkout path to ``(tmux_name, note_id)`` pairs.
         Each plan file is named after its session id; the session registry maps
         that id to the window's tmux name and linked note id. Results are cached
         by the newest plan mtime.
@@ -300,9 +314,9 @@ def workflow_worktree_owners(state_dir: Path | None = None) -> dict[str, tuple[t
             text = plan.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        if "Edited worktrees" not in text:
+        section = re.search(r"^## Edited worktrees[ \t]*$(.*?)(?=^#|\Z)", text, re.M | re.S)
+        if not section:
             continue
-        section = text.split("Edited worktrees", 1)[1]
         record = registry.get(stem) if isinstance(registry.get(stem), dict) else {}
         launch_env = record.get("launch_env") if isinstance(record.get("launch_env"), dict) else {}
         identity = (
@@ -315,14 +329,12 @@ def workflow_worktree_owners(state_dir: Path | None = None) -> dict[str, tuple[t
         )
         if not any(identity):
             continue
-        for line in section.splitlines():
+        for line in section[1].splitlines():
             line = line.strip()
             if line.startswith("- "):
                 entry = line[2:].strip().strip("`")
                 if entry.startswith("/"):
-                    name = Path(entry).name
-                    if name:
-                        owners.setdefault(name, []).append(identity)
+                    owners.setdefault(entry, []).append(identity)
     result = {name: tuple(dict.fromkeys(ids)) for name, ids in owners.items()}
     _PLAN_OWNERS_CACHE[key] = (mtime, result)
     print(result)

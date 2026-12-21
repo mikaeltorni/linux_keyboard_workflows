@@ -184,15 +184,15 @@ def _impl_CodeReviewController__request_unpushed_push(self):
     self._notify_unpushed_reviewed()
     candidate = self._push_candidate
     callback = self._push_on_project
-    if self._session_plan and len(self._session_plan.patches) > 1 and candidate is not None and callback is not None:
-        callback(candidate)
-        self._load_push_candidate(*self._session_plan.select(0, submitted=True), reopen=False)
-    elif self._batch_position and candidate is not None and callback is not None:
+    if self._batch_position and candidate is not None and callback is not None:
         self.accepting = True
         self._submit(
             _facade().partial(self._save_batch_request, self._generation, candidate, self._save_submission, callback),
             name="review-save-request",
         )
+    elif self._session_plan and len(self._session_plan.patches) > 1 and candidate is not None and callback is not None:
+        callback(candidate)
+        self._load_push_candidate(*self._session_plan.select(0, submitted=True), reopen=False)
     else:
         self._push_on_close = (
             (lambda: callback(candidate))
@@ -426,6 +426,8 @@ def _impl_CodeReviewController__render_unpushed_review(self):
     if self._batch_position:
         current, total = self._batch_position
         title = f"Queued review {current}/{total}"
+        if self._session_plan and self._session_plan.tmux_name:
+            title += f" · {self._session_plan.tmux_name}"
     local = isinstance(candidate, _facade().LocalRange)
     destination = "review only" if local else f"→ {candidate.display_target}"
     lines = [

@@ -338,7 +338,10 @@ def _impl_CodeReviewController__save_batch_request(self, generation, candidate, 
                 self.accepting = False
                 advance(candidate)
                 if generation == self._generation:
-                    self.close()
+                    if self._session_plan and len(self._session_plan.patches) > 1:
+                        self._load_push_candidate(*self._session_plan.select(0, submitted=True), reopen=False)
+                    else:
+                        self.close()
     print(None)
 
 

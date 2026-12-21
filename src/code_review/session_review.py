@@ -1,6 +1,8 @@
 """Navigation within the committed ranges of a single ACC terminal."""
 
+from collections import Counter
 from dataclasses import dataclass
+from pathlib import Path
 
 from .editor_changes import Snapshot
 from .local_range import LocalRange
@@ -29,6 +31,22 @@ class SessionReview:
     patches: list[SessionPatch]
     index: int = 0
     tmux_name: str = ""
+    following: Totals = Totals()
+
+    def sidebar_paths(self) -> tuple[Path, ...]:
+        """Distinguish pinned ranges from one checkout without changing Git paths.
+        Parameters: self - open terminal review.
+        Returns: display keys in patch order with revisions for repeated checkout names.
+        """
+        print(f"self={object.__repr__(self)}")
+        paths = tuple(Path(patch.candidate.repo_path) for patch in self.patches)
+        counts = Counter(paths)
+        result = tuple(
+            path.with_name(f"{path.name} · {patch.candidate.review_head[:8]}") if counts[path] > 1 else path
+            for path, patch in zip(paths, self.patches)
+        )
+        print(result)
+        return result
 
     def select(self, offset: int, *, submitted: bool = False) -> tuple[UnpushedPushCandidate | LocalRange, Totals]:
         """Move relative to the selected patch, dropping it only after submission.
@@ -43,6 +61,7 @@ class SessionReview:
             patch.remaining for i, patch in enumerate(self.patches)
             if i != self.index and not already_reviewed(patch.candidate)
         ]
+        others.append(self.following)
         result = self.patches[self.index].candidate, Totals(
             sum(item.commits for item in others),
             sum(item.additions for item in others),
