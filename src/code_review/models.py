@@ -55,6 +55,8 @@ class ReviewWorkspace:
     external_delta: tuple[int, int] | None = None
     local_commits: int | None = None
     dismissed_merge: bool = False
+    push_files: tuple[DiffFile, ...] = field(default=(), repr=False)
+    task_snapshot: str = ""
 
 
 @dataclass(frozen=True)

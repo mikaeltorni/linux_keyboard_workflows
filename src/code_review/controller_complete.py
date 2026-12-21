@@ -47,6 +47,7 @@ from .session_review import SessionReview
 from .local_range import LocalRange
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
+from .inline_delivery import is_push_copy
 from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
@@ -619,7 +620,7 @@ def _impl_CodeReviewController__file_controls(self, session: ReviewSession):
     Returns: ordered keyboard and pointer actions.
     """
     print(f"self={object.__repr__(self)} session={object.__repr__(session)}")
-    lines = [_facade().EDITOR_BUTTON]
+    lines = [] if is_push_copy(self.workspace, self.file_index) else [_facade().EDITOR_BUTTON]
     if self._can_decline():
         lines.append(_facade().DECLINE_BUTTON)
     if self.confirm_accept:
