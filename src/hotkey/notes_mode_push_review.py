@@ -7,6 +7,7 @@ monkeypatching the facade module keeps affecting callers.
 from __future__ import annotations
 
 from collections import deque
+from dataclasses import replace
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from threading import Lock
@@ -15,7 +16,7 @@ from ..code_review.local_range import LocalRange, local_range
 from ..notes.stack_review_policy import stack_review_required
 from ..code_review.resume import saved_positions
 from ..code_review.state import ReviewStateStore
-from ..code_review.session_review import SessionPatch, SessionReview
+from ..notes.running_review_filter import live_published_sessions
 from ..agent_monitor.published_status import edited_worktrees, read_published_snapshot, snapshot_is_fresh
 from ..notes.default_branch_review import record_default_review
 from ..notes.default_review_queue import (
@@ -134,9 +135,10 @@ def _impl_NotesPushMixin__load_queued_reviews(self, rows):
         # Refresh status, but never expand the clicked request or delivery set.
         current = dict(panel.review_order())
         rows = [(path, job) for path, job in rows if path in current]
+        sessions = live_published_sessions()
         candidates = tuple(
             item for path, job in rows if getattr(current[path], "status", None) != _facade().STATUS_FAILED
-            for item in _facade().queued_review_candidates(path, snapshot=job, runner=self._unpushed_push_runner)
+            for item in _facade().queued_review_candidates(path, snapshot=job, sessions=sessions, runner=self._unpushed_push_runner)
         )
         if candidates:
             warnings = [
@@ -147,7 +149,9 @@ def _impl_NotesPushMixin__load_queued_reviews(self, rows):
             ]
             if warnings:
                 self._notify_unpushed_push("Review warnings — " + _facade().review_summary(warnings))
-            self._open_queued_patch(_facade().review_plan(candidates, self._unpushed_push_runner), len(candidates))
+            plans = _facade().review_plan(candidates, self._unpushed_push_runner, sessions)
+            self._batch_submissions = {}
+            self._open_queued_patch(plans, len(plans))
         else:
             self._notify_unpushed_push(self._resolve_empty_review_queue(rows))
     finally:
@@ -186,21 +190,22 @@ def _impl_NotesPushMixin__resolve_empty_review_queue(self, rows):
 def _impl_NotesPushMixin__open_queued_patch(self, candidates: ReviewPlan, total: int):
     """Open one committed diff and advance only after explicit submission.
 
-    Parameters: self - Notes controller; candidates - remaining patches paired with later totals; total - original batch size.
+    Parameters: self - Notes controller; candidates - remaining session plans; total - original group count.
     Returns: None.
     """
-    print(f"self={object.__repr__(self)} candidates={candidates} total={total}")
+    print(f"self={object.__repr__(self)} candidates={len(candidates)} total={total}")
     reviewer = self.review_controller
     # Continuations run inside the current review's submission callback.
     continuing = len(candidates) < total
     if candidates and not self.active and (continuing or not reviewer.active) and not reviewer.preparing_open:
-        current, following = candidates[0]
+        plan = candidates[0]
+        current, following = plan.select(0)
         reviewer.open_for_unpushed_project(
-            current, following=following,
+            current, following=following, session_plan=plan,
             batch_position=(total - len(candidates) + 1, total),
             on_reviewed=lambda item: None, on_close=lambda: None,
             save_submission=lambda item: _facade().request_review_push(item, publish=False, runner=self._unpushed_push_runner),
-            on_push=lambda item: self._submit_queued_patch(item, candidates[1:], total),
+            on_push=lambda item: self._submit_queued_patch(item, candidates, total),
         )
     print(None)
 
@@ -208,18 +213,25 @@ def _impl_NotesPushMixin__open_queued_patch(self, candidates: ReviewPlan, total:
 def _impl_NotesPushMixin__submit_queued_patch(self, candidate, remaining, total: int):
     """Queue an approval in submission order and advance the visible review immediately.
 
-    Parameters: self - Notes controller; candidate - approved patch; remaining - later patches; total - original batch size.
+    Parameters: self - Notes controller; candidate - approved patch; remaining - current and later sessions; total - original group count.
     Returns: None.
     """
-    print(f"self={object.__repr__(self)} candidate={candidate} remaining={remaining} total={total}")
+    print(f"self={object.__repr__(self)} candidate={candidate.repo_path} remaining={len(remaining)} total={total}")
     with self._publication_lock:
         start_worker = self._approved_patches is None
         if start_worker:
             self._approved_patches = _facade().deque()
+        # A session may submit a later tip before another CLI clears its blocker.
+        # Only replay heads actually saved in this click, never newer requests.
+        if candidate.queued_request_heads is not None:
+            saved = self._batch_submissions.setdefault(candidate.delivery_repo, [])
+            candidate = replace(candidate, queued_request_heads=(*candidate.queued_request_heads, *saved))
+            saved.append(candidate.review_head)
         self._approved_patches.append(candidate)
     if start_worker:
         self._unpushed_push_thread_runner(self._publish_approved_patches)
-    self._open_queued_patch(remaining, total)
+    if len(remaining[0].patches) == 1:
+        self._open_queued_patch(remaining[1:], total)
     print(None)
 
 

@@ -37,7 +37,7 @@ def skip_walkthrough(self):
                 or current_prompt(self)):
             return False, None, None
         if self._push_review:
-            plan = self._session_plan
+            plan = None if self._batch_position else self._session_plan
             items = tuple(p.candidate for p in plan.patches) if plan else (self._push_candidate,)
             _offer(self, items)
         elif self.sessions and (self._required_close or self._completion_review):
@@ -118,7 +118,7 @@ def handle_skip_key(controller, prompt, code, plain):
         return False, None, None
     controller._skip_prompt = None
     if controller._push_review:
-        if not controller._session_plan:
+        if controller._batch_position or not controller._session_plan:
             controller._check_push_approval(push=True)
         else:
             submit = controller._push_on_project

@@ -498,12 +498,13 @@ def _impl_CodeReviewController__cli_sidebar(self, active_rows: list[str] | None=
     if self._multiple_cli_worktrees():
         published = set()
         if self._push_review:
-            paths = tuple(_facade().Path(item.candidate.repo_path) for item in self._session_plan.patches)
-            selected = self._session_plan.index
-            inventory = {_facade().Path(p.candidate.repo_path): p.paths for p in self._session_plan.patches}
+            plan = self._session_plan
+            paths = plan.sidebar_paths()
+            selected = plan.index
+            inventory = {path: patch.paths for path, patch in zip(paths, plan.patches)}
             checked = {
-                _facade().Path(p.candidate.repo_path): set(p.position.reviewed_files)
-                for p in self._session_plan.patches if p.position
+                path: set(patch.position.reviewed_files)
+                for path, patch in zip(paths, plan.patches) if patch.position
             }
         else:
             session = self.sessions[self.session_index]

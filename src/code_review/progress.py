@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 import subprocess
+from typing import TYPE_CHECKING
 
 from ..notes.release_imports import session_range
 from ..notes.project_unpushed import UnpushedPushCandidate
@@ -9,6 +10,10 @@ from ..overlay.notes_display import (
     DIFF_ADD_FG_MARKER, DIFF_ADD_FG_END, DIFF_DEL_FG_MARKER, DIFF_DEL_FG_END,
     REVIEW_HUNK_ROW_MARKER, row_display_width,
 )
+
+
+if TYPE_CHECKING:
+    from .session_review import SessionReview
 
 
 @dataclass(frozen=True)
@@ -21,7 +26,7 @@ class Totals:
     available: bool = True
 
 
-ReviewPlan = tuple[tuple[UnpushedPushCandidate, Totals], ...]
+ReviewPlan = tuple["SessionReview", ...]
 
 
 def already_reviewed(candidate) -> bool:
@@ -35,28 +40,32 @@ def already_reviewed(candidate) -> bool:
     return result
 
 
-def review_plan(candidates, runner) -> ReviewPlan:
-    """Defer skipped confirmations and measure later patches once on the scan worker.
-
-    Parameters: candidates - ordered pinned patches; runner - Git subprocess runner.
-    Returns: each patch paired with the total workload after it.
+def review_plan(candidates, runner, sessions=()) -> ReviewPlan:
+    """Inventory the clicked session groups once and count later sessions separately.
+    Parameters: candidates - ordered pinned patches; runner - Git worker; sessions - ACC owner rows.
+    Returns: ordered session plans with confirmation-only sessions last.
     """
-    print(f"candidates={len(candidates)} runner={runner}")
-    # Keep both groups stable. The publication queue still enforces Git ancestry.
-    candidates = sorted(candidates, key=lambda item: bool(item.walkthrough and not item.walkthrough[2]))
+    print(f"candidates={len(candidates)} runner={runner} sessions=<{len(sessions)} entries>")
+    from ..notes.queued_sessions import session_groups
+    from .session_review import SessionPatch, SessionReview
+
+    skipped = lambda item: bool(item.walkthrough and not item.walkthrough[2])
+    groups = session_groups(candidates, sessions, runner)
+    groups.sort(key=lambda group: all(map(skipped, group[1])))
     following = Totals()
-    pairs = []
-    for index in reversed(range(len(candidates))):
-        item = candidates[index]
-        pairs.append((item, following))
-        if index and not already_reviewed(item):
-            delta, _ = patch_inventory(item, runner)
-            following = Totals(following.commits + delta.commits,
-                               following.additions + delta.additions,
-                               following.deletions + delta.deletions,
-                               following.available and delta.available)
-    result = tuple(reversed(pairs))
-    print([(item.repo_path, totals) for item, totals in result])
+    plans = []
+    for name, items in reversed(groups):
+        patches = [SessionPatch(item, *patch_inventory(item, runner)) for item in sorted(items, key=skipped)]
+        plans.append(SessionReview(patches, tmux_name=name, following=following))
+        for patch in patches:
+            if not already_reviewed(patch.candidate):
+                delta = patch.remaining
+                following = Totals(following.commits + delta.commits,
+                                   following.additions + delta.additions,
+                                   following.deletions + delta.deletions,
+                                   following.available and delta.available)
+    result = tuple(reversed(plans))
+    print([(plan.tmux_name, len(plan.patches), plan.following) for plan in result])
     return result
 
 
