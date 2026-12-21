@@ -234,6 +234,7 @@ def _impl_CodeReviewController__queue_load(self, path: str | Path):
     self._generation += 1
     generation = self._generation
     completion_review = self._completion_review
+    required_close = self._required_close
 
     def work() -> None:
         """Run the scheduled review operation away from the input thread.
@@ -245,11 +246,7 @@ def _impl_CodeReviewController__queue_load(self, path: str | Path):
         positions = _facade().saved_positions(self.state_store, "task" if completion_review else "working")
         requested = _facade().Path(path).resolve()
         try:
-            workspace = (
-                self.repository.load_completion_workspace(requested)
-                if completion_review
-                else self.repository.load_workspace(requested)
-            )
+            workspace = self._load_selected_review(requested, completion_review, required_close)
         except Exception as error:  # worker boundary; error is surfaced in UI/log
             self._apply_load_error(generation, error)
             print(None)

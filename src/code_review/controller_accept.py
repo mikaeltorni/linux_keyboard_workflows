@@ -47,6 +47,7 @@ from .session_review import SessionReview
 from .local_range import LocalRange
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
+from .inline_delivery import reload_task, reviewed_changes
 from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
@@ -405,7 +406,7 @@ def _impl_CodeReviewController__accept(self):
                 print(None)
                 return
             refreshed = (
-                self.repository.load_completion_workspace(root, base_ref=full_base)
+                reload_task(self.repository, root, full_base, offer_push, _facade().build_session_review_candidates)
                 if full_base else self._load_selected_review(root, completion_review, required_close)
             )
             if reviewed_snapshot and (
@@ -428,7 +429,7 @@ def _impl_CodeReviewController__accept(self):
                 commit = self.repository.commit_all(
                     root,
                     subject,
-                    expected_snapshot=refreshed.snapshot or None,
+                    expected_snapshot=refreshed.task_snapshot or refreshed.snapshot or None,
                 )
         except _facade().WorktreeChangedError as error:
             try:
@@ -457,7 +458,7 @@ def _impl_CodeReviewController__accept(self):
             # Scoped entry (F4 / notes-menu Right): completing the feature
             # also closes its tmux session, so ask before moving it to Done.
             push_candidate, push_reviewed = (
-                self._approved_close_delivery(root, refreshed.files) if offer_push else (None, False)
+                self._approved_close_delivery(root, reviewed_changes(refreshed)) if offer_push else (None, False)
             )
             self._apply_accept_pending(
                 session,

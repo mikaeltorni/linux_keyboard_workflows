@@ -49,6 +49,7 @@ from .session_review import SessionReview
 from .local_range import LocalRange
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
+from .inline_delivery import include_delivery
 from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
@@ -270,6 +271,8 @@ def _impl_CodeReviewController__load_selected_review(self, root: Path, completio
     )
     if required_close and completion:
         result = _facade().apply_close_dismissal(result)
+        if self._window_action == _facade().WINDOW_ACTION_COMPLETE:
+            result = include_delivery(result, self.repository, _facade().build_session_review_candidates)
     print(f"root={result.root} snapshot={result.snapshot} files={len(result.files)} published={len(result.published_files)}")
     return result
 

@@ -47,6 +47,7 @@ from .session_review import SessionReview
 from .local_range import LocalRange
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
+from .inline_delivery import reload_task
 from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
@@ -369,7 +370,8 @@ def _impl_CodeReviewController__restart_full_review(self, generation: int, befor
                     self._select_push_candidate(revised)
                     self._queue_unpushed_load(revised)
         else:
-            workspace = self.repository.load_completion_workspace(before.root, base_ref=base)
+            offer_push = self._required_close and self._window_action == _facade().WINDOW_ACTION_COMPLETE
+            workspace = reload_task(self.repository, before.root, base, offer_push, _facade().build_session_review_candidates)
             self._apply_workspace(generation, before.root, workspace)
     except Exception as error:
         self._apply_load_error(generation, error)
@@ -439,7 +441,12 @@ def _impl_CodeReviewController__review_map_lines(self):
     if not files:
         print(lines)
         return lines
-    slots = max(page_size - 3, 1)
+    if self.workspace.push_files:
+        lines.extend((
+            _facade().format_review_map_text("After merging, the push patch differs from the task diff."),
+            _facade().format_review_map_text("Check [push] to verify what will be published."),
+        ))
+    slots = max(page_size - len(lines) - 2, 1)
     start = min(
         max(self.file_index - slots // 2, 0),
         max(len(files) - slots, 0),

@@ -47,6 +47,7 @@ from .session_review import SessionReview
 from .local_range import LocalRange
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
+from .inline_delivery import delivery_diff, is_push_copy
 from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
@@ -165,14 +166,11 @@ def _impl_CodeReviewController__approved_close_delivery(self, root: Path, review
     print(f"self={object.__repr__(self)} root={root} reviewed_files={len(reviewed_files)}")
     result = (None, False)
     try:
-        candidates = _facade().build_session_review_candidates((root,))
-        if candidates and candidates[0].delivery_repo:
-            candidate = candidates[0]
-            committed = self.repository.load_unpushed_workspace(
-                root, branch=candidate.branch_name, base_ref=candidate.review_base,
-                head_ref=candidate.review_head,
-            )
-            approved = all(file in reviewed_files for file in committed.files)
+        candidate, files = delivery_diff(
+            self.repository, root, _facade().build_session_review_candidates((root,)),
+        )
+        if candidate:
+            approved = all(file in reviewed_files for file in files)
             if approved and candidate.delivery_head:
                 self._record_delivery_review(candidate)
             result = (candidate, approved)
@@ -450,6 +448,7 @@ def _impl_CodeReviewController__can_decline(self):
     allowed = bool(self.active and self.workspace and self.workspace.files and self.workspace.review_base
                    and self._baseline and self.workspace.branch == self._baseline.branch
                    and self.workspace.review_base != self._baseline.head
+                   and not is_push_copy(self.workspace, self.file_index)
                    and not self.workspace.viewing_published and not isinstance(self._push_candidate, _facade().LocalRange)
                    and not (self._edits or self.loading or self.accepting or self.pending_completion
                             or self.preparing_open or self._vibe_confirm_ui))
@@ -482,6 +481,7 @@ def _impl_CodeReviewController__can_suspend_for_editor(self):
     result = bool(self.active and self._decline_generation != self._generation
                   and not self._edits and self.workspace and self.workspace.files
                   and not isinstance(self._push_candidate, _facade().LocalRange)
+                  and not is_push_copy(self.workspace, self.file_index)
                   and not self.workspace.viewing_published
                   and not (self.loading or self.accepting or self.pending_completion or self._vibe_confirm_ui))
     print(result)
