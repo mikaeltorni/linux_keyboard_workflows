@@ -79,7 +79,11 @@ def test_taskbar_close_resolves_one_live_launch(tmp_path, observation):
         assert [session.token for session in controller.sessions] == [
             "codex-42-turn" if observation == "duplicate" else "scan-42-start"
         ]
-        assert not any(call[0] in {"show", "update"} for call in overlay.calls)
+        assert "No edited worktrees" in overlay.last_text()
+        controller.job_coordinator.enqueue.assert_not_called()
+        controller.handle_key(ecodes.KEY_P)
+        controller.job_coordinator.enqueue.assert_not_called()
+        controller.handle_key(ecodes.KEY_ENTER)
         assert not controller.active
         controller.job_coordinator.enqueue.assert_called_once()
         controller.job_coordinator.enqueue.call_args.kwargs["work"](Mock())
