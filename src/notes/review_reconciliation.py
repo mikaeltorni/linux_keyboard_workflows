@@ -11,6 +11,7 @@ from .default_branch_review import (
 from .default_review_queue import request_prefix, review_push_job
 from .job_queue import BackgroundJob, KIND_REPO_PUSH, STATUS_FAILED
 from .project_unpushed import _run_git
+from .running_review_filter import exclude_running_tips
 
 
 def worktree_warning(default, requests, runner):
@@ -113,6 +114,8 @@ def reconcile_review_job(primary, sessions, *, discover, refresh, runner=subproc
         warnings.append(warning)
     if discover:
         targets = review_targets(default, requests, runner) if not diverged else ()
+        if targets:
+            targets, _ = exclude_running_tips(default, targets, sessions, runner=runner)
         if job is None and (targets or diverged):
             job = BackgroundJob(f"review-push:{primary}", KIND_REPO_PUSH, Path(primary).name,
                                 review_destination=request_prefix(default))

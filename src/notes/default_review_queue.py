@@ -31,6 +31,7 @@ from .default_branch_review import (
     review_targets,
 )
 from .project_worktrees import list_worktree_records
+from .running_review_filter import exclude_running_tips, live_published_sessions
 from .skipped_reviews import skipped_deliveries
 from .queue_walkthrough import unchanged_delivery, with_walkthrough
 from .job_queue import BackgroundJob, KIND_REPO_PUSH, STATUS_FAILED, STATUS_QUEUED
@@ -750,14 +751,23 @@ def next_queued_review(primary: str, *, runner=subprocess.run) -> UnpushedPushCa
 
 
 def queued_review_candidates(
-    primary: str, *, first_only: bool = False, snapshot: BackgroundJob | None = None, runner=subprocess.run,
+    primary: str,
+    *,
+    first_only: bool = False,
+    snapshot: BackgroundJob | None = None,
+    sessions=None,
+    runner=subprocess.run,
 ) -> tuple[UnpushedPushCandidate, ...]:
-    """Resolve saved blockers or discovered default deliveries in snapshot order.
+    """Resolve saved blockers or discovered default deliveries in snapshot order, excluding running agents.
 
-    Parameters: primary - owning checkout; first_only - resolve only the F5 target; snapshot - original jobs row; runner - Git runner.
-    Returns: exact committed ranges in publication order.
+    Parameters: primary - owning checkout; first_only - resolve only the F5 target;
+        snapshot - original jobs row; sessions - optional ACC status rows override; runner - Git runner.
+    Returns: exact committed ranges in publication order, excluding deliveries owned by running agents.
     """
-    print(f"primary={primary} first_only={first_only} snapshot={snapshot} runner={runner}")
+    print(
+        f"primary={primary} first_only={first_only} snapshot={snapshot} "
+        f"sessions={object.__repr__(sessions)} runner={runner}"
+    )
     if snapshot and snapshot.review_head:
         default = read_default_branch(primary, runner=runner)
         if default is None or request_prefix(default) != snapshot.review_destination:
@@ -772,6 +782,9 @@ def queued_review_candidates(
                 print(())
                 return ()
             blockers = tuple(tip for tip in blockers if tip in snapshot.review_blockers)
+    if default is not None and blockers:
+        active_sessions = live_published_sessions() if sessions is None else sessions
+        blockers, _ = exclude_running_tips(default, blockers, active_sessions, runner=runner)
     candidates = []
     if default is not None and blockers:
         parents = {tip: base for base, tip in default_deliveries(default, runner=runner)}
@@ -811,7 +824,7 @@ def _merge_paths(default, tips, runner):
     for line in history.splitlines():
         revisions, _, subject = line.partition("\t")
         fields = revisions.split()
-        match = re.fullmatch(r"Merge branch '([^']+)'(?: into .+)?", subject)
+        match = re.fullmatch(r"Merge branch '([^']+)'(?:\s.*)?", subject)
         if len(fields) == 3 and match and match[1] in paths:
             result[fields[0]] = paths[match[1]]
     print(result)
@@ -861,13 +874,17 @@ def review_push_job(primary: str, sessions, *, runner=subprocess.run):
     default, requests, blockers = _pending_review_state(primary, runner=runner)
     result = None
     if default is not None and requests:
+        reviewable_blockers, running_blockers = exclude_running_tips(
+            default, blockers, sessions, runner=runner,
+        )
         sources = (sessions, cli_window_display_ids(), model_status_worktree_owners(),
                    live_title_worktree_sessions(), notes_worktree_owners(), workflow_worktree_owners())
         paths = _merge_paths(default, (*requests, *blockers), runner)
         owners = {}
         requested = {}
         waiting = {}
-        for tips, labels in ((requests, requested), (blockers, waiting)):
+        display_blockers = reviewable_blockers or running_blockers
+        for tips, labels in ((requests, requested), (display_blockers, waiting)):
             for tip in tips:
                 path = paths.get(tip)
                 if not path:
@@ -878,13 +895,19 @@ def review_push_job(primary: str, sessions, *, runner=subprocess.run):
         label = Path(primary).name
         if requested:
             label += " · " + ", ".join(requested)
-        if blockers:
+        if reviewable_blockers:
             status = STATUS_QUEUED
             detail = "Waiting on " + ", ".join(waiting.values()) if waiting else "Waiting for review"
+        elif running_blockers:
+            status = STATUS_QUEUED
+            detail = (
+                "Waiting on " + ", ".join(waiting.values()) + " (running)"
+                if waiting else "Waiting for running agent"
+            )
         else:
             status, detail = _non_blocking_job_status(default, runner=runner)
         result = BackgroundJob(f"review-push:{default.path}", KIND_REPO_PUSH, label, status=status, message=detail,
-                               review_requests=requests, review_blockers=blockers,
+                               review_requests=requests, review_blockers=reviewable_blockers,
                                review_destination=request_prefix(default))
     print(result)
     return result

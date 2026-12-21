@@ -198,11 +198,10 @@ class JobPanel(BaseComponent):
         print(f"self={object.__repr__(self)} paths={paths} runner={runner} discover={discover} "
               f"refresh_remote={refresh_remote} publishing={publishing} dismiss={dismiss}")
         from dataclasses import replace
-        from ..agent_monitor.published_status import read_published_snapshot, snapshot_is_fresh
         from .review_reconciliation import reconcile_review_job
+        from .running_review_filter import live_published_sessions
 
-        snapshot = read_published_snapshot()
-        entries = snapshot.get("entries", ()) if snapshot_is_fresh(snapshot) else ()
+        entries = live_published_sessions()
         before = dict(self.review_order())
         scan = lambda path: reconcile_review_job(
             path, entries, discover=discover or dismiss or bool(path in before and before[path].review_head),
