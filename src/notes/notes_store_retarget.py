@@ -43,6 +43,7 @@ _facade = facade_loader(__package__, "notes_store")
 from .notes_store_NoteEntry import NoteEntry
 from .notes_store_ProjectEntry import ProjectEntry
 from .notes_store_WorkspacePlacement import WorkspacePlacement
+from .notes_store_lookup import find_note
 
 
 def _impl_NotesStore__scan_candidates(self, document: dict[str, Any], collections: Iterable[str] | None):
@@ -89,14 +90,7 @@ def _impl_NotesStore_set_project_by_id(self, note_id: str, project_id: str | Non
     normalized = (project_id or "").strip() or None
     with self._lock:
         document = self._read_document()
-        target = next(
-            (
-                _facade()._note_entry_from_value(value)
-                for value in document[self.collection]
-                if value["id"] == note_id
-            ),
-            None,
-        )
+        target = find_note(document[self.collection], note_id)
         if target is None:
             return None
         if target.project == normalized:
@@ -126,8 +120,7 @@ def _impl_NotesStore_set_watched_acc_session_by_id(self, note_id, session_id, tm
     session_id, tmux_name, name, key = require_session_identity(session_id, tmux_name, name, key)
     with self._lock:
         document = self._read_document()
-        target = next((_facade()._note_entry_from_value(value) for value in document[self.collection]
-                       if value["id"] == note_id), None)
+        target = find_note(document[self.collection], note_id)
         if target is None:
             print(False)
             return False
