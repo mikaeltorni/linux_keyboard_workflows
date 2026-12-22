@@ -24,6 +24,7 @@ Protocol (one command per line, UTF-8):
                        (e.g. focused kitty for §+0 vibe confirm); sticky only
                        for that presentation's UPDATEs until HIDE or a later
                        plain SHOW CENTER without a fresh CENTER_AT
+    ABOVE_TASKBAR_AT x y -> like CENTER_AT, but rest just above that monitor's taskbar
     HOVER <on|off>  -> opt a notification into/out of hover dimming
     QUIT            -> destroy the overlay and exit
 
@@ -155,6 +156,8 @@ class OverlayHelper:
         # Set by HIDE so a later UPDATE cannot remap the popup after an
         # intentional dismiss (e.g. Ctrl+E save close racing a stale render).
         self._hidden_by_command = False
+        # Set by ABOVE_TASKBAR_AT; cleared together with the absolute anchor.
+        self._above_taskbar = False
         # GLib source id for the hover-dim pointer poll; None when not running.
         self._hover_poll_id: Optional[int] = None
         self._hover_dimmed = False
@@ -281,10 +284,11 @@ class OverlayHelper:
             if self._position != "center":
                 self._clear_absolute_center_anchor()
             _debug(f"POSITION {self._position!r}")
-        elif command == "CENTER_AT":
+        elif command in ("CENTER_AT", "ABOVE_TASKBAR_AT"):
             request = _parse_center_request(argument)
             if request is not None:
                 self._arm_center_request(request)
+                self._above_taskbar = command == "ABOVE_TASKBAR_AT"
         elif command == "HOVER":
             value = argument.strip().lower()
             if value not in {"on", "off"}:
@@ -344,6 +348,7 @@ class OverlayHelper:
             )
         self._center_anchor_absolute = False
         self._center_at_pending = False
+        self._above_taskbar = False
         if getattr(self, "_viewport_size", None) is not None:
             self._viewport_size = None
             self._window.set_viewport_size(None)
@@ -583,6 +588,10 @@ class OverlayHelper:
                 window_height=height,
                 bounds=bounds,
             )
+            if self._above_taskbar and bounds is not None:
+                # Bounds are the work area, whose lower edge is the taskbar's top.
+                lowest = bounds[1] + bounds[3] - SequenceOverlayWindow.MONITOR_EDGE_MARGIN_PX - height
+                y = max(bounds[1], lowest)
             self._window.move_to(x, y)
             if hasattr(self._window, "ensure_selected_note_visible"):
                 self._window.ensure_selected_note_visible()

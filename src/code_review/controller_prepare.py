@@ -41,6 +41,7 @@ from ..overlay.notes_display import (
     text_display_width,
 )
 from . import editor_changes
+from .close_box import arm_anchor
 from .decline import decline_file
 from .progress import Totals, already_reviewed, external_summary, progress_row
 from .session_review import SessionReview
@@ -155,13 +156,13 @@ def _impl_CodeReviewController__prepare_window_action(self, sessions: list[Revie
             self._open_scoped, sessions=sessions if len(sessions) == 1 else [],
             origin="kitty_title", empty_message="Select one exact ACC session to review and close.",
             required_close=True, window_action=action,
-            box_center=None if tmux_name else self._read_focused_window_center(),
+            box_center=self._read_close_box_anchor(tmux_name),
         )
     else:
         result = _facade().partial(
             self._vibe_confirm_matched_sessions, sessions=sessions, title=title,
             note_ids=note_ids, action=action,
-            center=None if tmux_name else self._read_focused_window_center(),
+            center=self._read_close_box_anchor(tmux_name),
         )
     print(result)
     return result
@@ -511,8 +512,7 @@ def _impl_CodeReviewController__present(self, *, visible: bool=True, reopen: boo
                 if reopen:
                     self._overlay_presented = False
                 if not self._overlay_presented:
-                    if center is not None and hasattr(self.overlay, "set_center_at"):
-                        self.overlay.set_center_at(center[0], center[1])
+                    arm_anchor(self.overlay, center)
                     self.overlay.set_color(color)
                     self.overlay.show("", centered=True)
                     self._overlay_presented = True
@@ -523,8 +523,7 @@ def _impl_CodeReviewController__present(self, *, visible: bool=True, reopen: boo
                     self.overlay.show("", centered=True)
                 elif refresh:
                     self.overlay.set_color(color)
-                    if center is not None and hasattr(self.overlay, "set_center_at"):
-                        self.overlay.set_center_at(center[0], center[1])
+                    arm_anchor(self.overlay, center)
                 self._presented_color = color
                 self._presented_center = center
                 self.overlay.update(text)

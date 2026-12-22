@@ -76,6 +76,16 @@ class _Overlay:
     def set_center_at(self, x, y):
         self.calls.append(("center_at", x, y))
 
+    def set_above_taskbar_at(self, x, y):
+        """Record the taskbar placement request.
+
+        Parameters: self - overlay double; x - taskbar X; y - taskbar Y.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} x={x} y={y}")
+        self.calls.append(("above_taskbar_at", x, y))
+        print(None)
+
     def show(self, initial_text="", centered=False):
         self.calls.append(("show", initial_text, centered))
 

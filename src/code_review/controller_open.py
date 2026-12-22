@@ -222,7 +222,7 @@ def _impl_CodeReviewController__prepare_title_review(self, title: str, *, tmux_n
             self._open_scoped, sessions=sessions if len(sessions) == 1 else [],
             origin="kitty_title", empty_message="Select one exact ACC session to review and close.",
             vibe_names=vibe_names, required_close=True,
-            box_center=None if tmux_name else self._read_focused_window_center(),
+            box_center=self._read_close_box_anchor(tmux_name),
         )
         print(result)
         return result
@@ -243,14 +243,14 @@ def _impl_CodeReviewController__prepare_title_review(self, title: str, *, tmux_n
             sessions=sessions if sessions else vibe_sessions,
             title=compact,
             note_ids=title_note_ids,
-            center=None if tmux_name else self._read_focused_window_center(),
+            center=self._read_close_box_anchor(tmux_name),
             vibe_names=vibe_names,
         )
     else:
         result = _facade().partial(
             self._open_scoped, sessions=sessions, origin="kitty_title",
             empty_message=empty_message, vibe_names=vibe_names,
-            box_center=None if tmux_name else self._read_focused_window_center(),
+            box_center=self._read_close_box_anchor(tmux_name),
         )
     print(result)
     return result

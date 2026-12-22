@@ -754,7 +754,7 @@ def _impl_HotkeyInterceptorBuilder__build_code_review_controller(self, *, overla
                 return []
         return []
 
-    from .hotkey.focus_probe import xprop_active_kitty_window_center
+    from .hotkey.focus_probe import pointer_position, xprop_active_kitty_window_center
 
     controller = _facade().CodeReviewController(
         overlay=overlay,
@@ -776,6 +776,7 @@ def _impl_HotkeyInterceptorBuilder__build_code_review_controller(self, *, overla
 
     controller.queued_review_hint = QueuedReviewHint(_facade().build_overlay_controller(logger=self.logger))
     controller.apply_reviewed_note = apply_reviewed_note
+    controller.pointer_position_provider = pointer_position
     print(controller)
     return controller
 

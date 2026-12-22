@@ -84,6 +84,16 @@ class OverlayController(BaseComponent):
         print(f"self={object.__repr__(self)} x={x} y={y} width={width} height={height}")
         raise NotImplementedError
 
+    def set_above_taskbar_at(self, x: int, y: int) -> None:
+        """Arm placement just above the taskbar for the next centered SHOW.
+
+        Parameters: self - instance receiving the operation; x - screen X to centre on;
+            y - screen Y selecting the monitor.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} x={x} y={y}")
+        raise NotImplementedError
+
     def set_hover_dim_enabled(self, enabled: bool) -> None:
         """Enable or disable pointer-hover dimming for notification overlays.
 
@@ -162,6 +172,17 @@ class NullOverlayController(OverlayController):
         """
         print(f"self={object.__repr__(self)} x={x} y={y} width={width} height={height}")
         self.log_entry("overlay_protocol.py_set_center_at", x=x, y=y, width=width, height=height)
+        print(None)
+
+    def set_above_taskbar_at(self, x: int, y: int) -> None:
+        """Log and ignore a taskbar placement request.
+
+        Parameters: self - instance receiving the operation; x - screen X to centre on;
+            y - screen Y selecting the monitor.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} x={x} y={y}")
+        self.log_entry("overlay_protocol.py_set_above_taskbar_at", x=x, y=y)
         print(None)
 
     def set_hover_dim_enabled(self, enabled: bool) -> None:

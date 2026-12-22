@@ -206,6 +206,26 @@ def xprop_active_kitty_window_center() -> Optional[tuple[int, int]]:
     return result
 
 
+def pointer_position() -> Optional[tuple[int, int]]:
+    """Read the pointer's screen position on the caller's worker.
+
+    Parameters: none.
+    Returns: screen X/Y, or None when unavailable.
+    """
+    print("parameters=none")
+    try:
+        output = subprocess.run(
+            ["xdotool", "getmouselocation", "--shell"],
+            capture_output=True, text=True, timeout=2, check=False,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        output = ""
+    match = re.search(r"^X=(-?\d+)\nY=(-?\d+)$", output, re.MULTILINE)
+    result = (int(match.group(1)), int(match.group(2))) if match else None
+    print(result)
+    return result
+
+
 def xprop_active_kitty_window_geometry() -> Optional[tuple[int, int, int, int]]:
     """Probe focused Kitty center and dimensions on the caller's worker.
 
