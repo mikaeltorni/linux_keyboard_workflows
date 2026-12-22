@@ -52,6 +52,7 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from ..debug_logger import DebugLogger
+from .checkout_key import checkout_key
 from .git_query import GIT_TIMEOUT_SECONDS as _GIT_TIMEOUT_SECONDS, run_git as _run_git
 
 # How long a commit-age lookup stays fresh. Commit times change on the order of
@@ -339,22 +340,7 @@ class ProjectCommitAgeCache:
         # path -> (age_at_capture_or_None, captured_at_monotonic, refresh_in_flight)
         self._entries: dict[str, tuple[float | None, float, bool]] = {}
 
-    @staticmethod
-    def _key(repo_path: str | Path | None) -> str | None:
-        """Return the resolved cache key for ``repo_path``, or ``None``.
-
-        Mirrors the other project caches: pathless projects, blank paths, and
-        unresolvable paths are uncacheable rather than errors.
-        """
-        if repo_path is None:
-            return None
-        path_text = str(repo_path).strip()
-        if not path_text:
-            return None
-        try:
-            return str(Path(path_text).expanduser().resolve(strict=False))
-        except OSError:
-            return None
+    _key = staticmethod(checkout_key)
 
     def get(self, repo_path: str | Path | None) -> float | None:
         """Return seconds since the last commit in ``repo_path``.
@@ -641,22 +627,7 @@ class ProjectCommitDaysCache:
         # path -> (day_counts, captured_at_monotonic, refresh_in_flight)
         self._entries: dict[str, tuple[dict[str, int], float, bool]] = {}
 
-    @staticmethod
-    def _key(repo_path: str | Path | None) -> str | None:
-        """Return the resolved cache key for ``repo_path``, or ``None``.
-
-        Mirrors the other project caches: pathless projects, blank paths, and
-        unresolvable paths are uncacheable rather than errors.
-        """
-        if repo_path is None:
-            return None
-        path_text = str(repo_path).strip()
-        if not path_text:
-            return None
-        try:
-            return str(Path(path_text).expanduser().resolve(strict=False))
-        except OSError:
-            return None
+    _key = staticmethod(checkout_key)
 
     def get(self, repo_path: str | Path | None) -> dict[str, int]:
         """Return per-day commit counts for ``repo_path``.
