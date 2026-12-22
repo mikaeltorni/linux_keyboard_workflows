@@ -1,11 +1,14 @@
 """Read each session's and queued project's review before it is opened."""
 
+import json
 import subprocess
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 import threading
 
-from ..agent_monitor.published_status import edited_worktrees
+from ..agent_monitor.published_status import edited_worktrees, published_snapshot_path
 from ..code_review.local_range import local_range
-from ..code_review.progress import patch_inventory, review_plan
+from ..code_review.progress import already_reviewed, patch_inventory, review_plan
 from ..code_review.session_review import SessionPatch
 from .default_review_queue import queued_review_candidates
 from .git_scan_cache import scan_runner
@@ -55,6 +58,21 @@ def prepare_session(row, runner) -> list:
     return result
 
 
+def session_stats(paths, patches):
+    """Count pending commits and available line changes for a single prepared terminal.
+    Parameters: paths - ordered session checkouts; patches - measured review ranges.
+    Returns: taskbar summary excluding approved deliveries.
+    """
+    print(f"paths={paths} patches={len(patches)}")
+    pending = [patch.remaining for patch in patches if not already_reviewed(patch.candidate)]
+    result = {"paths": paths, "commits": sum(item.commits for item in pending)}
+    if all(item.available for item in pending):
+        result["additions"] = sum(item.additions for item in pending)
+        result["deletions"] = sum(item.deletions for item in pending)
+    print(result)
+    return result
+
+
 class ReviewPreparer:
     """Keep reviews ready on a daemon thread, working only after a change."""
 
@@ -72,6 +90,7 @@ class ReviewPreparer:
         self.stop_event = threading.Event()
         self.thread = None
         self.prepared = {}
+        self.stats = {}
         print(None)
 
     def _scan_runner(self):
@@ -127,9 +146,13 @@ class ReviewPreparer:
             state.append((path, states[common]))
         if self.prepared.get(key) != state:
             try:
-                work()
+                result = work()
+                if key[0] == "session":
+                    self.stats[key[1]] = session_stats(paths, result)
                 self.prepared[key] = state
             except Exception as error:
+                if key[0] == "session":
+                    self.stats.pop(key[1], None)
                 print(f"review preparation failed: {key} {type(error).__name__}")
         print(None)
 
@@ -159,10 +182,16 @@ class ReviewPreparer:
         tasks += [(("session", str(row.get("tmux_name") or row.get("note_id"))), edited_worktrees(row),
                    lambda row=row: prepare_session(row, self._scan_runner())) for row in sessions]
         for key, paths, work in tasks:
-            wanted.add(key)
             if paths and not self.stop_event.is_set():
+                wanted.add(key)
                 self._prepare_changed(key, paths, states, work, owners if key[0] == "queue" else ())
         self.prepared = {key: state for key, state in self.prepared.items() if key in wanted}
+        self.stats = {name: stats for name, stats in self.stats.items() if ("session", name) in wanted}
+        target = published_snapshot_path().with_name("session_review_stats.json")
+        if target.parent.is_dir() and not self.stop_event.is_set():
+            with NamedTemporaryFile("w", dir=target.parent, delete=False) as stream:
+                json.dump(self.stats, stream)
+            Path(stream.name).replace(target)
         print(None)
 
     def run(self) -> None:

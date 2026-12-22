@@ -696,6 +696,7 @@ HOTKEYS: tuple[Hotkey, ...] = (
     Hotkey('GIT', '  Enter (no Git history)', 'confirm Done without Git review; Esc cancels'),
     Hotkey('GIT', '← / Backspace / Esc (Done)', 'keep task in progress; Esc closes review'),
     Hotkey('GIT', '  Left Alt+Enter (review)', 'skip walkthrough, then confirm push (F4 also closes)'),
+        Hotkey('GIT', ' Ctrl+Left Alt+Enter (taskbar queue)', 'skip all queued reviews, confirm twice, then push'),
     Hotkey('GIT', '  Ctrl+Enter (F4 review)', 'skip review, then confirm Done; leaves Git changes in place'),
     Hotkey('GIT', f'{key_label(notes_keymap.REVIEW_PUBLISHED_KEYCODE)} (F4 review)', 'view the published task diff in read-only mode', bindings=(('REVIEW_PUBLISHED_KEYCODE', notes_keymap.REVIEW_PUBLISHED_KEYCODE),)),
     Hotkey('GIT', f'{key_label(notes_keymap.REVIEW_CLOSE_KEYCODE)} (final stack review)', 'close the session separately when Enter defaults to push', bindings=(('REVIEW_CLOSE_KEYCODE', notes_keymap.REVIEW_CLOSE_KEYCODE),)),

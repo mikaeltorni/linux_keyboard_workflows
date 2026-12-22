@@ -868,6 +868,12 @@ when all four belong to one session. To review a specific CLI, use **F4** in
 that terminal. Both views list the session’s worktrees and files in the
 **WORKTREES** box on the right when there are multiple checkouts.
 
+**Ctrl+Left Alt+Enter** skips every review still queued in this batch. Press
+**Enter** twice to confirm: the first screen lists the reviews, and the second
+approves them unread and requests their pushes. **Esc** at either screen returns
+to the open review. Reviews that could not be saved are listed and stay queued.
+The shortcut works only in the review opened by right-clicking the taskbar count.
+
 In the queue, use **Ctrl+↑** and **Ctrl+↓** to switch worktrees. **Right**
 visits pages and checks files. **P** or **Enter** submits the selected patch
 for push and leaves the CLI open. The queue stays on that session until its

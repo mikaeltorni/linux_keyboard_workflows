@@ -87,12 +87,16 @@ from .session_completion import (
     remaining_worktrees as _remaining_worktrees,
 )
 from .controller_skip import skip_walkthrough as _skip_walkthrough
+from .controller_skip_queue import QueueSkip, queue_skip_enabled as _queue_skip_enabled, skip_queue as _skip_queue
 from .scan_window import begin_scan as _begin_scan, cancel_scan as _cancel_scan, claim_scan as _claim_scan, scan_is_current as _scan_is_current
 
 
 class CodeReviewController:
     """Drive session/worktree/file review and asynchronous acceptance."""
     skip_walkthrough = _skip_walkthrough
+    skip_queue = _skip_queue
+    queue_skip_enabled = _queue_skip_enabled
+    _queue_skip: QueueSkip | None = None
     begin_scan = _begin_scan
     scan_is_current = _scan_is_current
     claim_scan = _claim_scan
@@ -347,8 +351,8 @@ class CodeReviewController:
         return _impl_CodeReviewController_open_for_note(self, note_id, on_close=on_close)
     def _prepare_note_review(self, note_id: str, on_close: Callable[[], object] | None):
         return _impl_CodeReviewController__prepare_note_review(self, note_id, on_close)
-    def open_for_unpushed_project(self, candidate: UnpushedPushCandidate | LocalRange, *, on_push: Callable[[UnpushedPushCandidate], object], on_reviewed: Callable[[UnpushedPushCandidate], object], on_close: Callable[[], object], closes_task: bool=False, batch_position: tuple[int, int] | None=None, following: Totals=Totals(), session_plan: SessionReview | None=None, save_submission: Callable[[UnpushedPushCandidate], object] | None=None):
-        return _impl_CodeReviewController_open_for_unpushed_project(self, candidate, on_push=on_push, on_reviewed=on_reviewed, on_close=on_close, closes_task=closes_task, batch_position=batch_position, following=following, session_plan=session_plan, save_submission=save_submission)
+    def open_for_unpushed_project(self, candidate: UnpushedPushCandidate | LocalRange, *, on_push: Callable[[UnpushedPushCandidate], object], on_reviewed: Callable[[UnpushedPushCandidate], object], on_close: Callable[[], object], closes_task: bool=False, batch_position: tuple[int, int] | None=None, following: Totals=Totals(), session_plan: SessionReview | None=None, save_submission: Callable[[UnpushedPushCandidate], object] | None=None, queue_skip: QueueSkip | None=None):
+        return _impl_CodeReviewController_open_for_unpushed_project(self, candidate, on_push=on_push, on_reviewed=on_reviewed, on_close=on_close, closes_task=closes_task, batch_position=batch_position, following=following, session_plan=session_plan, save_submission=save_submission, queue_skip=queue_skip)
     def _load_push_candidate(self, candidate: UnpushedPushCandidate | LocalRange, following: Totals, *, reopen: bool):
         return _impl_CodeReviewController__load_push_candidate(self, candidate, following, reopen=reopen)
     def open_for_title(self, title: str, *, tmux_name: str=''):

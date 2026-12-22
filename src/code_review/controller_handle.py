@@ -110,7 +110,7 @@ def _impl_CodeReviewController_open_for_note(self, note_id: str, *, on_close: Ca
     return result
 
 
-def _impl_CodeReviewController_open_for_unpushed_project(self, candidate: UnpushedPushCandidate | LocalRange, *, on_push: Callable[[UnpushedPushCandidate], object], on_reviewed: Callable[[UnpushedPushCandidate], object], on_close: Callable[[], object], closes_task: bool=False, batch_position: tuple[int, int] | None=None, following: Totals=Totals(), session_plan: SessionReview | None=None, save_submission: Callable[[UnpushedPushCandidate], object] | None=None):
+def _impl_CodeReviewController_open_for_unpushed_project(self, candidate: UnpushedPushCandidate | LocalRange, *, on_push: Callable[[UnpushedPushCandidate], object], on_reviewed: Callable[[UnpushedPushCandidate], object], on_close: Callable[[], object], closes_task: bool=False, batch_position: tuple[int, int] | None=None, following: Totals=Totals(), session_plan: SessionReview | None=None, save_submission: Callable[[UnpushedPushCandidate], object] | None=None, queue_skip=None):
     """Open the exact committed patch on the shared review worker.
 
     Parameters: self - review controller; candidate - pinned push or review-only range;
@@ -118,10 +118,11 @@ def _impl_CodeReviewController_open_for_unpushed_project(self, candidate: Unpush
         on_close - restore the caller on exit; closes_task - submitting also closes the initiating CLI;
         batch_position - optional current and total queued patch counts; following - later workload;
         session_plan - ordered ranges for one terminal, including the first candidate;
-        save_submission - optional worker callback to persist a batch request before advancing.
+        save_submission - optional worker callback to persist a batch request before advancing;
+        queue_skip - taskbar batch access that enables skipping every queued review.
     Returns: the key routing decision after scheduling the review.
     """
-    print(f"self={object.__repr__(self)} candidate={candidate.repo_path} on_push={on_push} on_reviewed={on_reviewed} on_close={on_close} closes_task={closes_task} batch_position={batch_position} following={following} session_plan={object.__repr__(session_plan) if session_plan else None} save_submission={save_submission}")
+    print(f"self={object.__repr__(self)} candidate={candidate.repo_path} on_push={on_push} on_reviewed={on_reviewed} on_close={on_close} closes_task={closes_task} batch_position={batch_position} following={following} session_plan={object.__repr__(session_plan) if session_plan else None} save_submission={save_submission} queue_skip={queue_skip}")
     with self._lock:
         self._cancel_vibe_result_timer()
         self.preparing_open = False
@@ -130,6 +131,7 @@ def _impl_CodeReviewController_open_for_unpushed_project(self, candidate: Unpush
         self._push_review = True
         self._push_closes_task = closes_task
         self._save_submission = save_submission
+        self._queue_skip = queue_skip
         self._batch_position = batch_position
         self._session_plan = session_plan
         self._push_on_project = on_push
