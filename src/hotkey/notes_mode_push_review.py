@@ -18,6 +18,7 @@ from ..code_review.resume import saved_positions
 from ..code_review.state import ReviewStateStore
 from ..notes.running_review_filter import live_published_sessions
 from ..agent_monitor.published_status import edited_worktrees, read_published_snapshot, snapshot_is_fresh
+from ..notes.git_scan_cache import scan_runner
 from ..notes.default_branch_review import record_default_review
 from ..notes.default_review_queue import (
     advance_review_push_queue,
@@ -129,10 +130,11 @@ def _impl_NotesPushMixin__load_queued_reviews(self, rows, token: int):
     """
     print(f"self={object.__repr__(self)} rows={len(rows)} token={token}")
     reviewer = self.review_controller
+    runner = scan_runner(self._unpushed_push_runner)
     try:
         panel = self.job_coordinator.panel
         panel.sync_review_batch(
-            [path for path, job in rows if getattr(job, "review_destination", "")], runner=self._unpushed_push_runner,
+            [path for path, job in rows if getattr(job, "review_destination", "")], runner=runner,
         )
         if not reviewer.scan_is_current(token):
             print(None)
@@ -143,7 +145,7 @@ def _impl_NotesPushMixin__load_queued_reviews(self, rows, token: int):
         sessions = live_published_sessions()
         candidates = tuple(
             item for path, job in rows if getattr(current[path], "status", None) != _facade().STATUS_FAILED
-            for item in _facade().queued_review_candidates(path, snapshot=job, sessions=sessions, runner=self._unpushed_push_runner)
+            for item in _facade().queued_review_candidates(path, snapshot=job, sessions=sessions, runner=runner)
         )
         if not reviewer.scan_is_current(token):
             pass  # The user cancelled; leave the queue untouched.
@@ -156,7 +158,7 @@ def _impl_NotesPushMixin__load_queued_reviews(self, rows, token: int):
             ]
             if warnings:
                 self._notify_unpushed_push("Review warnings — " + _facade().review_summary(warnings))
-            plans = _facade().review_plan(candidates, self._unpushed_push_runner, sessions)
+            plans = _facade().review_plan(candidates, runner, sessions)
             if not self.active and reviewer.claim_scan(token):
                 self._batch_submissions = {}
                 self._open_queued_patch(plans, len(plans))

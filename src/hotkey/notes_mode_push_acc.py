@@ -17,6 +17,7 @@ from ..code_review.resume import saved_positions
 from ..code_review.state import ReviewStateStore
 from ..code_review.session_review import SessionPatch, SessionReview
 from ..agent_monitor.published_status import edited_worktrees, read_published_snapshot, snapshot_is_fresh
+from ..notes.git_scan_cache import scan_runner
 from ..notes.default_branch_review import record_default_review
 from ..notes.default_review_queue import (
     advance_review_push_queue,
@@ -81,6 +82,7 @@ def _impl_NotesPushMixin__load_acc_session_review(self, outline_id: str, token: 
     """
     print(f"self={object.__repr__(self)} outline_id={outline_id} token={token}")
     reviewer = self.review_controller
+    runner = scan_runner(self._unpushed_push_runner)
     try:
         snapshot = _facade().read_published_snapshot()
         matches = [
@@ -95,7 +97,7 @@ def _impl_NotesPushMixin__load_acc_session_review(self, outline_id: str, token: 
                 print(None)
                 return
             candidates = _facade().build_session_review_candidates(
-                paths, runner=self._unpushed_push_runner, exact_checkout=True,
+                paths, runner=runner, exact_checkout=True,
             )
             eligible = self._session_ranges(paths, candidates)
             if self.active or not reviewer.claim_scan(token):
