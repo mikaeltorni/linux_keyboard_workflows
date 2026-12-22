@@ -72,13 +72,14 @@ def _remember(key, value, state=None) -> None:
     print(None)
 
 
-def scan_runner(runner=subprocess.run):
+def scan_runner(runner=subprocess.run, *, before=None):
     """Wrap a Git runner for one scan; never use it to approve or publish.
 
-    Parameters: runner - subprocess-compatible runner doing the real work.
+    Parameters: runner - subprocess-compatible runner doing the real work;
+        before - optional callable invoked ahead of each real process.
     Returns: a runner that reuses unchanged answers and always executes writes.
     """
-    print(f"runner={runner}")
+    print(f"runner={runner} before={before}")
     current: dict = {}
     states: dict = {}
     writes = [0]
@@ -117,6 +118,8 @@ def scan_runner(runner=subprocess.run):
                     found = saved
                     _lasting.move_to_end(key)
         if found is None:
+            if before is not None:
+                before()
             found = runner(args, **kwargs)
             if scope == "write":
                 writes[0] += 1

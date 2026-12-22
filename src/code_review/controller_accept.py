@@ -48,6 +48,7 @@ from .local_range import LocalRange
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
 from .inline_delivery import reload_task, review_changed, reviewed_changes, submit_delivery
+from .target_resolver import target_resolver
 from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
@@ -402,7 +403,7 @@ def _impl_CodeReviewController__accept(self, action=None):
                 print(None)
                 return
             refreshed = (
-                reload_task(self.repository, root, full_base, offer_push, _facade().build_session_review_candidates)
+                reload_task(self.repository, root, full_base, offer_push, target_resolver(_facade().build_session_review_candidates))
                 if full_base else self._load_selected_review(root, completion_review, required_close)
             )
             reason = review_changed(refreshed, reviewed_snapshot, reviewed_files, required_close, pinned)

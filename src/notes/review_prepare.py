@@ -17,6 +17,7 @@ from .running_review_filter import is_running_session, live_published_sessions
 
 START_DELAY_SECONDS = 10
 POLL_SECONDS = 15
+BUSY_WAIT_SECONDS = 0.1
 
 
 def prepare_queue(primary: str, job, sessions, runner) -> list:
@@ -57,18 +58,57 @@ def prepare_session(row, runner) -> list:
 class ReviewPreparer:
     """Keep reviews ready on a daemon thread, working only after a change."""
 
-    def __init__(self, coordinator):
+    def __init__(self, coordinator, reviewer=None):
         """Create the periodic service.
 
-        Parameters: self - service; coordinator - background job coordinator owning the panel.
+        Parameters: self - service; coordinator - background job coordinator owning the panel;
+            reviewer - review controller whose loading takes priority, or None.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} coordinator={object.__repr__(coordinator)}")
+        print(f"self={object.__repr__(self)} coordinator={object.__repr__(coordinator)} "
+              f"reviewer={object.__repr__(reviewer)}")
         self.coordinator = coordinator
+        self.reviewer = reviewer
         self.stop_event = threading.Event()
         self.thread = None
         self.prepared = {}
         print(None)
+
+    def _scan_runner(self):
+        """Build a scan runner that yields to the reviewer and shares its cached answers.
+
+        Parameters: self - service.
+        Returns: a cached Git runner for one background scan.
+        """
+        print(f"self={object.__repr__(self)}")
+        result = scan_runner(subprocess.run, before=self._wait_for_reviewer)
+        print(result)
+        return result
+
+    def _wait_for_reviewer(self) -> None:
+        """Hold the next background Git process until the reviewer finishes loading.
+
+        Parameters: self - service.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        while self._reviewer_busy() and not self.stop_event.wait(BUSY_WAIT_SECONDS):
+            pass
+        print(None)
+
+    def _reviewer_busy(self) -> bool:
+        """Tell whether someone is waiting for the review window.
+
+        Parameters: self - service.
+        Returns: True while the reviewer opens, loads or accepts a checkout.
+        """
+        print(f"self={object.__repr__(self)}")
+        reviewer = self.reviewer
+        # Closing leaves an unfinished accept flagged, so only an open window counts.
+        result = reviewer is not None and bool(reviewer.active and (
+            reviewer.loading or reviewer.accepting or reviewer.preparing_open))
+        print(result)
+        return result
 
     def _prepare_changed(self, key, paths, states, work, owners=()) -> None:
         """Run one preparation when its repositories differ from last time.
@@ -108,16 +148,16 @@ class ReviewPreparer:
             if self.stop_event.is_set():
                 break
             try:
-                keep_fetched(path, scan_runner(subprocess.run))
+                keep_fetched(path, self._scan_runner())
             except Exception as error:
                 print(f"review fetch failed: {path} {type(error).__name__}")
         states, wanted = {}, set()
         # A session that starts or stops running changes which commits the queue offers.
         owners = tuple((row.get("tmux_name"), is_running_session(row), edited_worktrees(row)) for row in sessions)
         tasks = [(("queue", path), (path,), lambda path=path, job=job: prepare_queue(
-            path, job, sessions, scan_runner(subprocess.run))) for path, job in rows]
+            path, job, sessions, self._scan_runner())) for path, job in rows]
         tasks += [(("session", str(row.get("tmux_name") or row.get("note_id"))), edited_worktrees(row),
-                   lambda row=row: prepare_session(row, scan_runner(subprocess.run))) for row in sessions]
+                   lambda row=row: prepare_session(row, self._scan_runner())) for row in sessions]
         for key, paths, work in tasks:
             wanted.add(key)
             if paths and not self.stop_event.is_set():

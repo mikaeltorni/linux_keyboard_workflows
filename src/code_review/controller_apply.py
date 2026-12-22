@@ -48,6 +48,7 @@ from .local_range import LocalRange
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
 from .inline_delivery import delivery_diff, is_push_copy
+from .target_resolver import target_resolver
 from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
@@ -169,7 +170,7 @@ def _impl_CodeReviewController__approved_close_delivery(self, root: Path, review
     result = (None, False)
     try:
         candidate, files = delivery_diff(
-            self.repository, root, _facade().build_session_review_candidates((root,)),
+            self.repository, root, target_resolver(_facade().build_session_review_candidates)((root,)),
         )
         if candidate:
             approved = all(file in reviewed_files for file in files)

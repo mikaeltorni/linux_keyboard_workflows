@@ -314,3 +314,41 @@ def test_stop_ends_the_worker(preparer, monkeypatch):
     preparer.service.thread.join(5)
     assert not preparer.service.thread.is_alive()
     print(None)
+
+
+def test_preparation_waits_while_a_review_loads(task, monkeypatch):
+    """Hold background Git while the reviewer loads, then share its answers.
+
+    Parameters: task - repository fixture; monkeypatch - process substitute.
+    Returns: None.
+    """
+    print(f"task={task} monkeypatch={monkeypatch}")
+    reviewer = SimpleNamespace(active=True, loading=True, accepting=False, preparing_open=False)
+    started, checked = [], []
+    service = ReviewPreparer(SimpleNamespace(panel=None), reviewer)
+
+    def wait(seconds):
+        """Finish loading after two waits. Parameters: seconds - pause length. Returns: False."""
+        print(f"seconds={seconds}")
+        checked.append(len(started))
+        reviewer.loading = len(checked) < 2
+        print(False)
+        return False
+
+    def run(args, **kwargs):
+        """Record one Git process. Parameters: args, kwargs - process values. Returns: a completed process."""
+        print(f"args={args} kwargs={sorted(kwargs)}")
+        started.append(args)
+        result = subprocess.CompletedProcess(args, 0, "", "")
+        print(result)
+        return result
+
+    monkeypatch.setattr(service.stop_event, "wait", wait)
+    monkeypatch.setattr(review_prepare.subprocess, "run", run)
+    pinned = ["git", "merge-base", "--is-ancestor", "a" * 40, "b" * 40]
+    service._scan_runner()(pinned, cwd=str(task.primary))
+    assert checked == [0, 0]
+    assert started == [pinned]
+    scan_runner(run)(pinned, cwd=str(task.primary))
+    assert started == [pinned], "the reviewer repeated an answer preparation already read"
+    print(None)
