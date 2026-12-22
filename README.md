@@ -538,6 +538,9 @@ If checkout names repeat, the list includes parent directories.
   reviewing. On the final worktree, **Enter** finishes the review.
 - **Ctrl+↑** selects the previous checkout and **Ctrl+↓** selects the next.
   Both wrap around. With only one checkout, Ctrl+↑/↓ still scrolls ten lines.
+  The review window and **WORKTREES** box stay open while the next diff loads.
+  In **F4**, a checkout you already finished stays selected when you return to
+  it. Press **Right** or **Enter** to continue to one that still needs review.
   Checking `README.md` in one checkout leaves the others untouched.
 - **F3** can show committed changes marked **review only** when Git can
   verify the branch starting point but the range is ineligible for a push.
@@ -559,6 +562,8 @@ If checkout names repeat, the list includes parent directories.
   When the last file is checked, the purple review shows the push destination.
   Press **Enter** once to push or queue and close. Git rechecks the patch
   and destination in the background. A change requires fresh approval.
+  When several worktrees have eligible patches, one prompt covers all of them
+  and names each destination. If any patch changed, nothing is submitted.
 
 Switching worktrees or sessions, opening the editor, and closing with **Esc**
 save the selected file, line, visited pages and checked files for each checkout.
