@@ -120,6 +120,7 @@ class CodeReviewController:
     _required_close = False
 
     _presented_color: str | None = None
+    _presented_center: tuple[int, int] | None = None
 
     apply_reviewed_note: Callable[[str, str, str], object] | None = None
 
@@ -277,7 +278,7 @@ class CodeReviewController:
         self._push_on_close: Callable[[], object] | None = None
         self._push_review_notified = False
         self._vibe_confirm_display_title = ""
-        # Absolute screen centre used for the green vibe confirm (focused kitty).
+        # Absolute screen centre used for the compact close box (focused kitty).
         self._vibe_confirm_center: tuple[int, int] | None = None
         # True while the green single-window confirm/result UI is up. The
         # confirmation blocks review navigation; the result is input-passive.
@@ -383,8 +384,8 @@ class CodeReviewController:
         return _impl_CodeReviewController__apply_confirmed_note(self, action, note_id, tmux_name)
     def _apply_vibe_complete_result(self, display: str, completed: list[str], errors: list[str], *, action: str=WINDOW_ACTION_COMPLETE):
         return _impl_CodeReviewController__apply_vibe_complete_result(self, display, completed, errors, action=action)
-    def _open_scoped(self, generation: int, *, sessions: list[ReviewSession], origin: str, empty_message: str, on_close: Callable[[], object] | None=None, vibe_names: set[str] | None=None, required_close: bool=False, window_action: str=WINDOW_ACTION_COMPLETE):
-        return _impl_CodeReviewController__open_scoped(self, generation, sessions=sessions, origin=origin, empty_message=empty_message, on_close=on_close, vibe_names=vibe_names, required_close=required_close, window_action=window_action)
+    def _open_scoped(self, generation: int, *, sessions: list[ReviewSession], origin: str, empty_message: str, on_close: Callable[[], object] | None=None, vibe_names: set[str] | None=None, required_close: bool=False, window_action: str=WINDOW_ACTION_COMPLETE, box_center: tuple[int, int] | None=None):
+        return _impl_CodeReviewController__open_scoped(self, generation, sessions=sessions, origin=origin, empty_message=empty_message, on_close=on_close, vibe_names=vibe_names, required_close=required_close, window_action=window_action, box_center=box_center)
     def close(self):
         return _impl_CodeReviewController_close(self)
     def _schedule_vibe_result_auto_close(self):
