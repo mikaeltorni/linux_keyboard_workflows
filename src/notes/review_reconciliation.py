@@ -6,11 +6,12 @@ import subprocess
 
 from .default_branch_review import (
     approved_default_reviews, is_ancestor, review_targets,
-    is_default_diverged, read_default_branch, refresh_default_tracking,
+    is_default_diverged, read_default_branch,
 )
 from .default_review_queue import request_prefix, review_push_job
 from .job_queue import BackgroundJob, KIND_REPO_PUSH, STATUS_FAILED
 from .project_unpushed import _run_git
+from .recent_fetch import refresh_recently
 from .running_review_filter import exclude_running_tips
 
 
@@ -95,7 +96,7 @@ def reconcile_review_job(primary, sessions, *, discover, refresh, runner=subproc
         return None
     offline = False
     if refresh and (pending or not is_ancestor(primary, default.head, default.published, runner=runner)):
-        fresh = refresh_default_tracking(default, runner=runner)
+        fresh = refresh_recently(default, runner=runner)
         offline = fresh is None
         default = fresh or default
     job = review_push_job(primary, sessions, runner=runner)

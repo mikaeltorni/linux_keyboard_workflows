@@ -1,0 +1,163 @@
+"""Read each session's and queued project's review before it is opened."""
+
+import subprocess
+import threading
+
+from ..agent_monitor.published_status import edited_worktrees
+from ..code_review.local_range import local_range
+from ..code_review.progress import patch_inventory, review_plan
+from ..code_review.session_review import SessionPatch
+from .default_review_queue import queued_review_candidates
+from .git_scan_cache import scan_runner
+from .project_unpushed import build_session_review_candidates
+from .recent_fetch import keep_fetched
+from .repository_state import common_git_dir, repository_state
+from .review_reconciliation import reconcile_review_job
+from .running_review_filter import is_running_session, live_published_sessions
+
+START_DELAY_SECONDS = 10
+POLL_SECONDS = 15
+
+
+def prepare_queue(primary: str, job, sessions, runner) -> list:
+    """Read what the queued review click reads for one project.
+
+    Parameters: primary - project checkout; job - its panel row or None; sessions - ACC rows; runner - scan runner.
+    Returns: the ordered review plan.
+    """
+    print(f"primary={primary} job={object.__repr__(job)} sessions={len(sessions)} runner={runner}")
+    current = reconcile_review_job(primary, sessions, discover=True, refresh=True, runner=runner)
+    candidates = queued_review_candidates(primary, snapshot=job or current, sessions=sessions, runner=runner)
+    result = review_plan(candidates, runner, sessions) if candidates else []
+    print(len(result))
+    return result
+
+
+def prepare_session(row, runner) -> list:
+    """Read what a right-click review reads for one terminal.
+
+    Parameters: row - published ACC session; runner - scan runner.
+    Returns: measured patches in worktree order.
+    """
+    print(f"row={object.__repr__(row)} runner={runner}")
+    paths = edited_worktrees(row)
+    found = {item.repo_path: item for item in build_session_review_candidates(
+        paths, runner=runner, exact_checkout=True)} if paths else {}
+    result = []
+    for path in paths:
+        item = found.get(path)
+        if item is None and len(paths) > 1:
+            item = local_range(path, runner)
+        if item is not None:
+            result.append(SessionPatch(item, *patch_inventory(item, runner)))
+    print(len(result))
+    return result
+
+
+class ReviewPreparer:
+    """Keep reviews ready on a daemon thread, working only after a change."""
+
+    def __init__(self, coordinator):
+        """Create the periodic service.
+
+        Parameters: self - service; coordinator - background job coordinator owning the panel.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} coordinator={object.__repr__(coordinator)}")
+        self.coordinator = coordinator
+        self.stop_event = threading.Event()
+        self.thread = None
+        self.prepared = {}
+        print(None)
+
+    def _prepare_changed(self, key, paths, states, work, owners=()) -> None:
+        """Run one preparation when its repositories differ from last time.
+
+        Parameters: self - service; key - work identity; paths - checkouts it reads;
+            states - repository states already read on this pass; work - preparation to run;
+            owners - session details that select which commits are shown.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} key={key} paths={paths} states={len(states)} work={work} owners={len(owners)}")
+        state = [owners]
+        for path in paths:
+            common = common_git_dir(path)
+            if common not in states:
+                states[common] = repository_state(common)
+            state.append((path, states[common]))
+        if self.prepared.get(key) != state:
+            try:
+                work()
+                self.prepared[key] = state
+            except Exception as error:
+                print(f"review preparation failed: {key} {type(error).__name__}")
+        print(None)
+
+    def prepare(self) -> None:
+        """Prepare queued projects first, then every live session.
+
+        Parameters: self - service.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        panel = self.coordinator.panel
+        rows = [(path, job) for path, job in (panel.review_order() if panel is not None else ())
+                if getattr(job, "review_destination", "")]
+        sessions = live_published_sessions()
+        for path, _job in rows:
+            if self.stop_event.is_set():
+                break
+            try:
+                keep_fetched(path, scan_runner(subprocess.run))
+            except Exception as error:
+                print(f"review fetch failed: {path} {type(error).__name__}")
+        states, wanted = {}, set()
+        # A session that starts or stops running changes which commits the queue offers.
+        owners = tuple((row.get("tmux_name"), is_running_session(row), edited_worktrees(row)) for row in sessions)
+        tasks = [(("queue", path), (path,), lambda path=path, job=job: prepare_queue(
+            path, job, sessions, scan_runner(subprocess.run))) for path, job in rows]
+        tasks += [(("session", str(row.get("tmux_name") or row.get("note_id"))), edited_worktrees(row),
+                   lambda row=row: prepare_session(row, scan_runner(subprocess.run))) for row in sessions]
+        for key, paths, work in tasks:
+            wanted.add(key)
+            if paths and not self.stop_event.is_set():
+                self._prepare_changed(key, paths, states, work, owners if key[0] == "queue" else ())
+        self.prepared = {key: state for key, state in self.prepared.items() if key in wanted}
+        print(None)
+
+    def run(self) -> None:
+        """Prepare reviews until the application stops.
+
+        Parameters: self - service.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        delay = START_DELAY_SECONDS
+        while not self.stop_event.wait(delay):
+            delay = POLL_SECONDS
+            try:
+                self.prepare()
+            except Exception as error:
+                print(f"review preparation pass failed: {type(error).__name__}")
+        print(None)
+
+    def start(self) -> None:
+        """Start the background worker.
+
+        Parameters: self - service.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        self.thread = threading.Thread(target=self.run, name="review-prepare", daemon=True)
+        self.thread.start()
+        print(None)
+
+    def stop(self) -> None:
+        """Ask the worker to finish.
+
+        Parameters: self - service.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        self.stop_event.set()
+        print(None)

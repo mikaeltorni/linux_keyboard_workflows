@@ -274,3 +274,15 @@ def isolated_acc_project_settings(tmp_path, monkeypatch):
     monkeypatch.setenv("ACC_PROJECTS_FILE", str(tmp_path / "acc-projects.json"))
     monkeypatch.delenv("ACC_DEFAULT_WORKSPACE", raising=False)
     print(None)
+
+
+@pytest.fixture(autouse=True)
+def keep_review_preparer_idle(monkeypatch):
+    """Keep application builders from scanning the operator's real sessions.
+
+    Parameters: monkeypatch - delay substitute.
+    Returns: None.
+    """
+    print(f"monkeypatch={monkeypatch}")
+    monkeypatch.setattr("src.notes.review_prepare.START_DELAY_SECONDS", 3600)
+    print(None)

@@ -74,6 +74,7 @@ from .overlay.overlay_controller import build_overlay_controller
 from .overlay.overlay_protocol import NullOverlayController, OverlayController
 from .sound_player import SoundPlayer
 from .devbuild_status import DevbuildStatusNotifier
+from .notes.review_prepare import ReviewPreparer
 from .notes.vibe_auto_push import VibeAutoPush
 
 from .interceptor_builder_apply import _impl_HotkeyInterceptorBuilder__apply_review_note_action, _impl_HotkeyInterceptorBuilder__build_action_executor, _impl_HotkeyInterceptorBuilder__build_api_command_executor, _impl_HotkeyInterceptorBuilder__build_clipboard_manager, _impl_HotkeyInterceptorBuilder__build_daily_overlay, _impl_HotkeyInterceptorBuilder__build_devbuild_status_notifier, _impl_HotkeyInterceptorBuilder__build_device_scorer, _impl_HotkeyInterceptorBuilder__build_hotkey_handler, _impl_HotkeyInterceptorBuilder__build_keyboard_finder, _impl_HotkeyInterceptorBuilder__build_keystroke_emitter, _impl_HotkeyInterceptorBuilder__build_name_transformer, _impl_HotkeyInterceptorBuilder__build_overlay, _impl_HotkeyInterceptorBuilder__build_pointer_finder, _impl_HotkeyInterceptorBuilder__build_section_keycode_resolver, _impl_HotkeyInterceptorBuilder__build_settings, _impl_HotkeyInterceptorBuilder__build_sound_player, _impl_HotkeyInterceptorBuilder__build_system_keymap, _impl_HotkeyInterceptorBuilder__build_translator, _impl_HotkeyInterceptorBuilder_build
@@ -143,6 +144,9 @@ class HotkeyInterceptorBuilder(BaseComponent):
             vibe_auto_push = VibeAutoPush(notes_store, job_coordinator)
             vibe_auto_push.start()
             atexit.register(vibe_auto_push.stop)
+            review_preparer = ReviewPreparer(job_coordinator)
+            review_preparer.start()
+            atexit.register(review_preparer.stop)
         if notes_store is not None:
             schedule_runner = ScheduleRunner(sequence_tracker.run_due_schedules, logger=self.logger)
             schedule_runner.start()

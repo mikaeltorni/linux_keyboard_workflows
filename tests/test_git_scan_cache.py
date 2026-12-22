@@ -140,7 +140,7 @@ def test_writes_run_every_time_and_refresh_the_scan(repo, write):
 @pytest.mark.parametrize("args", [
     ("diff", "--numstat", "SHA"),
     ("status", "--porcelain"),
-    ("rev-list", "--count", "--all", "SHA"),
+    ("rev-list", "--count", "--since=1.day", "HEAD"),
 ])
 def test_working_tree_and_open_ended_reads_are_not_pinned(repo, args):
     """Keep answers that depend on more than the named commit out of the lasting cache.
