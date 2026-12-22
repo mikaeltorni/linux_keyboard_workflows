@@ -1,6 +1,7 @@
 """Review workload for pinned Git ranges and the visible file checklist."""
 
 from dataclasses import dataclass
+from pathlib import Path
 import subprocess
 from typing import TYPE_CHECKING
 
@@ -164,20 +165,55 @@ def _delta(added: int, removed: int) -> str:
     return result
 
 
-def progress_row(files, reviewed, width, commits=None, following=Totals()) -> str:
+def task_progress(workspace, reviewed, width, paths, scope, progress):
+    """Combine pending changes across the exact worktrees shown on the F4 sidebar.
+    Parameters: workspace - active checkout; reviewed - its checks; width - diff column cells;
+        paths - session roots; scope - indexed worktree files; progress - inactive selections.
+    Returns: the worktree or whole-session progress row.
+    """
+    print(f"workspace={workspace.root} reviewed={reviewed} width={width} paths={paths} "
+          f"scope={object.__repr__(scope)} progress={len(progress or {})}")
+    files = list(workspace.files)
+    checked = set(reviewed)
+    grouped = bool(scope and len(paths or ()) > 1)
+    if grouped:
+        for path in map(Path, paths):
+            if path == workspace.root or path in scope.published:
+                continue
+            files.extend(scope.changes.get(path, ()))
+            saved = (progress or {}).get(path)
+            names = scope.files[path] if path in scope.reviewed else saved.reviewed_files if saved else ()
+            checked.update((path, name) for name in names)
+    result = progress_row(iter(files), checked, width, grouped=grouped)
+    print(result)
+    return result
+
+
+@dataclass(frozen=True)
+class FileDelta:
+    """A sibling file with a checkout-qualified identity and no retained diff text."""
+
+    path: tuple[Path, str]
+    additions: int
+    deletions: int
+
+
+def progress_row(files, reviewed, width, commits=None, following=Totals(), *, grouped=False) -> str:
     """Align the active patch and remaining workload with the diff and map.
 
     Parameters: files - active diff iterator; reviewed - checked paths; width - diff column
-        width; commits - active range size or None for worktree review; following - later ranges.
+        width; commits - active range size or None for worktree review; following - later ranges; grouped - session totals.
     Returns: one marked summary line with outstanding changes on the right.
     """
-    print(f"files={files} reviewed={reviewed} width={width} commits={commits} following={following}")
+    print(f"files={files} reviewed={reviewed} width={width} commits={commits} following={following} grouped={grouped}")
     files = tuple(files)
     pending = [file for file in files if file.path not in reviewed]
     added = sum(file.additions for file in pending)
     removed = sum(file.deletions for file in pending)
     count = lambda n: f"{n} commit" if n == 1 else f"{n} commits"
-    title = "Worktree" if commits is None else f"Current patch · {count(commits)}"
+    title = "Session" if grouped else "Worktree"
+    if commits is not None:
+        title = f"Current patch · {count(commits)}"
     full = _delta(sum(f.additions for f in files), sum(f.deletions for f in files))
     left = f"{title} · {full}"
     remaining = f"{len(pending)}/{len(files)} files left · {_delta(added, removed)}"

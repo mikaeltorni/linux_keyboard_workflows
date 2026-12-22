@@ -144,17 +144,15 @@ def _impl_CodeReviewController__apply_vibe_complete_result(self, display: str, c
     )
 
 
-def _impl_CodeReviewController__apply_workspace(self, generation: int, requested: Path, workspace: ReviewWorkspace, *, restore: ReviewPosition | None=None, session_index: int | None=None, continue_published: bool=False):
+def _impl_CodeReviewController__apply_workspace(self, generation: int, requested: Path, workspace: ReviewWorkspace, *, restore: ReviewPosition | None=None, session_index: int | None=None, continue_published: bool=False, selected: bool=False):
     """Display the selected worktree.
     Parameters: self - controller; generation - request; requested - path; workspace - diff; restore - position; session_index - selected session;
-        continue_published - advance past revalidated published history.
+        continue_published - advance past revalidated published history; selected - explicit checkout choice.
     Returns: None.
     """
-    print(f"{self=} {generation=} {requested=} workspace={workspace.root} {restore=} {session_index=} {continue_published=}")
+    print(f"{self=} {generation=} {requested=} workspace={workspace.root} {restore=} {session_index=} {continue_published=} {selected=}")
     baseline = None
-    push_candidate = None
-    if workspace.reviewed_head and not workspace.files and self.job_coordinator is not None:
-        push_candidate = _facade().approved_session_delivery(workspace.root, workspace.reviewed_head)
+    push_candidate = workspace.close_delivery
     if isinstance(self.repository, _facade().GitReviewRepository) and workspace.files:
         try:
             baseline = _facade().editor_changes.capture(workspace.root)
@@ -193,7 +191,7 @@ def _impl_CodeReviewController__apply_workspace(self, generation: int, requested
         self.file_index = 0
         self.line_index = 0
         if (self._required_close and self._completion_review and _facade().settled(workspace)
-                and self._advance_settled_workspace(workspace, push_candidate, continue_published)):
+                and self._advance_settled_workspace(workspace, push_candidate, continue_published, selected)):
             print(None)
             return
         if self._push_review and self._session_plan:
@@ -229,17 +227,21 @@ def _impl_CodeReviewController__apply_workspace(self, generation: int, requested
     print(None)
 
 
-def _impl_CodeReviewController__advance_settled_workspace(self, workspace: ReviewWorkspace, push_candidate: UnpushedPushCandidate | None, continue_published: bool):
+def _impl_CodeReviewController__advance_settled_workspace(self, workspace: ReviewWorkspace, push_candidate: UnpushedPushCandidate | None, continue_published: bool, selected: bool=False):
     """Keep import summaries and published history selectable before moving to the next task or confirmation.
 
     Parameters: self - review controller; workspace - verified clean checkout;
-        push_candidate - previously approved delivery; continue_published - skip this revalidated summary.
+        push_candidate - previously approved delivery; continue_published - skip this revalidated summary;
+        selected - keep an explicitly chosen checkout open while others remain.
     Returns: whether the next checkout started loading.
     """
     print(f"self={object.__repr__(self)} workspace={workspace.root} "
           f"push_candidate={push_candidate.repo_path if push_candidate else None} "
-          f"continue_published={continue_published}")
+          f"continue_published={continue_published} selected={selected}")
     session = self.sessions[self.session_index]
+    if selected and self._remaining_worktrees():
+        print(False)
+        return False
     if not continue_published and workspace.external_delta and self._multiple_cli_worktrees():
         print(False)
         return False
@@ -312,14 +314,7 @@ def _impl_CodeReviewController__advance_completed_worktree(self):
         self._check_push_approval(push=True)
         print(True)
         return True
-    session = self.sessions[self.session_index]
-    accepted = self._accepted_worktrees or set()
-    current = str(self.workspace.root) if self.workspace else ""
-    remaining = [
-        path for path in (session.review_worktrees or ())
-        if path not in accepted and path != current
-    ]
-    if not remaining:
+    if self._session_delivery() or not self._remaining_worktrees():
         print(False)
         return False
     self._accept()

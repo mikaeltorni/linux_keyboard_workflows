@@ -80,6 +80,12 @@ from .controller_visible import _impl_CodeReviewController__visible_diff_rows, _
 
 
 
+from .completion_scope import file_number as _file_number
+from .session_completion import (
+    session_delivery as _session_delivery, handle_delivery_choice as _handle_delivery_choice,
+    submit_session as _submit_session, SessionDelivery,
+    remaining_worktrees as _remaining_worktrees,
+)
 from .controller_skip import skip_walkthrough as _skip_walkthrough
 from .scan_window import begin_scan as _begin_scan, cancel_scan as _cancel_scan, claim_scan as _claim_scan, scan_is_current as _scan_is_current
 
@@ -93,6 +99,11 @@ class CodeReviewController:
     cancel_scan = _cancel_scan
     _scan_message = ""
     _scan_handoff = False
+    _session_delivery = _session_delivery
+    _handle_delivery_choice = _handle_delivery_choice
+    _submit_session = _submit_session
+    _remaining_worktrees = _remaining_worktrees
+    _file_number = _file_number
 
     queued_review_hint = None
 
@@ -395,12 +406,12 @@ class CodeReviewController:
         return _impl_CodeReviewController__queue_load(self, path)
     def _queue_unpushed_load(self, candidate: UnpushedPushCandidate | LocalRange):
         return _impl_CodeReviewController__queue_unpushed_load(self, candidate)
-    def _apply_workspace(self, generation: int, requested: Path, workspace: ReviewWorkspace, *, restore: ReviewPosition | None=None, session_index: int | None=None, continue_published: bool=False):
-        return _impl_CodeReviewController__apply_workspace(self, generation, requested, workspace, restore=restore, session_index=session_index, continue_published=continue_published)
+    def _apply_workspace(self, generation: int, requested: Path, workspace: ReviewWorkspace, *, restore: ReviewPosition | None=None, session_index: int | None=None, continue_published: bool=False, selected: bool=False):
+        return _impl_CodeReviewController__apply_workspace(self, generation, requested, workspace, restore=restore, session_index=session_index, continue_published=continue_published, selected=selected)
     def _restore_file_position(self, workspace: ReviewWorkspace, restore: ReviewPosition):
         return _impl_CodeReviewController__restore_file_position(self, workspace, restore)
-    def _advance_settled_workspace(self, workspace: ReviewWorkspace, push_candidate: UnpushedPushCandidate | None, continue_published: bool):
-        return _impl_CodeReviewController__advance_settled_workspace(self, workspace, push_candidate, continue_published)
+    def _advance_settled_workspace(self, workspace: ReviewWorkspace, push_candidate: UnpushedPushCandidate | None, continue_published: bool, selected: bool=False):
+        return _impl_CodeReviewController__advance_settled_workspace(self, workspace, push_candidate, continue_published, selected)
     def _task_review_worktrees(self, workspace: ReviewWorkspace):
         return _impl_CodeReviewController__task_review_worktrees(self, workspace)
     def _apply_load_error(self, generation: int, error: Exception):
@@ -486,8 +497,19 @@ class CodeReviewController:
         return _impl_CodeReviewController__handle_pending_completion_key(self, code)
     def _complete_scoped_session(self, session: ReviewSession, *, commit: str='', subject: str='', result_label: str='', silent: bool=False):
         return _impl_CodeReviewController__complete_scoped_session(self, session, commit=commit, subject=subject, result_label=result_label, silent=silent)
-    def _queue_note_completion(self, note_ids: list[str], display: str, *, tmux_name: str='', push_candidate: UnpushedPushCandidate | None=None):
-        return _impl_CodeReviewController__queue_note_completion(self, note_ids, display, tmux_name=tmux_name, push_candidate=push_candidate)
+    def _queue_note_completion(self, note_ids: list[str], display: str, *, tmux_name: str='', push_candidate: UnpushedPushCandidate | SessionDelivery | None=None):
+        """Forward a confirmed task completion to the job coordinator.
+        Parameters: self - reviewer; note_ids - selected notes; display - private job label;
+            tmux_name - initiating terminal; push_candidate - approved delivery or session group, if any.
+        Returns: the input routing decision.
+        """
+        print(f"self={object.__repr__(self)} note_ids={note_ids} display=<redacted> tmux_name={tmux_name} "
+              f"push_candidate={object.__repr__(push_candidate) if push_candidate else None}")
+        result = _impl_CodeReviewController__queue_note_completion(
+            self, note_ids, display, tmux_name=tmux_name, push_candidate=push_candidate,
+        )
+        print(result)
+        return result
     def _complete_pending_note(self, note_id: str, commit: str, subject: str, *, result_label: str, tmux_name: str=''):
         return _impl_CodeReviewController__complete_pending_note(self, note_id, commit, subject, result_label=result_label, tmux_name=tmux_name)
     def _apply_accept_success(self, commit: str, subject: str, *, linked_note: bool, note_completed: bool, note_error: str, result_label: str='Committed'):

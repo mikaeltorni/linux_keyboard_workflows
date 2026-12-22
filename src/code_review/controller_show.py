@@ -173,7 +173,7 @@ def _impl_CodeReviewController__vibe_confirm_matched_sessions(self, generation: 
 
 
 def _impl_CodeReviewController__summary_step(self):
-    """Identify a publication or external import card with a continue action.
+    """Identify a settled checkout card with a continue action.
 
     Parameters: self - review controller with its current selection.
     Returns: whether Right or Enter can leave this summary.
@@ -181,8 +181,7 @@ def _impl_CodeReviewController__summary_step(self):
     print(f"self={object.__repr__(self)}")
     result = bool(
         self._required_close and self.workspace
-        and (self.workspace.published_ref or self.workspace.external_delta)
-        and not self.workspace.files and self.pending_completion is None
+        and _facade().settled(self.workspace) and self.pending_completion is None
         and self._multiple_cli_worktrees()
     )
     print(result)

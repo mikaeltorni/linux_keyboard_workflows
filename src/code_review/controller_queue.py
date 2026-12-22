@@ -42,7 +42,7 @@ from ..overlay.notes_display import (
 )
 from . import editor_changes
 from .decline import decline_file
-from .progress import Totals, already_reviewed, committed_progress, external_summary, progress_row
+from .progress import task_progress, Totals, already_reviewed, committed_progress, external_summary, progress_row
 from .session_review import SessionReview
 from .local_range import LocalRange
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
@@ -353,6 +353,7 @@ def _impl_CodeReviewController__render(self):
     prompt = _facade().close_prompt(
         self.workspace, self.message, self._scope, required=self._required_close,
         loading=self.loading, pending=self.pending_completion is not None,
+        review_visible=self._overlay_presented and self._presented_color == _facade().CODE_REVIEW_OVERLAY_COLOR,
     )
     if prompt:
         print(f"review_chars={len(prompt)}")
@@ -403,8 +404,9 @@ def _impl_CodeReviewController__render(self):
         )
         print(f"review_chars={len(result)}")
         return result
-    lines.append(_facade().REVIEW_HUNK_ROW_MARKER + _facade().progress_row(
-        iter(self.workspace.files), self.reviewed_files, _facade().REVIEW_DIFF_COLUMN_CHARS,
+    lines.append(_facade().REVIEW_HUNK_ROW_MARKER + task_progress(
+        self.workspace, self.reviewed_files, _facade().REVIEW_DIFF_COLUMN_CHARS,
+        session.review_worktrees, self._scope, self._scope_progress,
     ))
     lines.extend(self._render_page_with_map())
     if self._review_notice:
