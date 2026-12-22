@@ -15,6 +15,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from ..base_component import BaseComponent
+from ..overlay.css_color import css_rgba
 
 if TYPE_CHECKING:
     from ..overlay.overlay_protocol import OverlayController
@@ -47,11 +48,6 @@ SIMILAR_DUPLICATE_THRESHOLD = 0.82
 # Similarity rows carry a score prefix, so they wrap a little wider than the
 # plain copy toast to keep each match readable on one line.
 SIMILAR_NOTE_MAX_LINE_CHARS = 52
-
-
-def _css_color(rgb: tuple[int, int, int]) -> str:
-    """Return an opaque-enough CSS rgba string for the overlay background."""
-    return f"rgba({rgb[0]}, {rgb[1]}, {rgb[2]}, 0.94)"
 
 
 def wrap_copy_notification_text(
@@ -417,7 +413,7 @@ class NotesCopyNotifier(BaseComponent):
         """
         self._cancel_hide_timer()
         self.overlay.hide()
-        color = _css_color(rgb)
+        color = css_rgba(rgb)
         present_corner = getattr(self.overlay, "present_corner_toast", None)
         if present_corner is not None:
             present_corner(body, corner=position, color=color)

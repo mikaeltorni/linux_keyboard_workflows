@@ -36,20 +36,14 @@ from .duplicate_detection import (
 from .workspace_monitor_placement import normalize_monitor, normalize_tile_mode
 from .workspace_runtime import WORKSPACE_COUNT, normalize_workspace
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module notes.notes_store (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the notes.notes_store module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'notes_store')
+_facade = facade_loader(__package__, "notes_store")
 
 from .notes_store_NoteDuplicate import NoteDuplicate
 from .notes_store_NoteEntry import NoteEntry
 from .notes_store_ProjectEntry import ProjectEntry
+from .notes_store_lookup import find_note
 
 
 def _impl_NotesStore_remove_agent_preset(self, preset_id: str):
@@ -265,14 +259,7 @@ def _impl_NotesStore_restore_original_by_id(self, note_id: str):
     """
     with self._lock:
         document = self._read_document()
-        target = next(
-            (
-                _facade()._note_entry_from_value(value)
-                for value in document[self.collection]
-                if value["id"] == note_id
-            ),
-            None,
-        )
+        target = find_note(document[self.collection], note_id)
         if target is None or target.original_text is None:
             return None
         updated = _facade().NoteEntry(
@@ -300,14 +287,7 @@ def _impl_NotesStore_remove_image_by_id(self, note_id: str, image_name: str):
         return None
     with self._lock:
         document = self._read_document()
-        target = next(
-            (
-                _facade()._note_entry_from_value(value)
-                for value in document[self.collection]
-                if value["id"] == note_id
-            ),
-            None,
-        )
+        target = find_note(document[self.collection], note_id)
         if target is None or image_name not in target.images:
             return None
         updated = _facade().NoteEntry(

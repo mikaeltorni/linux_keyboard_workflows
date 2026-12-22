@@ -36,19 +36,13 @@ from .duplicate_detection import (
 from .workspace_monitor_placement import normalize_monitor, normalize_tile_mode
 from .workspace_runtime import WORKSPACE_COUNT, normalize_workspace
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module notes.notes_store (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the notes.notes_store module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'notes_store')
+_facade = facade_loader(__package__, "notes_store")
 
 from .notes_store_NoteDuplicate import NoteDuplicate
 from .notes_store_NoteEntry import NoteEntry
+from .notes_store_lookup import find_note
 
 
 def _impl_NotesStore_find_near_duplicates(self, text: str, *, threshold: float=DUPLICATE_THRESHOLD, collections: Iterable[str] | None=None, exclude_id: str | None=None):
@@ -317,14 +311,7 @@ def _impl_NotesStore_clear_agent_task_by_id(self, note_id: str):
     """
     with self._lock:
         document = self._read_document()
-        target = next(
-            (
-                _facade()._note_entry_from_value(value)
-                for value in document[self.collection]
-                if value["id"] == note_id
-            ),
-            None,
-        )
+        target = find_note(document[self.collection], note_id)
         if target is None or not str(target.agent_task or "").strip():
             return None
         previous = target.agent_task
@@ -431,14 +418,7 @@ def _impl_NotesStore_mark_daily_done(self, note_id: str, done: bool, now: dateti
     instant = (now or _facade().datetime.now().astimezone()).astimezone()
     with self._lock:
         document = self._read_document()
-        target = next(
-            (
-                _facade()._note_entry_from_value(value)
-                for value in document[self.collection]
-                if value["id"] == note_id
-            ),
-            None,
-        )
+        target = find_note(document[self.collection], note_id)
         if target is None:
             return None
         updated = _facade().NoteEntry(

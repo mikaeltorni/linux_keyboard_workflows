@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 from ..base_component import BaseComponent
+from .iso_timestamps import parse_iso_utc
 from .status import AgentRunPhase, AgentRunStatus
 
 # Phases whose meaning outlives the tmux pane that produced them: a run the user
@@ -50,20 +51,6 @@ def default_phase_memory_path() -> Path:
     """Return the private XDG file holding remembered agent phases."""
     root = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state"))
     return root / "phrase-automation" / "agent-phase-memory.json"
-
-
-def _parse_iso(value: object) -> datetime | None:
-    """Return ``value`` parsed as an aware UTC instant, or ``None``."""
-    text = str(value or "").strip()
-    if not text:
-        return None
-    try:
-        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
 
 
 @dataclass(frozen=True)
@@ -120,7 +107,7 @@ class RememberedPhase:
             return None
         if phase not in STICKY_PHASES:
             return None
-        activity = _parse_iso(row.get("last_activity_at"))
+        activity = parse_iso_utc(row.get("last_activity_at"))
         if activity is None:
             return None
         draft_text = str(row.get("draft_text") or "")
@@ -136,7 +123,7 @@ class RememberedPhase:
             run_token=str(row.get("run_token") or "").strip(),
             kind=str(row.get("kind") or "").strip(),
             draft_text=draft_text,
-            saved_at=_parse_iso(row.get("saved_at")) or activity,
+            saved_at=parse_iso_utc(row.get("saved_at")) or activity,
         )
 
     def matches(self, other: "RememberedPhase") -> bool:

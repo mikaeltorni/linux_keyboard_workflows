@@ -36,21 +36,15 @@ from .duplicate_detection import (
 from .workspace_monitor_placement import normalize_monitor, normalize_tile_mode
 from .workspace_runtime import WORKSPACE_COUNT, normalize_workspace
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module notes.notes_store (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the notes.notes_store module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'notes_store')
+_facade = facade_loader(__package__, "notes_store")
 
 from .notes_store_GroupEntry import GroupEntry
 from .notes_store_NoteEntry import NoteEntry
 from .notes_store_ProjectEntry import ProjectEntry
 from .notes_store_constants import _UNSET
+from .notes_store_lookup import find_note
 
 
 def _impl_NotesStore_update_schedule_at(self, sorted_index: int, schedule_duration: str | timedelta | None):
@@ -437,14 +431,7 @@ def _impl_NotesStore_update_text_by_id(self, note_id: str, note: str, *, multili
         return None
     with self._lock:
         document = self._read_document()
-        target = next(
-            (
-                _facade()._note_entry_from_value(value)
-                for value in document[self.collection]
-                if value["id"] == note_id
-            ),
-            None,
-        )
+        target = find_note(document[self.collection], note_id)
         if target is None:
             return None
         fields: dict[str, _facade().Any] = {
@@ -590,14 +577,7 @@ def _impl_NotesStore_update_agent_model_by_id(self, note_id: str, model: str):
         return None
     with self._lock:
         document = self._read_document()
-        target = next(
-            (
-                _facade()._note_entry_from_value(value)
-                for value in document[self.collection]
-                if value["id"] == note_id
-            ),
-            None,
-        )
+        target = find_note(document[self.collection], note_id)
         if target is None:
             return None
         if target.agent_model == normalized_model:
@@ -640,14 +620,7 @@ def _impl_NotesStore_update_agent_codex_instance_by_id(self, note_id: str, insta
         raise ValueError("Codex instance id must be a positive integer or None")
     with self._lock:
         document = self._read_document()
-        target = next(
-            (
-                _facade()._note_entry_from_value(value)
-                for value in document[self.collection]
-                if value["id"] == note_id
-            ),
-            None,
-        )
+        target = find_note(document[self.collection], note_id)
         if target is None:
             return None
         if target.agent_codex_instance == instance_id:
@@ -714,14 +687,7 @@ def _impl_NotesStore_update_agent_task_by_id(self, note_id: str, task: str):
         return None
     with self._lock:
         document = self._read_document()
-        target = next(
-            (
-                _facade()._note_entry_from_value(value)
-                for value in document[self.collection]
-                if value["id"] == note_id
-            ),
-            None,
-        )
+        target = find_note(document[self.collection], note_id)
         if target is None:
             return None
         if target.agent_task == normalized_task:

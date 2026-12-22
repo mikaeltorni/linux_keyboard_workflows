@@ -379,16 +379,9 @@ from .notes_mode_summary import NotesSummaryEditingMixin
 from .notes_mode_aux import _impl_NotesModeController__aux_store, _impl_NotesModeController__entry_by_id, _impl_NotesModeController__resume_suspended_session, _impl_NotesModeController_open_for_trigger, _impl_NotesModeController_open_for_wheel, _impl_NotesModeController_reset, _impl_NotesModeController_suspend_session, _impl_NotesModeController_wheel_navigation_active
 
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module src.hotkey.notes_mode (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the src.hotkey.notes_mode module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'notes_mode')
+_facade = facade_loader(__package__, "notes_mode")
 
 
 def _init_wiring(self, bench_window_close_thread_runner, brain_dump_service, brain_dump_thread_runner, chat_capturer, clipboard_manager, confirm_overlay, copy_notifier, daily_overlay, date_phrase_service, date_phrase_thread_runner, goal_refinement_service, goal_refinement_thread_runner, handoff_thread_runner, handoff_transcript_writer, handoff_worktree_factory, image_manager, job_coordinator, logger, model_catalog_path, model_catalog_save_runner, project_export_compress_service, project_export_thread_runner, project_prompt_service, project_prompt_thread_runner, project_rename_service, project_rename_thread_runner, review_controller, session_cleanup, session_cleanup_thread_runner, session_open_thread_runner, store, workflow_notifier):

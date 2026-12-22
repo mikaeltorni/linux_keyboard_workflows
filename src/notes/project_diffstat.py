@@ -48,6 +48,7 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from ..debug_logger import DebugLogger
+from .checkout_key import checkout_key
 from .project_commits import _resolve_repo_dir, _run_git
 from .project_worktrees import list_worktree_records
 
@@ -434,22 +435,7 @@ class ProjectDiffStatCache:
             str, tuple[ProjectDiffSummary | None, float, float, bool]
         ] = {}
 
-    @staticmethod
-    def _key(repo_path: str | Path | None) -> str | None:
-        """Return the resolved cache key for ``repo_path``, or ``None``.
-
-        Mirrors the other project caches: pathless projects, blank paths, and
-        unresolvable paths are uncacheable rather than errors.
-        """
-        if repo_path is None:
-            return None
-        path_text = str(repo_path).strip()
-        if not path_text:
-            return None
-        try:
-            return str(Path(path_text).expanduser().resolve(strict=False))
-        except OSError:
-            return None
+    _key = staticmethod(checkout_key)
 
     def get(self, repo_path: str | Path | None) -> DiffStat | None:
         """Return the project-wide uncommitted diff size for ``repo_path``.

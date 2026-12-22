@@ -28,16 +28,9 @@ from .notes_mode_constants import (
     _AGENT_CLIS,
 )
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module hotkey.notes_mode_agent_config (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the hotkey.notes_mode_agent_config module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'notes_mode_agent_config')
+_facade = facade_loader(__package__, "notes_mode_agent_config")
 
 
 def _impl_NotesAgentConfigMixin__closest_effort_for_model(self, model_id: str | None, cli: str | None, effort: str | None):

@@ -24,16 +24,9 @@ from .notes_mode_constants import (
 )
 from .notes_repo_discovery import discover_git_repos, list_repo_worktrees
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module hotkey.notes_mode_screens (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the hotkey.notes_mode_screens module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'notes_mode_screens')
+_facade = facade_loader(__package__, "notes_mode_screens")
 
 
 def _impl_NotesScreensMixin__exit_text_edit(self, *, save: bool):

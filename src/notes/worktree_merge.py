@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..debug_logger import DebugLogger
+from .checkout_key import checkout_key
 from .project_worktrees import _GIT_TIMEOUT_SECONDS, _run_git, list_worktree_records
 
 # Merge of a busy repo can exceed the 1s lookup cap used for ``rev-list``.
@@ -40,26 +41,6 @@ STATUS_MERGED = "merged"
 STATUS_ALREADY_UP_TO_DATE = "already_up_to_date"
 STATUS_CONFLICT = "conflict"
 STATUS_FAILED = "failed"
-
-
-def _resolve_path(path: str | Path | None) -> str | None:
-    """Return ``path`` as an absolute resolved string, or ``None``.
-
-    Args:
-        path: A checkout path, possibly ``None``, blank, or ``~``-relative.
-
-    Returns:
-        The resolved absolute path, or ``None`` when there is nothing usable.
-    """
-    if path is None:
-        return None
-    text = str(path).strip()
-    if not text:
-        return None
-    try:
-        return str(Path(text).expanduser().resolve(strict=False))
-    except OSError:
-        return None
 
 
 def _git_env() -> dict[str, str]:
@@ -236,7 +217,7 @@ def merge_primary_into_worktree(
         A :class:`WorktreeMergeResult` describing what Git did.
     """
     log = logger or DebugLogger()
-    resolved = _resolve_path(worktree_path)
+    resolved = checkout_key(worktree_path)
     if resolved is None:
         log.log_entry("worktree_merge.py:rejected", reason="no_path")
         return WorktreeMergeResult(
@@ -275,7 +256,7 @@ def merge_primary_into_worktree(
             status=STATUS_FAILED,
             message="Primary checkout is detached; no branch to merge.",
         )
-    known = {_resolve_path(record.path) for record in records}
+    known = {checkout_key(record.path) for record in records}
     if resolved not in known:
         log.log_entry(
             "worktree_merge.py:rejected",
@@ -288,7 +269,7 @@ def merge_primary_into_worktree(
             status=STATUS_FAILED,
             message="Path is not one of this repository's worktrees.",
         )
-    if resolved == _resolve_path(primary.path):
+    if resolved == checkout_key(primary.path):
         log.log_entry(
             "worktree_merge.py:already_up_to_date",
             path=resolved,

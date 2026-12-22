@@ -18,16 +18,10 @@ from typing import Callable, Iterable, Literal, Sequence
 from ..debug_logger import DebugLogger
 from ..overlay.notes_display import format_visibility_indicator
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
+from .checkout_key import checkout_key
 
-
-def _facade():
-    """Return the facade module notes.project_unpushed (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the notes.project_unpushed module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'project_unpushed')
+_facade = facade_loader(__package__, "project_unpushed")
 
 from .project_unpushed_constants import VisibilityKind, _VISIBILITY_TTL_SECONDS
 
@@ -171,18 +165,7 @@ class ProjectVisibilityCache:
             seen.add(key)
             self.get(key)
 
-    @staticmethod
-    def _normalize_key(repo_path: str | Path | None) -> str | None:
-        """Resolve ``repo_path`` to a stable cache key, or ``None`` if empty."""
-        if repo_path is None:
-            return None
-        path_text = str(repo_path).strip()
-        if not path_text:
-            return None
-        try:
-            return str(_facade().Path(path_text).expanduser().resolve(strict=False))
-        except OSError:
-            return None
+    _normalize_key = staticmethod(checkout_key)
 
     def _spawn_refresh(self, key: str) -> None:
         """Start a worker that classifies ``key`` and stores the result.

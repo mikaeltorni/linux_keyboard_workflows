@@ -68,16 +68,9 @@ from .notes_mode import NotesModeController
 from .saved_command_search_mode import SavedCommandSearchModeController
 from .wheel_direction import WheelDirection, parse_wheel_direction
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module hotkey.event_router (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the hotkey.event_router module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'event_router')
+_facade = facade_loader(__package__, "event_router")
 
 
 # Keep the conversation wide and tall while leaving room for monitor edges and

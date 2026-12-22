@@ -36,16 +36,9 @@ from .duplicate_detection import (
 from .workspace_monitor_placement import normalize_monitor, normalize_tile_mode
 from .workspace_runtime import WORKSPACE_COUNT, normalize_workspace
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module notes.notes_store (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the notes.notes_store module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'notes_store')
+_facade = facade_loader(__package__, "notes_store")
 
 from .notes_store_AgentPreset import AgentPreset
 from .notes_store_GithubActivityEntry import GithubActivityEntry
@@ -53,6 +46,7 @@ from .notes_store_GroupEntry import GroupEntry
 from .notes_store_NoteEntry import NoteEntry
 from .notes_store_ProjectEntry import ProjectEntry
 from .notes_store_TagEntry import TagEntry
+from .notes_store_lookup import find_note
 
 
 def _impl_NotesStore_add_agent_preset(self, harness: str, model: str | None, effort: str | None, *, after_id: str | None=None):
@@ -208,14 +202,7 @@ def _impl_NotesStore_add_image_by_id(self, note_id: str, image_name: str):
         return None
     with self._lock:
         document = self._read_document()
-        target = next(
-            (
-                _facade()._note_entry_from_value(value)
-                for value in document[self.collection]
-                if value["id"] == note_id
-            ),
-            None,
-        )
+        target = find_note(document[self.collection], note_id)
         if target is None:
             return None
         images = [*target.images]

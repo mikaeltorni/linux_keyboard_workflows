@@ -30,16 +30,9 @@ from .workspace_monitor_placement import (
     tile_window_group,
 )
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module notes.workspace_runtime (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the notes.workspace_runtime module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'workspace_runtime')
+_facade = facade_loader(__package__, "workspace_runtime")
 
 from .workspace_runtime_constants import _TERMINAL_POLL_SECONDS
 from .workspace_runtime_deactivate import _default_boot_id, _default_close_window, _default_kill_tmux, _default_resolve_window

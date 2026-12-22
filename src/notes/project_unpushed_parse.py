@@ -17,58 +17,16 @@ from pathlib import Path
 from typing import Callable, Iterable, Literal, Sequence
 from ..debug_logger import DebugLogger
 from ..overlay.notes_display import format_visibility_indicator
+from .git_query import run_git as _run_git
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module notes.project_unpushed (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the notes.project_unpushed module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'project_unpushed')
+_facade = facade_loader(__package__, "project_unpushed")
 
 from .project_unpushed_UnpushedPushCandidate import UnpushedPushCandidate
 from .project_unpushed_UnpushedRepoSummary import UnpushedRepoSummary
 from .project_unpushed_constants import _GIT_TIMEOUT_SECONDS, _PUSH_TIMEOUT_SECONDS
 
-
-def _run_git(
-    runner: Callable[..., subprocess.CompletedProcess[str]],
-    repo_dir: str,
-    args: list[str],
-    *,
-    timeout: float = _GIT_TIMEOUT_SECONDS,
-) -> str:
-    """Run a Git command in ``repo_dir`` and return stripped stdout, or ``""``.
-
-    Any failure (non-zero exit, timeout, missing repo, exception) resolves to
-    an empty string so unpushed status is strictly best-effort.
-
-    Args:
-        runner: Subprocess runner (injectable for tests).
-        repo_dir: Working directory for the Git command.
-        args: Arguments after ``git``.
-        timeout: Seconds before the command is abandoned.
-
-    Returns:
-        Stripped stdout on success, otherwise ``""``.
-    """
-    try:
-        result = runner(
-            ["git", *args],
-            cwd=repo_dir,
-            text=True,
-            capture_output=True,
-            check=False,
-            timeout=timeout,
-        )
-    except Exception:
-        return ""
-    if result.returncode != 0:
-        return ""
-    return (result.stdout or "").strip()
 
 def scan_unpushed_repos(
     projects: Sequence[tuple[str, str | None]],

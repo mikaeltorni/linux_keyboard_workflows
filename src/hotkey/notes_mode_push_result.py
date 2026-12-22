@@ -45,16 +45,9 @@ from .notes_mode_constants import (
     RouteDecision,
 )
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module hotkey.notes_mode_push (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the hotkey.notes_mode_push module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'notes_mode_push')
+_facade = facade_loader(__package__, "notes_mode_push")
 
 
 def _impl_NotesPushMixin__show_push_result_popup(self, body: str):

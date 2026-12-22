@@ -36,16 +36,9 @@ from .duplicate_detection import (
 from .workspace_monitor_placement import normalize_monitor, normalize_tile_mode
 from .workspace_runtime import WORKSPACE_COUNT, normalize_workspace
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module notes.notes_store (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the notes.notes_store module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'notes_store')
+_facade = facade_loader(__package__, "notes_store")
 
 from .notes_store_NoteEntry import NoteEntry
 

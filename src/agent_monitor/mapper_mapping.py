@@ -33,16 +33,9 @@ from .tracker_state import (
     phrase_automation_link_from_registry,
 )
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module agent_monitor.mapper (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the agent_monitor.mapper module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'mapper')
+_facade = facade_loader(__package__, "mapper")
 
 from .mapper_config import DEFAULT_IDLE_DONE_THRESHOLD_SECONDS, DEFAULT_STARTUP_SETTLE_SECONDS
 

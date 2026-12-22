@@ -81,16 +81,9 @@ from .sound_player import SoundPlayer
 from .devbuild_status import DevbuildStatusNotifier
 from .notes.vibe_auto_push import VibeAutoPush
 
-import importlib as _importlib
+from .lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module src.interceptor_builder (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the src.interceptor_builder module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'interceptor_builder')
+_facade = facade_loader(__package__, "interceptor_builder")
 
 
 # How many used/deleted notes the § Home view retains. Old entries fall off the

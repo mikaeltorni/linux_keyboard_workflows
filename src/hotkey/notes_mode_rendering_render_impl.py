@@ -116,18 +116,9 @@ from .notes_mode_constants import (
     _worktree_session_tag,
 )
 from .notes_repo_discovery import _SHARED_WORKTREES_DIRNAME, _one_line_preview
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-import importlib as _importlib
-
-
-def _facade():
-    """Return the facade module hotkey.notes_mode_rendering_render (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the hotkey.notes_mode_rendering_render module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'notes_mode_rendering')
+_facade = facade_loader(__package__, "notes_mode_rendering")
 
 
 def _impl_NotesRenderingMixin__render_commit_log(self):

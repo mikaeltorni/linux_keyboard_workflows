@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .handoff_notes import normalize_project_path
+from .iso_timestamps import parse_iso_utc
 from .stale_pane import is_keybinding_legend, strip_live_text_box_draft, strip_pane_styling
 from .tracker_state import phrase_automation_link_from_agent, phrase_automation_link_from_registry
 
@@ -290,23 +291,10 @@ def update_tmux_pane_activity(
             continue
         record["fingerprint"] = fingerprint
         record["history_size"] = history_size
-        parsed = _parse_last_write(record)
+        parsed = parse_iso_utc(record.get("last_write_at"))
         if parsed is not None:
             last_writes[session_name] = parsed
     return last_writes
-
-
-def _parse_last_write(record: dict[str, Any]) -> datetime | None:
-    text = str(record.get("last_write_at") or "").strip()
-    if not text:
-        return None
-    try:
-        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
 
 
 def resolve_tmux_session_for_agent(

@@ -17,17 +17,11 @@ from pathlib import Path
 from typing import Callable, Iterable, Literal, Sequence
 from ..debug_logger import DebugLogger
 from ..overlay.notes_display import format_visibility_indicator
+from .git_query import GIT_TIMEOUT_SECONDS as _GIT_TIMEOUT_SECONDS
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module notes.project_unpushed (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the notes.project_unpushed module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'project_unpushed')
+_facade = facade_loader(__package__, "project_unpushed")
 
 
 # Re-compute a path's unpushed count at most this often while the notes list
@@ -38,8 +32,6 @@ _UNPUSHED_TTL_SECONDS = 30.0
 # counts and never cold-fill on the hotkey thread.
 _VISIBILITY_TTL_SECONDS = 120.0
 
-# Cap a single Git lookup so a stuck subprocess cannot freeze the worker.
-_GIT_TIMEOUT_SECONDS = 1.0
 
 # Visibility / push may need network; still capped so a hung gh cannot hang forever.
 _GH_TIMEOUT_SECONDS = 8.0

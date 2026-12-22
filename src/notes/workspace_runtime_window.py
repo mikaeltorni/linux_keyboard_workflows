@@ -30,16 +30,9 @@ from .workspace_monitor_placement import (
     tile_window_group,
 )
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module notes.workspace_runtime (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the notes.workspace_runtime module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'workspace_runtime')
+_facade = facade_loader(__package__, "workspace_runtime")
 
 
 def workspace_label(workspace: int | None) -> str:
