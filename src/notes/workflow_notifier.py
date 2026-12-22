@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Mapping
 
 from ..base_component import BaseComponent
 from ..command_usage_store import format_relative_age
+from ..overlay.css_color import css_rgba as _css_color
 from ..overlay.notes_display import format_completion_text
 from .agent_title import sanitize_agent_title
 
@@ -29,11 +30,6 @@ DONE_HIDE_SECONDS = 5.0
 # Soft wrap width for corner toasts so long single-line todos match the green
 # done toast layout and stay inside the primary-monitor corner cap.
 CORNER_NOTIFICATION_MAX_LINE_CHARS = 48
-
-
-def _css_color(rgb: tuple[int, int, int]) -> str:
-    """Return an opaque-enough CSS rgba string for the overlay background."""
-    return f"rgba({rgb[0]}, {rgb[1]}, {rgb[2]}, 0.94)"
 
 
 def wrap_corner_notification_text(

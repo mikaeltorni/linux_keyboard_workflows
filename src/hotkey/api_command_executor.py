@@ -29,6 +29,7 @@ from ..base_component import BaseComponent
 from ..hotkey_binding import HotkeyBinding
 from ..keystroke_emitter import KeystrokeEmitter
 from ..openrouter_client import OpenRouterClient
+from ..overlay.css_color import css_rgba
 from ..overlay.overlay_protocol import OverlayController
 
 # Darkened green so white toast text stays readable. Mirrors the darkened
@@ -36,11 +37,6 @@ from ..overlay.overlay_protocol import OverlayController
 # wash out light text. See AGENTS.md overlay-color readability guidance.
 RESULT_RGB = (22, 138, 90)
 ERROR_RGB = (150, 82, 12)
-
-
-def _css_color(rgb: tuple[int, int, int], alpha: float = 0.94) -> str:
-    """Return an rgba string for a toast background."""
-    return f"rgba({rgb[0]}, {rgb[1]}, {rgb[2]}, {alpha})"
 
 
 def join_commands_for_paste(commands: list[str]) -> str:
@@ -130,7 +126,7 @@ class ApiCommandExecutor(BaseComponent):
         self.log_entry("api_command_executor.py_submit", prompt=normalized)
         if not normalized:
             self.overlay.present_corner_toast(
-                "§ac: empty prompt", corner="top-center", color=_css_color(ERROR_RGB),
+                "§ac: empty prompt", corner="top-center", color=css_rgba(ERROR_RGB),
             )
             return
         with self._lock:
@@ -138,7 +134,7 @@ class ApiCommandExecutor(BaseComponent):
             self._result = None
             self._error = None
         self.overlay.present_corner_toast(
-            "§ac: generating…", corner="top-center", color=_css_color(RESULT_RGB),
+            "§ac: generating…", corner="top-center", color=css_rgba(RESULT_RGB),
         )
 
         def _run() -> None:
@@ -204,7 +200,7 @@ class ApiCommandExecutor(BaseComponent):
             if self._overlay_set_status is not None:
                 self._overlay_set_status(error)
             self.overlay.present_corner_toast(
-                error, corner="top-center", color=_css_color(ERROR_RGB),
+                error, corner="top-center", color=css_rgba(ERROR_RGB),
             )
             if self._overlay_finish is not None:
                 self._overlay_finish()
@@ -217,7 +213,7 @@ class ApiCommandExecutor(BaseComponent):
             key_delay_seconds=self._key_delay_seconds,
         )
         self.overlay.present_corner_toast(
-            "§ac: pasted", corner="top-center", color=_css_color(RESULT_RGB),
+            "§ac: pasted", corner="top-center", color=css_rgba(RESULT_RGB),
         )
         if self._overlay_finish is not None:
             self._overlay_finish()

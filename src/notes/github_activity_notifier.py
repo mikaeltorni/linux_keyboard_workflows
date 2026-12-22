@@ -11,6 +11,7 @@ import threading
 from typing import TYPE_CHECKING
 
 from ..base_component import BaseComponent
+from ..overlay.css_color import css_rgba
 
 if TYPE_CHECKING:
     from ..overlay.overlay_protocol import OverlayController
@@ -24,11 +25,6 @@ SOUND_PATH = "sounds/github_bling.wav"
 STAR_RGB = (161, 111, 8)
 FORK_RGB = (20, 105, 145)
 REDSTAR_RGB = (178, 44, 44)
-
-
-def _css_color(rgb: tuple[int, int, int]) -> str:
-    """Return the overlay background color for an RGB triplet."""
-    return f"rgba({rgb[0]}, {rgb[1]}, {rgb[2]}, 0.95)"
 
 
 class GithubActivityNotifier(BaseComponent):
@@ -142,7 +138,7 @@ class GithubActivityNotifier(BaseComponent):
         self.overlay.present_corner_toast(
             body,
             corner=CORNER,
-            color=_css_color(rgb),
+            color=css_rgba(rgb, alpha=0.95),
         )
         self.sound_player.play(SOUND_PATH)
         timer = threading.Timer(self.hide_seconds, self._auto_hide)
