@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from tests.test_default_branch_review_support import deliveries
 
 from src.notes import recent_fetch, review_prepare
 from src.notes.git_scan_cache import scan_runner
@@ -373,4 +374,38 @@ def test_session_review_stats(task, monkeypatch):
         service.prepare()
         stats = json.loads((state / "session_review_stats.json").read_text())
         assert stats == {"acc-task": {"paths": [str(task.linked)], "commits": count, "additions": 1, "deletions": 0}}
+    print(None)
+
+
+def test_queued_review_updates_hover_totals(deliveries, task, monkeypatch):
+    """Remove approved and published work without hiding another pending checkout.
+    Parameters: deliveries - managed queue fixture; task - unrelated worktree; monkeypatch - ACC isolation.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries} task={task} monkeypatch={monkeypatch}")
+    from src.notes.default_branch_review import record_default_review
+    from src.notes.default_review_queue import advance_review_push_queue, request_review_push
+
+    primary, _, earlier, later, _, _, tip = deliveries
+    state = primary.parent
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(state))
+    paths = [str(earlier), str(later)]
+    row = {"tmux_name": "acc-mixed", "review_worktrees": paths}
+    monkeypatch.setattr(review_prepare, "live_published_sessions", lambda: (row,))
+    service = ReviewPreparer(SimpleNamespace(panel=None))
+    first, last = review_prepare.build_session_review_candidates(paths)
+    assert request_review_push(last).startswith("Queued")
+    service.prepare()
+    target = state / "session_review_stats.json"
+    assert json.loads(target.read_text())["acc-mixed"]["additions"] == 1
+    assert record_default_review(first)
+    service.prepare()
+    assert json.loads(target.read_text())["acc-mixed"]["commits"] == 0
+    assert advance_review_push_queue(str(primary)) == tip
+    for extra, count in (([], 0), ([str(task.linked)], 1)):
+        row["review_worktrees"] = paths + extra
+        service.prepare()
+        assert json.loads(target.read_text())["acc-mixed"] == {
+            "paths": paths + extra, "commits": count, "additions": count, "deletions": 0,
+        }
     print(None)
