@@ -1,5 +1,6 @@
 """Require sessions and queued projects to be prepared before the review click."""
 
+import json
 import subprocess
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -260,7 +261,8 @@ def preparer(task, monkeypatch):
     row = {"tmux_name": "acc-task", "review_worktrees": [str(task.linked)]}
     job = SimpleNamespace(review_destination="refs/x")
     panel = SimpleNamespace(review_order=lambda: ((str(task.primary), job),))
-    queue, session = Mock(), Mock()
+    queue, session = Mock(), Mock(return_value=[])
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(task.primary.parent))
     monkeypatch.setattr(review_prepare, "live_published_sessions", lambda: (row,))
     monkeypatch.setattr(review_prepare, "prepare_queue", queue)
     monkeypatch.setattr(review_prepare, "prepare_session", session)
@@ -313,4 +315,24 @@ def test_stop_ends_the_worker(preparer, monkeypatch):
     preparer.service.stop()
     preparer.service.thread.join(5)
     assert not preparer.service.thread.is_alive()
+    print(None)
+
+
+def test_session_review_stats(task, monkeypatch):
+    """Publish only the review for each terminal, including cached scans.
+    Parameters: task - linked Git checkout; monkeypatch - isolated ACC state.
+    Returns: None.
+    """
+    print(f"task={task} monkeypatch={monkeypatch}")
+    state = task.primary.parent
+    monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(state))
+    row = {"tmux_name": "acc-task", "review_worktrees": [str(task.linked)]}
+    monkeypatch.setattr(review_prepare, "live_published_sessions", lambda: (row, {"tmux_name": "acc-other"}))
+    service = ReviewPreparer(SimpleNamespace(panel=None))
+    for count in (1, 1, 2):
+        if count == 2:
+            git(task.linked, "commit", "-q", "--allow-empty", "-m", "two")
+        service.prepare()
+        stats = json.loads((state / "session_review_stats.json").read_text())
+        assert stats == {"acc-task": {"paths": [str(task.linked)], "commits": count}}
     print(None)
