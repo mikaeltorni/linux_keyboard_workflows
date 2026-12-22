@@ -838,6 +838,11 @@ alone never grants permission to push.
 
 With the ACC model status extension active, **right-click the queued count**
 to review pending work by completed CLI session. Left-click opens job details.
+The review window appears at once and shows **Checking queued reviews…** while
+Git is read; reviewing one terminal shows **Checking this terminal's commits…**.
+Press **Esc** to cancel either check. Git answers tied to fixed commits are kept
+in memory until the app restarts, so later reviews open faster. Branches and
+worktrees are read again on every click.
 The taskbar counts repositories, so **4 queued** can open as **Queued review 1/1**
 when all four belong to one session. To review a specific CLI, use **F4** in
 that terminal. Both views list the session’s worktrees and files in the
