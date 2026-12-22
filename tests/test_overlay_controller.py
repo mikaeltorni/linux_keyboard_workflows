@@ -303,8 +303,14 @@ def test_factory_falls_back_to_null_without_gi(monkeypatch):
     not os.environ.get("DISPLAY") or oc._find_gi_interpreter() is None,
     reason="No display or PyGObject interpreter available",
 )
-def test_real_helper_lifecycle_does_not_raise():
-    """Spawning the real helper and driving it must not raise or hang."""
+def test_real_helper_lifecycle_does_not_raise(monkeypatch):
+    """Spawning the real helper and driving it must not raise or hang.
+
+    Parameters: monkeypatch - opts this test into a real overlay process.
+    Returns: None.
+    """
+    print(f"monkeypatch={monkeypatch}")
+    monkeypatch.delenv("KBW_DISABLE_OVERLAY", raising=False)
     controller = build_overlay_controller()
     try:
         assert isinstance(controller, SubprocessOverlayController)
@@ -316,6 +322,7 @@ def test_real_helper_lifecycle_does_not_raise():
         time.sleep(0.1)
     finally:
         controller.shutdown()
+    print(None)
 
 
 class _BoundedStdin(io.BytesIO):

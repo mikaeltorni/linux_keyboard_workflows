@@ -151,6 +151,21 @@ def block_real_uinput(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def block_desktop_overlays(monkeypatch):
+    """Keep test helpers off the operator's desktop and taskbar.
+
+    A builder under test otherwise starts the real jobs indicator, which shows
+    up beside the running app's own. Overlay tests opt in by removing the variable.
+
+    Parameters: monkeypatch - sets the overlay switch for one test.
+    Returns: None.
+    """
+    print(f"monkeypatch={monkeypatch}")
+    monkeypatch.setenv("KBW_DISABLE_OVERLAY", "1")
+    print(None)
+
+
+@pytest.fixture(autouse=True)
 def isolate_phrase_automation_state(monkeypatch, tmp_path):
     """Keep tests independent from installed feature and notes settings."""
     monkeypatch.setenv(
