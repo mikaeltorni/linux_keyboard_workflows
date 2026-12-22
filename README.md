@@ -2759,7 +2759,7 @@ variable already exists there, the installer prints a
 | `KBW_MONITOR` | monitor index a launched terminal is placed on | `src/env_reference.py`, `src/notes/workspace_runtime_constants.py` |
 | `KBW_TILE` | tile mode applied to a launched terminal window | `src/env_reference.py`, `src/notes/workspace_runtime_constants.py` |
 | `KBW_WINDOW_TITLE` | window title stamped on a launched terminal so it can be found again | `src/env_reference.py`, `src/notes/workspace_runtime_constants.py` |
-| `KBW_IN_PROGRESS_NOTE_ID` | stable id of the in-progress note a launched agent belongs to; read back from the agent's launch environment to link notes to running sessions | `src/agent_monitor/tracker_state.py`, `src/code_review/sessions.py`, `src/env_reference.py` |
+| `KBW_IN_PROGRESS_NOTE_ID` | stable id of the in-progress note a launched agent belongs to; read back from the agent's launch environment to link notes to running sessions; sessions saved under the older `PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID` and `PHRASE_AUTOMATION_NOTES_FILE` names still link | `src/agent_monitor/tracker_state.py`, `src/code_review/sessions.py`, `src/env_reference.py` |
 | `KBW_ACTIVE_WORKTREE` | worktree path recorded in the tmux session environment and reused as the launch directory for terminal-launched prompts | `src/env_reference.py`, `src/notes/in_progress_cli_resolve.py`, `src/phrase_automation_tmux_supervisor.sh` |
 | `ACC_FEATURE_KEY` | shared feature key read from an agent's launch environment to group its session with the tracked feature (set by the agent command center) | `src/agent_monitor/mapper_registry.py`, `src/agent_monitor/runner_sessions.py`, `src/agent_monitor/tmux_activity.py` |
 

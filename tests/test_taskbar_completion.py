@@ -180,7 +180,28 @@ def recovered_context(completion_context, tmp_path, monkeypatch):
     return completion_context
 
 
-@pytest.mark.parametrize("context_name", ["completion_context", "recovered_context"])
+@pytest.fixture
+def legacy_context(completion_context, tmp_path):
+    """Store the selected session link under its pre-rename variable names.
+
+    Parameters: completion_context - isolated source and registry; tmp_path - registry root.
+    Returns: the same context with only legacy launch link names.
+    """
+    print(f"completion_context={completion_context} tmp_path={tmp_path}")
+    path, _source, _done, selected, _events, rows = completion_context
+    rows[0]["launch_env"] = {
+        "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID": selected,
+        "PHRASE_AUTOMATION_NOTES_FILE": str(path),
+    }
+    registry = tmp_path / "state" / "sessions" / "registry.json"
+    registry.write_text(json.dumps({"sessions": {row["id"]: row for row in rows}}))
+    print(completion_context)
+    return completion_context
+
+
+@pytest.mark.parametrize(
+    "context_name", ["completion_context", "recovered_context", "legacy_context"]
+)
 def test_session_only_completion_resolves_exact_task(context_name, request, monkeypatch, capsys):
     """Complete the selected task using its registry id even when note links are absent.
 
@@ -301,4 +322,22 @@ def test_native_cli_recovered_task_waits_for_review(recovered_context, monkeypat
                 assert subprocess.run(["tmux", "has-session", "-t", name], capture_output=True).returncode == 0
         finally:
             subprocess.run(["tmux", "kill-server"], check=False, capture_output=True)
+    print(None)
+
+
+def test_legacy_link_reaches_every_registry_loader(legacy_context):
+    """Both registry loaders expose the selected legacy note and its file.
+
+    Parameters: legacy_context - registry whose selected row uses pre-rename names.
+    Returns: None.
+    """
+    print(f"legacy_context={legacy_context}")
+    from src.agent_monitor.tracker_state import read_session_registry
+    from src.notes.workspace_runtime import _default_session_rows
+
+    path, _source, _done, selected, _events, _rows = legacy_context
+    for load in (read_session_registry, _default_session_rows):
+        env = load()[0]["launch_env"]
+        assert env["KBW_IN_PROGRESS_NOTE_ID"] == selected, load
+        assert env["KBW_NOTES_FILE"] == str(path), load
     print(None)
