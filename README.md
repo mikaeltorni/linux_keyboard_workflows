@@ -818,6 +818,11 @@ unpublished work in the queue. During a runner reload the indicator shows
 **Refreshing…** without stale actions until the new app reports its jobs.
 It expires after 90 seconds if the replacement never reports.
 
+Tests set `KBW_DISABLE_OVERLAY=1`, so a test run does not add a second
+**Background jobs** indicator beside the running app's. A test that needs a real
+overlay process must remove the variable for itself. Worktrees created before
+this isolation need `master` merged in before their test runs stay off the taskbar.
+
 To keep an archive out of automatic discovery, run the following in its primary
 checkout. This local setting leaves explicit push requests and approvals intact.
 It does not block manual pushes or configure Vibe auto-push.
