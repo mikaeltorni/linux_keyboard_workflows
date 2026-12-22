@@ -42,16 +42,9 @@ from .keyboard.translator import KeyTranslator
 from .keyboard.section_keycode_resolver import SectionKeycodeResolver
 from .notes.vibe_auto_push import defer_public_vibe_checks
 
-import importlib as _importlib
+from .lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module src.interceptor (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the src.interceptor module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'interceptor')
+_facade = facade_loader(__package__, "interceptor")
 
 from .interceptor_PointerCapture import PointerCapture
 

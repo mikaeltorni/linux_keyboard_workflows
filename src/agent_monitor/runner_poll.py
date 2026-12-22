@@ -68,16 +68,9 @@ from .tracker_state import (
     registry_rows_with_phrase_automation_link,
 )
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module agent_monitor.runner (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the agent_monitor.runner module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'runner')
+_facade = facade_loader(__package__, "runner")
 
 
 def _impl_AgentMonitorRunner_poll_once(self, now: datetime | None=None, *, refresh_panes: bool=True):

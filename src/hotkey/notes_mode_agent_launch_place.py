@@ -83,16 +83,9 @@ from .notes_agent_launch import (
     _worktree_agent_prompt,
 )
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module hotkey.notes_mode_agent_launch (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the hotkey.notes_mode_agent_launch module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'notes_mode_agent_launch')
+_facade = facade_loader(__package__, "notes_mode_agent_launch")
 
 
 def _impl_NotesAgentLaunchMixin__place_session_window(self, window_id: str, *, workspace: int | None, monitor: int | None, tile: str | None, background: bool=False):

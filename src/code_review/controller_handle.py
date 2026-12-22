@@ -67,16 +67,9 @@ from .sessions import match_note_ids_for_agent_title, match_sessions_for_title
 from .state import ReviewStateStore
 from .resume import initial_target, matching_position, saved_positions
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module code_review.controller (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the code_review.controller module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'controller')
+_facade = facade_loader(__package__, "controller")
 
 from .controller_constants import RouteDecision
 

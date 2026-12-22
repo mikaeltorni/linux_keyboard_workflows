@@ -21,16 +21,9 @@ from ..overlay.notes_display import format_commit_age_suffix, format_progress_ba
 from .dupecheck_settings import config_dir
 from .project_unpushed import parse_github_slug
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module notes.repo_clone_menu (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the notes.repo_clone_menu module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'repo_clone_menu')
+_facade = facade_loader(__package__, "repo_clone_menu")
 
 
 # Default GitHub owner shown when the clone menu opens for the first time.

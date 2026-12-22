@@ -29,16 +29,9 @@ from .session_working_copy import (
     seed_session_working_copy,
 )
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module notes.in_progress_cli (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the notes.in_progress_cli module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'in_progress_cli')
+_facade = facade_loader(__package__, "in_progress_cli")
 
 from .in_progress_cli_constants import PromptProjectIdentifier, RandomColor
 

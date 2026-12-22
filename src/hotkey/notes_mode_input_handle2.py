@@ -91,16 +91,9 @@ from .notes_mode_constants import (
     RouteDecision,
 )
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module hotkey.notes_mode_input (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the hotkey.notes_mode_input module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'notes_mode_input')
+_facade = facade_loader(__package__, "notes_mode_input")
 
 
 def _impl_NotesInputMixin__handle_view(self, event: InputEvent, shift_down: set[int], ctrl_down: bool, alt_down: bool=False, meta_down: bool=False, left_ctrl_down: bool | None=None, right_ctrl_down: bool=False):

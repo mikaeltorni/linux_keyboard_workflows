@@ -45,16 +45,9 @@ from .notes.in_progress_cli import (
 from .notes.taskbar_completion import complete_registered_task, request_registered_task_review
 from .notes.tool_cli import add_note_for_agent, update_note_for_agent
 
-import importlib as _importlib
+from .lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module src.cli (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the src.cli module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'cli')
+_facade = facade_loader(__package__, "cli")
 
 
 def _impl_CLIArgumentsParser___init__(self, logger=None, bindings=None):

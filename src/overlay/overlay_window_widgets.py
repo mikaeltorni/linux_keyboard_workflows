@@ -27,16 +27,9 @@ from .sync_badge import extract_sync_badge
 from .token_meter import extract_token_meter_regions, paint_token_meter_regions
 from ..debug_logger import get_logger
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module overlay.overlay_window (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the overlay.overlay_window module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'overlay_window')
+_facade = facade_loader(__package__, "overlay_window")
 
 
 def _impl_SequenceOverlayWindow__create_new_widgets(self):

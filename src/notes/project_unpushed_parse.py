@@ -19,16 +19,9 @@ from ..debug_logger import DebugLogger
 from ..overlay.notes_display import format_visibility_indicator
 from .git_query import run_git as _run_git
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module notes.project_unpushed (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the notes.project_unpushed module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'project_unpushed')
+_facade = facade_loader(__package__, "project_unpushed")
 
 from .project_unpushed_UnpushedPushCandidate import UnpushedPushCandidate
 from .project_unpushed_UnpushedRepoSummary import UnpushedRepoSummary

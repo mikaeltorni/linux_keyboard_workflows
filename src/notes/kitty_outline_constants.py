@@ -17,16 +17,9 @@ from pathlib import Path
 from typing import Any, TextIO
 from ..overlay.notes_display import AGENT_PHASE_BADGE_COLORS
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module notes.kitty_outline (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the notes.kitty_outline module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'kitty_outline')
+_facade = facade_loader(__package__, "kitty_outline")
 
 
 # Outline opacity: semi-transparent but high enough to read on dark terminals.

@@ -391,16 +391,9 @@ from .notes_mode_trello import NotesTrelloMixin
 from .notes_mode_worktree import NotesWorktreeMixin
 from .notes_mode_summary import NotesSummaryEditingMixin
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module hotkey.notes_mode (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the hotkey.notes_mode module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'notes_mode')
+_facade = facade_loader(__package__, "notes_mode")
 
 
 def _impl_NotesModeController_open_for_trigger(self, keycode: int):

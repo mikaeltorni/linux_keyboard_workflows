@@ -74,16 +74,9 @@ from .notes_mode_constants import (
     _join_hint_segments,
 )
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module hotkey.notes_mode_projects (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the hotkey.notes_mode_projects module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'notes_mode_projects')
+_facade = facade_loader(__package__, "notes_mode_projects")
 
 
 def _impl_NotesProjectsMixin__arm_project_merge(self):

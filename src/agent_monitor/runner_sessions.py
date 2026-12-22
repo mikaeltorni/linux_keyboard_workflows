@@ -68,16 +68,9 @@ from .tracker_state import (
     registry_rows_with_phrase_automation_link,
 )
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module agent_monitor.runner (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the agent_monitor.runner module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'runner')
+_facade = facade_loader(__package__, "runner")
 
 
 def _impl_AgentMonitorRunner__update_attachable_session_ids(self, agents: list[dict[str, Any]], registry: list[dict[str, Any]], registry_linked: list[dict[str, Any]], live_tmux: set[str], *, handoff_notes: list[HandoffNote] | None=None, tmux_titles: dict[str, str] | None=None, tmux_models: dict[str, ObservedAgentModel] | None=None):

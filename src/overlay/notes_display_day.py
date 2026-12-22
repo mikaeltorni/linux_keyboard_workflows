@@ -40,16 +40,9 @@ from .commit_graph import (
     commit_grid_weekday_labels,
 )
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module overlay.notes_display (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the overlay.notes_display module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'notes_display')
+_facade = facade_loader(__package__, "notes_display")
 
 from .notes_display_ActivityRuntimeCell import ActivityRuntimeCell
 from .notes_display_selected import ActivityCountMaps, _CATALOG_COLUMN_GUTTER, _PROGRESS_BAR_WIDTH

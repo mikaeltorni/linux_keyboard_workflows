@@ -39,28 +39,10 @@ from .commit_graph import (
     commit_grid_week_labels,
     commit_grid_weekday_labels,
 )
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-import importlib as _importlib
+_facade = facade_loader(__package__, "notes_display")
 
-
-def _facade():
-    """Return the facade module overlay.notes_display_selected (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the overlay.notes_display_selected module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'notes_display_selected')
-
-
-def _facade():
-    """Return the facade module overlay.notes_display (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the overlay.notes_display module, which re-exports every name moved out of it.
-    """
-    import importlib as _il
-    return _il.import_module(__package__ + "." + 'notes_display')
 
 _logger = get_logger("notes_display", "notes_display.log")
 

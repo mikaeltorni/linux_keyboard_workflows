@@ -379,16 +379,9 @@ from .notes_mode_summary import NotesSummaryEditingMixin
 from .notes_mode_aux import _impl_NotesModeController__aux_store, _impl_NotesModeController__entry_by_id, _impl_NotesModeController__resume_suspended_session, _impl_NotesModeController_open_for_trigger, _impl_NotesModeController_open_for_wheel, _impl_NotesModeController_reset, _impl_NotesModeController_suspend_session, _impl_NotesModeController_wheel_navigation_active
 
 
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module src.hotkey.notes_mode (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the src.hotkey.notes_mode module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'notes_mode')
+_facade = facade_loader(__package__, "notes_mode")
 
 
 def _init_caches(self, logger):

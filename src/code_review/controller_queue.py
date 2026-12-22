@@ -64,16 +64,9 @@ from .state import ReviewStateStore
 from .resume import initial_target, matching_position, saved_positions
 
 from .close_box import CloseBoxAnchor
-import importlib as _importlib
+from ..lazy_facade import facade_loader
 
-
-def _facade():
-    """Return the facade module code_review.controller (lazy import avoids a cycle).
-
-    Parameters: none.
-    Returns: the code_review.controller module, which re-exports every name moved out of it.
-    """
-    return _importlib.import_module(__package__ + "." + 'controller')
+_facade = facade_loader(__package__, "controller")
 
 
 def _impl_CodeReviewController__read_vibe_project_names(self):
