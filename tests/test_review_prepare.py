@@ -334,5 +334,5 @@ def test_session_review_stats(task, monkeypatch):
             git(task.linked, "commit", "-q", "--allow-empty", "-m", "two")
         service.prepare()
         stats = json.loads((state / "session_review_stats.json").read_text())
-        assert stats == {"acc-task": {"paths": [str(task.linked)], "commits": count}}
+        assert stats == {"acc-task": {"paths": [str(task.linked)], "commits": count, "additions": 1, "deletions": 0}}
     print(None)

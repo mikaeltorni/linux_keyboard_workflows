@@ -58,13 +58,16 @@ def prepare_session(row, runner) -> list:
 
 
 def session_stats(paths, patches):
-    """Count pending ranges for a single prepared terminal.
+    """Count pending commits and available line changes for a single prepared terminal.
     Parameters: paths - ordered session checkouts; patches - measured review ranges.
     Returns: taskbar summary excluding approved deliveries.
     """
     print(f"paths={paths} patches={len(patches)}")
     pending = [patch.remaining for patch in patches if not already_reviewed(patch.candidate)]
     result = {"paths": paths, "commits": sum(item.commits for item in pending)}
+    if all(item.available for item in pending):
+        result["additions"] = sum(item.additions for item in pending)
+        result["deletions"] = sum(item.deletions for item in pending)
     print(result)
     return result
 
