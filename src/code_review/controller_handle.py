@@ -500,16 +500,15 @@ def _impl_CodeReviewController__jump_hunk(self, offset: int):
 
 
 def _impl_CodeReviewController__jump_page(self, offset: int):
-    """Move to the first wrapped row of the previous or next fixed diff page."""
-    rows, owners = self._visual_diff_rows(self._file())
-    if not rows:
-        return
-    page_size = self._visible_diff_rows()
-    page_count = max((len(rows) + page_size - 1) // page_size, 1)
-    position = _facade().bisect.bisect_left(owners, self.line_index)
-    current_page = min(position // page_size, page_count - 1)
-    target_page = min(max(current_page + offset, 0), page_count - 1)
-    self.line_index = owners[min(target_page * page_size, len(owners) - 1)]
+    """Move to the previous or next fixed diff page.
+
+    Parameters: self - review controller; offset - pages to move, negative for back.
+    Returns: None.
+    """
+    print(f"self={object.__repr__(self)} offset={offset}")
+    _start, _end, page, page_count = self._page_metrics()
+    self._open_page(min(max(page + offset, 0), page_count - 1))
+    print(None)
 
 
 def _impl_CodeReviewController__mark_current_page_visited(self):

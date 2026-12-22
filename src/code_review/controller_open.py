@@ -16,6 +16,7 @@ import threading
 from pathlib import Path
 from typing import Callable
 from evdev import ecodes
+from . import paging
 from ..notes.default_branch_review import approved_session_delivery, record_default_review
 from ..notes.default_review_queue import (
     advance_review_push_queue, next_queued_review, request_review_push,
@@ -514,10 +515,16 @@ def _impl_CodeReviewController_open_located_line(self, target: Path, target_line
 
 
 def _impl_CodeReviewController__page_count(self, file: DiffFile):
-    """Return the number of fixed pages needed for ``file``'s wrapped rows."""
-    page_size = self._visible_diff_rows()
+    """Count the fixed pages needed for a file's wrapped rows.
+
+    Parameters: self - review controller; file - diff to measure.
+    Returns: the page count, at least one.
+    """
+    print(f"self={object.__repr__(self)} file={file.path}")
     rows, _owners = self._visual_diff_rows(file)
-    return max((len(rows) + page_size - 1) // page_size, 1)
+    result = paging.count_pages(len(rows), self._visible_diff_rows())
+    print(result)
+    return result
 
 
 def _impl_CodeReviewController__position(self):
@@ -557,20 +564,43 @@ def _impl_CodeReviewController__position(self):
 
 
 def _impl_CodeReviewController__page_metrics(self, file: DiffFile | None=None):
-    """Return ``(start, end, page, count)`` over wrapped rows for the selected page.
+    """Measure the selected page over wrapped rows.
 
     ``start``/``end`` index visual (wrapped) rows, not logical diff lines,
     so a page never overflows its row budget when long lines wrap.
+
+    Parameters: self - review controller; file - diff to measure, or None for the selected file.
+    Returns: ``(start, end, page, count)`` for the selected page.
     """
+    print(f"self={object.__repr__(self)} file={file.path if file else None}")
     selected = file or self._file()
     page_size = self._visible_diff_rows()
     rows, owners = self._visual_diff_rows(selected)
     row_count = len(rows)
-    page_count = max((row_count + page_size - 1) // page_size, 1)
-    position = _facade().bisect.bisect_left(owners, self.line_index) if owners else 0
-    page = min(position // page_size, page_count - 1)
+    page_count = paging.count_pages(row_count, page_size)
+    opened_path, opened_line, opened_page = self._opened_page
+    opened = (opened_path, opened_line) == (selected.path, self.line_index)
+    page = paging.page_for_line(
+        owners, self.line_index, page_size, opened_page if opened else None
+    )
     start = page * page_size
     end = min(start + page_size, row_count)
-    return start, end, page, page_count
+    result = start, end, page, page_count
+    print(result)
+    return result
+
+
+def _impl_CodeReviewController__open_page(self, page: int):
+    """Select a page of the current file, even one filled by a single long line.
+
+    Parameters: self - review controller; page - zero-based page to display.
+    Returns: None.
+    """
+    print(f"self={object.__repr__(self)} page={page}")
+    file = self._file()
+    _rows, owners = self._visual_diff_rows(file)
+    self.line_index = paging.line_for_page(owners, page, self._visible_diff_rows())
+    self._opened_page = (file.path, self.line_index, page)
+    print(None)
 
 

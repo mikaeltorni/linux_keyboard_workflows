@@ -531,7 +531,8 @@ directly beneath its name. Horizontal lines separate checkouts. **▶** points
 to the checkout and file shown on the left. Long lists follow the selection.
 If checkout names repeat, the list includes parent directories.
 
-- **Right** visits the next unseen page. After you have
+- **Right** visits the next unseen page. One press per page is enough,
+  even when a long line wraps across pages; Down is never required. After you have
   seen every page, **Right** checks the file and advances to the next file in that
   checkout. When every file has a **✓**, the checkout name gets a **✓** too.
   Press **Right** again to advance straight to the next worktree and keep
