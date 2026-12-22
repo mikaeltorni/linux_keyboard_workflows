@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from ..debug_logger import get_logger
+from .iso_timestamps import parse_iso_utc
 from .status import AgentRunPhase, AgentRunStatus
 from .tracker_state import default_state_dir
 
@@ -58,19 +59,6 @@ def edited_worktrees(row: Mapping[str, Any]) -> tuple[str, ...]:
     )) if isinstance(paths, list) else ()
     print(result)
     return result
-
-
-def _parse_iso(value: object) -> datetime | None:
-    text = str(value or "").strip()
-    if not text:
-        return None
-    try:
-        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
 
 
 def _parse_phase(value: object) -> AgentRunPhase | None:
@@ -121,7 +109,7 @@ def snapshot_is_fresh(
     reference = now or datetime.now(timezone.utc)
     if reference.tzinfo is None:
         reference = reference.replace(tzinfo=timezone.utc)
-    updated = _parse_iso(snapshot.get("updated_at"))
+    updated = parse_iso_utc(snapshot.get("updated_at"))
     if updated is None:
         return False
     age = (reference - updated).total_seconds()
@@ -163,15 +151,15 @@ def _status_from_row(
         candidate = estimate.get("label")
         if isinstance(candidate, str):
             label = " ".join(candidate.split())
-    activity = _parse_iso(row.get("last_activity_at")) or reference
+    activity = parse_iso_utc(row.get("last_activity_at")) or reference
     return AgentRunStatus(
         phase=phase,
         last_activity_at=activity,
-        last_worked_at=_parse_iso(row.get("last_worked_at")),
+        last_worked_at=parse_iso_utc(row.get("last_worked_at")),
         run_token=str(row.get("run_token") or "").strip(),
         kind=str(row.get("kind") or "").strip(),
-        run_started_at=_parse_iso(row.get("run_started_at")),
-        queued_reset_at=_parse_iso(row.get("queued_reset_at")),
+        run_started_at=parse_iso_utc(row.get("run_started_at")),
+        queued_reset_at=parse_iso_utc(row.get("queued_reset_at")),
         task_time_estimate_label=label,
         goal_active=row.get("goal_active") is True,
     )

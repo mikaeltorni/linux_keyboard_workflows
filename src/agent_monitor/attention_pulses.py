@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .iso_timestamps import parse_iso_utc
+
 DEFAULT_ATTENTION_TTL_SECONDS = 120.0
 PULSES_FILENAME = "attention_pulses.json"
 # Pulses older than this are dropped on every write so neither the on-disk
@@ -69,7 +71,7 @@ def _prune_pulses(
     """Drop malformed pulses and those older than the retention cutoff."""
     kept: list[dict[str, str]] = []
     for entry in pulses:
-        at = _parse_iso(entry.get("at"))
+        at = parse_iso_utc(entry.get("at"))
         if at is None or at.timestamp() < retention_cutoff:
             continue
         kept.append(entry)
@@ -126,7 +128,7 @@ def latest_attention_pulse_at(
     latest: dict[str, datetime] = {}
     for entry in _collect_pulses(pulses_path):
         note_id = (entry.get("note_id") or "").strip()
-        at = _parse_iso(entry.get("at"))
+        at = parse_iso_utc(entry.get("at"))
         if not note_id or at is None or at.timestamp() < cutoff:
             continue
         current = latest.get(note_id)
@@ -151,19 +153,6 @@ def _read_pulse_file(path: Path) -> list[dict[str, Any]]:
     if not isinstance(pulses, list):
         return []
     return [item for item in pulses if isinstance(item, dict)]
-
-
-def _parse_iso(value: object) -> datetime | None:
-    text = str(value or "").strip()
-    if not text:
-        return None
-    try:
-        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
 
 
 def clear_in_memory_pulses_for_tests() -> None:

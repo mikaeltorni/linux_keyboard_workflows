@@ -14,6 +14,7 @@ from .handoff_notes import (
     normalize_project_path,
     registry_project_paths,
 )
+from .iso_timestamps import parse_iso_utc as parse_iso_timestamp
 from .stale_pane import (
     live_text_box_has_draft,
     live_text_box_present,
@@ -44,19 +45,6 @@ def _facade():
     """
     return _importlib.import_module(__package__ + "." + 'mapper')
 
-
-def parse_iso_timestamp(value: object) -> datetime | None:
-    """Parse tracker ISO timestamps into timezone-aware UTC datetimes."""
-    text = str(value or "").strip()
-    if not text:
-        return None
-    try:
-        parsed = _facade().datetime.fromisoformat(text.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=_facade().timezone.utc)
-    return parsed.astimezone(_facade().timezone.utc)
 
 def resolve_last_activity_at(
     record: dict[str, Any],
