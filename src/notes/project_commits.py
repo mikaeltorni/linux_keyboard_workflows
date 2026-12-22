@@ -52,14 +52,13 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from ..debug_logger import DebugLogger
+from .git_query import GIT_TIMEOUT_SECONDS as _GIT_TIMEOUT_SECONDS, run_git as _run_git
 
 # How long a commit-age lookup stays fresh. Commit times change on the order of
 # minutes at best, so a minute of staleness is invisible to the user while
 # collapsing per-keystroke Git calls to roughly one per project per minute.
 _COMMIT_AGE_TTL_SECONDS = 60.0
 
-# Cap a single Git lookup so a stuck subprocess cannot freeze the worker.
-_GIT_TIMEOUT_SECONDS = 1.0
 # How long a per-day commit histogram stays fresh. Longer than the commit-age
 # TTL because the graph answers "what did the last three months look like?" --
 # one more commit today moves a single cell by one shade, so a few minutes of
@@ -72,43 +71,6 @@ _COMMIT_GRAPH_DAYS = 84
 # Default number of commits fetched for the menu view. Deep enough to cover a
 # normal working session, shallow enough that the log stays a glance.
 _RECENT_COMMIT_LIMIT = 30
-
-
-def _run_git(
-    runner: Callable[..., subprocess.CompletedProcess[str]],
-    repo_dir: str,
-    args: list[str],
-    *,
-    timeout: float = _GIT_TIMEOUT_SECONDS,
-) -> str:
-    """Run a Git command in ``repo_dir`` and return stripped stdout, or ``""``.
-
-    Any failure (non-zero exit, timeout, missing repo, exception) resolves to
-    an empty string so the commit log is strictly best-effort.
-
-    Args:
-        runner: Subprocess runner (injectable for tests).
-        repo_dir: Working directory for the Git command.
-        args: Git arguments after the ``git`` executable.
-        timeout: Seconds before abandoning the subprocess.
-
-    Returns:
-        Stripped stdout on success, otherwise an empty string.
-    """
-    try:
-        result = runner(
-            ["git", *args],
-            cwd=repo_dir,
-            text=True,
-            capture_output=True,
-            check=False,
-            timeout=timeout,
-        )
-    except Exception:
-        return ""
-    if result.returncode != 0:
-        return ""
-    return (result.stdout or "").strip()
 
 
 def _resolve_repo_dir(repo_path: str | Path | None) -> str | None:

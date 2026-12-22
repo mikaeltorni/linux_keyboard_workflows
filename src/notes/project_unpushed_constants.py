@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Callable, Iterable, Literal, Sequence
 from ..debug_logger import DebugLogger
 from ..overlay.notes_display import format_visibility_indicator
+from .git_query import GIT_TIMEOUT_SECONDS as _GIT_TIMEOUT_SECONDS
 
 import importlib as _importlib
 
@@ -38,8 +39,6 @@ _UNPUSHED_TTL_SECONDS = 30.0
 # counts and never cold-fill on the hotkey thread.
 _VISIBILITY_TTL_SECONDS = 120.0
 
-# Cap a single Git lookup so a stuck subprocess cannot freeze the worker.
-_GIT_TIMEOUT_SECONDS = 1.0
 
 # Visibility / push may need network; still capped so a hung gh cannot hang forever.
 _GH_TIMEOUT_SECONDS = 8.0
