@@ -17,6 +17,7 @@ from ..code_review.resume import saved_positions
 from ..code_review.state import ReviewStateStore
 from ..code_review.session_review import SessionPatch, SessionReview
 from ..agent_monitor.published_status import edited_worktrees, read_published_snapshot, snapshot_is_fresh
+from ..notes.git_scan_cache import scan_runner
 from ..notes.default_branch_review import record_default_review
 from ..notes.default_review_queue import (
     advance_review_push_queue,
@@ -64,20 +65,24 @@ def _impl_NotesPushMixin_open_acc_session_review(self, outline_id: str):
     Returns: None.
     """
     print(f"self={object.__repr__(self)} outline_id={outline_id}")
-    if (not self._acc_review_scan_pending and not self.active
-            and self.review_controller is not None and not self.review_controller.active):
-        self._acc_review_scan_pending = True
-        self._unpushed_push_thread_runner(lambda: self._load_acc_session_review(outline_id))
+    reviewer = self.review_controller
+    if not self.active and reviewer is not None and not reviewer.active:
+        token = reviewer.begin_scan("Checking this terminal's commits…")
+        if token:
+            self._unpushed_push_thread_runner(lambda: self._load_acc_session_review(outline_id, token))
     print(None)
 
 
-def _impl_NotesPushMixin__load_acc_session_review(self, outline_id: str):
+def _impl_NotesPushMixin__load_acc_session_review(self, outline_id: str, token: int):
     """Resolve the ACC frame and prepare its eligible committed diffs.
 
-    Parameters: self - notes controller; outline_id - frame identity from ACC.
+    Parameters: self - notes controller; outline_id - frame identity from ACC;
+        token - scan window opened by the click.
     Returns: None.
     """
-    print(f"self={object.__repr__(self)} outline_id={outline_id}")
+    print(f"self={object.__repr__(self)} outline_id={outline_id} token={token}")
+    reviewer = self.review_controller
+    runner = scan_runner(self._unpushed_push_runner)
     try:
         snapshot = _facade().read_published_snapshot()
         matches = [
@@ -92,21 +97,22 @@ def _impl_NotesPushMixin__load_acc_session_review(self, outline_id: str):
                 print(None)
                 return
             candidates = _facade().build_session_review_candidates(
-                paths, runner=self._unpushed_push_runner, exact_checkout=True,
+                paths, runner=runner, exact_checkout=True,
             )
             eligible = self._session_ranges(paths, candidates)
-            if eligible:
+            if self.active or not reviewer.claim_scan(token):
+                pass  # Cancelled, or Notes took the keyboard while Git was read.
+            elif eligible:
                 self._open_acc_review(eligible, matches[0]["tmux_name"])
-            elif (not candidates and not self.active
-                  and not self.review_controller.active
-                  and not self.review_controller.preparing_open):
+            elif not candidates:
                 # An edited task can have a diff without its own push destination.
                 name = matches[0]["tmux_name"]
-                self.review_controller.open_for_title(name, tmux_name=name)
+                reviewer.open_for_title(name, tmux_name=name)
             else:
+                reviewer.close()
                 self._notify_unpushed_push("No outgoing commits with a push target outside vibe mode.")
     finally:
-        self._acc_review_scan_pending = False
+        reviewer.cancel_scan(token)
     print(None)
 
 

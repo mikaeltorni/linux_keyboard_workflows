@@ -315,6 +315,10 @@ def _impl_CodeReviewController__render(self):
     if prompt:
         print(f"review_chars={len(prompt.text)}")
         return prompt.text
+    if self._scan_message:
+        result = f"{self._scan_message}{_facade().REVIEW_FOOTER}Esc = cancel"
+        print(f"review_chars={len(result)}")
+        return result
     if (self.preparing_open and self.loading and self.review_sessions_ready is not None
             and not self.review_sessions_ready.is_set()):
         result = f"Waiting for live sessions…{_facade().REVIEW_FOOTER}Esc = cancel"
