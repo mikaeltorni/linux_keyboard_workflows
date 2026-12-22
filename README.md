@@ -863,6 +863,8 @@ projects are also fetched about every 3 minutes, so a click reuses a remote chec
 up to 5 minutes old instead of waiting for the network. Prepared answers stay in
 memory until the app restarts. A click still checks for changes first, so new
 commits always appear, and a push is refused if the remote branch has moved.
+Moving to the next worktree with **Enter** reuses the same prepared answers, and
+background preparation pauses while the review window is loading.
 The taskbar counts repositories, so **4 queued** can open as **Queued review 1/1**
 when all four belong to one session. To review a specific CLI, use **F4** in
 that terminal. Both views list the session’s worktrees and files in the
