@@ -12,7 +12,7 @@ from ..code_review.progress import already_reviewed, patch_inventory, review_pla
 from ..code_review.session_review import SessionPatch
 from .default_review_queue import queued_review_candidates
 from .git_scan_cache import scan_runner
-from .project_unpushed import build_session_review_candidates
+from .project_unpushed import _run_git, build_session_review_candidates
 from .recent_fetch import keep_fetched
 from .repository_state import common_git_dir, repository_state
 from .review_reconciliation import reconcile_review_job
@@ -38,10 +38,10 @@ def prepare_queue(primary: str, job, sessions, runner) -> list:
 
 
 def prepare_session(row, runner) -> list:
-    """Read what a right-click review reads for one terminal.
+    """Prepare one terminal’s review ranges for the pending workload display.
 
     Parameters: row - published ACC session; runner - scan runner.
-    Returns: measured patches in worktree order.
+    Returns: measured patches in worktree order, excluding published fallback ranges.
     """
     print(f"row={object.__repr__(row)} runner={runner}")
     paths = edited_worktrees(row)
@@ -51,7 +51,13 @@ def prepare_session(row, runner) -> list:
     for path in paths:
         item = found.get(path)
         if item is None and len(paths) > 1:
+            # F3 keeps published files available as read-only context in a
+            # mixed session. They no longer contribute to the pending totals.
             item = local_range(path, runner)
+            if item and not _run_git(runner, path, [
+                "rev-list", "--max-count=1", item.review_head, "--not", "--remotes",
+            ]):
+                continue
         if item is not None:
             result.append(SessionPatch(item, *patch_inventory(item, runner)))
     print(len(result))
