@@ -506,6 +506,13 @@ task to Done. **Esc** keeps both open. No changes are approved or pushed.
 If you expected a diff, cancel and retry once ACC has refreshed its session
 list. Missing or stale session data can also leave the list of edits empty.
 
+The background review worker publishes pending F3 totals in
+`session_review_stats.json` beside ACC’s status snapshot. Hover a taskbar tile
+to see the unreviewed commit count and lines added and deleted across that
+terminal’s prepared ranges. Approved deliveries awaiting publication count
+as zero. The worker checks for changes between scans, so the totals can lag
+a new commit or approval.
+
 A branch push review waits if the proposed range would include inherited
 commits outside the task's own history.
 
