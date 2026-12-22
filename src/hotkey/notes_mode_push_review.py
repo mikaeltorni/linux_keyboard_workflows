@@ -112,26 +112,31 @@ def _impl_NotesPushMixin_open_queued_push_review(self):
     panel = self.job_coordinator.panel if self.job_coordinator else None
     reviewer = self.review_controller
     if (panel and reviewer and not self.active and not reviewer.active
-            and not reviewer.preparing_open and not self._acc_review_scan_pending
-            and self._approved_patches is None):
-        self._acc_review_scan_pending = True
+            and not reviewer.preparing_open and self._approved_patches is None):
         rows = panel.review_order()
-        self._unpushed_push_thread_runner(lambda: self._load_queued_reviews(rows))
+        token = reviewer.begin_scan("Checking queued reviews…")
+        if token:
+            self._unpushed_push_thread_runner(lambda: self._load_queued_reviews(rows, token))
     print(None)
 
 
-def _impl_NotesPushMixin__load_queued_reviews(self, rows):
+def _impl_NotesPushMixin__load_queued_reviews(self, rows, token: int):
     """Collect every queued project's missing patches in panel order.
 
-    Parameters: self - Notes controller; rows - immutable jobs captured at invocation.
+    Parameters: self - Notes controller; rows - immutable jobs captured at invocation;
+        token - scan window opened by the click.
     Returns: None.
     """
-    print(f"self={object.__repr__(self)} rows={rows}")
+    print(f"self={object.__repr__(self)} rows={len(rows)} token={token}")
+    reviewer = self.review_controller
     try:
         panel = self.job_coordinator.panel
         panel.sync_review_batch(
             [path for path, job in rows if getattr(job, "review_destination", "")], runner=self._unpushed_push_runner,
         )
+        if not reviewer.scan_is_current(token):
+            print(None)
+            return
         # Refresh status, but never expand the clicked request or delivery set.
         current = dict(panel.review_order())
         rows = [(path, job) for path, job in rows if path in current]
@@ -140,7 +145,9 @@ def _impl_NotesPushMixin__load_queued_reviews(self, rows):
             item for path, job in rows if getattr(current[path], "status", None) != _facade().STATUS_FAILED
             for item in _facade().queued_review_candidates(path, snapshot=job, sessions=sessions, runner=self._unpushed_push_runner)
         )
-        if candidates:
+        if not reviewer.scan_is_current(token):
+            pass  # The user cancelled; leave the queue untouched.
+        elif candidates:
             warnings = [
                 f"{_facade().Path(path).name}: {current[path].message}" for path, _ in rows
                 if getattr(current[path], "status", None) == _facade().STATUS_FAILED
@@ -150,12 +157,13 @@ def _impl_NotesPushMixin__load_queued_reviews(self, rows):
             if warnings:
                 self._notify_unpushed_push("Review warnings — " + _facade().review_summary(warnings))
             plans = _facade().review_plan(candidates, self._unpushed_push_runner, sessions)
-            self._batch_submissions = {}
-            self._open_queued_patch(plans, len(plans))
+            if not self.active and reviewer.claim_scan(token):
+                self._batch_submissions = {}
+                self._open_queued_patch(plans, len(plans))
         else:
             self._notify_unpushed_push(self._resolve_empty_review_queue(rows))
     finally:
-        self._acc_review_scan_pending = False
+        reviewer.cancel_scan(token)
     print(None)
 
 

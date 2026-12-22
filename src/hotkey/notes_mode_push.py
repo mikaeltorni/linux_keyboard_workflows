@@ -61,7 +61,6 @@ from .notes_mode_push_summary import review_summary
 
 class NotesPushMixin:
     """Unpushed-commit push flow mixed into the notes controller."""
-    _acc_review_scan_pending = False
 
     _failed_clear_pending = False
 
@@ -75,8 +74,8 @@ class NotesPushMixin:
         return _impl_NotesPushMixin__clear_failed_jobs_worker(self, paths)
     def open_queued_push_review(self):
         return _impl_NotesPushMixin_open_queued_push_review(self)
-    def _load_queued_reviews(self, rows):
-        return _impl_NotesPushMixin__load_queued_reviews(self, rows)
+    def _load_queued_reviews(self, rows, token: int):
+        return _impl_NotesPushMixin__load_queued_reviews(self, rows, token)
     def _resolve_empty_review_queue(self, rows):
         return _impl_NotesPushMixin__resolve_empty_review_queue(self, rows)
     def _open_queued_patch(self, candidates: ReviewPlan, total: int):
@@ -87,8 +86,8 @@ class NotesPushMixin:
         return _impl_NotesPushMixin__publish_approved_patches(self)
     def open_acc_session_review(self, outline_id: str):
         return _impl_NotesPushMixin_open_acc_session_review(self, outline_id)
-    def _load_acc_session_review(self, outline_id: str):
-        return _impl_NotesPushMixin__load_acc_session_review(self, outline_id)
+    def _load_acc_session_review(self, outline_id: str, token: int):
+        return _impl_NotesPushMixin__load_acc_session_review(self, outline_id, token)
     def _session_ranges(self, paths, candidates):
         return _impl_NotesPushMixin__session_ranges(self, paths, candidates)
     def _acc_candidate_is_vibe(self, candidate: UnpushedPushCandidate | LocalRange):

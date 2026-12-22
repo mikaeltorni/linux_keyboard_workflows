@@ -470,6 +470,10 @@ def _impl_CodeReviewController__present(self, *, visible: bool=True, reopen: boo
     keeps its configured-primary-monitor placement.
     """
     print(f"self={object.__repr__(self)} visible={visible} reopen={reopen} vibe_confirm={vibe_confirm} after={after}")
+    if self._scan_handoff and visible:
+        # The scan already shows this window; repaint it instead of blanking it.
+        reopen = reopen and vibe_confirm
+        self._scan_handoff = False
     self._presentation_generation += 1
     generation = self._presentation_generation
     use_vibe = bool(vibe_confirm or self._vibe_confirm_ui)

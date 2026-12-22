@@ -81,11 +81,18 @@ from .controller_visible import _impl_CodeReviewController__visible_diff_rows, _
 
 
 from .controller_skip import skip_walkthrough as _skip_walkthrough
+from .scan_window import begin_scan as _begin_scan, cancel_scan as _cancel_scan, claim_scan as _claim_scan, scan_is_current as _scan_is_current
 
 
 class CodeReviewController:
     """Drive session/worktree/file review and asynchronous acceptance."""
     skip_walkthrough = _skip_walkthrough
+    begin_scan = _begin_scan
+    scan_is_current = _scan_is_current
+    claim_scan = _claim_scan
+    cancel_scan = _cancel_scan
+    _scan_message = ""
+    _scan_handoff = False
 
     queued_review_hint = None
 

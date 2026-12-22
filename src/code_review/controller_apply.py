@@ -94,6 +94,8 @@ def _impl_CodeReviewController_close(self):
         self._edits = self._baseline = None
         self.preparing_open = False
         self._open_request = None
+        self._scan_message = ""
+        self._scan_handoff = False
         self._completion_without_review = False
         self.active = False
         self.pending_vibe_complete = None
