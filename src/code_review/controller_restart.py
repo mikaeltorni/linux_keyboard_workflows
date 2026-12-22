@@ -48,6 +48,7 @@ from .local_range import LocalRange
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
 from .inline_delivery import reload_task
+from .target_resolver import target_resolver
 from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
@@ -374,7 +375,7 @@ def _impl_CodeReviewController__restart_full_review(self, generation: int, befor
                     self._queue_unpushed_load(revised)
         else:
             offer_push = self._required_close and self._window_action == _facade().WINDOW_ACTION_COMPLETE
-            workspace = reload_task(self.repository, before.root, base, offer_push, _facade().build_session_review_candidates)
+            workspace = reload_task(self.repository, before.root, base, offer_push, target_resolver(_facade().build_session_review_candidates))
             self._apply_workspace(generation, before.root, workspace)
     except Exception as error:
         self._apply_load_error(generation, error)

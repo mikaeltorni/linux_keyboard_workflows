@@ -144,7 +144,7 @@ class HotkeyInterceptorBuilder(BaseComponent):
             vibe_auto_push = VibeAutoPush(notes_store, job_coordinator)
             vibe_auto_push.start()
             atexit.register(vibe_auto_push.stop)
-            review_preparer = ReviewPreparer(job_coordinator)
+            review_preparer = ReviewPreparer(job_coordinator, review_controller)
             review_preparer.start()
             atexit.register(review_preparer.stop)
         if notes_store is not None:
