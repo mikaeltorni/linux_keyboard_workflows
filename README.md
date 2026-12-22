@@ -510,7 +510,8 @@ The background review worker publishes pending F3 totals in
 `session_review_stats.json` beside ACC’s status snapshot. Hover a taskbar tile
 to see the unreviewed commit count and lines added and deleted across that
 terminal’s prepared ranges. Approved deliveries awaiting publication count
-as zero. The worker checks for changes between scans, so the totals can lag
+as zero. After a queued push, published worktrees can still appear in F3
+as read-only context without adding to the totals. A background scan can lag
 a new commit or approval.
 
 A branch push review waits if the proposed range would include inherited
