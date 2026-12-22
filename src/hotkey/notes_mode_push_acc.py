@@ -127,7 +127,7 @@ def _impl_NotesPushMixin__session_ranges(self, paths, candidates):
     for path in paths:
         item = by_path.get(path)
         if item is None and len(paths) > 1:
-            item = _facade().local_range(path, self._unpushed_push_runner)
+            item = _facade().local_range(path, scan_runner(self._unpushed_push_runner))
         if item is None:
             continue
         if (getattr(item, "delivery_repo", "") or
@@ -163,8 +163,9 @@ def _impl_NotesPushMixin__open_acc_review(self, candidates: tuple[UnpushedPushCa
     Returns: None.
     """
     print(f"self={object.__repr__(self)} candidates={len(candidates)} {tmux_name=}")
+    runner = scan_runner(self._unpushed_push_runner)
     plan = _facade().SessionReview([
-        _facade().SessionPatch(item, *_facade().patch_inventory(item, self._unpushed_push_runner))
+        _facade().SessionPatch(item, *_facade().patch_inventory(item, runner))
         for item in candidates
     ], tmux_name=tmux_name)
     if candidates and not self.active and not self.review_controller.active:

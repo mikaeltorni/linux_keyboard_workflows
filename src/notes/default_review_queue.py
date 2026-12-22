@@ -348,7 +348,7 @@ def window_owner_label(row: dict, display_ids: dict[str, int], *, fallback=True)
         display_ids - permanent window id map, fallback - allow a tmux label.
     Returns: the window's permanent id as text when published, else the tmux name or empty text.
     """
-    print(f"row={row} display_ids={display_ids} fallback={fallback}")
+    print(f"row={row} display_ids={len(display_ids)} fallback={fallback}")
     tmux_name = str(row.get("tmux_name") or "")
     for identity in (row.get("note_id"), row.get("tmux_name"), row.get("key")):
         found = display_ids.get(str(identity or ""))
