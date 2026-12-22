@@ -63,6 +63,7 @@ from .sessions import match_note_ids_for_agent_title, match_sessions_for_title
 from .state import ReviewStateStore
 from .resume import initial_target, matching_position, saved_positions
 
+from .close_box import CloseBoxAnchor
 import importlib as _importlib
 
 
@@ -109,6 +110,27 @@ def _impl_CodeReviewController__read_focused_window_center(self):
             self._log("vibe_confirm_center_failed", error=str(error), level="warn")
     print(center)
     return center
+
+
+def _impl_CodeReviewController__read_close_box_anchor(self, tmux_name: str):
+    """Locate the console or taskbar tile that started a close.
+
+    Parameters: self - review controller; tmux_name - exact taskbar target, empty for the focused console.
+    Returns: the close-box anchor when available.
+    """
+    print(f"self={object.__repr__(self)} tmux_name={tmux_name}")
+    anchor = None
+    if not tmux_name:
+        anchor = self._read_focused_window_center()
+    elif self.pointer_position_provider is not None:
+        try:
+            point = self.pointer_position_provider()
+        except Exception as error:  # pragma: no cover - best-effort geometry
+            self._log("close_box_pointer_failed", error=str(error), level="warn")
+        else:
+            anchor = CloseBoxAnchor(*point, above_taskbar=True) if point is not None else None
+    print(anchor)
+    return anchor
 
 
 def _impl_CodeReviewController__remember_scoped_review(self, position: ReviewPosition | None):

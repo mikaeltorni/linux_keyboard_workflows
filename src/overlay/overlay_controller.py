@@ -280,6 +280,17 @@ class SubprocessOverlayController(OverlayController):
         self._enqueue(f"CENTER_AT {int(x)} {int(y)}{suffix}")
         print(None)
 
+    def set_above_taskbar_at(self, x: int, y: int) -> None:
+        """Arm placement just above the taskbar for the next centered SHOW.
+
+        Parameters: self - instance receiving the operation; x - screen X to centre on;
+            y - screen Y selecting the monitor.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} x={x} y={y}")
+        self._enqueue(f"ABOVE_TASKBAR_AT {int(x)} {int(y)}")
+        print(None)
+
     def set_hover_dim_enabled(self, enabled: bool) -> None:
         """Opt this overlay into or out of notification hover dimming.
 

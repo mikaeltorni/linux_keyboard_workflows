@@ -73,7 +73,7 @@ from .controller_constants import DIFF_ROW_PIXELS, FAST_SCROLL_LINES, MAX_VISIBL
 from .controller_handle import _impl_CodeReviewController__handle_empty_review, _impl_CodeReviewController__handle_pending_completion_key, _impl_CodeReviewController__inspect_return, _impl_CodeReviewController__jump_hunk, _impl_CodeReviewController__jump_page, _impl_CodeReviewController__jump_to_agent, _impl_CodeReviewController__load_push_candidate, _impl_CodeReviewController__load_selected_review, _impl_CodeReviewController__log, _impl_CodeReviewController__mark_current_page_visited, _impl_CodeReviewController__multiple_cli_worktrees, _impl_CodeReviewController__navigation_hint, _impl_CodeReviewController__next_subject, _impl_CodeReviewController__note_ids_for_title, _impl_CodeReviewController__notify_unpushed_reviewed, _impl_CodeReviewController_handle_queued_review_hint, _impl_CodeReviewController_input_passthrough, _impl_CodeReviewController_open, _impl_CodeReviewController_open_for_note, _impl_CodeReviewController_open_for_unpushed_project
 from .controller_open import _impl_CodeReviewController__open_page, _impl_CodeReviewController__open_close_side_review, _impl_CodeReviewController__open_cursor, _impl_CodeReviewController__open_queued_review, _impl_CodeReviewController__open_scoped, _impl_CodeReviewController__page_count, _impl_CodeReviewController__page_metrics, _impl_CodeReviewController__position, _impl_CodeReviewController__prepare_global_review, _impl_CodeReviewController__prepare_note_review, _impl_CodeReviewController__prepare_open_requests, _impl_CodeReviewController__prepare_title_review, _impl_CodeReviewController_open_editor, _impl_CodeReviewController_open_for_title, _impl_CodeReviewController_open_for_title_action, _impl_CodeReviewController_open_located_line
 from .controller_prepare import _impl_CodeReviewController__prepare_window_action, _impl_CodeReviewController__present, _impl_CodeReviewController__presentation_loop, _impl_CodeReviewController__probe_review_target, _impl_CodeReviewController__push_from_close_confirmation, _impl_CodeReviewController__push_review_ready, _impl_CodeReviewController__queue_initial_load, _impl_CodeReviewController__queue_load, _impl_CodeReviewController__queue_note_completion, _impl_CodeReviewController__queue_open, _impl_CodeReviewController__queue_side_push, _impl_CodeReviewController__queue_unpushed_load
-from .controller_queue import _impl_CodeReviewController__queue_presentation, _impl_CodeReviewController__read_focused_window_center, _impl_CodeReviewController__read_vibe_project_names, _impl_CodeReviewController__record_delivery_review, _impl_CodeReviewController__redirect_saved_changes, _impl_CodeReviewController__remember_scoped_review, _impl_CodeReviewController__render, _impl_CodeReviewController__render_diff_line, _impl_CodeReviewController__render_edits, _impl_CodeReviewController__render_fixed_page, _impl_CodeReviewController__render_page_with_map, _impl_CodeReviewController__render_unpushed_review, _impl_CodeReviewController__request_unpushed_push, _impl_CodeReviewController_refresh_queued_review_hint, _impl_CodeReviewController_request_decline
+from .controller_queue import _impl_CodeReviewController__read_close_box_anchor, _impl_CodeReviewController__queue_presentation, _impl_CodeReviewController__read_focused_window_center, _impl_CodeReviewController__read_vibe_project_names, _impl_CodeReviewController__record_delivery_review, _impl_CodeReviewController__redirect_saved_changes, _impl_CodeReviewController__remember_scoped_review, _impl_CodeReviewController__render, _impl_CodeReviewController__render_diff_line, _impl_CodeReviewController__render_edits, _impl_CodeReviewController__render_fixed_page, _impl_CodeReviewController__render_page_with_map, _impl_CodeReviewController__render_unpushed_review, _impl_CodeReviewController__request_unpushed_push, _impl_CodeReviewController_refresh_queued_review_hint, _impl_CodeReviewController_request_decline
 from .controller_restart import _impl_CodeReviewController__restart_full_review, _impl_CodeReviewController__restore_file_position, _impl_CodeReviewController__review_action_hint, _impl_CodeReviewController__review_map_lines, _impl_CodeReviewController__review_worktree_indicator, _impl_CodeReviewController__run_window_action, _impl_CodeReviewController__save_batch_request, _impl_CodeReviewController__save_position_worker, _impl_CodeReviewController__scan_scope_files, _impl_CodeReviewController__schedule_vibe_result_auto_close, _impl_CodeReviewController__select_push_candidate, _impl_CodeReviewController__selected_line, _impl_CodeReviewController__sessions_for_title_notes, _impl_CodeReviewController__sessions_for_tmux, _impl_CodeReviewController__short_review_path, _impl_CodeReviewController__show_global_review, _impl_CodeReviewController_return_to_review, _impl_CodeReviewController_set_session_provider
 from .controller_show import _impl_CodeReviewController__show_edits, _impl_CodeReviewController__show_next_unvisited_page, _impl_CodeReviewController__side_push_hint, _impl_CodeReviewController__skip_review, _impl_CodeReviewController__stage_current_review, _impl_CodeReviewController__standalone_sidebar, _impl_CodeReviewController__start_side_push, _impl_CodeReviewController__submit, _impl_CodeReviewController__summary_step, _impl_CodeReviewController__suspend_for_editor, _impl_CodeReviewController__switch_file, _impl_CodeReviewController__switch_session, _impl_CodeReviewController__switch_worktree, _impl_CodeReviewController__task_review_worktrees, _impl_CodeReviewController__verify_push, _impl_CodeReviewController__vibe_confirm_matched_sessions
 from .controller_visible import _impl_CodeReviewController__visible_diff_rows, _impl_CodeReviewController__visited_page_summary, _impl_CodeReviewController__visual_diff_rows, _impl_CodeReviewController__warm_visual_cache, _impl_CodeReviewController__window_action_allows_push, _impl_CodeReviewController__window_action_callable, _impl_CodeReviewController__worktree_branch, _impl_CodeReviewController__worktree_path
@@ -119,7 +119,11 @@ class CodeReviewController:
 
     _required_close = False
 
+    # Optional pointer probe; a taskbar close starts wherever its tile is.
+    pointer_position_provider: Callable[[], tuple[int, int] | None] | None = None
+
     _presented_color: str | None = None
+    _presented_center: tuple[int, int] | None = None
 
     apply_reviewed_note: Callable[[str, str, str], object] | None = None
 
@@ -277,7 +281,7 @@ class CodeReviewController:
         self._push_on_close: Callable[[], object] | None = None
         self._push_review_notified = False
         self._vibe_confirm_display_title = ""
-        # Absolute screen centre used for the green vibe confirm (focused kitty).
+        # Absolute screen centre used for the compact close box (focused kitty).
         self._vibe_confirm_center: tuple[int, int] | None = None
         # True while the green single-window confirm/result UI is up. The
         # confirmation blocks review navigation; the result is input-passive.
@@ -369,6 +373,8 @@ class CodeReviewController:
         return _impl_CodeReviewController__prepare_window_action(self, sessions, title, note_ids, action, tmux_name)
     def _note_ids_for_title(self, title: str):
         return _impl_CodeReviewController__note_ids_for_title(self, title)
+    def _read_close_box_anchor(self, tmux_name: str):
+        return _impl_CodeReviewController__read_close_box_anchor(self, tmux_name)
     def _read_focused_window_center(self):
         return _impl_CodeReviewController__read_focused_window_center(self)
     def _vibe_confirm_matched_sessions(self, generation: int | None, *, sessions: list[ReviewSession], title: str, note_ids: list[str] | None=None, action: str=WINDOW_ACTION_COMPLETE, center: tuple[int, int] | None=None, vibe_names: set[str] | None=None):
@@ -383,8 +389,8 @@ class CodeReviewController:
         return _impl_CodeReviewController__apply_confirmed_note(self, action, note_id, tmux_name)
     def _apply_vibe_complete_result(self, display: str, completed: list[str], errors: list[str], *, action: str=WINDOW_ACTION_COMPLETE):
         return _impl_CodeReviewController__apply_vibe_complete_result(self, display, completed, errors, action=action)
-    def _open_scoped(self, generation: int, *, sessions: list[ReviewSession], origin: str, empty_message: str, on_close: Callable[[], object] | None=None, vibe_names: set[str] | None=None, required_close: bool=False, window_action: str=WINDOW_ACTION_COMPLETE):
-        return _impl_CodeReviewController__open_scoped(self, generation, sessions=sessions, origin=origin, empty_message=empty_message, on_close=on_close, vibe_names=vibe_names, required_close=required_close, window_action=window_action)
+    def _open_scoped(self, generation: int, *, sessions: list[ReviewSession], origin: str, empty_message: str, on_close: Callable[[], object] | None=None, vibe_names: set[str] | None=None, required_close: bool=False, window_action: str=WINDOW_ACTION_COMPLETE, box_center: tuple[int, int] | None=None):
+        return _impl_CodeReviewController__open_scoped(self, generation, sessions=sessions, origin=origin, empty_message=empty_message, on_close=on_close, vibe_names=vibe_names, required_close=required_close, window_action=window_action, box_center=box_center)
     def close(self):
         return _impl_CodeReviewController_close(self)
     def _schedule_vibe_result_auto_close(self):

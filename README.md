@@ -466,6 +466,9 @@ grabbed-input event loop.
 F4 and other code reviews open on the tallest active portrait display by
 default. The number of diff rows follows its height. With no portrait
 display, review opens on the primary monitor.
+When the review is done, the green close box appears in the middle of the
+console where F4 was pressed, not on the review monitor. If you start the close
+from the taskbar, the box appears just above the taskbar at the pointer.
 The review window keeps a 2% margin on each side, including when another
 review opens on the same monitor. The diff and hotkeys share
 one frame. Hotkeys and clickable actions stay at the bottom

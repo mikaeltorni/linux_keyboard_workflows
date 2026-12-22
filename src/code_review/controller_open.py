@@ -222,6 +222,7 @@ def _impl_CodeReviewController__prepare_title_review(self, title: str, *, tmux_n
             self._open_scoped, sessions=sessions if len(sessions) == 1 else [],
             origin="kitty_title", empty_message="Select one exact ACC session to review and close.",
             vibe_names=vibe_names, required_close=True,
+            box_center=self._read_close_box_anchor(tmux_name),
         )
         print(result)
         return result
@@ -242,13 +243,14 @@ def _impl_CodeReviewController__prepare_title_review(self, title: str, *, tmux_n
             sessions=sessions if sessions else vibe_sessions,
             title=compact,
             note_ids=title_note_ids,
-            center=None if tmux_name else self._read_focused_window_center(),
+            center=self._read_close_box_anchor(tmux_name),
             vibe_names=vibe_names,
         )
     else:
         result = _facade().partial(
             self._open_scoped, sessions=sessions, origin="kitty_title",
             empty_message=empty_message, vibe_names=vibe_names,
+            box_center=self._read_close_box_anchor(tmux_name),
         )
     print(result)
     return result
@@ -300,7 +302,7 @@ def _impl_CodeReviewController_open_for_title_action(self, title: str, action: s
     return result
 
 
-def _impl_CodeReviewController__open_scoped(self, generation: int, *, sessions: list[ReviewSession], origin: str, empty_message: str, on_close: Callable[[], object] | None=None, vibe_names: set[str] | None=None, required_close: bool=False, window_action: str=WINDOW_ACTION_COMPLETE):
+def _impl_CodeReviewController__open_scoped(self, generation: int, *, sessions: list[ReviewSession], origin: str, empty_message: str, on_close: Callable[[], object] | None=None, vibe_names: set[str] | None=None, required_close: bool=False, window_action: str=WINDOW_ACTION_COMPLETE, box_center: tuple[int, int] | None=None):
     """Open the overlay restricted to explicitly targeted sessions.
 
     Unlike :meth:`open`, the caller supplies the exact session instead of
@@ -313,10 +315,11 @@ def _impl_CodeReviewController__open_scoped(self, generation: int, *, sessions: 
         sessions - exact sessions to review;
         origin - shortcut label; empty_message - display text for no matches;
         on_close - optional view restoration; vibe_names - refreshed vibe projects;
-        required_close - enforce review for a stack session; window_action - confirmed note operation.
+        required_close - enforce review for a stack session; window_action - confirmed note operation;
+        box_center - screen centre of the compact close box.
     Returns: a decision swallowing the review shortcut.
     """
-    print(f"self={object.__repr__(self)} generation={generation} sessions={len(sessions)} origin={origin} empty_message={len(empty_message)} chars on_close={object.__repr__(on_close) if on_close is not None else None} vibe_names={vibe_names} required_close={required_close} window_action={window_action}")
+    print(f"self={object.__repr__(self)} generation={generation} sessions={len(sessions)} origin={origin} empty_message={len(empty_message)} chars on_close={object.__repr__(on_close) if on_close is not None else None} vibe_names={vibe_names} required_close={required_close} window_action={window_action} box_center={box_center}")
     result = (False, None, None)
     with self._lock:
         if generation != self._generation:
@@ -360,7 +363,7 @@ def _impl_CodeReviewController__open_scoped(self, generation: int, *, sessions: 
         self.visited_pages.clear()
         self._review_notice = ""
         self._vibe_confirm_ui = False
-        self._vibe_confirm_center = None
+        self._vibe_confirm_center = box_center
         self._vibe_result_visible = False
         self.message = (
             "Loading complete task diff…" if self.sessions else empty_message
@@ -394,6 +397,7 @@ def _impl_CodeReviewController__open_close_side_review(self, candidate: Unpushed
         session = self.sessions[self.session_index]
         origin_close = self._completion_on_close
         origin_action = self._window_action
+        origin_center = self._vibe_confirm_center
         original_push = self._close_push_candidate
         original_reviewed = self._close_push_reviewed
 
@@ -415,6 +419,7 @@ def _impl_CodeReviewController__open_close_side_review(self, candidate: Unpushed
                     self._confirm_completion = True
                     self._completion_on_close = origin_close
                     self._window_action = origin_action
+                    self._vibe_confirm_center = origin_center
                     self.pending_completion = pending
                     _, commit, subject, label = pending
                     self._close_push_candidate = original_push

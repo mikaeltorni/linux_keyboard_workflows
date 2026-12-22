@@ -41,6 +41,7 @@ from ..overlay.notes_display import (
     text_display_width,
 )
 from . import editor_changes
+from .close_box import arm_anchor
 from .decline import decline_file
 from .progress import Totals, already_reviewed, external_summary, progress_row
 from .session_review import SessionReview
@@ -155,12 +156,13 @@ def _impl_CodeReviewController__prepare_window_action(self, sessions: list[Revie
             self._open_scoped, sessions=sessions if len(sessions) == 1 else [],
             origin="kitty_title", empty_message="Select one exact ACC session to review and close.",
             required_close=True, window_action=action,
+            box_center=self._read_close_box_anchor(tmux_name),
         )
     else:
         result = _facade().partial(
             self._vibe_confirm_matched_sessions, sessions=sessions, title=title,
             note_ids=note_ids, action=action,
-            center=None if tmux_name else self._read_focused_window_center(),
+            center=self._read_close_box_anchor(tmux_name),
         )
     print(result)
     return result
@@ -465,10 +467,10 @@ def _impl_CodeReviewController__present(self, *, visible: bool=True, reopen: boo
         after - callback invoked after the overlay is hidden.
     Returns: None.
 
-    Normal (non-vibe) review centres on the resolved review monitor when
-    the default or explicit vertical mode selects a detected
-    vertical monitor; otherwise no anchor is armed and the overlay helper
-    keeps its configured-primary-monitor placement.
+    The full-screen review centres on the resolved review monitor when the
+    default or explicit vertical mode selects a detected vertical monitor;
+    otherwise the overlay helper keeps its primary-monitor placement. The
+    compact close box instead uses the place the close was started from.
     """
     print(f"self={object.__repr__(self)} visible={visible} reopen={reopen} vibe_confirm={vibe_confirm} after={after}")
     if self._scan_handoff and visible:
@@ -478,14 +480,9 @@ def _impl_CodeReviewController__present(self, *, visible: bool=True, reopen: boo
     self._presentation_generation += 1
     generation = self._presentation_generation
     use_vibe = bool(vibe_confirm or self._vibe_confirm_ui)
-    if use_vibe:
-        center = self._vibe_confirm_center
-    else:
-        # Review anchors to the resolved review monitor only when the
-        # vertical monitor is selected; otherwise no anchor is
-        # armed and the helper keeps its primary-monitor placement.
-        target = self._review_target
-        center = target.anchor_center if target is not None else None
+    box_center = self._vibe_confirm_center
+    target = self._review_target
+    review_center = target.anchor_center if target is not None else None
     action_color = _facade().WINDOW_NOTE_ACTION_SPECS[self._window_action].color
 
     def work() -> None:
@@ -504,6 +501,9 @@ def _impl_CodeReviewController__present(self, *, visible: bool=True, reopen: boo
                 color, refresh = _facade().presentation_style(
                     text, self._presented_color, required=self._required_close, confirming=use_vibe, action_color=action_color,
                 )
+            compact = color != CODE_REVIEW_OVERLAY_COLOR
+            # A close box without a known origin stays where its review was.
+            center = box_center if use_vibe or (compact and box_center is not None) else review_center
             if not visible:
                 self._overlay_presented = False
                 self.overlay.hide()
@@ -512,16 +512,20 @@ def _impl_CodeReviewController__present(self, *, visible: bool=True, reopen: boo
                 if reopen:
                     self._overlay_presented = False
                 if not self._overlay_presented:
-                    if center is not None and hasattr(self.overlay, "set_center_at"):
-                        self.overlay.set_center_at(center[0], center[1])
+                    arm_anchor(self.overlay, center)
                     self.overlay.set_color(color)
                     self.overlay.show("", centered=True)
                     self._overlay_presented = True
+                elif refresh and center is None and self._presented_center is not None:
+                    # Only hiding drops the helper's anchor, so the primary monitor applies again.
+                    self.overlay.hide()
+                    self.overlay.set_color(color)
+                    self.overlay.show("", centered=True)
                 elif refresh:
                     self.overlay.set_color(color)
-                    if center is not None and hasattr(self.overlay, "set_center_at"):
-                        self.overlay.set_center_at(center[0], center[1])
+                    arm_anchor(self.overlay, center)
                 self._presented_color = color
+                self._presented_center = center
                 self.overlay.update(text)
         if not visible and after is not None:
             after()
