@@ -5,6 +5,8 @@ from pathlib import Path
 from typing import Literal
 
 from .models import ReviewWorkspace
+from .progress import FileDelta
+from ..notes.project_unpushed import UnpushedPushCandidate
 
 DISMISSED_MERGE = "Merged locally · dismissed from queue"
 
@@ -64,6 +66,8 @@ class CompletionScope:
     """File lists and verified states for one open completion review."""
 
     files: dict[Path, tuple[str, ...] | None] = field(default_factory=dict)
+    deliveries: dict[Path, UnpushedPushCandidate] = field(default_factory=dict)
+    changes: dict[Path, tuple[FileDelta, ...]] = field(default_factory=dict)
     reviewed: set[Path] = field(default_factory=set)
     published: set[Path] = field(default_factory=set)
     dismissed: set[Path] = field(default_factory=set)
@@ -75,6 +79,14 @@ class CompletionScope:
         Returns: None.
         """
         print(f"self={object.__repr__(self)} path={path} workspace={workspace.root if workspace else None}")
+        self.deliveries.pop(path, None)
+        self.changes.pop(path, None)
+        if workspace:
+            if workspace.close_delivery:
+                self.deliveries[path] = workspace.close_delivery
+            self.changes[path] = tuple(
+                FileDelta((path, f.path), f.additions, f.deletions) for f in workspace.files
+            )
         self.reviewed.discard(path)
         self.published.discard(path)
         self.dismissed.discard(path)
@@ -91,6 +103,7 @@ class CompletionScope:
         else:
             self.reviewed.add(path)
             self.files[path] = workspace.reviewed_paths
+            self.changes[path] = tuple(FileDelta((path, name), 0, 0) for name in workspace.reviewed_paths)
         print(None)
 
     def offer_history(self, path: Path, paths: tuple[str, ...], accepted: set[str]) -> bool:
@@ -108,3 +121,34 @@ class CompletionScope:
         )
         print(result)
         return result
+
+    def file_number(self, paths, workspace, index):
+        """Count each file once per checkout in ACC order, including restored approvals.
+        Parameters: self - open scope; paths - session roots; workspace - active checkout;
+            index - selected zero-based file in that checkout.
+        Returns: one-based file number and total across the reviewed session.
+        """
+        print(f"self={object.__repr__(self)} paths={paths} workspace={workspace.root} index={index}")
+        number = index + 1
+        total = 0
+        for path in map(Path, paths):
+            if path == workspace.root:
+                number += total
+                total += len(workspace.files)
+            elif path not in self.published:
+                total += len(self.files.get(path) or ())
+        print(number, total)
+        return number, total
+
+
+def file_number(self, index):
+    """Use one sequence across the F4 sidebar, retaining local indices in other views.
+    Parameters: self - active reviewer; index - zero-based file index in the current checkout.
+    Returns: display number and displayed file count.
+    """
+    print(f"self={object.__repr__(self)} index={index}")
+    result = index + 1, len(self.workspace.files)
+    if self._scope and self._multiple_cli_worktrees() and not (self._push_review or self.workspace.viewing_published):
+        result = self._scope.file_number(self.sessions[self.session_index].review_worktrees, self.workspace, index)
+    print(result)
+    return result

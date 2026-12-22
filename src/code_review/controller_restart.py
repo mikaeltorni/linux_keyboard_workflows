@@ -457,6 +457,7 @@ def _impl_CodeReviewController__review_map_lines(self):
     end = min(start + slots, len(files))
     if start:
         lines.append(_facade().format_review_map_text(f"↑ {start} files"))
+    first, _ = self._file_number(start)
     for index in range(start, end):
         file = files[index]
         visited = self.visited_pages.get(file.path, set())
@@ -466,7 +467,7 @@ def _impl_CodeReviewController__review_map_lines(self):
         coverage = self._visited_page_summary(visited, page_count)
         delta = "binary" if file.binary else f"+{file.additions} -{file.deletions}"
         row = (
-            f"{pointer}{reviewed} {index + 1:02} {self._short_review_path(file.path, width=24):<24} "
+            f"{pointer}{reviewed} {first + index - start:02} {self._short_review_path(file.path, width=24):<24} "
             f"{delta:>11}  {len(visited)}/{page_count} {coverage}"
         )
         if grouped:
