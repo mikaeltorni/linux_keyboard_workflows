@@ -109,6 +109,7 @@ def _impl_CodeReviewController_close(self):
             else self._completion_on_close
         )
         self._session_plan = None
+        self._queue_skip = None
         self._scope = None
         self._scope_progress = None
         self._push_review = False

@@ -394,6 +394,14 @@ def _impl_EventRouter__route_review(self, event):
             and modifiers.alt_down == notes_keymap.REVIEW_SKIP_MODIFIERS
             and not (modifiers.ctrl_pressed or modifiers.shift_down or modifiers.meta_pressed)):
         return self._review.skip_walkthrough()
+    if (
+        event.code in notes_keymap.REVIEW_SKIP_KEYS
+        and modifiers.alt_down == notes_keymap.REVIEW_SKIP_MODIFIERS
+        and modifiers.ctrl_pressed
+        and not (modifiers.shift_down or modifiers.meta_pressed)
+        and self._review.queue_skip_enabled()
+    ):
+        return self._review.skip_queue()
     return self._review.handle_key(
         event.code,
         shift_down=bool(self._modifiers.shift_down),

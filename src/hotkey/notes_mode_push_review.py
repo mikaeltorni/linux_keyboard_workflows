@@ -11,6 +11,7 @@ from dataclasses import replace
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from threading import Lock
+from ..code_review.controller_skip_queue import QueueSkip
 from ..code_review.progress import ReviewPlan, patch_inventory, review_plan
 from ..code_review.local_range import LocalRange, local_range
 from ..notes.stack_review_policy import stack_review_required
@@ -216,6 +217,11 @@ def _impl_NotesPushMixin__open_queued_patch(self, candidates: ReviewPlan, total:
             on_reviewed=lambda item: None, on_close=lambda: None,
             save_submission=lambda item: _facade().request_review_push(item, publish=False, runner=self._unpushed_push_runner),
             on_push=lambda item: self._submit_queued_patch(item, candidates, total),
+            queue_skip=QueueSkip(
+                # Submitted patches leave their live plan, so only queued work remains.
+                remaining=lambda: tuple(patch.candidate for item in candidates for patch in item.patches),
+                submit=self._publish_submissions,
+            ),
         )
     print(None)
 
@@ -227,21 +233,33 @@ def _impl_NotesPushMixin__submit_queued_patch(self, candidate, remaining, total:
     Returns: None.
     """
     print(f"self={object.__repr__(self)} candidate={candidate.repo_path} remaining={len(remaining)} total={total}")
+    self._publish_submissions((candidate,))
+    if len(remaining[0].patches) == 1:
+        self._open_queued_patch(remaining[1:], total)
+    print(None)
+
+
+def _impl_NotesPushMixin__publish_submissions(self, candidates):
+    """Hand saved approvals to the single publication worker in order.
+
+    Parameters: self - Notes controller; candidates - approved patches with saved requests.
+    Returns: None.
+    """
+    print(f"self={object.__repr__(self)} candidates={len(candidates)}")
     with self._publication_lock:
         start_worker = self._approved_patches is None
         if start_worker:
             self._approved_patches = _facade().deque()
-        # A session may submit a later tip before another CLI clears its blocker.
-        # Only replay heads actually saved in this click, never newer requests.
-        if candidate.queued_request_heads is not None:
-            saved = self._batch_submissions.setdefault(candidate.delivery_repo, [])
-            candidate = replace(candidate, queued_request_heads=(*candidate.queued_request_heads, *saved))
-            saved.append(candidate.review_head)
-        self._approved_patches.append(candidate)
+        for candidate in candidates:
+            # A session may submit a later tip before another CLI clears its blocker.
+            # Only replay heads actually saved in this click, never newer requests.
+            if candidate.queued_request_heads is not None:
+                saved = self._batch_submissions.setdefault(candidate.delivery_repo, [])
+                candidate = replace(candidate, queued_request_heads=(*candidate.queued_request_heads, *saved))
+                saved.append(candidate.review_head)
+            self._approved_patches.append(candidate)
     if start_worker:
         self._unpushed_push_thread_runner(self._publish_approved_patches)
-    if len(remaining[0].patches) == 1:
-        self._open_queued_patch(remaining[1:], total)
     print(None)
 
 
