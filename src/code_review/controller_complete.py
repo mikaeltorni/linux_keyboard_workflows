@@ -144,10 +144,12 @@ def _impl_CodeReviewController_handle_key(self, code: int, *, ctrl_down: bool=Fa
             print(False, None, None)
             return False, None, None
         from .controller_skip import current_prompt, handle_skip_key
+        from .controller_skip_queue import QueueSkipPrompt, handle_queue_skip_key
 
         prompt = current_prompt(self)
         if prompt:
-            result = handle_skip_key(self, prompt, code, not (ctrl_down or alt_down or shift_down))
+            handler = handle_queue_skip_key if isinstance(prompt, QueueSkipPrompt) else handle_skip_key
+            result = handler(self, prompt, code, not (ctrl_down or alt_down or shift_down))
             print(result)
             return result
         if self.preparing_open:
