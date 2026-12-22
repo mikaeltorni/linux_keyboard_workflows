@@ -270,6 +270,8 @@ def _impl_CodeReviewController__render_fixed_page(self, file: DiffFile):
     start, end, _page, _page_count = self._page_metrics(file)
     page = list(rows[start:end])
     position = _facade().bisect.bisect_left(owners, self.line_index) if owners else 0
+    # A line begun on an earlier page is marked on the first row shown here.
+    position = max(position, start)
     # The memoized rows carry the unselected caret; stamp the selected one
     # on the selected line's first visual row (always on the current page).
     if start <= position < end and page[position - start][:1] in _facade().REVIEW_ROW_MARKERS:

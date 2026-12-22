@@ -529,8 +529,7 @@ def _impl_CodeReviewController__show_next_unvisited_page(self):
     if unseen is None:
         print(None)
         return
-    _rows, owners = self._visual_diff_rows(file)
-    self.line_index = owners[min(unseen * self._visible_diff_rows(), len(owners) - 1)] if owners else 0
+    self._open_page(unseen)
     self._mark_current_page_visited()
     seen = len(self.visited_pages.get(file.path, set()))
     total = self._page_count(file)
