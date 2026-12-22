@@ -139,7 +139,9 @@ _LAUNCH_ENVIRONMENT: dict[str, str] = {
     ),
     "KBW_IN_PROGRESS_NOTE_ID": (
         "stable id of the in-progress note a launched agent belongs to; read back "
-        "from the agent's launch environment to link notes to running sessions"
+        "from the agent's launch environment to link notes to running sessions; "
+        "sessions saved under the older PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID "
+        "and PHRASE_AUTOMATION_NOTES_FILE names still link"
     ),
     "KBW_ACTIVE_WORKTREE": (
         "worktree path recorded in the tmux session environment and reused as the "
