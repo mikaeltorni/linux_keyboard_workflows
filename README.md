@@ -823,6 +823,9 @@ Tests set `KBW_DISABLE_OVERLAY=1`, so a test run does not add a second
 overlay process must remove the variable for itself. Worktrees created before
 this isolation need `master` merged in before their test runs stay off the taskbar.
 
+Older worktrees can lack that setting. The running app's indicator therefore stops
+any jobs indicator started by pytest as soon as it joins the session bus.
+
 To keep an archive out of automatic discovery, run the following in its primary
 checkout. This local setting leaves explicit push requests and approvals intact.
 It does not block manual pushes or configure Vibe auto-push.
