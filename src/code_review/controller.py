@@ -399,12 +399,12 @@ class CodeReviewController:
         return _impl_CodeReviewController__queue_load(self, path)
     def _queue_unpushed_load(self, candidate: UnpushedPushCandidate | LocalRange):
         return _impl_CodeReviewController__queue_unpushed_load(self, candidate)
-    def _apply_workspace(self, generation: int, requested: Path, workspace: ReviewWorkspace, *, restore: ReviewPosition | None=None, session_index: int | None=None, continue_published: bool=False):
-        return _impl_CodeReviewController__apply_workspace(self, generation, requested, workspace, restore=restore, session_index=session_index, continue_published=continue_published)
+    def _apply_workspace(self, generation: int, requested: Path, workspace: ReviewWorkspace, *, restore: ReviewPosition | None=None, session_index: int | None=None, continue_published: bool=False, selected: bool=False):
+        return _impl_CodeReviewController__apply_workspace(self, generation, requested, workspace, restore=restore, session_index=session_index, continue_published=continue_published, selected=selected)
     def _restore_file_position(self, workspace: ReviewWorkspace, restore: ReviewPosition):
         return _impl_CodeReviewController__restore_file_position(self, workspace, restore)
-    def _advance_settled_workspace(self, workspace: ReviewWorkspace, push_candidate: UnpushedPushCandidate | None, continue_published: bool):
-        return _impl_CodeReviewController__advance_settled_workspace(self, workspace, push_candidate, continue_published)
+    def _advance_settled_workspace(self, workspace: ReviewWorkspace, push_candidate: UnpushedPushCandidate | None, continue_published: bool, selected: bool=False):
+        return _impl_CodeReviewController__advance_settled_workspace(self, workspace, push_candidate, continue_published, selected)
     def _task_review_worktrees(self, workspace: ReviewWorkspace):
         return _impl_CodeReviewController__task_review_worktrees(self, workspace)
     def _apply_load_error(self, generation: int, error: Exception):

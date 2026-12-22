@@ -122,18 +122,24 @@ def empty_review_frame(
 
 def close_prompt(
     workspace: ReviewWorkspace | None, message: str, scope: CompletionScope | None,
-    *, required: bool, loading: bool, pending: bool,
+    *, required: bool, loading: bool, pending: bool, review_visible: bool = False,
 ) -> str:
     """Use a plain prompt while checking or confirming a close outside a file review.
 
     Parameters: workspace - current selection; message - private confirmation and controls;
-        scope - checkout statuses; required - scoped close; loading - checking Git; pending - waiting for confirmation.
+        scope - checkout statuses; required - scoped close; loading - checking Git; pending - waiting for confirmation;
+        review_visible - whether the full review is already on screen.
     Returns: compact text or an empty string when the full review should stay visible.
     """
     print(f"workspace={workspace.root if workspace else None} message={len(message)} chars "
-          f"scope={object.__repr__(scope)} required={required} loading={loading} pending={pending}")
+          f"scope={object.__repr__(scope)} required={required} loading={loading} pending={pending} "
+          f"review_visible={review_visible}")
     result = ""
     if required and loading and workspace is None:
+        if review_visible and scope and scope.files:
+            # Switching checkouts keeps the open review and its checklist in place.
+            print("prompt_chars=0")
+            return ""
         result = "Checking session changes…\nCtrl+Enter skip review · Esc cancel"
     elif pending and workspace and workspace.reviewed_head and scope and len(scope.deliveries) > 1:
         # Keep the right-hand checklist visible when reopening a reviewed session.

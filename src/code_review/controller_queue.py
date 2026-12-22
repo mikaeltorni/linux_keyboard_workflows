@@ -349,6 +349,7 @@ def _impl_CodeReviewController__render(self):
     prompt = _facade().close_prompt(
         self.workspace, self.message, self._scope, required=self._required_close,
         loading=self.loading, pending=self.pending_completion is not None,
+        review_visible=self._overlay_presented and self._presented_color == _facade().CODE_REVIEW_OVERLAY_COLOR,
     )
     if prompt:
         print(f"review_chars={len(prompt)}")

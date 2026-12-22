@@ -215,6 +215,7 @@ def _impl_CodeReviewController__queue_initial_load(self, *, resume: bool=True, s
             restore=_facade().matching_position(positions, workspace),
             session_index=session_index,
             continue_published=_facade().advance_summary(workspace, summary_action),
+            selected=summary_action == "browse",
         )
         if scope and not scan_first:
             self._scan_scope_files(scope, siblings, positions, required_close)
