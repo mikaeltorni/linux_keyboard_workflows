@@ -8,6 +8,11 @@ from typing import Any
 
 KBW_IN_PROGRESS_NOTE_ID_ENV = "KBW_IN_PROGRESS_NOTE_ID"
 KBW_NOTES_FILE_ENV = "KBW_NOTES_FILE"
+# Sessions launched before the KBW_ rename keep these names in the ACC registry.
+LEGACY_LINK_NAMES = {
+    KBW_IN_PROGRESS_NOTE_ID_ENV: "PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID",
+    KBW_NOTES_FILE_ENV: "PHRASE_AUTOMATION_NOTES_FILE",
+}
 REGISTRY_RELATIVE = "sessions/registry.json"
 
 
@@ -38,17 +43,51 @@ def read_tracker_state(state_file: Path | None = None) -> dict[str, Any]:
     return raw
 
 
+def with_current_link_names(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Expose pre-rename note links under their current variable names.
+
+    Parameters: rows - decoded registry rows, left unmodified.
+    Returns: rows in order, copying only those that need a current name added.
+    """
+    print(f"rows={len(rows)}")
+    result = []
+    for row in rows:
+        env = row.get("launch_env")
+        if isinstance(env, dict):
+            added = {
+                current: env[legacy]
+                for current, legacy in LEGACY_LINK_NAMES.items()
+                if not env.get(current) and env.get(legacy)
+            }
+            if added:
+                row = {**row, "launch_env": {**env, **added}}
+        result.append(row)
+    print(f"result={len(result)}")
+    return result
+
+
 def read_session_registry(registry_file: Path | None = None) -> list[dict[str, Any]]:
-    """Load wrapped ACC session registry rows."""
+    """Load wrapped ACC session registry rows with current note-link names.
+
+    Parameters: registry_file - registry path; None selects the tracker state directory.
+    Returns: session rows, or an empty list when the registry is unusable.
+    """
+    print(f"registry_file={registry_file}")
     path = registry_file or (default_state_dir() / REGISTRY_RELATIVE)
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError, json.JSONDecodeError):
+        print([])
         return []
     sessions = raw.get("sessions") if isinstance(raw, dict) else None
     if not isinstance(sessions, dict):
+        print([])
         return []
-    return [dict(item) for item in sessions.values() if isinstance(item, dict)]
+    result = with_current_link_names(
+        [dict(item) for item in sessions.values() if isinstance(item, dict)]
+    )
+    print(f"result=<{len(result)} session rows>")
+    return result
 
 
 def phrase_automation_link_from_agent(agent: dict[str, Any]) -> tuple[str, str]:

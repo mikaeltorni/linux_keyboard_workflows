@@ -17,6 +17,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 from ..agent_monitor.mapper import select_direct_registry_entries_by_note_id
+from ..agent_monitor.tracker_state import read_session_registry
 from ..agent_window_icons import agent_key_for_argv, ensure_agent_window_icon
 from .kitty_outline import resolve_kitty_targets_for_tmux
 from .primary_monitor import default_placement_monitor
@@ -265,22 +266,15 @@ def launch_terminal_window(
     return True
 
 def _default_session_rows() -> list[dict[str, Any]]:
-    """Read ACC's session registry without invoking any restore command."""
-    root = _facade().Path(
-        _facade().os.environ.get(
-            "ACC_TRACKER_STATE_DIR",
-            _facade().Path.home() / ".local/state/codex-agent-tracker",
-        )
-    )
-    path = root / "sessions" / "registry.json"
-    try:
-        document = _facade().json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, _facade().json.JSONDecodeError):
-        return []
-    sessions = document.get("sessions") if isinstance(document, dict) else None
-    if not isinstance(sessions, dict):
-        return []
-    return [dict(value) for value in sessions.values() if isinstance(value, dict)]
+    """Read ACC's session registry without invoking any restore command.
+
+    Parameters: none.
+    Returns: session rows with current note-link names, empty when unusable.
+    """
+    print("parameters=none")
+    result = read_session_registry()
+    print(f"result=<{len(result)} session rows>")
+    return result
 
 def has_tmux_session(name: str) -> bool:
     """Return whether a tmux session is live, without restoring it.
