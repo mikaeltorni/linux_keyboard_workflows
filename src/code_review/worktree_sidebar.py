@@ -135,6 +135,10 @@ def close_prompt(
     result = ""
     if required and loading and workspace is None:
         result = "Checking session changes…\nCtrl+Enter skip review · Esc cancel"
+    elif pending and workspace and workspace.reviewed_head and scope and len(scope.deliveries) > 1:
+        # Keep the right-hand checklist visible when reopening a reviewed session.
+        print("prompt_chars=0")
+        return ""
     elif required and pending and not (workspace and (workspace.files or workspace.external_delta)):
         lines = [message]
         if workspace and workspace.published_ref:

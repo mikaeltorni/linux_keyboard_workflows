@@ -264,7 +264,7 @@ def _impl_CodeReviewController__close_confirmation_text(self, session: ReviewSes
     print(f"self={object.__repr__(self)} session={object.__repr__(session)}")
     name = session.task_description or session.project_name
     push_hint = self._side_push_hint()
-    candidate = self._final_review_push_candidate()
+    candidate = self._session_delivery() if self._final_review_push_candidate() else None
     if self._window_action != _facade().WINDOW_ACTION_COMPLETE:
         spec = _facade().WINDOW_NOTE_ACTION_SPECS[self._window_action]
         result = f"{spec.prompt.format(display=name)}\nEnter = confirm and close session · Esc = cancel"

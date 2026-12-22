@@ -272,7 +272,11 @@ def _impl_CodeReviewController__load_selected_review(self, root: Path, completio
     if required_close and completion:
         result = _facade().apply_close_dismissal(result)
         if self._window_action == _facade().WINDOW_ACTION_COMPLETE:
-            result = include_delivery(result, self.repository, _facade().build_session_review_candidates)
+            if result.reviewed_head and not result.files and self.job_coordinator is not None:
+                candidate = _facade().approved_session_delivery(result.root, result.reviewed_head)
+                result = _facade().replace(result, close_delivery=candidate)
+            else:
+                result = include_delivery(result, self.repository, _facade().build_session_review_candidates)
     print(f"root={result.root} snapshot={result.snapshot} files={len(result.files)} published={len(result.published_files)}")
     return result
 

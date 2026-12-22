@@ -45,6 +45,7 @@ from .decline import decline_file
 from .progress import Totals, already_reviewed, external_summary, progress_row
 from .session_review import SessionReview
 from .local_range import LocalRange
+from .session_completion import save_requests, SessionDelivery
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
 from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
@@ -385,7 +386,7 @@ def _impl_CodeReviewController__push_from_close_confirmation(self, candidate: Un
     print(None)
 
 
-def _impl_CodeReviewController__queue_note_completion(self, note_ids: list[str], display: str, *, tmux_name: str='', push_candidate: UnpushedPushCandidate | None=None):
+def _impl_CodeReviewController__queue_note_completion(self, note_ids: list[str], display: str, *, tmux_name: str='', push_candidate: UnpushedPushCandidate | SessionDelivery | None=None):
     """Release review input and enqueue confirmed notes in the shared panel.
 
     Called with the controller lock held. Enqueue/panel I/O runs on a
@@ -394,7 +395,7 @@ def _impl_CodeReviewController__queue_note_completion(self, note_ids: list[str],
 
     Parameters: self - review controller; note_ids - confirmed notes;
         display - job label; tmux_name - captured reviewed terminal, if known;
-        push_candidate - optional approved delivery to persist before closing.
+        push_candidate - approved delivery or session group to persist before closing.
     Returns: key routing decision after scheduling completion.
     """
     print(f"self={object.__repr__(self)} note_ids={note_ids} display=<redacted> tmux_name={tmux_name} push_candidate={object.__repr__(push_candidate) if push_candidate else None}")
@@ -424,7 +425,7 @@ def _impl_CodeReviewController__queue_note_completion(self, note_ids: list[str],
                 """
                 print(f"progress={progress} target={target}")
                 try:
-                    waiting = _facade().request_review_push(push_candidate, publish=False) if push_candidate else ""
+                    requests = save_requests(push_candidate, _facade().request_review_push)
                     if target:
                         progress(10, "Backing up notes and moving task to Done…")
                         if not self._apply_confirmed_note(_facade().WINDOW_ACTION_COMPLETE, target, tmux_name):
@@ -432,8 +433,7 @@ def _impl_CodeReviewController__queue_note_completion(self, note_ids: list[str],
                     elif not self.close_session(tmux_name):
                         raise RuntimeError("The reviewed session could not be closed")
                     self._log("completion_job_done", note_id=target, tmux_name=tmux_name)
-                    if waiting.startswith("Queued") and push_candidate is not None:
-                        primary = push_candidate.delivery_repo
+                    for primary, waiting in requests.items():
                         published = _facade().advance_review_push_queue(primary)
                         self.refresh_queued_review_hint(primary, waiting="" if published else waiting, announce=False)
                     progress(100, "Moved to Done" if target else "Session closed")

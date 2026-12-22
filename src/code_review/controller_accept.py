@@ -152,9 +152,7 @@ def _impl_CodeReviewController__apply_workspace(self, generation: int, requested
     """
     print(f"{self=} {generation=} {requested=} workspace={workspace.root} {restore=} {session_index=} {continue_published=}")
     baseline = None
-    push_candidate = None
-    if workspace.reviewed_head and not workspace.files and self.job_coordinator is not None:
-        push_candidate = _facade().approved_session_delivery(workspace.root, workspace.reviewed_head)
+    push_candidate = workspace.close_delivery
     if isinstance(self.repository, _facade().GitReviewRepository) and workspace.files:
         try:
             baseline = _facade().editor_changes.capture(workspace.root)
@@ -312,14 +310,7 @@ def _impl_CodeReviewController__advance_completed_worktree(self):
         self._check_push_approval(push=True)
         print(True)
         return True
-    session = self.sessions[self.session_index]
-    accepted = self._accepted_worktrees or set()
-    current = str(self.workspace.root) if self.workspace else ""
-    remaining = [
-        path for path in (session.review_worktrees or ())
-        if path not in accepted and path != current
-    ]
-    if not remaining:
+    if self._session_delivery() or not self._remaining_worktrees():
         print(False)
         return False
     self._accept()

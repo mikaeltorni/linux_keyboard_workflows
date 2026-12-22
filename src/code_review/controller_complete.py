@@ -47,7 +47,7 @@ from .session_review import SessionReview
 from .local_range import LocalRange
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
-from .inline_delivery import delivery_action, final_delivery, is_push_copy
+from .inline_delivery import is_push_copy
 from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
@@ -206,15 +206,9 @@ def _impl_CodeReviewController_handle_key(self, code: int, *, ctrl_down: bool=Fa
         ):
             print(False, None, None)
             return False, None, None
-        if (self.confirm_accept and not self.accepting and not self.loading and self.sessions
-                and final_delivery(workspace, self.sessions[self.session_index].review_worktrees,
-                                   self._accepted_worktrees, self.job_coordinator)):
-            action = delivery_action(code, ctrl_down, alt_down, shift_down)
-            if action:
-                if action != "ignore":
-                    self._accept(action)
-                print(False, None, None)
-                return False, None, None
+        if self._handle_delivery_choice(code, ctrl_down, alt_down, shift_down):
+            print(False, None, None)
+            return False, None, None
         ordered_candidate = (
             self._push_candidate if self._push_review else self._final_review_push_candidate()
         )
@@ -610,8 +604,9 @@ def _impl_CodeReviewController__file_page_header(self):
     status = " · DELETED" if file.status == "deleted" else ""
     assert self.workspace is not None
     name = f"{file.path}   +{file.additions} -{file.deletions}{status}{reviewed}"
+    number, total = self._file_number(self.file_index)
     position = (
-        f"file {self.file_index + 1}/{len(self.workspace.files)} · "
+        f"file {number}/{total} · "
         f"page {page + 1}/{page_count} · line {line}/{line_count}"
     )
     gap = _facade().REVIEW_DIFF_COLUMN_CHARS - _facade().text_display_width(name + position)
@@ -633,14 +628,15 @@ def _impl_CodeReviewController__file_controls(self, session: ReviewSession):
     if self._can_decline():
         lines.append(_facade().DECLINE_BUTTON)
     if self.confirm_accept:
-        candidate = final_delivery(self.workspace, session.review_worktrees,
-                                   self._accepted_worktrees, self.job_coordinator)
+        candidate = self._session_delivery()
         if candidate:
             close = "move to Done and close session" if session.note_id else "close session"
             lines.extend((
                 f"Enter = push or queue {candidate.display_target} and close · P = push only",
                 f"C = {close} · Esc = cancel",
             ))
+        elif self._multiple_cli_worktrees() and self._remaining_worktrees():
+            lines.append("✓ Worktree checked · → or Enter to continue this session")
         elif self._completion_review:
             lines.append(
                 "✓ review complete · Enter continue to close confirmation · ← cancels"

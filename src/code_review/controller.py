@@ -80,12 +80,23 @@ from .controller_visible import _impl_CodeReviewController__visible_diff_rows, _
 
 
 
+from .completion_scope import file_number as _file_number
+from .session_completion import (
+    session_delivery as _session_delivery, handle_delivery_choice as _handle_delivery_choice,
+    submit_session as _submit_session, SessionDelivery,
+    remaining_worktrees as _remaining_worktrees,
+)
 from .controller_skip import skip_walkthrough as _skip_walkthrough
 
 
 class CodeReviewController:
     """Drive session/worktree/file review and asynchronous acceptance."""
     skip_walkthrough = _skip_walkthrough
+    _session_delivery = _session_delivery
+    _handle_delivery_choice = _handle_delivery_choice
+    _submit_session = _submit_session
+    _remaining_worktrees = _remaining_worktrees
+    _file_number = _file_number
 
     queued_review_hint = None
 
@@ -479,10 +490,10 @@ class CodeReviewController:
         return _impl_CodeReviewController__handle_pending_completion_key(self, code)
     def _complete_scoped_session(self, session: ReviewSession, *, commit: str='', subject: str='', result_label: str='', silent: bool=False):
         return _impl_CodeReviewController__complete_scoped_session(self, session, commit=commit, subject=subject, result_label=result_label, silent=silent)
-    def _queue_note_completion(self, note_ids: list[str], display: str, *, tmux_name: str='', push_candidate: UnpushedPushCandidate | None=None):
+    def _queue_note_completion(self, note_ids: list[str], display: str, *, tmux_name: str='', push_candidate: UnpushedPushCandidate | SessionDelivery | None=None):
         """Forward a confirmed task completion to the job coordinator.
         Parameters: self - reviewer; note_ids - selected notes; display - private job label;
-            tmux_name - initiating terminal; push_candidate - optional approved delivery.
+            tmux_name - initiating terminal; push_candidate - approved delivery or session group, if any.
         Returns: the input routing decision.
         """
         print(f"self={object.__repr__(self)} note_ids={note_ids} display=<redacted> tmux_name={tmux_name} "
