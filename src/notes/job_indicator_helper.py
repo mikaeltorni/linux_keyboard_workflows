@@ -12,6 +12,7 @@ from gi.repository import AyatanaAppIndicator3 as AppIndicator, Gio, GLib, Gtk
 
 from ..overlay.overlay_helper import _make_stdin_watch
 from ..overlay.text_protocol import unescape_overlay_text
+from .job_indicator_guard import watch_test_indicators
 
 
 _INTERFACE = "org.linuxkeyboardworkflows.Jobs"
@@ -112,6 +113,9 @@ def main() -> None:
     # The stdin watch removes itself on EOF before we wait for a successor.
     signal.signal(signal.SIGHUP, signal.SIG_IGN)
     if Gtk.init_check()[0]:
+        # Keep the connection referenced or its subscription disappears.
+        guard_connection = watch_test_indicators()
+        print(f"guard_connection={guard_connection}")
         helper = JobIndicator()
         fd = sys.stdin.fileno()
         os.set_blocking(fd, False)
