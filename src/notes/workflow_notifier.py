@@ -12,6 +12,8 @@ from ..command_usage_store import format_relative_age
 from ..overlay.css_color import css_rgba as _css_color
 from ..overlay.notes_display import format_completion_text
 from .agent_title import sanitize_agent_title
+from .toast_text import wrap_toast_text
+from .toast_timer import DismissibleToastMixin
 
 if TYPE_CHECKING:
     from ..overlay.overlay_protocol import OverlayController
@@ -50,23 +52,7 @@ def wrap_corner_notification_text(
     Returns:
         Trimmed text, word-wrapped when needed, or ``(empty)`` when blank.
     """
-    normalized = (note_text or "").strip()
-    if not normalized:
-        return "(empty)"
-    words = normalized.split()
-    lines: list[str] = []
-    current = ""
-    for word in words:
-        candidate = f"{current} {word}".strip()
-        if len(candidate) <= max_line_chars:
-            current = candidate
-        else:
-            if current:
-                lines.append(current)
-            current = word
-    if current:
-        lines.append(current)
-    return "\n".join(lines)
+    return wrap_toast_text(note_text, max_line_chars)
 
 
 def format_in_progress_notification_body(note_text: str) -> str:
@@ -243,7 +229,7 @@ def format_done_notification_body(
     return "\n".join(lines)
 
 
-class WorkflowNotifier(BaseComponent):
+class WorkflowNotifier(DismissibleToastMixin, BaseComponent):
     """Show brief yellow/green corner toasts for in-progress and done moves."""
 
     def __init__(
@@ -301,28 +287,6 @@ class WorkflowNotifier(BaseComponent):
             note_id=entry.id,
             hide_seconds=DONE_HIDE_SECONDS,
         )
-
-    def stop(self) -> None:
-        """Cancel any pending auto-hide timer and shut down the overlay."""
-        self._cancel_hide_timer()
-        self.overlay.hide()
-        shutdown = getattr(self.overlay, "shutdown", None)
-        if shutdown is not None:
-            shutdown()
-
-    def wait_for_dismiss(self, timeout: float | None = None) -> None:
-        """Block until the current toast auto-hides or ``timeout`` elapses.
-
-        Args:
-            timeout: Optional upper bound in seconds; defaults to hide duration
-                plus a short grace period.
-        """
-        wait = timeout if timeout is not None else self.hide_seconds + 0.5
-        timer = None
-        with self._timer_lock:
-            timer = self._hide_timer
-        if timer is not None:
-            timer.join(timeout=wait)
 
     def _present(
         self,
@@ -416,11 +380,3 @@ class WorkflowNotifier(BaseComponent):
         """Hide the overlay when the toast timer fires."""
         self.overlay.hide()
         self.logger.info("workflow_notifier.py:auto_hide", corner=CORNER)
-
-    def _cancel_hide_timer(self) -> None:
-        """Cancel a pending auto-hide timer, if any."""
-        with self._timer_lock:
-            timer = self._hide_timer
-            self._hide_timer = None
-        if timer is not None:
-            timer.cancel()

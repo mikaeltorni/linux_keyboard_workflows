@@ -65,6 +65,10 @@ from .state import ReviewStateStore
 from .resume import initial_target, matching_position, saved_positions
 
 from ..lazy_facade import facade_loader
+from ..key_routing import UNHANDLED, route_key
+from .review_keys import (
+    HISTORY_KEY_HANDLERS, PROMPT_KEY_HANDLERS, REVIEW_KEY_HANDLERS, ReviewKeyPress,
+)
 
 _facade = facade_loader(__package__, "controller")
 
@@ -125,280 +129,20 @@ def _impl_CodeReviewController_handle_key(self, code: int, *, ctrl_down: bool=Fa
         f"self={object.__repr__(self)} code={code} ctrl_down={ctrl_down} "
         f"alt_down={alt_down} shift_down={shift_down}"
     )
-    # hotkey.__init__ imports this controller; resolve the catalog lazily.
-    from ..hotkey.notes_keymap import (
-        REVIEW_AGENT_KEYCODE, REVIEW_DECLINE_KEYCODE, REVIEW_CLOSE_KEYCODE,
-        REVIEW_PUBLISHED_KEYCODE, REVIEW_PUSH_KEYCODE, REVIEW_SUBJECT_KEYCODE,
-        REVIEW_WORKTREE_DIRECTIONS,
-    )
-
+    key = ReviewKeyPress(code, ctrl_down, alt_down, shift_down)
     with self._lock:
-        if not self.active:
-            print(False, None, None)
-            return False, None, None
-        from .controller_skip import current_prompt, handle_skip_key
-        from .controller_skip_queue import QueueSkipPrompt, handle_queue_skip_key
-
-        prompt = current_prompt(self)
-        if prompt:
-            handler = handle_queue_skip_key if isinstance(prompt, QueueSkipPrompt) else handle_skip_key
-            result = handler(self, prompt, code, not (ctrl_down or alt_down or shift_down))
-            print(result)
-            return result
-        if self.preparing_open:
-            if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
-                self.close()
-            print(False, None, None)
-            return False, None, None
-        if self._decline_generation == self._generation:
-            if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_BACKSPACE):
-                self._decline_generation = None
-                self._present()
-            elif code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER) and not (alt_down or ctrl_down or shift_down):
-                self._decline_generation = None
-                self.confirm_accept = False
-                self.accepting = True
-                self.message = "Committing file revert…"
-                self._present()
-                self._submit(_facade().partial(self._commit_decline, self._generation, self.workspace,
-                                     self._baseline, self._file()), name="review-decline")
-            print(False, None, None)
-            return False, None, None
-        if self._edits:
-            enter = code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER)
-            if self.accepting or enter or code not in (
-                _facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE, _facade().ecodes.KEY_PAGEUP, _facade().ecodes.KEY_PAGEDOWN,
-                _facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_RIGHT, _facade().ecodes.KEY_UP, _facade().ecodes.KEY_DOWN,
-            ) or (alt_down and code in (_facade().ecodes.KEY_UP, _facade().ecodes.KEY_DOWN)):
-                if enter and self.confirm_accept and not (self.accepting or ctrl_down or alt_down or shift_down):
-                    self._approve_edits()
-                print(False, None, None)
-                return False, None, None
+        decision = route_key(self, PROMPT_KEY_HANDLERS, key, default=UNHANDLED)
+        if decision is not UNHANDLED:
+            return decision
         workspace = self.workspace
-        preview = bool(workspace and workspace.viewing_published)
-        history_key = code == REVIEW_PUBLISHED_KEYCODE and not (ctrl_down or alt_down or shift_down)
-        if workspace and (
-            (preview and (history_key or code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE)))
-            or (
-                history_key and workspace.published_files and not workspace.files
-                and not (self.loading or self.accepting)
-            )
-        ):
-            self.workspace = _facade().replace(
-                workspace,
-                files=() if preview else workspace.published_files,
-                viewing_published=not preview,
-            )
-            self._warm_visual_cache()
-            self.file_index = self.line_index = 0
-            self._present()
-            print(False, None, None)
-            return False, None, None
-        if preview and not (
-            (code in (_facade().ecodes.KEY_UP, _facade().ecodes.KEY_DOWN) and not alt_down)
-            or code in (_facade().ecodes.KEY_PAGEUP, _facade().ecodes.KEY_PAGEDOWN)
-            or (code in (_facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_RIGHT) and alt_down)
-        ):
-            print(False, None, None)
-            return False, None, None
-        if self._handle_delivery_choice(code, ctrl_down, alt_down, shift_down):
-            print(False, None, None)
-            return False, None, None
+        key = key._replace(preview=bool(workspace and workspace.viewing_published))
+        decision = route_key(self, HISTORY_KEY_HANDLERS, key, default=UNHANDLED)
+        if decision is not UNHANDLED:
+            return decision
         ordered_candidate = (
             self._push_candidate if self._push_review else self._final_review_push_candidate()
         )
-        if self._push_review and not self._edits:
-            if code == REVIEW_SUBJECT_KEYCODE and not (alt_down or ctrl_down or shift_down):
-                self._next_subject()
-                print(False, None, None)
-                return False, None, None
-            if alt_down and code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
-                print(False, None, None)
-                return False, None, None
-            if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
-                result = self.close()
-                print(result)
-                return result
-            enter = code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER)
-            if isinstance(ordered_candidate, _facade().LocalRange) and (enter or code == REVIEW_PUSH_KEYCODE):
-                print(False, None, None)
-                return False, None, None
-            ordered = bool(ordered_candidate and not isinstance(ordered_candidate, _facade().LocalRange)
-                           and ordered_candidate.delivery_repo)
-            if enter and ordered and (ctrl_down or alt_down or shift_down):
-                print(False, None, None)
-                return False, None, None
-            if (enter and not alt_down) or (
-                ordered and code == REVIEW_PUSH_KEYCODE and not (ctrl_down or alt_down or shift_down)
-            ):
-                if self._push_review_ready():
-                    self._check_push_approval(push=True)
-                else:
-                    self._block_unpushed_push()
-                print(False, None, None)
-                return False, None, None
-        if self._vibe_result_visible:
-            print(True, None, None)
-            return True, None, None
-        if not self._push_review and code == REVIEW_PUSH_KEYCODE and not (ctrl_down or alt_down or shift_down):
-            if ordered_candidate is not None:
-                if not self.loading and not self.accepting:
-                    self._push_from_close_confirmation(ordered_candidate)
-                print(False, None, None)
-                return False, None, None
-            if not self.loading and not self.accepting:
-                result = self._start_side_push()
-                print(result)
-                return result
-            print(False, None, None)
-            return False, None, None
-        if (
-            ctrl_down and not alt_down and not shift_down
-            and code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER)
-            and self._required_close and self.sessions
-            and self.pending_completion is None and not self.accepting
-        ):
-            self._skip_review()
-            print(False, None, None)
-            return False, None, None
-        if self.loading:
-            if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
-                result = self.close()
-                print(result)
-                return result
-            print(False, None, None)
-            return False, None, None
-        # Green F4 confirmation owns only its confirm/cancel keys; the
-        # completed result returns earlier so it cannot capture input.
-        if self._vibe_confirm_ui:
-            if self.pending_vibe_complete is not None:
-                result = self._handle_vibe_complete_confirm_key(code)
-                print(result)
-                return result
-            if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
-                result = self.close()
-                print(result)
-                return result
-            print(False, None, None)
-            return False, None, None
-        if self.pending_completion is not None:
-            plain = not (ctrl_down or alt_down or shift_down)
-            if ordered_candidate is not None and code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
-                if plain:
-                    self._push_from_close_confirmation(ordered_candidate, close_after=True)
-                print(False, None, None)
-                return False, None, None
-            if ordered_candidate is not None and plain and code == REVIEW_CLOSE_KEYCODE:
-                code = _facade().ecodes.KEY_ENTER
-            result = self._handle_pending_completion_key(code)
-            print(result)
-            return result
-        if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
-            result = self.close()
-            print(result)
-            return result
-        if self.accepting or self.loading:
-            print(False, None, None)
-            return False, None, None
-        if (
-            ctrl_down
-            and not alt_down
-            and not shift_down
-            and code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER)
-            and self._completion_review
-            and self.workspace is not None
-            and self.sessions
-            and self.sessions[self.session_index].note_id
-        ):
-            self._skip_review()
-            print(False, None, None)
-            return False, None, None
-        if (ctrl_down and code in REVIEW_WORKTREE_DIRECTIONS
-                and (alt_down or (not shift_down and self._multiple_cli_worktrees()))):
-            self._switch_worktree(REVIEW_WORKTREE_DIRECTIONS[code])
-            print(False, None, None)
-            return False, None, None
-        if alt_down and code in (_facade().ecodes.KEY_UP, _facade().ecodes.KEY_DOWN):
-            self._switch_session(-1 if code == _facade().ecodes.KEY_UP else 1)
-            print(False, None, None)
-            return False, None, None
-        if self.workspace is None or not self.workspace.files:
-            self._handle_empty_review(code, plain=not (ctrl_down or alt_down or shift_down))
-            print(False, None, None)
-            return False, None, None
-        if code == REVIEW_DECLINE_KEYCODE and not (alt_down or ctrl_down or shift_down):
-            self.request_decline()
-            print(False, None, None)
-            return False, None, None
-        if code == REVIEW_AGENT_KEYCODE and not (alt_down or ctrl_down or shift_down):
-            self._jump_to_agent()
-            print(False, None, None)
-            return False, None, None
-        if alt_down and code in (_facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_RIGHT):
-            self._switch_file(-1 if code == _facade().ecodes.KEY_LEFT else 1)
-            if not preview:
-                self._mark_current_page_visited()
-            self._present()
-            print(False, None, None)
-            return False, None, None
-        last_line = len(self._file().lines) - 1
-        if ctrl_down and shift_down and code == _facade().ecodes.KEY_UP:
-            self.line_index = 0
-        elif ctrl_down and shift_down and code == _facade().ecodes.KEY_DOWN:
-            self.line_index = max(last_line, 0)
-        elif ctrl_down and code == _facade().ecodes.KEY_UP:
-            self.line_index = max(self.line_index - _facade().FAST_SCROLL_LINES, 0)
-        elif ctrl_down and code == _facade().ecodes.KEY_DOWN:
-            self.line_index = min(self.line_index + _facade().FAST_SCROLL_LINES, max(last_line, 0))
-        elif code == _facade().ecodes.KEY_UP:
-            self.line_index = max(self.line_index - 1, 0)
-        elif code == _facade().ecodes.KEY_DOWN:
-            self.line_index = min(self.line_index + 1, len(self._file().lines) - 1)
-        elif code == _facade().ecodes.KEY_PAGEUP:
-            if shift_down:
-                self._jump_hunk(-1)
-            else:
-                self._jump_page(-1)
-        elif code == _facade().ecodes.KEY_PAGEDOWN:
-            if shift_down:
-                self._jump_hunk(1)
-            else:
-                self._jump_page(1)
-        elif code == _facade().ecodes.KEY_LEFT:
-            if self.confirm_accept:
-                self.confirm_accept = False
-            else:
-                self.file_index = max(self.file_index - 1, 0)
-                self.line_index = 0
-        elif self.confirm_accept and code in (
-            _facade().ecodes.KEY_ENTER,
-            _facade().ecodes.KEY_KPENTER,
-        ):
-            # Enter is reserved for finishing after every file/page has
-            # been reviewed; Cursor uses its own deliberate chord below.
-            self._accept()
-            print(False, None, None)
-            return False, None, None
-        elif code == _facade().ecodes.KEY_RIGHT:
-            self._advance_or_accept()
-            print(False, None, None)
-            return False, None, None
-        elif (
-            code == _facade().ecodes.KEY_E
-            and ctrl_down
-            and shift_down
-            and not alt_down
-        ):
-            self.open_editor()
-            print(False, None, None)
-            return False, None, None
-        if not preview:
-            self._mark_current_page_visited()
-            if self._current_file_pages_complete():
-                self._review_notice = ""
-        self._present()
-    print(False, None, None)
-    return False, None, None
+        return route_key(self, REVIEW_KEY_HANDLERS, key._replace(ordered_candidate=ordered_candidate))
 
 
 def _impl_CodeReviewController_focus_queued_review(self, candidate: UnpushedPushCandidate):
