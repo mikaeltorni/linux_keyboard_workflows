@@ -1,6 +1,6 @@
 """Contract of the ordered notes key router."""
 
-from src.hotkey.notes_key_routing import UNHANDLED, route_key
+from src.key_routing import UNHANDLED, route_key
 
 
 def test_first_decision_wins_and_none_is_a_decision():

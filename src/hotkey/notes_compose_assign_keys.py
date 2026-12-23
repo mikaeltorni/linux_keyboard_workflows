@@ -7,7 +7,7 @@ Each handler either returns the routing decision for the key press or
 from __future__ import annotations
 
 from ..lazy_facade import facade_loader
-from .notes_key_routing import UNHANDLED
+from ..key_routing import UNHANDLED
 
 _facade = facade_loader(__package__, "notes_mode_input")
 

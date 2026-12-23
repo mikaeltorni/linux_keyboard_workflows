@@ -92,7 +92,7 @@ from .notes_mode_constants import (
 )
 
 from ..lazy_facade import facade_loader
-from .notes_key_routing import route_key
+from ..key_routing import route_key
 from .notes_view_keys import VIEW_KEY_HANDLERS, view_key_press
 
 _facade = facade_loader(__package__, "notes_mode_input")

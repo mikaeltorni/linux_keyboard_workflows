@@ -1,4 +1,4 @@
-"""Ordered key routing shared by the notes-mode screens.
+"""Ordered key routing shared by the notes and review screens.
 
 A screen lists its handlers in the order the keys must be tried. Each handler
 returns a routing decision or :data:`UNHANDLED`. A sentinel is used instead of
