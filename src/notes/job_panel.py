@@ -35,6 +35,7 @@ from .job_queue import (
     JobQueue,
     format_job_panel,
 )
+from .toast_timer import HideTimerMixin
 
 _TERMINAL = frozenset({STATUS_DONE, STATUS_FAILED})
 
@@ -47,7 +48,7 @@ JobWork = Callable[[ProgressCallback], None]
 DEFAULT_DISMISS_SECONDS = 5.0
 
 
-class JobPanel(BaseComponent):
+class JobPanel(HideTimerMixin, BaseComponent):
     """Taskbar indicator listing queued and running background jobs."""
 
     def __init__(
@@ -265,14 +266,6 @@ class JobPanel(BaseComponent):
         self.logger.info("job_panel.py:auto_hide", surface="taskbar")
         self.refresh()
         print(None)
-
-    def _cancel_hide_timer(self) -> None:
-        with self._timer_lock:
-            timer = self._hide_timer
-            self._hide_timer = None
-        if timer is not None:
-            timer.cancel()
-
 
 class JobCoordinator(BaseComponent):
     """Serial background runner that feeds the background job panel.
