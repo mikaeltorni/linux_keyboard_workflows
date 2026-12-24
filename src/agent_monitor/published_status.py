@@ -61,6 +61,22 @@ def edited_worktrees(row: Mapping[str, Any]) -> tuple[str, ...]:
     return result
 
 
+def published_worktree_features(row: Mapping[str, Any]) -> tuple[tuple[str, str], ...]:
+    """Read the feature each edited checkout was established for.
+
+    Parameters: row - ACC status row for one terminal.
+    Returns: absolute checkout paths paired with their feature names, empty when none are published.
+    """
+    print(f"row={object.__repr__(row)}")
+    features = row.get("review_worktree_features")
+    result = tuple(
+        (path, name.strip()) for path, name in features.items()
+        if isinstance(path, str) and Path(path).is_absolute() and isinstance(name, str) and name.strip()
+    ) if isinstance(features, dict) else ()
+    print(result)
+    return result
+
+
 def _parse_phase(value: object) -> AgentRunPhase | None:
     text = str(value or "").strip().upper()
     if not text:

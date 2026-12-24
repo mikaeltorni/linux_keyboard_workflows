@@ -51,7 +51,9 @@ from .dismissed_merge import apply_close_dismissal
 from .inline_delivery import reload_task
 from .target_resolver import target_resolver
 from .worktree_scroll import SCROLL_BAR_CELLS
-from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
+from .worktree_sidebar import (
+    close_prompt, empty_review_frame, presentation_style, session_worktree_features, worktree_rows,
+)
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
 from .models import (
@@ -477,6 +479,9 @@ def _impl_CodeReviewController__review_map_lines(self):
         result = self._cli_sidebar(lines[1:])
         print(result)
         return result
+    feature = session_worktree_features(self).get(str(self.workspace.root))
+    if feature:
+        lines.insert(1, _facade().format_review_map_text(f"Feature: {feature}"))
     slots = max(page_size - len(lines) - 2, 1)
     start = min(
         max(self.file_index - slots // 2, 0),

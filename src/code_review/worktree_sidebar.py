@@ -42,22 +42,41 @@ def _file_rows(files: tuple[str, ...] | None, loaded: bool, reviewed: set[str]) 
     return result
 
 
+def session_worktree_features(review) -> dict[str, str]:
+    """Find the feature names published for the terminal under review.
+
+    Parameters: review - active review controller.
+    Returns: feature name by checkout path, empty when the terminal published none.
+    """
+    print(f"review={object.__repr__(review)}")
+    if review._push_review:
+        # A push review replaces the session with one entry per patch, so match the live terminal.
+        name = review._session_plan.tmux_name if review._session_plan else ""
+        sessions = [session for session in review.session_provider() if name and session.tmux_name == name]
+    else:
+        sessions = review.sessions[review.session_index:review.session_index + 1]
+    result = dict(sessions[0].worktree_features) if sessions else {}
+    print(result)
+    return result
+
+
 def worktree_rows(paths: tuple[Path, ...], selected: int, width: int, height: int,
                   inventories, active_rows: list[str | Callable[[], str]], checked: dict[Path, set[str]],
                   published: set[Path], *, focus: int = 0,
-                  requested: int | None = None) -> tuple[list[str], int]:
+                  requested: int | None = None,
+                  features: dict[Path, str] | None = None) -> tuple[list[str], int]:
     """Show one window of the full checklist, in session order.
     Parameters: paths - checkout roots; selected - active index; width - column cells;
         height - total row budget; inventories - paths by checkout; active_rows - current file cells,
         or functions that build them when visible;
         checked - explicitly reviewed file paths by checkout; published - clean published checkouts;
         focus - selected file's index in active_rows; requested - scrolled offset, or None to follow
-        the selection.
+        the selection; features - feature name by checkout, shown under its label.
     Returns: the heading with the visible review map cells, and the first visible row's offset.
     """
     print(f"paths={paths} selected={selected} width={width} height={height} "
           f"inventories={inventories} active_rows={active_rows} checked={checked} published={published} "
-          f"focus={focus} requested={requested}")
+          f"focus={focus} requested={requested} features={features}")
     labels = [path.name for path in paths]
     depth = 1
     while len(set(labels)) < len(paths) and depth < max(len(path.parts) for path in paths):
@@ -74,6 +93,8 @@ def worktree_rows(paths: tuple[Path, ...], selected: int, width: int, height: in
         prefix = "▶ " if index == selected else "  "
         prefix += "Published · " if path in published else "✓ " if complete else ""
         entries.append((prefix, labels[index], complete))
+        if (features or {}).get(path):
+            entries.append(("    Feature: ", features[path], False))
         if index == selected and active_rows:
             entries.extend(active_rows)
         else:
@@ -82,7 +103,8 @@ def worktree_rows(paths: tuple[Path, ...], selected: int, width: int, height: in
         if index == selected:
             group = range(start, len(entries))
     visible = max(1, height - 1)
-    focus_row = group.start + (1 + focus if active_rows else 0)
+    heading_rows = 2 if (features or {}).get(paths[selected]) else 1
+    focus_row = group.start + (heading_rows + focus if active_rows else 0)
     offset = list_offset(requested, len(entries), visible, group, focus_row)
     heading = f"WORKTREES {selected + 1}/{len(paths)}   Ctrl+↑/↓   "
     bar = scroll_bar(offset, len(entries), visible) if len(entries) > visible else []
