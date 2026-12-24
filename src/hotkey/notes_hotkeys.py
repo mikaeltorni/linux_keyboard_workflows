@@ -687,6 +687,7 @@ HOTKEYS: tuple[Hotkey, ...] = (
     Hotkey('GIT', 'Alt+↑ / Alt+↓ (review)', 'switch review session'),
     Hotkey('GIT', 'Ctrl+Alt+↑ / Ctrl+Alt+↓ (review)', 'switch review worktree'),
     Hotkey('GIT', 'Ctrl+↑ / Ctrl+↓ (review)', 'switch CLI worktrees, otherwise scroll faster'),
+    Hotkey('GIT', 'Ctrl+wheel (review)', 'scroll the worktree list, otherwise scroll faster'),
     Hotkey('GIT', 'Ctrl+Shift+↑ / Ctrl+Shift+↓ (review)', 'jump to file start / end'),
     Hotkey('GIT', 'Ctrl+Shift+E (review)', 'open repository and file in Grok Build or Cursor'),
     Hotkey("GIT", f"{key_label(notes_keymap.REVIEW_AGENT_KEYCODE)} (review)", "focus the agent terminal", bindings=(("REVIEW_AGENT_KEYCODE", notes_keymap.REVIEW_AGENT_KEYCODE),)),
