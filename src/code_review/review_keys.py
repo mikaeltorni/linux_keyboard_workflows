@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, NamedTuple
 
 from .controller_skip_session import skip_queued_session
+from .queue_confirmation import confirm_empty_reviews
 from .review_delivery_keys import (
     answer_pending_completion,
     answer_vibe_confirmation,
@@ -68,6 +69,7 @@ HISTORY_KEY_HANDLERS = (
 # These need the delivery candidate, which is resolved only when a key gets here.
 REVIEW_KEY_HANDLERS = (
     skip_queued_session,
+    confirm_empty_reviews,
     confirm_push_review,
     dismiss_vibe_result,
     start_push,

@@ -42,6 +42,7 @@ from ..overlay.notes_display import (
 )
 from . import editor_changes
 from .decline import decline_file
+from .queue_confirmation import confirmation_open, render_confirmation
 from .progress import task_progress, Totals, already_reviewed, committed_progress, external_summary, progress_row
 from .session_review import SessionReview
 from .local_range import LocalRange
@@ -444,6 +445,10 @@ def _impl_CodeReviewController__render_unpushed_review(self):
     candidate = self._push_candidate
     if candidate is None:
         result = f"🔎 push review\nNo project selected.{_facade().REVIEW_FOOTER}Esc-close"
+        print(f"review_chars={len(result)}")
+        return result
+    if confirmation_open(self):
+        result = render_confirmation(self)
         print(f"review_chars={len(result)}")
         return result
     branch = candidate.branch_name or "HEAD"

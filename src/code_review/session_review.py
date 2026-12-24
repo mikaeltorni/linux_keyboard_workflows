@@ -26,12 +26,16 @@ class SessionPatch:
 
 @dataclass
 class SessionReview:
-    """Pending patches in the order published for this terminal."""
+    """Pending patches in the order published for this terminal.
+
+    A confirm_only plan holds patches of any terminal that have no files left to review.
+    """
 
     patches: list[SessionPatch]
     index: int = 0
     tmux_name: str = ""
     following: Totals = Totals()
+    confirm_only: bool = False
 
     def sidebar_paths(self) -> tuple[Path, ...]:
         """Distinguish pinned ranges from one checkout without changing Git paths.

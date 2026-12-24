@@ -44,28 +44,33 @@ def already_reviewed(candidate) -> bool:
 def review_plan(candidates, runner, sessions=()) -> ReviewPlan:
     """Inventory the clicked session groups once and count later sessions separately.
     Parameters: candidates - ordered pinned patches; runner - Git worker; sessions - ACC owner rows.
-    Returns: ordered session plans with confirmation-only sessions last.
+    Returns: ordered session plans, then one confirmation of every patch without files left to review.
     """
     print(f"candidates={len(candidates)} runner={runner} sessions=<{len(sessions)} entries>")
     from ..notes.queued_sessions import session_groups
     from .session_review import SessionPatch, SessionReview
 
-    skipped = lambda item: bool(item.walkthrough and not item.walkthrough[2])
-    groups = session_groups(candidates, sessions, runner)
-    groups.sort(key=lambda group: all(map(skipped, group[1])))
+    pending, empty = [], []
+    for name, items in session_groups(candidates, sessions, runner):
+        patches = [SessionPatch(item, *patch_inventory(item, runner)) for item in items]
+        # Unknown inventories (None) stay in the walk; only proven empty diffs leave it.
+        empty += [patch for patch in patches if patch.paths == ()]
+        patches = [patch for patch in patches if patch.paths != ()]
+        if patches:
+            pending.append(SessionReview(patches, tmux_name=name))
+    if empty:
+        pending.append(SessionReview(empty, confirm_only=True))
     following = Totals()
-    plans = []
-    for name, items in reversed(groups):
-        patches = [SessionPatch(item, *patch_inventory(item, runner)) for item in sorted(items, key=skipped)]
-        plans.append(SessionReview(patches, tmux_name=name, following=following))
-        for patch in patches:
+    for plan in reversed(pending):
+        plan.following = following
+        for patch in plan.patches:
             if not already_reviewed(patch.candidate):
                 delta = patch.remaining
                 following = Totals(following.commits + delta.commits,
                                    following.additions + delta.additions,
                                    following.deletions + delta.deletions,
                                    following.available and delta.available)
-    result = tuple(reversed(plans))
+    result = tuple(pending)
     print([(plan.tmux_name, len(plan.patches), plan.following) for plan in result])
     return result
 

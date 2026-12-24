@@ -95,22 +95,21 @@ def test_restart_counts_only_pending_deliveries(deliveries, tmp_path, mode):
     reviewer = right_click(primary)
     if mode == "both":
         assert not reviewer.workspace.files
-        assert "Walkthrough skipped" in reviewer.overlay.last_text()
+        text = reviewer.overlay.last_text()
+        assert "Queued review 1/1 · 2 changes with no files left to review" in text
     else:
         expected = "later.txt" if mode == "first" else "earlier.txt"
         assert [f.path for f in reviewer.workspace.files] == [expected]
-    left = {"first": 1, "last": 1, "both": 0}.get(mode, 2)
-    assert totals(reviewer) == (2 * left, left, 0)
+        left = {"first": 1, "last": 1}.get(mode, 2)
+        assert totals(reviewer) == (2 * left, left, 0)
     reviewer.handle_key(ecodes.KEY_ESC)
     assert _git(primary, "for-each-ref", "refs/acc") == ""
     assert _git(remote, "rev-parse", "master") == base
     if mode == "both":
         reviewer = right_click(primary)
         reviewer.handle_key(ecodes.KEY_ENTER)
-        assert _git(remote, "rev-parse", "master") == first
-        assert "Walkthrough skipped" in reviewer.overlay.last_text()
-        reviewer.handle_key(ecodes.KEY_ENTER)
         assert _git(remote, "rev-parse", "master") == second
+        assert not reviewer.active
     print(None)
 
 
@@ -164,8 +163,7 @@ def test_remote_merge_preserves_only_exact_skips(deliveries, tmp_path, mode):
         reviewer.handle_key(ecodes.KEY_RIGHT)
         reviewer.handle_key(ecodes.KEY_ENTER)
         assert _git(remote, "rev-parse", "master") == _git(side, "rev-parse", "HEAD")
-        assert "Walkthrough skipped" in reviewer.overlay.last_text()
-        assert totals(reviewer) == (0, 0, 0)
+        assert "1 change with no files left to review" in reviewer.overlay.last_text()
     if mode == "mixed":
         reviewer.handle_key(ecodes.KEY_ENTER)
         assert _git(remote, "rev-parse", "master") != joined
