@@ -1,6 +1,7 @@
 """One bounded file checklist grouped by the terminal's worktrees."""
 
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 from .completion_scope import CompletionScope, DISMISSED_MERGE
@@ -42,6 +43,29 @@ def _file_rows(files: tuple[str, ...] | None, loaded: bool, reviewed: set[str]) 
     return result
 
 
+def format_worktree_row(
+    label: str,
+    width: int,
+    *,
+    selected: bool,
+    complete: bool,
+    published: bool = False,
+) -> str:
+    """Format one worktree heading row for the review map sidebar.
+
+    Parameters: label - worktree display name; width - available monospace cells;
+        selected - whether this checkout is active; complete - whether all files are reviewed;
+        published - whether this checkout is already published.
+    Returns: formatted review map row text.
+    """
+    print(f"label={label!r} width={width} selected={selected} complete={complete} published={published}")
+    prefix = "▶ " if selected else "  "
+    prefix += "Published · " if published else "✓ " if complete else ""
+    result = format_review_map_text(prefix + _fit(label, width - len(prefix)), reviewed=complete)
+    print(result)
+    return result
+
+
 def worktree_rows(paths: tuple[Path, ...], selected: int, width: int, height: int,
                   inventories, active_rows: list[str | Callable[[], str]], checked: dict[Path, set[str]],
                   published: set[Path], *, focus: int = 0,
@@ -65,20 +89,26 @@ def worktree_rows(paths: tuple[Path, ...], selected: int, width: int, height: in
         labels = ["/".join(path.parts[-depth:]) for path in paths]
     # Ready cells stay strings; the rest are formatted only when visible.
     entries: list[str | Callable[[], str] | tuple[str, str, bool]] = []
+    text_width = width - SCROLL_BAR_CELLS
     group = range(0)
     for index, path in enumerate(paths):
         start = len(entries)
         files = inventories.get(path)
         reviewed = checked.get(path, set())
         complete = bool(files) and reviewed.issuperset(files)
-        prefix = "▶ " if index == selected else "  "
-        prefix += "Published · " if path in published else "✓ " if complete else ""
-        entries.append((prefix, labels[index], complete))
+        entries.append(partial(
+            format_worktree_row,
+            labels[index],
+            text_width,
+            selected=index == selected,
+            complete=complete,
+            published=path in published,
+        ))
         if index == selected and active_rows:
             entries.extend(active_rows)
         else:
             entries.extend(_file_rows(files, path in inventories, reviewed))
-        entries.append(("", "─" * (width - SCROLL_BAR_CELLS), False))
+        entries.append(("", "─" * text_width, False))
         if index == selected:
             group = range(start, len(entries))
     visible = max(1, height - 1)
@@ -89,7 +119,6 @@ def worktree_rows(paths: tuple[Path, ...], selected: int, width: int, height: in
     if bar:
         heading += "Ctrl+wheel scroll   "
     result = [format_review_map_text(heading + "REVIEW MAP")]
-    text_width = width - SCROLL_BAR_CELLS
     for row, entry in enumerate(entries[offset:offset + visible]):
         if isinstance(entry, tuple):
             prefix, label, reviewed_row = entry
