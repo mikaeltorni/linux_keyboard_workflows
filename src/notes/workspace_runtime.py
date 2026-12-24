@@ -35,8 +35,10 @@ from .workspace_monitor_placement import (
     monitor_label,
     normalize_monitor,
     normalize_tile_mode,
+    schedule_window_retile_after_close,
     tile_label,
     tile_window_group,
+    tile_window_group_after_close,
 )
 
 from .workspace_runtime_await import _await_terminal_startup, _close_stderr_sink, _deactivate_tmux_and_close_window, build_workspace_launch_env, claim_startup_open_for_boot, close_platform_window, close_tmux_attached_window, current_workspace, deactivate_session_by_id

@@ -53,7 +53,8 @@ def completion_context(tmp_path, monkeypatch):
         result = deactivate_session_by_id(session_id, session_rows=rows,
             resolve_window=lambda name: events.append(("resolve", name)) or 111,
             kill=lambda name: events.append(("kill", name)) or True,
-            close_window=lambda wid: events.append(("close", wid)) or True)
+            close_window=lambda wid: events.append(("close", wid)) or True,
+            retile_after_close=lambda wid: events.append(("retile", wid)) or True)
         print(result)
         return result
 
@@ -91,14 +92,14 @@ def test_confirmed_task_closes_only_registered_session(completion_context, monke
     args = CLIArgumentsParser(logger=MagicMock()).parse()
     handle_mark_in_progress_done(args, logger=MagicMock())
     assert json.loads(capsys.readouterr().out) == {"moved": True, "note_id": selected}
-    assert events == [("resolve", "acc-selected"), ("kill", "acc-selected"), ("close", 111)]
+    assert events == [("resolve", "acc-selected"), ("retile", 111), ("kill", "acc-selected"), ("close", 111)]
     assert [note.text for note in source.read_entries_sorted()] == ["Keep sibling"]
     assert [note.id for note in done.read_entries_sorted()] == [selected]
     with pytest.raises(SystemExit):
         run_completion(monkeypatch, operands)
     assert [note.text for note in source.read_entries_sorted()] == ["Keep sibling"]
     assert [note.id for note in done.read_entries_sorted()] == [selected]
-    assert len(events) == 3
+    assert len(events) == 4
     print(None)
 
 
