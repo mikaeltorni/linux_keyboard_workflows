@@ -50,7 +50,9 @@ from .dismissed_merge import apply_close_dismissal
 from .inline_delivery import delivery_diff, is_push_copy
 from .target_resolver import target_resolver
 from .worktree_scroll import requested_offset
-from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
+from .worktree_sidebar import (
+    close_prompt, empty_review_frame, presentation_style, session_worktree_features, worktree_rows,
+)
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
 from .models import (
@@ -500,6 +502,9 @@ def _impl_CodeReviewController__cli_sidebar(self, active_rows: list[str] | None=
             paths = plan.sidebar_paths()
             selected = plan.index
             inventory = {path: patch.paths for path, patch in zip(paths, plan.patches)}
+            named = session_worktree_features(self)
+            features = {path: named.get(str(patch.candidate.repo_path), "")
+                        for path, patch in zip(paths, plan.patches)}
             checked = {
                 path: set(patch.position.reviewed_files)
                 for path, patch in zip(paths, plan.patches) if patch.position
@@ -507,6 +512,8 @@ def _impl_CodeReviewController__cli_sidebar(self, active_rows: list[str] | None=
         else:
             session = self.sessions[self.session_index]
             paths = tuple(map(_facade().Path, session.review_worktrees))
+            named = session_worktree_features(self)
+            features = {path: named.get(str(path), "") for path in paths}
             selected = session.review_worktrees.index(session.project_path)
             scope = self._scope or _facade().CompletionScope()
             inventory = scope.files
@@ -523,7 +530,7 @@ def _impl_CodeReviewController__cli_sidebar(self, active_rows: list[str] | None=
             inventory, active_rows or [], checked, published,
             # Notices may precede the files, which always end the active rows.
             focus=len(active_rows) - len(self.workspace.files) + self.file_index if active_rows else 0,
-            requested=requested_offset(self),
+            requested=requested_offset(self), features=features,
         )
     print(rows)
     return rows

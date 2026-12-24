@@ -87,6 +87,7 @@ class ReviewSession:
     source_project_path: str = ""
     tmux_name: str = ""
     review_worktrees: tuple[str, ...] | None = None
+    worktree_features: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)

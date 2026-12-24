@@ -191,8 +191,12 @@ def _impl_AgentMonitorRunner_poll_once(self, now: datetime | None=None, *, refre
     )
     snapshot = _facade().read_published_snapshot(_facade().published_snapshot_path(self._state_dir))
     scopes = self._review_worktree_scopes(snapshot)
+    # Scopes hold only fresh terminals with one published row.
+    features = {row["tmux_name"]: _facade().published_worktree_features(row)
+                for row in snapshot.get("entries", ()) if isinstance(row, dict) and row.get("tmux_name") in scopes}
     review_sessions = [
-        _facade().replace(session, review_worktrees=scopes.get(session.tmux_name, ()))
+        _facade().replace(session, review_worktrees=scopes.get(session.tmux_name, ()),
+                          worktree_features=features.get(session.tmux_name, ()))
         for session in review_sessions
     ]
     with self._lock:

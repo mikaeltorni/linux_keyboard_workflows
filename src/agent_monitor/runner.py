@@ -35,7 +35,7 @@ from .phase_memory import PhaseMemory
 from .terminal_recovery import TerminalRecovery
 from .published_status import (
     edited_worktrees, load_published_note_statuses, merge_published_statuses,
-    published_snapshot_path, read_published_snapshot, snapshot_is_fresh,
+    published_snapshot_path, published_worktree_features, read_published_snapshot, snapshot_is_fresh,
 )
 from .stale_pane import live_text_box_draft_text
 from .status import AgentRunStatus
