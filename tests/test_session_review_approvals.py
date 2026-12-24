@@ -1,10 +1,13 @@
 """Approving one checkout must not undo the review of related checkouts in the same session."""
 
 from dataclasses import replace
+from pathlib import Path
 
 from evdev import ecodes
 import pytest
 
+from src.code_review.models import PUSH_SNAPSHOT, DiffFile, ReviewPosition, ReviewWorkspace
+from src.code_review.resume import matching_position
 from src.notes.default_branch_review import record_default_review
 from src.notes.delivery_approvals import moved_only_by_approval
 from src.notes.project_unpushed import build_session_review_candidates
@@ -105,4 +108,73 @@ def test_moved_range_needs_approved_commits(stacked_review):
     assert moved_only_by_approval(narrow, wide)
     assert not moved_only_by_approval(narrow, replace(wide, push_ref="refs/heads/other"))
     assert not moved_only_by_approval(narrow, replace(wide, review_head=base, delivery_head=base))
+    print(None)
+
+
+def test_reopened_first_checkout_keeps_checkmarks(stacked_review):
+    """Closing on the last checkout keeps the first one checked although its baseline advanced.
+
+    Parameters: stacked_review - session with branches built on each other.
+    Returns: None.
+    """
+    print("stacked_review=<test session>")
+    review, _, _, roots = stacked_review
+    before = {file.path for file in review.workspace.files}
+    for root in roots[:-1]:
+        finish_checkout(review, root)
+    review.handle_key(ecodes.KEY_ESC)
+    review.open_for_title("Demo", tmux_name="acc-selected")
+    assert review.workspace.root == roots[-1]
+    review.handle_key(ecodes.KEY_RIGHT)
+    assert "Enter = push or queue 4 worktrees" in review.overlay.last_text()
+    review.handle_key(ecodes.KEY_DOWN, ctrl_down=True)
+    after = {file.path for file in review.workspace.files}
+    assert review.workspace.root == roots[0] and after < before
+    assert review.reviewed_files == after and review.confirm_accept
+    print(None)
+
+
+@pytest.mark.parametrize("change", ("edit", "commit"))
+def test_reopened_checkout_drops_checks_after_a_real_change(stacked_review, change):
+    """New work in the first checkout still needs a fresh review after approvals.
+
+    Parameters: stacked_review - session with branches built on each other; change - kind of new work.
+    Returns: None.
+    """
+    print(f"stacked_review=<test session> change={change}")
+    review, _, _, roots = stacked_review
+    for root in roots[:-1]:
+        finish_checkout(review, root)
+    review.handle_key(ecodes.KEY_ESC)
+    if change == "edit":
+        (roots[0] / "first.txt").write_text("changed\n")
+    else:
+        commit_file(roots[0], "extra")
+    review.open_for_title("Demo", tmux_name="acc-selected")
+    while review.workspace.root != roots[0]:
+        review.handle_key(ecodes.KEY_DOWN, ctrl_down=True)
+    assert not review.reviewed_files and not review.confirm_accept
+    print(None)
+
+
+def test_changed_delivery_rows_need_a_new_check():
+    """Approved baselines keep task checks but not checks of a different delivery range.
+
+    Parameters: None.
+    Returns: None.
+    """
+    print("parameters=none")
+    task, push = DiffFile("a.txt", "a.txt", "M", ()), DiffFile("b.txt", "b.txt", "M", ())
+    workspace = ReviewWorkspace(
+        Path("/work"), "topic", (task, push), (), snapshot=f"same{PUSH_SNAPSHOT}new:tip",
+        review_base="new", approved_bases=("old",), push_files=(push,),
+    )
+    saved = ReviewPosition(
+        "one", "/work", "a.txt", 0, ("a.txt", "b.txt"), mode="task", branch="topic",
+        snapshot=f"same{PUSH_SNAPSHOT}old:tip", review_base="old",
+    )
+    assert matching_position((saved,), workspace).reviewed_files == ("a.txt",)
+    assert matching_position((replace(saved, snapshot="other"),), workspace) is None
+    assert matching_position((replace(saved, review_base="unknown"),), workspace) is None
+    assert matching_position((replace(saved, branch="other"),), workspace) is None
     print(None)

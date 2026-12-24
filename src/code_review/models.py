@@ -10,6 +10,10 @@ if TYPE_CHECKING:
     from ..notes.project_unpushed import UnpushedPushCandidate
 
 
+# Separates the task digest from the delivery range in a combined snapshot.
+PUSH_SNAPSHOT = ":push:"
+
+
 @dataclass(frozen=True)
 class DiffLine:
     """One displayable unified-diff line and its old/new line numbers."""
@@ -54,6 +58,7 @@ class ReviewWorkspace:
     published_files: tuple[DiffFile, ...] = field(default=(), repr=False)
     viewing_published: bool = False
     review_base: str = ""
+    approved_bases: tuple[str, ...] = ()
     reviewed_head: str = ""
     reviewed_paths: tuple[str, ...] = ()
     external_delta: tuple[int, int] | None = None

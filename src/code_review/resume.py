@@ -1,8 +1,9 @@
 """Choose review positions within the requested checkout scope."""
 
+from dataclasses import replace
 from pathlib import Path
 
-from .models import ReviewPosition, ReviewSession, ReviewWorkspace
+from .models import PUSH_SNAPSHOT, ReviewPosition, ReviewSession, ReviewWorkspace
 from .state import ReviewStateStore
 
 
@@ -69,17 +70,43 @@ def matching_position(
     """Find a cursor for the loaded root and unchanged revision.
 
     Parameters: positions - selections for this kind of diff; workspace - loaded checkout.
-    Returns: matching saved progress or None.
+    Returns: matching saved progress, moved to the current baseline, or None.
     """
     print(f"positions={len(positions)} workspace={workspace.root} branch={workspace.branch} snapshot={workspace.snapshot}")
-    result = next((
-        item for item in positions
-        if item.worktree_path == str(workspace.root)
-        and (not item.mode or (
-            item.branch == workspace.branch
-            and item.snapshot and item.snapshot == workspace.snapshot
-            and item.review_base == workspace.review_base
-        ))
-    ), None)
+    result = None
+    for item in positions:
+        if item.worktree_path != str(workspace.root):
+            continue
+        exact = item.snapshot == workspace.snapshot and item.review_base == workspace.review_base
+        if not item.mode or (item.branch == workspace.branch and item.snapshot and exact):
+            result = item
+        elif item.branch == workspace.branch and item.snapshot:
+            result = position_after_approvals(item, workspace)
+        if result:
+            break
+    print(result)
+    return result
+
+
+def position_after_approvals(position: ReviewPosition, workspace: ReviewWorkspace) -> ReviewPosition | None:
+    """Keep checks when only approved commits left the range the reviewer already read.
+
+    Parameters: position - saved checklist for this branch; workspace - checkout with its approved baselines.
+    Returns: checklist for the current range, or None when its content or baseline differs.
+    """
+    print(f"position={position} approved_bases={workspace.approved_bases}")
+    result = None
+    task, _, delivery = position.snapshot.partition(PUSH_SNAPSHOT)
+    current_task, _, current_delivery = workspace.snapshot.partition(PUSH_SNAPSHOT)
+    if task == current_task and position.review_base in workspace.approved_bases:
+        # A different delivery range can hold unseen changes under the same row name.
+        unseen = set() if delivery == current_delivery else {
+            file.path for file in workspace.files[len(workspace.files) - len(workspace.push_files):]
+        }
+        shown = {file.path for file in workspace.files} - unseen
+        result = replace(
+            position, snapshot=workspace.snapshot, review_base=workspace.review_base, visited_pages=(),
+            reviewed_files=tuple(path for path in position.reviewed_files if path in shown),
+        )
     print(result)
     return result
