@@ -45,7 +45,7 @@ bash install.sh --list-components
 bash install.sh --default
 ```
 
-Steps that need root are listed at the end if you run without `sudo`. Log out and back in after your user is added to the input group.
+Steps that need root are listed at the end if you run without `sudo`; run `sudo bash install.sh` to apply them. See [what the installer changes](docs/installation.md#what-the-installer-changes). Log out and back in after your user is added to the input group.
 
 ### Check, update, or uninstall
 
@@ -58,6 +58,8 @@ bash install.sh --uninstall sound_effects        # remove a component by ID
 ```
 
 Run `bash install.sh` with no options to choose components from a menu. See [install, change and remove components](docs/installation.md) for the component list and all options.
+
+`--uninstall` removes optional components. To remove the program itself, [follow these steps](docs/installation.md#remove-everything) and back up your notes first.
 
 ## Usage
 
@@ -124,6 +126,8 @@ Run `pa env` to print the full list, or read [all environment variables](docs/co
 - **`§ac` says there is no key:** set `OPENROUTER_API_KEY` in `.env`.
 - **Something else:** press `§pam` to see the running program, or read `.log/phrase_automation.log`.
 
+See [all troubleshooting steps](docs/troubleshooting.md).
+
 ## Frequently asked questions
 
 ### What does Linux Keyboard Workflows do?
@@ -156,6 +160,7 @@ Run `bash install.sh --select ID` to add a component and `bash install.sh --unin
 - [The pa command line](docs/cli.md)
 - [Configuration and environment variables](docs/configuration.md)
 - [Installation and components](docs/installation.md)
+- [Troubleshooting](docs/troubleshooting.md)
 - [Trello setup](docs/trello-setup.md)
 - [Architecture and project structure](docs/development.md)
 
