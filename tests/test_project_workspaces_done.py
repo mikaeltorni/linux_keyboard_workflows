@@ -36,15 +36,21 @@ def test_done_cleanup_resolves_then_kills_then_closes_one_kitty_window():
         events.append(("close", window_id))
         return True
 
+    def retile_after_close(window_id: int) -> bool:
+        events.append(("retile", window_id))
+        return True
+
     assert deactivate_session_by_note_id(
         "note-live",
         session_rows=rows,
         kill=kill,
         resolve_window=resolve_window,
         close_window=close_window,
+        retile_after_close=retile_after_close,
     ) is True
     assert events == [
         ("resolve", "acc-codex-live"),
+        ("retile", 0xABCDEF),
         ("kill", "acc-codex-live"),
         ("close", 0xABCDEF),
     ]
@@ -68,9 +74,11 @@ def test_done_cleanup_by_session_id_uses_same_resolve_kill_close_order():
         kill=lambda name: events.append(("kill", name)) or True,
         resolve_window=lambda name: events.append(("resolve", name)) or 99,
         close_window=lambda wid: events.append(("close", wid)) or True,
+        retile_after_close=lambda wid: events.append(("retile", wid)) or True,
     ) is True
     assert events == [
         ("resolve", "acc-session-42"),
+        ("retile", 99),
         ("kill", "acc-session-42"),
         ("close", 99),
     ]
@@ -98,6 +106,7 @@ def test_done_cleanup_skips_close_when_window_unresolved():
         kill=lambda name: killed.append(name) or True,
         resolve_window=lambda _name: 0,
         close_window=lambda wid: closed.append(wid) or True,
+        retile_after_close=lambda wid: closed.append(("retile", wid)) or True,
     ) is True
     assert killed == ["acc-orphan"]
     assert closed == []
@@ -132,5 +141,6 @@ def test_done_cleanup_does_not_close_unrelated_window_ids():
         kill=lambda _name: True,
         resolve_window=lambda name: windows[name],
         close_window=lambda wid: closed.append(wid) or True,
+        retile_after_close=lambda wid: closed.append(("retile", wid)) or True,
     ) is True
-    assert closed == [111]
+    assert closed == [("retile", 111), 111]

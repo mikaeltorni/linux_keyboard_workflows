@@ -138,6 +138,7 @@ If checkout names repeat, the list includes parent directories.
   and destination in the background. A change requires fresh approval.
   When several worktrees have eligible patches, one prompt covers all of them
   and names each destination. If any patch changed, nothing is submitted.
+  Approving one of several related worktrees does not count as a change to the others.
 
 Switching worktrees or sessions, opening the editor, and closing with **Esc**
 save the selected file, line, visited pages and checked files for each checkout.
@@ -149,7 +150,8 @@ the first checkout’s checkmarks still visible in **WORKTREES**.
 The reviewer keeps committed ranges, task reviews and **§+Right** working
 changes separate in `${XDG_STATE_HOME:-~/.local/state}/phrase-automation/code-review.json`.
 A changed branch, revision or diff base starts a fresh checklist for that
-checkout. If the page height changes, revisit unfinished pages. Restoring
+checkout. The exception is approving a related worktree: files you already
+checked keep their checkmarks, and approved files leave the list. If the page height changes, revisit unfinished pages. Restoring
 progress never submits a push or closes a task.
 
 For other In Progress tasks, review uses the worktrees linked to the task's
@@ -261,8 +263,12 @@ shows the outcome while you continue to use Notes.
 Window actions capture the monitor's resolved ACC session id before moving the
 note. This also closes recovered sessions whose launch environment has lost the
 note link. Cleanup resolves the attached Kitty window before stopping that one
-tmux session, then closes only that window. Cancelling the confirmation keeps
-the note and session open.
+tmux session, then closes only that window. Before teardown it asks the
+automatic window tiling extension to tile the remaining non-minimized windows
+of the closing terminal's application group on that same workspace and monitor
+(the plain **Super+T** grid, without changing focus or workspace). If the
+extension is unavailable, cleanup still closes the session normally.
+Cancelling the confirmation keeps the note and session open.
 
 Run the focused completion regressions from the project root with
 `uv run --extra test pytest -q tests/test_review_session_cleanup.py tests/test_code_review_state.py tests/test_code_review_controller.py tests/test_project_workspaces.py tests/test_interceptor_builder.py`.
