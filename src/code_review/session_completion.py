@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .inline_delivery import delivery_action, final_delivery
+from ..notes.delivery_approvals import moved_only_by_approval
 from ..notes.project_unpushed import UnpushedPushCandidate
 
 
@@ -99,7 +100,8 @@ def require_unchanged(targets, repository, resolve):
         # Advancing a checklist can add approval, but cannot revoke a previously verified one.
         if (len(current) != 1 or repository.load_workspace(root).files
                 or (expected.delivery_already_reviewed and not current[0].delivery_already_reviewed)
-                or replace(current[0], delivery_already_reviewed=expected.delivery_already_reviewed) != expected):
+                or (replace(current[0], delivery_already_reviewed=expected.delivery_already_reviewed) != expected
+                    and not moved_only_by_approval(expected, current[0]))):
             raise RuntimeError(f"{root.name} changed. Reopen F4 to review the session again.")
     print(None)
 
@@ -151,6 +153,7 @@ def submit_session(self, generation, action, offer):
                 self.accepting = False
                 self.message = f"Session review changed. Reopen F4 before submitting.\n{error}"
                 self._present()
+        self._log("session_submit_rejected", error=str(error), level="warn")
         print(None)
         return
     with self._lock:
