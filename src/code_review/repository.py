@@ -238,10 +238,24 @@ class GitReviewRepository:
             published_files=published.files if published else (),
             external_delta=published.external_delta if published else self._external_delta(root, imported_from, task_base),
             review_base=base,
+            approved_bases=self._approved_bases(root, task_base, base),
             reviewed_head=reviewed_head,
             reviewed_paths=reviewed_paths,
         )
         print(f"root={root} snapshot={result.snapshot} files={len(files)} reviewed_paths={reviewed_paths}")
+        return result
+
+    def _approved_bases(self, root, task_base, base):
+        """List baselines this task was shown from before approvals advanced it.
+        Parameters: self - repository; root - checkout; task_base - original baseline; base - current one.
+        Returns: earlier task revisions, or an empty tuple when the baseline has not advanced.
+        """
+        print(f"self={self} root={root} task_base={task_base} base={base}")
+        result = ()
+        if base != task_base:
+            covered = self._git(root, "rev-list", "--first-parent", f"{task_base}..{base}").split()
+            result = (task_base, *(revision for revision in covered if revision != base))
+        print(result)
         return result
 
     def _completion_range(self, root, branch, worktrees, head, base_ref):

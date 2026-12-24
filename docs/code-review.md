@@ -138,6 +138,7 @@ If checkout names repeat, the list includes parent directories.
   and destination in the background. A change requires fresh approval.
   When several worktrees have eligible patches, one prompt covers all of them
   and names each destination. If any patch changed, nothing is submitted.
+  Approving one of several related worktrees does not count as a change to the others.
 
 Switching worktrees or sessions, opening the editor, and closing with **Esc**
 save the selected file, line, visited pages and checked files for each checkout.
@@ -149,7 +150,8 @@ the first checkout’s checkmarks still visible in **WORKTREES**.
 The reviewer keeps committed ranges, task reviews and **§+Right** working
 changes separate in `${XDG_STATE_HOME:-~/.local/state}/phrase-automation/code-review.json`.
 A changed branch, revision or diff base starts a fresh checklist for that
-checkout. If the page height changes, revisit unfinished pages. Restoring
+checkout. The exception is approving a related worktree: files you already
+checked keep their checkmarks, and approved files leave the list. If the page height changes, revisit unfinished pages. Restoring
 progress never submits a push or closes a task.
 
 For other In Progress tasks, review uses the worktrees linked to the task's

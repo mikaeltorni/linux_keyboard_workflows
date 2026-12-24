@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from .models import DiffFile, ReviewWorkspace
+from .models import PUSH_SNAPSHOT, DiffFile, ReviewWorkspace
 
 
 def delivery_diff(repository, root, candidates):
@@ -42,7 +42,7 @@ def include_delivery(workspace: ReviewWorkspace, repository, resolve) -> ReviewW
                 result = replace(
                     result, files=workspace.files + labels, push_files=extras,
                     task_snapshot=workspace.snapshot,
-                    snapshot=f"{workspace.snapshot}:push:{candidate.review_base}:{candidate.review_head}",
+                    snapshot=f"{workspace.snapshot}{PUSH_SNAPSHOT}{candidate.review_base}:{candidate.review_head}",
                 )
     print(f"root={result.root} files={len(result.files)} push_files={len(result.push_files)}")
     return result
