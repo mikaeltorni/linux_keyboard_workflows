@@ -17,6 +17,31 @@ environment, `~/.bashrc` / `~/.profile` / `~/.zshrc`, `/etc/environment`,
 variable already exists there, the installer prints a
 `Notice: <VAR> already exists in <where> ...` line before overwriting it.
 
+### Where to set a variable
+
+| Kind of setting | Where to put it |
+| --- | --- |
+| API keys and tokens (`OPENROUTER_*`, `TRELLO_*`) | `.env` in the checkout. Copy `.env.example` to start. Never commit it. |
+| Anything the background service reads | `~/.config/phrase-automation/env`, one `NAME=value` per line, without `export` |
+| Installer settings | In front of the command, such as `KBW_REVIEW_MONITOR=primary bash install.sh`. With `sudo`, put them after `sudo`. |
+
+Restart the service after changing either file: `systemctl --user restart phrase-automation-tmux`. The service does not read `~/.bashrc`.
+
+The service file sets `KBW_PROJECT_DIR` and `KBW_TMUX_SESSION`. Launched terminals get the [launch environment](#launch-environment-set-on-launched-terminalsagents) from the program, so you do not normally set those yourself.
+
+### Settings files
+
+These files are in `~/.config/phrase-automation` unless a variable below moves them:
+
+| File | What it holds |
+| --- | --- |
+| `env` | Variables for the background service |
+| `enabled_features` | Installed optional components. Written by the installer; do not edit it. |
+| `notes-git.conf` | Notes storage and automatic commit, push and pull. Change it with the installer or [`pa ap`](cli.md#automatic-note-pushes). |
+| `deadline-notifications.json` | `rgb` colour (default `[220, 70, 50]`), `corner` (default `top-center`) and `poll_seconds` (default `15`) |
+| `auto-shutdown.json` | Optional [auto-shutdown timing and commands](hotkeys.md#idle-agent-auto-shutdown-alts) |
+| `key-logging.conf` | Whether key logging is on. Written by the installer. |
+
 ### Paths and State
 
 | Variable | Meaning (default) | Read / written where |
@@ -24,7 +49,7 @@ variable already exists there, the installer prints a
 | `KBW_PROJECT_DIR` | repository checkout the running process treats as its project root (debug log directory, notes/command files; default: current directory) | `install.sh`, `src/app.py`, `src/env_reference.py` |
 | `KBW_CONFIG_DIR` | configuration directory holding key-logging.conf and friends (default: $XDG_CONFIG_HOME/phrase-automation, i.e. ~/.config/phrase-automation) | `src/app.py`, `src/env_reference.py`, `src/notes/dupecheck_settings.py` |
 | `KBW_STATE_DIR` | state/cache root for the OpenRouter response cache (default: the repository's .cache directory) | `src/env_reference.py`, `src/openrouter_client.py` |
-| `KBW_COMPONENTS_FILE` | installer-managed feature-flag document listing enabled components (default: the packaged enabled_features path) | `src/env_reference.py`, `src/feature_flags.py` |
+| `KBW_COMPONENTS_FILE` | installer-managed feature-flag document listing enabled components (default: `~/.config/phrase-automation/enabled_features`) | `src/env_reference.py`, `src/feature_flags.py` |
 | `KBW_NOTES_FILE` | notes JSON document used by the compose editor and the notes CLI (default: notes.json in the project root) | `src/agent_monitor/tracker_state.py`, `src/env_reference.py`, `src/hotkey/notes_mode_constants.py` |
 | `KBW_NOTES_HISTORY_FILE` | plain-text log of already-used notes (default: used_notes.txt in the project root) | `src/env_reference.py`, `src/interceptor_builder_build2.py` |
 | `KBW_NOTES_SESSION_FILE` | per-session working copy of the notes document; set by the launcher so a session edits its own snapshot instead of the shared store | `src/env_reference.py`, `src/notes/session_working_copy.py` |
@@ -33,7 +58,7 @@ variable already exists there, the installer prints a
 | `KBW_COMMAND_USAGE_FILE` | usage counters that order the command list (default: command_usage.json in the project root) | `src/env_reference.py`, `src/interceptor_builder_build.py` |
 | `KBW_MODEL_CATALOG` | model catalog JSON backing the model picker (default: the packaged catalog) | `src/env_reference.py`, `src/hotkey/model_catalog.py` |
 | `KBW_DISPATCH_SKILLS_DIR` | directory scanned for dispatch skills offered when launching an agent (default: the packaged dispatch-skills directory) | `src/env_reference.py`, `src/notes/dispatch_skills.py` |
-| `KBW_DEADLINE_CONFIG` | deadline-notification config path; unset uses the built-in defaults | `src/env_reference.py`, `src/interceptor_builder_build.py` |
+| `KBW_DEADLINE_CONFIG` | deadline-notification config path (default: `~/.config/phrase-automation/deadline-notifications.json`) | `src/env_reference.py`, `src/interceptor_builder_build.py` |
 | `KBW_AUTOSHUTDOWN_CONFIG` | auto-shutdown config path (default: ~/.config/phrase-automation/auto-shutdown.json) | `src/agent_monitor/auto_shutdown.py`, `src/env_reference.py` |
 
 ### Runtime Behavior
@@ -47,6 +72,7 @@ variable already exists there, the installer prints a
 | `KBW_LIST_ROWS` | number of visible rows in the notes/command list (minimum 1; default: auto-sized) | `src/env_reference.py`, `src/hotkey/notes_mode_constants.py` |
 | `KBW_COMPLETION_MAX_CHARS` | character budget for a single completion hint line (minimum 40) | `src/env_reference.py`, `src/hotkey/notes_mode_hints.py` |
 | `KBW_CLIPBOARD` | clipboard contents injected instead of reading the real clipboard (test and headless override) | `src/env_reference.py`, `src/output/read_strategies/env.py` |
+| `KBW_KITTY_CWD` | folder in which `ski`, `skm` and `sks` open (default: the folder of the active window, then your home folder); a `--cwd` in the binding wins | `scripts/launcher_common.py` |
 | `KBW_DISABLE_OVERLAY` | set to disable the GTK overlay window (headless, tests, or bare X sessions) | `src/env_reference.py`, `src/overlay/overlay_controller.py`, `src/phrase_automation_tmux_runner.sh` |
 | `KBW_OVERLAY_DEBUG` | set to 1 before runner startup to log overlay subprocess diagnostics to a private file bounded at 5 MiB | `src/env_reference.py`, `src/overlay/overlay_controller.py`, `src/overlay/overlay_helper.py` |
 | `KBW_OVERLAY_PYTHON` | interpreter used to run the overlay subprocess (default: /usr/bin/python3, then python3 from PATH) | `src/env_reference.py`, `src/overlay/overlay_controller.py` |
@@ -78,12 +104,12 @@ variable already exists there, the installer prints a
 
 | Variable | Meaning (default) | Read / written where |
 | --- | --- | --- |
+| `INPUT_PERMISSIONS` | `off` skips the keyboard permission step of a `sudo` install (default `on`) | `src/configure_input_permissions.sh` |
 | `KBW_NOTES_MODE` | notes storage mode chosen non-interactively: git or local (default git) | `install.sh`, `src/env_reference.py` |
 | `KBW_NOTES_REPO` | remote notes repository used when the notes mode is git | `install.sh`, `src/env_reference.py` |
 | `KBW_CONFIRM_KEY_LOGGING` | set to 1 to accept the keystroke-logging component in an unattended install | `install.sh`, `src/env_reference.py` |
 | `KBW_NOTIFICATION_RGB` | notification color passed to the installer as --rgb | `install.sh`, `src/env_reference.py` |
 | `KBW_NOTIFICATION_CORNER` | notification corner passed to the installer as --corner | `install.sh`, `src/env_reference.py` |
-| `KBW_KEY_LOGGING_EXPLICIT_SELECTION` | set to 1 when the key-logging component was explicitly selected, so an unattended run does not prompt again (default 0) | `install.sh`, `src/env_reference.py` |
 
 ### Additional owned variables
 
@@ -111,12 +137,12 @@ The program looks for the key in the environment, then in `.env` files.
 | `OPENROUTER_API_COMMAND_MODEL` | model for the generic API command (default qwen/qwen3.7-flash) |
 | `OPENROUTER_API_COMMAND_TIMEOUT` | request timeout in seconds (default 20.0) |
 | `OPENROUTER_API_COMMAND_CACHE_TTL` | response cache lifetime in seconds (default 21600, i.e. 6 hours) |
-| `OPENROUTER_BRAIN_DUMP_MODEL` | model for brain-dump note expansion |
-| `OPENROUTER_DATE_PHRASE_MODEL` | model that parses typed date phrases in the notes date editor |
-| `OPENROUTER_GOAL_REFINEMENT_MODEL` | model for goal refinement |
-| `OPENROUTER_PROJECT_EXPORT_MODEL` | model for project export summaries |
-| `OPENROUTER_PROJECT_PROMPT_MODEL` | model for generated project system prompts |
-| `OPENROUTER_TASK_SPLIT_MODEL` | model for splitting a compound task into independent child tasks |
+| `OPENROUTER_BRAIN_DUMP_MODEL` | model for brain-dump note expansion (default qwen/qwen3.7-flash) |
+| `OPENROUTER_DATE_PHRASE_MODEL` | model that parses typed date phrases in the notes date editor (default qwen/qwen3.7-flash) |
+| `OPENROUTER_GOAL_REFINEMENT_MODEL` | model for goal refinement (default qwen/qwen3.7-flash) |
+| `OPENROUTER_PROJECT_EXPORT_MODEL` | model for project export summaries (default qwen/qwen3.7-flash) |
+| `OPENROUTER_PROJECT_PROMPT_MODEL` | model for generated project system prompts (default qwen/qwen3.7-flash) |
+| `OPENROUTER_TASK_SPLIT_MODEL` | model for splitting a compound task into independent child tasks (default qwen/qwen3.7-flash) |
 
 ### Trello
 
