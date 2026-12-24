@@ -8,11 +8,14 @@ from evdev import ecodes
 
 from src.notes import acc_projects
 from src.notes.workspace_runtime import KBW_WORKSPACE_ENV
+from src.repository_paths import ACC_OWNER, checkout_candidates
 from tests.test_project_workspaces import _project_note_controller
 
-ACC_SOURCE = Path(os.environ["ACC_PROJECTS_BACKEND"]) if os.environ.get("ACC_PROJECTS_BACKEND") else next(parent / "agent_command_center/scripts/acc_project_registry.py"
-                  for parent in Path(__file__).resolve().parents
-                  if (parent / "agent_command_center/scripts/acc_project_registry.py").is_file())
+ACC_SOURCE = Path(os.environ["ACC_PROJECTS_BACKEND"]) if os.environ.get("ACC_PROJECTS_BACKEND") else next(
+    checkout / "scripts/acc_project_registry.py"
+    for parent in Path(__file__).resolve().parents
+    for checkout in checkout_candidates(parent / ACC_OWNER)
+    if (checkout / "scripts/acc_project_registry.py").is_file())
 
 
 @pytest.fixture
