@@ -511,6 +511,7 @@ def _impl_CodeReviewController__render_unpushed_review(self):
                 + ("Esc end review" if self._batch_position else "Esc close"),
             ])
     if self.queue_skip_enabled():
+        controls.append("Ctrl+Enter skip this session")
         controls.append("Skip all queued - Ctrl+Left Alt+Enter")
     result = _facade().review_frame(lines, controls)
     print(f"review_chars={len(result)}")
