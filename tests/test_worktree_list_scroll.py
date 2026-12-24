@@ -5,6 +5,9 @@ from dataclasses import replace
 from evdev import ecodes
 import pytest
 
+from src.code_review.controller_constants import REVIEW_MAP_COLUMN_CHARS
+from src.code_review.worktree_scroll import scroll_bar
+from src.overlay.notes_display import notes_overlay_markup, text_display_width
 from tests.test_code_review_controller_support import _controller, _workspace
 from tests.test_event_router_notes_support import _event, _router, _wheel_event
 
@@ -49,7 +52,7 @@ def _list_cells(overlay):
     """
     print(f"overlay={object.__repr__(overlay)}")
     plain = overlay.last_text()
-    cells = [row.split(" │ ", 1)[1] for row in plain.splitlines() if " │ " in row]
+    cells = [row.rsplit(" │ ", 1)[1] for row in plain.splitlines() if " │ " in row]
     start = next(index for index, cell in enumerate(cells) if "WORKTREES" in cell)
     result = cells[start:]
     print(result)
@@ -120,4 +123,65 @@ def test_other_wheel_steps_still_reach_the_diff(tmp_path, monkeypatch, count, mo
     _wheel(router, -1, modifier)
     ctrl = modifier == ecodes.KEY_LEFTCTRL
     assert keys == [(ecodes.KEY_DOWN, {"shift_down": not ctrl, "ctrl_down": ctrl, "alt_down": False})]
+    print(None)
+
+
+@pytest.mark.parametrize("total, height", [(11, 10), (241, 77), (5000, 40)])
+def test_scroll_bar_tracks_the_visible_part(total, height):
+    """Keep the thumb proportional, whole and at an end only when the list is.
+    Parameters: total - all list rows; height - visible rows.
+    Returns: None.
+    """
+    print(f"total={total} height={height}")
+    starts = []
+    for offset in range(total - height + 1):
+        bar = "".join(scroll_bar(offset, total, height))
+        assert len(bar) == height
+        assert bar.strip("│") == "█" * max(1, height * height // total)
+        starts.append(bar.index("█"))
+    assert starts == sorted(starts)
+    assert starts[0] == 0 and bar.endswith("█")
+    print(None)
+
+
+def test_scroll_bar_is_aligned_at_the_right_edge(tmp_path):
+    """Paint the bar in one column of the list and move it with the wheel.
+    Parameters: tmp_path - isolated checkouts.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    router, _, overlay = _open_review(tmp_path, 60)
+
+    def bar():
+        """Read the bar column of the painted list.
+        Parameters: none.
+        Returns: the bar from top to bottom.
+        """
+        print("parameters=none")
+        cells = [notes_overlay_markup(cell)[0] for cell in _list_cells(overlay)[1:]]
+        assert {text_display_width(cell) for cell in cells} == {REVIEW_MAP_COLUMN_CHARS}
+        result = "".join(cell[-1] for cell in cells)
+        print(result)
+        return result
+
+    top = bar()
+    assert top.startswith("█") and top.endswith("│")
+    for _ in range(80):
+        _wheel(router, -1)
+    bottom = bar()
+    assert bottom.startswith("│") and bottom.endswith("█")
+    print(None)
+
+
+def test_short_list_has_no_scroll_bar(tmp_path):
+    """Leave a list that fits without a bar or a scroll hint.
+    Parameters: tmp_path - isolated checkouts.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    router, _, overlay = _open_review(tmp_path, 2)
+    before = overlay.last_text()
+    assert "█" not in before and "Ctrl+wheel" not in "\n".join(_list_cells(overlay))
+    _wheel(router, -1)
+    assert overlay.last_text() == before
     print(None)

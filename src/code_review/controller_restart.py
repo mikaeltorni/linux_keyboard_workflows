@@ -49,6 +49,7 @@ from .completion_scope import CompletionScope, SummaryAction, advance_summary, c
 from .dismissed_merge import apply_close_dismissal
 from .inline_delivery import reload_task
 from .target_resolver import target_resolver
+from .worktree_scroll import SCROLL_BAR_CELLS
 from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
@@ -436,10 +437,14 @@ def _review_map_row(self, index: int, number: int, grouped: bool) -> str:
         f"{pointer}{reviewed} {number:02} {self._short_review_path(file.path, width=24):<24} "
         f"{delta:>11}  {len(visited)}/{page_count} {coverage}"
     )
+    width = _facade().REVIEW_MAP_COLUMN_CHARS
     if grouped:
         row = "    " + row
-    if len(row) > _facade().REVIEW_MAP_COLUMN_CHARS:
-        row = row[: _facade().REVIEW_MAP_COLUMN_CHARS - 1] + "…"
+        width -= SCROLL_BAR_CELLS
+    if text_display_width(row) > width:
+        while text_display_width(row) >= width:
+            row = row[:-1]
+        row += "…"
     result = _facade().format_review_map_text(row, reviewed=file.path in self.reviewed_files)
     print(result)
     return result

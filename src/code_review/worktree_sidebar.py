@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .completion_scope import CompletionScope, DISMISSED_MERGE
 from .models import ReviewWorkspace
-from .worktree_scroll import list_offset
+from .worktree_scroll import SCROLL_BAR_CELLS, list_offset, scroll_bar
 from ..overlay.review_button import CODE_REVIEW_OVERLAY_COLOR, REVIEW_FOOTER, review_frame
 from ..overlay.notes_display import format_review_map_text, text_display_width
 
@@ -78,22 +78,28 @@ def worktree_rows(paths: tuple[Path, ...], selected: int, width: int, height: in
             entries.extend(active_rows)
         else:
             entries.extend(_file_rows(files, path in inventories, reviewed))
-        entries.append(("", "─" * width, False))
+        entries.append(("", "─" * (width - SCROLL_BAR_CELLS), False))
         if index == selected:
             group = range(start, len(entries))
     visible = max(1, height - 1)
     focus_row = group.start + (1 + focus if active_rows else 0)
     offset = list_offset(requested, len(entries), visible, group, focus_row)
     heading = f"WORKTREES {selected + 1}/{len(paths)}   Ctrl+↑/↓   "
-    if len(entries) > visible:
+    bar = scroll_bar(offset, len(entries), visible) if len(entries) > visible else []
+    if bar:
         heading += "Ctrl+wheel scroll   "
     result = [format_review_map_text(heading + "REVIEW MAP")]
-    for entry in entries[offset:offset + visible]:
+    text_width = width - SCROLL_BAR_CELLS
+    for row, entry in enumerate(entries[offset:offset + visible]):
         if isinstance(entry, tuple):
             prefix, label, reviewed_row = entry
-            entry = format_review_map_text(prefix + _fit(label, width - len(prefix)), reviewed=reviewed_row)
+            entry = format_review_map_text(prefix + _fit(label, text_width - len(prefix)), reviewed=reviewed_row)
         elif callable(entry):
             entry = entry()
+        if bar:
+            # The first and last characters are the cell's color markers.
+            gap = " " * (width - 1 - text_display_width(entry[1:-1]))
+            entry += gap + format_review_map_text(bar[row])
         result.append(entry)
     print((result, offset))
     return result, offset
