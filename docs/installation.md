@@ -137,6 +137,93 @@ uses a live check where deterministic and otherwise an install receipt under
 `${XDG_STATE_HOME:-~/.local/state}/isc/receipts/`; a component without a reversal
 step simply clears that receipt on uninstall.
 
+## What the installer changes
+
+Every install run sets up the core, whichever optional components you choose:
+
+- the `pa` command in `~/.local/bin`, linked to this checkout. Keep the checkout where it is; run the installer again if you move it.
+- the background service `~/.config/systemd/user/phrase-automation-tmux.service`, which starts at login. The installer also asks the system to keep your user services running without a login (lingering), when it is allowed to.
+- the shared helper `~/.local/bin/tmux-background-output`, which saves terminal output from the service.
+- the folder `~/.config/phrase-automation`, for [settings files](configuration.md#settings-files).
+- permission to read the keyboard and send key presses. This part needs `sudo`.
+
+The `notes_overlay` component also turns off GNOME's dynamic workspaces, so numbered workspaces stay in place.
+
+### What needs sudo
+
+Without `sudo`, the installer skips these steps and lists them at the end:
+
+- installing missing system packages
+- creating `/etc/udev/rules.d/99-phrase-automation-input.rules` and adding you to the `input` and `uinput` groups
+
+To do everything in one run, use `sudo bash install.sh`. The program is still installed for your own user. Log out and back in afterwards so the new groups apply.
+
+To do only the keyboard permission step:
+
+```bash
+sudo bash src/configure_input_permissions.sh "$USER"
+```
+
+If you manage keyboard permissions yourself, skip that step with `sudo INPUT_PERMISSIONS=off bash install.sh`. The shortcuts do not work until your user can read `/dev/input/event*` and write to `/dev/uinput`.
+
+### System packages by component
+
+The installer adds only the packages that are missing.
+
+| Component | Packages |
+| --- | --- |
+| `sequence_overlay`, `devbuild`, `api_commands` | GTK overlay packages: `python3-gi`, `python3-gi-cairo`, `gir1.2-gtk-3.0`, `x11-utils`, `x11-xserver-utils` |
+| `sound_effects` | `ffmpeg` |
+| `kitty_overlays` | GTK overlay packages, `kitty`, `git`, `wl-clipboard`, `xclip` |
+| `notes_overlay` | GTK overlay packages, `gir1.2-ayatanaappindicator3-0.1`, `gnome-shell-extension-appindicator`, `xdotool`, `zenity`, `wl-clipboard`, `xclip`, `git`; also VS Code (`code`) for `Ctrl+E` when your package sources offer it |
+| `deadline_notifications` | GTK overlay packages, `ffmpeg`, `yaru-theme-sound` |
+| `git_notes` | `git`, `gh` |
+| `name_transformer` | `wl-clipboard`, `xclip` |
+
+## Update
+
+```bash
+git pull
+bash install.sh --default
+systemctl --user restart phrase-automation-tmux
+```
+
+`--default` also installs any default component you removed earlier. To refresh only some components, use `bash install.sh --reconfigure ID,ID`.
+
+The service also tries to update the checkout each time it starts. It skips the update when you have uncommitted changes or no network.
+
+## Remove everything
+
+`--uninstall` removes optional components only. To remove the whole program:
+
+1. **Back up your data.** `notes.json`, `used_notes.txt`, `saved_commands.json`, `command_usage.json` and `.env` are in the checkout by default. Deleting the checkout deletes them. Notes kept in Git have their own folder next to the checkout, which these steps leave alone.
+2. Remove the optional components:
+
+   ```bash
+   bash install.sh --uninstall sequence_overlay,sound_effects,kitty_overlays,notes_overlay,deadline_notifications,notes_auto_push,notes_auto_pull,notes_auto_commit,git_notes,name_transformer,api_commands,devbuild,key_logging
+   ```
+
+3. Remove the service and the `pa` command:
+
+   ```bash
+   systemctl --user disable --now phrase-automation-tmux
+   rm ~/.config/systemd/user/phrase-automation-tmux.service
+   systemctl --user daemon-reload
+   uv tool uninstall phrase-automation
+   ```
+
+   If `uv` was not installed when you ran the installer, use `python3 -m pip uninstall phrase-automation` instead of the last line.
+4. Remove the keyboard permission rule:
+
+   ```bash
+   sudo rm /etc/udev/rules.d/99-phrase-automation-input.rules
+   sudo udevadm control --reload-rules
+   ```
+
+5. Delete `~/.config/phrase-automation` and the checkout.
+
+System packages, your `input` and `uinput` group membership, lingering and `~/.local/bin/tmux-background-output` stay, because other programs may use them. To let GNOME add workspaces by itself again, run `gsettings reset org.gnome.mutter dynamic-workspaces`.
+
 ## Installer lifecycle
 
 Run these commands from this checkout. The component IDs printed by discovery
