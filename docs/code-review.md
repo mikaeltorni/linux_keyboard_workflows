@@ -476,12 +476,17 @@ Work owned by running agents waits, including child worktrees and commits
 or worktrees recorded in the active workflow plan. Archived plans
 (`.previous.md`) do not mark work as running.
 
-Skipped patches that only need push confirmation come last in their session.
-Sessions with only skipped patches come last in the batch. **Total left**
-counts work still to review. For example, a skipped refactor contributes zero
-lines and commits, but a newer patch may still wait for you to confirm the
-refactor because Git publishes in ancestry order. Requests waiting for a
-merge stay queued.
+Queued changes with no files left to review do not open their own page. This
+happens when you already skipped a change while closing its task, or when it has
+no diff. They still need your approval to be pushed, and Git publishes in
+ancestry order, so an unapproved one can hold back newer changes. The batch
+therefore ends with one page that lists them all by project. **P** or **Enter**
+approves and pushes everything listed. **Esc** leaves them queued. If a request
+cannot be saved, the page keeps only that change and shows the reason. A change
+Git cannot measure keeps its own page.
+
+**Total left** counts work still to review. Requests waiting for a merge stay
+queued.
 
 Confirmed skips are stored under
 `$XDG_STATE_HOME/phrase-automation/skipped-reviews` (by default
