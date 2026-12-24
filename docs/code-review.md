@@ -182,7 +182,9 @@ the branch and push destination or **review only**. **Tab** cycles through commi
 subjects one line at a time without moving the diff.
 
 The filename and its +/− counts sit immediately above the code. The file,
-page and line numbers line up with the top of the right column. In grouped
+page and line numbers line up with the top of the right column. Single-worktree
+reviews show the active worktree name above the indented file list in the
+**Review map**, and add a **✓** once all files are checked; in grouped
 reviews the **Review map** is part of the **WORKTREES** box. Short diffs
 shrink to fit the code and file list. Longer diffs keep the same height as
 you page through a file. The highlighted line only follows the code cursor.
