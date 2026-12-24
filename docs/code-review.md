@@ -102,7 +102,7 @@ If checkout names repeat, the list includes parent directories.
 
 When the session's workflow plan names the feature a worktree was made for, the
 box shows `Feature: app/export` under that worktree. A session with one worktree
-shows the same line at the top of its **REVIEW MAP**. Worktrees without a named
+shows the same line under its name in the **REVIEW MAP**. Worktrees without a named
 feature look the same as before.
 
 - **Right** visits the next unseen page. One press per page is enough,
@@ -187,7 +187,9 @@ the branch and push destination or **review only**. **Tab** cycles through commi
 subjects one line at a time without moving the diff.
 
 The filename and its +/− counts sit immediately above the code. The file,
-page and line numbers line up with the top of the right column. In grouped
+page and line numbers line up with the top of the right column. Single-worktree
+reviews show the active worktree name above the indented file list in the
+**Review map**, and add a **✓** once all files are checked; in grouped
 reviews the **Review map** is part of the **WORKTREES** box. Short diffs
 shrink to fit the code and file list. Longer diffs keep the same height as
 you page through a file. The highlighted line only follows the code cursor.
@@ -268,8 +270,12 @@ shows the outcome while you continue to use Notes.
 Window actions capture the monitor's resolved ACC session id before moving the
 note. This also closes recovered sessions whose launch environment has lost the
 note link. Cleanup resolves the attached Kitty window before stopping that one
-tmux session, then closes only that window. Cancelling the confirmation keeps
-the note and session open.
+tmux session, then closes only that window. Before teardown it asks the
+automatic window tiling extension to tile the remaining non-minimized windows
+of the closing terminal's application group on that same workspace and monitor
+(the plain **Super+T** grid, without changing focus or workspace). If the
+extension is unavailable, cleanup still closes the session normally.
+Cancelling the confirmation keeps the note and session open.
 
 Run the focused completion regressions from the project root with
 `uv run --extra test pytest -q tests/test_review_session_cleanup.py tests/test_code_review_state.py tests/test_code_review_controller.py tests/test_project_workspaces.py tests/test_interceptor_builder.py`.
@@ -449,6 +455,11 @@ The taskbar counts repositories, so **4 queued** can open as **Queued review 1/1
 when all four belong to one session. To review a specific CLI, use **F4** in
 that terminal. Both views list the session’s worktrees and files in the
 **WORKTREES** box on the right when there are multiple checkouts.
+
+**Ctrl+Enter** skips the CLI session on screen and opens the next one right away,
+without a confirmation. It approves that session's unread patches and requests
+their pushes. It also works while the diff is still loading. If a request cannot
+be saved, the review stays on that session and shows the reason.
 
 **Ctrl+Left Alt+Enter** skips every review still queued in this batch. Press
 **Enter** twice to confirm: the first screen lists the reviews, and the second

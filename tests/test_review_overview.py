@@ -204,7 +204,8 @@ def test_compact_diff_and_actions(tmp_path, position):
     assert len(rows) <= 15
     header = next(i for i, row in enumerate(rows) if "file 1/2" in row)
     assert rows[header].startswith("src/a.py") and "REVIEW MAP" in rows[header]
-    assert "@@" in rows[header + 1] and "src/a.py" in rows[header + 1]
+    assert "@@" in rows[header + 1] and f"▶ {tmp_path.name}" in rows[header + 1]
+    assert "src/a.py" in rows[header + 2]
     assert rows.index(EDITOR_BUTTON) > header + 4
     summary = next(row for row in markup.splitlines() if "Current patch" in row)
     assert "#6bd968" in summary and "#ff6b6b" in summary
@@ -281,4 +282,40 @@ def test_review_hint_matches_page_state(tmp_path):
         assert not controller.reviewed_files
     assert "→ check file" in overlay.last_text()
     assert "Visit every page" not in overlay.last_text()
+    print(None)
+
+
+@pytest.mark.parametrize("mode", ["local", "single", "queued"])
+def test_single_worktree_map_header_above_files(tmp_path, mode):
+    """Show the active worktree above the files in single-worktree review maps.
+
+    Parameters: tmp_path - isolated checkout; mode - local, single push, or queued review.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} mode={mode}")
+    from src.overlay.notes_display import format_notes_overlay_text
+
+    controller, overlay, _, repo, *_ = _controller(tmp_path)
+    repo.load_unpushed_workspace = lambda *args, **kwargs: repo.workspace
+    if mode == "local":
+        controller.open()
+    else:
+        position = (1, 10) if mode == "queued" else None
+        controller.open_for_unpushed_project(
+            UnpushedPushCandidate(str(tmp_path), "Demo", "owner/demo", 3, "private", ()),
+            batch_position=position, on_push=lambda item: None, on_reviewed=lambda item: None,
+            on_close=lambda: None,
+        )
+    plain, _ = notes_overlay_markup(format_notes_overlay_text(overlay.last_text(), 240))
+    cells = [row.rpartition(" │ ")[2] for row in plain.splitlines() if " │ " in row]
+    start = next(i for i, cell in enumerate(cells) if "REVIEW MAP" in cell)
+    assert cells[start + 1].startswith(f"▶ {tmp_path.name}")
+    assert "src/a.py" in cells[start + 2] and cells[start + 2].startswith("    ")
+    assert "src/b.py" in cells[start + 3] and cells[start + 3].startswith("    ")
+    controller.handle_key(ecodes.KEY_RIGHT)
+    controller.handle_key(ecodes.KEY_RIGHT)
+    done_plain, _ = notes_overlay_markup(format_notes_overlay_text(overlay.last_text(), 240))
+    done_cells = [row.rpartition(" │ ")[2] for row in done_plain.splitlines() if " │ " in row]
+    done_start = next(i for i, cell in enumerate(done_cells) if "REVIEW MAP" in cell)
+    assert done_cells[done_start + 1].startswith(f"▶ ✓ {tmp_path.name}")
     print(None)

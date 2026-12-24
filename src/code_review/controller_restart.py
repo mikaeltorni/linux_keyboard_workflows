@@ -52,7 +52,8 @@ from .inline_delivery import reload_task
 from .target_resolver import target_resolver
 from .worktree_scroll import SCROLL_BAR_CELLS
 from .worktree_sidebar import (
-    close_prompt, empty_review_frame, presentation_style, session_worktree_features, worktree_rows,
+    close_prompt, empty_review_frame, format_worktree_row, presentation_style, session_worktree_features,
+    worktree_rows,
 )
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
@@ -421,7 +422,7 @@ def _impl_CodeReviewController__short_review_path(path: str, *, width: int=28):
 def _review_map_row(self, index: int, number: int, grouped: bool) -> str:
     """Build one file's review map row.
     Parameters: self - active review; index - file position; number - displayed file number;
-        grouped - whether the row is nested under its checkout.
+        grouped - whether the row is in the scrollable multi-worktree sidebar.
     Returns: a formatted row with the file's changes and page coverage.
     """
     print(f"self={object.__repr__(self)} index={index} number={number} grouped={grouped}")
@@ -433,13 +434,10 @@ def _review_map_row(self, index: int, number: int, grouped: bool) -> str:
     coverage = self._visited_page_summary(visited, page_count)
     delta = "binary" if file.binary else f"+{file.additions} -{file.deletions}"
     row = (
-        f"{pointer}{reviewed} {number:02} {self._short_review_path(file.path, width=24):<24} "
+        f"    {pointer}{reviewed} {number:02} {self._short_review_path(file.path, width=24):<24} "
         f"{delta:>11}  {len(visited)}/{page_count} {coverage}"
     )
-    width = _facade().REVIEW_MAP_COLUMN_CHARS
-    if grouped:
-        row = "    " + row
-        width -= SCROLL_BAR_CELLS
+    width = _facade().REVIEW_MAP_COLUMN_CHARS - (SCROLL_BAR_CELLS if grouped else 0)
     if text_display_width(row) > width:
         while text_display_width(row) >= width:
             row = row[:-1]
@@ -467,21 +465,27 @@ def _impl_CodeReviewController__review_map_lines(self):
     if not files:
         print(lines)
         return lines
+    notices = ()
     if self.workspace.push_files:
-        lines.extend((
+        notices = (
             _facade().format_review_map_text("After merging, the push patch differs from the task diff."),
             _facade().format_review_map_text("Check [push] to verify what will be published."),
-        ))
+        )
     if grouped:
         # The list scrolls over every file, so only its visible rows are built.
         first, _ = self._file_number(0)
-        lines.extend(partial(_review_map_row, self, index, first + index, True) for index in range(len(files)))
-        result = self._cli_sidebar(lines[1:])
+        active = [*notices, *(partial(_review_map_row, self, index, first + index, True) for index in range(len(files)))]
+        result = self._cli_sidebar(active)
         print(result)
         return result
+    label = self.workspace.root.name or self.workspace.branch or str(self.workspace.root)
+    lines.append(format_worktree_row(
+        label, _facade().REVIEW_MAP_COLUMN_CHARS, selected=True, complete=done == len(files),
+    ))
     feature = session_worktree_features(self).get(str(self.workspace.root))
     if feature:
-        lines.insert(1, _facade().format_review_map_text(f"Feature: {feature}"))
+        lines.append(_facade().format_review_map_text(f"    Feature: {feature}"))
+    lines.extend(notices)
     slots = max(page_size - len(lines) - 2, 1)
     start = min(
         max(self.file_index - slots // 2, 0),
@@ -489,11 +493,11 @@ def _impl_CodeReviewController__review_map_lines(self):
     )
     end = min(start + slots, len(files))
     if start:
-        lines.append(_facade().format_review_map_text(f"↑ {start} files"))
+        lines.append(_facade().format_review_map_text(f"    ↑ {start} files"))
     first, _ = self._file_number(start)
     lines.extend(_review_map_row(self, index, first + index - start, False) for index in range(start, end))
     if end < len(files):
-        lines.append(_facade().format_review_map_text(f"↓ {len(files) - end} files"))
+        lines.append(_facade().format_review_map_text(f"    ↓ {len(files) - end} files"))
     result = lines[:page_size]
     print(result)
     return result

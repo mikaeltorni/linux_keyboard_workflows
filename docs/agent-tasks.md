@@ -94,7 +94,8 @@ on the same single in-progress note, resolved by the same window title match:
   only the notes backup written just before the removal can bring it back.
   **Enter** deletes; **Esc**/**Backspace** cancels. Blocked notes chained onto
   the deleted task are freed into the todo list, and its tmux session and Kitty
-  window are closed as with archiving.
+  window are closed as with archiving, including the same background
+  **Super+T** retiling.
 
 - **§ + Home — send this task back to the todo list.** A blue card asks
   **Move “…” back to the todo list?**; **Enter** confirms. The task stays fully
