@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 from .base_component import BaseComponent
+from .service_console import show_message
 
 # Unit thresholds for the compact age label, matching the § suggestion menu
 # spec: seconds up to 59s, minutes up to 59m, hours up to 23h, days up to 6d,
@@ -96,7 +97,7 @@ class CommandUsageStore(BaseComponent):
         except FileNotFoundError:
             return {}
         except (OSError, json.JSONDecodeError) as error:
-            print(f"Command usage file {self.path} unreadable, starting fresh: {error}")
+            show_message(f"Command usage file {self.path} unreadable, starting fresh: {error}")
             return {}
         if not isinstance(data, dict):
             return {}
@@ -144,4 +145,4 @@ class CommandUsageStore(BaseComponent):
                 json.dump(self._timestamps, handle, indent=2, sort_keys=True)
             os.replace(temp_path, self.path)
         except OSError as error:
-            print(f"Failed to persist command usage to {self.path}: {error}")
+            show_message(f"Failed to persist command usage to {self.path}: {error}")

@@ -17,6 +17,8 @@ import os
 from pathlib import Path
 from typing import Any, Callable, TypeVar
 
+from .service_console import show_message
+
 LOG_FORMAT = "%(asctime)s %(levelname)s [%(name)s] %(message)s"
 LOG_MAX_BYTES = 25 * 1024 * 1024
 LOG_BACKUP_COUNT = 2
@@ -249,7 +251,7 @@ class DebugLogger:
         """
         formatted_params = " | ".join(f"{key}: {value}" for key, value in params.items())
         message = f"[{source}] {formatted_params}" if formatted_params else f"[{source}]"
-        print(message)
+        show_message(message)
 
     def _source_or_caller(self, source: str) -> str:
         """Return an inferred caller label unless ``source`` is already normalized."""

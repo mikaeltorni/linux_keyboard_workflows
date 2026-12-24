@@ -16,6 +16,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from .base_component import BaseComponent
+from .service_console import show_message
 
 _SCOPES = {"global", "project"}
 
@@ -201,7 +202,7 @@ class SavedCommandStore(BaseComponent):
         except FileNotFoundError:
             return []
         except (OSError, json.JSONDecodeError) as error:
-            print(f"Saved command file {self.path} unreadable, starting fresh: {error}")
+            show_message(f"Saved command file {self.path} unreadable, starting fresh: {error}")
             return []
         entries = data.get("commands") if isinstance(data, dict) else None
         if not isinstance(entries, list):
@@ -244,7 +245,7 @@ class SavedCommandStore(BaseComponent):
                 json.dump({"commands": [asdict(entry) for entry in self._commands]}, handle, indent=2)
             os.replace(temp_path, self.path)
         except OSError as error:
-            print(f"Failed to persist saved commands to {self.path}: {error}")
+            show_message(f"Failed to persist saved commands to {self.path}: {error}")
 
     @staticmethod
     def _normalize_project_path(project_path: str | None) -> str | None:

@@ -26,6 +26,7 @@ from ..notes.brain_dump import (
 from ..notes.notes_store import (
     NoteEntry,
 )
+from ..service_console import show_message
 from .notes_mode_constants import (
     BRAIN_DUMP_OVERLAY_COLOR,
     GOAL_REFINEMENT_OVERLAY_COLOR,
@@ -288,7 +289,7 @@ class NotesGoalsMixin:
         self.overlay.set_color(BRAIN_DUMP_OVERLAY_COLOR)
         self.overlay.update(self._render_compose())
         self.log_entry("notes_mode.py_enter_brain_dump_compose", preserve=preserve)
-        print(
+        show_message(
             "§ brain dump open. One line per note (Shift+Enter for a new line); "
             "press Enter or Esc to save them all and let Qwen Flash assign "
             "projects."

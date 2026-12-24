@@ -392,6 +392,7 @@ from .notes_mode_worktree import NotesWorktreeMixin
 from .notes_mode_summary import NotesSummaryEditingMixin
 
 from ..lazy_facade import facade_loader
+from ..service_console import show_message
 
 _facade = facade_loader(__package__, "notes_mode")
 
@@ -488,7 +489,7 @@ def _impl_NotesModeController_suspend_session(self):
         attributes=len(snapshot.attributes),
         editors=len(snapshot.editors),
     )
-    print("§ session parked (Ctrl+Esc). Reopen with § + ↑/↓/Home or § + wheel.")
+    show_message("§ session parked (Ctrl+Esc). Reopen with § + ↑/↓/Home or § + wheel.")
     return False, None, None
 
 
@@ -536,7 +537,7 @@ def _impl_NotesModeController__resume_suspended_session(self):
     self.overlay.show("", centered=True)
     self._restore_overlay_for_mode()
     self._refresh_daily_box()
-    print(f"§ parked session restored ({self.mode}). Esc closes it normally.")
+    show_message(f"§ parked session restored ({self.mode}). Esc closes it normally.")
     return False, None, None
 
 

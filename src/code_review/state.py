@@ -10,6 +10,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import RLock
 
+from ..service_console import show_message
 from .models import ReviewPosition
 
 _STATE_LOCK = RLock()
@@ -68,7 +69,7 @@ class ReviewStateStore:
                 try:
                     self.save(self._pending[0])
                 except OSError as error:
-                    print(f"Cannot save review progress: {error}")
+                    show_message(f"Cannot save review progress: {error}")
                     break
                 self._pending.popleft()
         print(None)

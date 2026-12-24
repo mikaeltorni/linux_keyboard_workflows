@@ -40,7 +40,7 @@ variable already exists there, the installer prints a
 
 | Variable | Meaning (default) | Read / written where |
 | --- | --- | --- |
-| `KBW_DEBUG` | set to 1 to enable debug logging to .log/phrase_automation.log and the console | `src/app.py`, `src/env_reference.py` |
+| `KBW_DEBUG` | set to 1 to enable debug logging to .log/phrase_automation.log and the console, including routine function traces | `src/app.py`, `src/env_reference.py` |
 | `KBW_KEYSTROKE_LOGGING` | developer override for sensitive key-event logging (1/true/yes/on); unset falls back to the installer-managed key-logging.conf and fails closed | `src/app.py`, `src/env_reference.py` |
 | `KBW_PRIMARY_MONITOR` | monitor number (1-6) treated as the main monitor when a project has no monitor of its own; unset auto-detects the desktop's primary monitor | `src/env_reference.py`, `src/notes/primary_monitor.py` |
 | `KBW_REVIEW_MONITOR` | code-review overlay monitor: 'vertical' (default) uses the tallest portrait display when available and otherwise primary. Set 'primary' to force primary. Choose at install time or in ~/.config/phrase-automation/env. An explicit process variable overrides the saved value. | `install.sh`, `src/code_review/review_monitor.py`, `src/env_reference.py` |
@@ -284,6 +284,10 @@ are best effort. A full terminal can drop output so the keyboard stays responsiv
 If Linux cannot reopen the terminal for nonblocking writes, the service silences
 that stream. The watchdog still records stalls in `.log/phrase_automation.log`.
 CLI subcommands retain their normal output.
+
+The service shows messages, log records, failures and worker crashes. It drops
+routine function traces, which otherwise cost CPU even while idle. Set
+`KBW_DEBUG=1` before starting the service to show them.
 
 The `app` background pane keeps 2,000 lines in tmux and archives received
 console output in private compressed files under `.log/scrollback/app/` in the

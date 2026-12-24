@@ -84,6 +84,7 @@ from .notes_agent_launch import (
 )
 
 from ..lazy_facade import facade_loader
+from ..service_console import show_message
 
 _facade = facade_loader(__package__, "notes_mode_agent_launch")
 
@@ -153,9 +154,9 @@ def _impl_NotesAgentLaunchMixin__launch_session_batches(self, jobs: list[Session
             tile=job.tile,
             background=background,
         )
-        print("notes_mode.py:agent_session_focus_existing", {'note_id': job.note_id, 'session_id': job.session_id, 'window_id': window_id, 'activated': activated, 'switched': not background, 'workspace': job.workspace})
+        show_message("notes_mode.py:agent_session_focus_existing", {'note_id': job.note_id, 'session_id': job.session_id, 'window_id': window_id, 'activated': activated, 'switched': not background, 'workspace': job.workspace})
     batches = _facade().plan_workspace_batches(pending)
-    print("notes_mode.py:agent_session_batches_planned", {'batches': len(batches), 'launching': len(pending), 'focused': len(jobs) - len(pending)})
+    show_message("notes_mode.py:agent_session_batches_planned", {'batches': len(batches), 'launching': len(pending), 'focused': len(jobs) - len(pending)})
     for batch in batches:
         self._launch_interactive_workspace_batch(batch.workspace, list(batch.jobs))
 

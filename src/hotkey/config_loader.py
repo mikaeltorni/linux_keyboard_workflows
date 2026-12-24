@@ -12,6 +12,7 @@ from ..feature_flags import FeatureFlags
 from ..hotkey_binding import HotkeyBinding
 from ..project_binding_generator import ProjectBindingGenerator
 from ..repository_paths import checkout_candidates
+from ..service_console import show_message
 
 @dataclass
 class HotkeyConfig:
@@ -90,7 +91,7 @@ class HotkeyConfigLoader(BaseComponent):
         resolved_path = self._resolve_path(config_path)
         data = self._read_config(resolved_path)
         if "char_overrides" in data:
-            print(
+            show_message(
                 "Note: 'char_overrides' are no longer needed and will be ignored. "
                 "Keyboard layout detection now runs automatically."
             )
@@ -211,7 +212,7 @@ class HotkeyConfigLoader(BaseComponent):
             with path.open("r", encoding="utf-8") as config_file:
                 return json.load(config_file)
         except (OSError, json.JSONDecodeError) as exc:
-            print(
+            show_message(
                 f"Warning: Could not read config at {path}. "
                 f"Using built-in defaults. ({exc})"
             )

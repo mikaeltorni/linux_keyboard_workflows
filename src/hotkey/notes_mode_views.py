@@ -23,6 +23,7 @@ from ..notes.notes_store import (
 from ..overlay.notes_display import (
     format_daily_box,
 )
+from ..service_console import show_message
 from .notes_mode_constants import (
     DAILY_BOX_COLOR,
     NOTES_OVERLAY_COLOR,
@@ -109,7 +110,7 @@ class NotesViewsMixin:
         archive_hint = (
             "PgDn archive, " if self.history_store is not None else ""
         )
-        print(
+        show_message(
             f"§ notes list open ({total} note(s)). ↑↓ move, space multi-select, "
             f"← new, → paste, b block, del archive, Shift+del permanent, F2 edit, t/n time, "
             f"e event, y schedule, c calendar, q/w timeline window, x expand, "
@@ -187,7 +188,7 @@ class NotesViewsMixin:
         self.overlay.show("", centered=True)
         self.overlay.update(self._render_compose())
         self._refresh_daily_box()
-        print("§ note compose open. Type a note and press Enter or Esc to save.")
+        show_message("§ note compose open. Type a note and press Enter or Esc to save.")
         print((False, None, None), file=sys.stderr)
         return False, None, None
 
@@ -216,7 +217,7 @@ class NotesViewsMixin:
         self.log_entry(
             "notes_mode.py_enter_todo_quick_compose", preserve=preserve
         )
-        print(
+        show_message(
             "§ quick-add open. Type a note and press Enter/Esc to add it "
             "straight to the In Progress list."
         )
@@ -249,7 +250,7 @@ class NotesViewsMixin:
         self.overlay.set_color(NOTES_OVERLAY_COLOR)
         self.overlay.update(self._render_view())
         self._refresh_daily_box()
-        print(
+        show_message(
             f"§ archive open ({total} note(s)). ↑↓ move, → paste, "
             "F2 edit, del permanent(confirm), x expand, PgDn back, home/← back, esc back."
         )
@@ -284,7 +285,7 @@ class NotesViewsMixin:
         self.overlay.set_color(NOTES_OVERLAY_COLOR)
         self.overlay.update(self._render_view())
         self._refresh_daily_box()
-        print(
+        show_message(
             f"§ done view open ({total} task(s)). ↑↓ move, → paste, r-recover, "
             "Shift+R continue, F2 edit, x expand, PgDn archive, home/← back, "
             "esc back."
@@ -370,7 +371,7 @@ class NotesViewsMixin:
         self.overlay.set_color(NOTES_OVERLAY_COLOR)
         self.overlay.update(self._render_view())
         self._refresh_daily_box()
-        print(f"§ daily tasks open ({total} task(s)). ↑↓ move, numpad-mark done, F2 edit, d/←/esc back.")
+        show_message(f"§ daily tasks open ({total} task(s)). ↑↓ move, numpad-mark done, F2 edit, d/←/esc back.")
         return False, None, None
 
     def _reselect_editing_note(self) -> None:

@@ -61,9 +61,9 @@ class _BaseKeymapResolver:
                 if mapping:
                     return mapping
             except Exception as e:
-                print(f"Warning: {name} resolution failed: {e}")
+                show_message(f"Warning: {name} resolution failed: {e}")
 
-        print(
+        show_message(
             "Warning: Could not detect system keymap. Falling back to built-in defaults; "
             "special characters may not match your layout."
         )
@@ -72,6 +72,7 @@ class _BaseKeymapResolver:
 
 # Backward compatibility — provide BaseComponent wrapper for existing code
 from ..base_component import BaseComponent  # noqa: E402, F811
+from ..service_console import show_message  # noqa: E402
 
 # Import constants and resolver classes for delegation methods
 from .constants import IGNORED_KEYSYMS, KEYSYM_SYMBOL_MAP  # noqa: E402, F811
@@ -132,7 +133,7 @@ class SystemKeymapResolver(BaseComponent):
         if result:
             return result
 
-        print(
+        show_message(
             "Warning: Could not detect system keymap. Falling back to built-in defaults; "
             "special characters may not match your layout."
         )

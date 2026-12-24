@@ -3,6 +3,7 @@
 from evdev import InputDevice, ecodes, list_devices
 
 from ..base_component import BaseComponent
+from ..service_console import show_message
 from .finder import is_own_relay_output
 
 
@@ -188,10 +189,10 @@ class PointerFinder(BaseComponent):
             "pointer_finder.py__print_candidates",
             candidate_count=len(candidates),
         )
-        print("Pointer candidates (wheel-capable):")
+        show_message("Pointer candidates (wheel-capable):")
         for device in candidates:
             phys = device.phys or "n/a"
-            print(f"  {device.path}: {device.name} (phys={phys})")
+            show_message(f"  {device.path}: {device.name} (phys={phys})")
 
     def _grab_devices(self, devices: list[InputDevice]) -> list[InputDevice]:
         """Grab each selected pointer so its wheel events can be intercepted.

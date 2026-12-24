@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from evdev import InputDevice, list_devices, ecodes
 
 from ..base_component import BaseComponent
+from ..service_console import show_message
 from .scorer import DeviceScorer
 
 FORWARDING_DEVICE_NAME = "section-interceptor"
@@ -305,10 +306,10 @@ class KeyboardFinder(BaseComponent):
             "keyboard_finder.py__print_candidates",
             candidate_count=len(ranked),
         )
-        print("Keyboard candidates (best first):")
+        show_message("Keyboard candidates (best first):")
         for entry in ranked:
             phys = entry.device.phys or "n/a"
-            print(
+            show_message(
                 f"  [{entry.score:>2}] {entry.device.path}: {entry.device.name} "
                 f"(phys={phys}, keys={len(entry.keycodes)})"
             )

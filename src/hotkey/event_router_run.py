@@ -69,6 +69,7 @@ from .saved_command_search_mode import SavedCommandSearchModeController
 from .wheel_direction import WheelDirection, parse_wheel_direction
 
 from ..lazy_facade import facade_loader
+from ..service_console import show_message
 
 _facade = facade_loader(__package__, "event_router")
 
@@ -335,7 +336,7 @@ def _impl_EventRouter__start_capture(self, keycode: int):
     # until the first key.
     if self.show_sequence_overlay:
         self.overlay.show("", centered=True)
-    print("§ prefix detected. Type your sequence (e.g., w or pa).")
+    show_message("§ prefix detected. Type your sequence (e.g., w or pa).")
     return False, None, None
 
 
