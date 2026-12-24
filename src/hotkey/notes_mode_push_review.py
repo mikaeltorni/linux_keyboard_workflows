@@ -214,6 +214,7 @@ def _impl_NotesPushMixin__open_queued_patch(self, candidates: ReviewPlan, total:
                 # Submitted patches leave their live plan, so only queued work remains.
                 remaining=lambda: tuple(patch.candidate for item in candidates for patch in item.patches),
                 submit=self._publish_submissions,
+                advance=lambda: self._open_queued_patch(candidates[1:], total),
             ),
         )
     print(None)

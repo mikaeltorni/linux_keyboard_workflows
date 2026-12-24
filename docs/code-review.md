@@ -449,6 +449,11 @@ when all four belong to one session. To review a specific CLI, use **F4** in
 that terminal. Both views list the session’s worktrees and files in the
 **WORKTREES** box on the right when there are multiple checkouts.
 
+**Ctrl+Enter** skips the CLI session on screen and opens the next one right away,
+without a confirmation. It approves that session's unread patches and requests
+their pushes. It also works while the diff is still loading. If a request cannot
+be saved, the review stays on that session and shows the reason.
+
 **Ctrl+Left Alt+Enter** skips every review still queued in this batch. Press
 **Enter** twice to confirm: the first screen lists the reviews, and the second
 approves them unread and requests their pushes. **Esc** at either screen returns

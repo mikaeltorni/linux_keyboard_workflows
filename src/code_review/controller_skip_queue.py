@@ -18,6 +18,7 @@ class QueueSkip:
 
     remaining: Callable[[], tuple[UnpushedPushCandidate, ...]]
     submit: Callable[[tuple[UnpushedPushCandidate, ...]], object]
+    advance: Callable[[], object]
 
 
 @dataclass(frozen=True)
