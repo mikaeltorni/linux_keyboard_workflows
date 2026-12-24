@@ -18,14 +18,23 @@ def skip_queued_session(self, key):
         or not queue_skip_enabled(self) or not self._session_plan
     ):
         return UNHANDLED
+    request_session(self, "Skipping this session...")
+    return False, None, None
+
+
+def request_session(self, notice: str) -> None:
+    """Save every push of the visible plan once, then open the next plan.
+
+    Parameters: self - locked review controller; notice - progress text shown while saving.
+    Returns: None. Silent on the input thread.
+    """
     if not self.accepting:
         self.accepting = True
-        self._review_notice = "Skipping this session..."
+        self._review_notice = notice
         self._present()
         generation, plan = self._generation, self._session_plan
         save, access = self._save_submission, self._queue_skip
         self._submit(lambda: _save_session(self, generation, plan, save, access), name="review-skip-session")
-    return False, None, None
 
 
 def _save_session(controller, generation, plan, save, access) -> None:
