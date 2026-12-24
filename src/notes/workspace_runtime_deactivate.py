@@ -29,6 +29,7 @@ from .workspace_monitor_placement import (
     normalize_tile_mode,
     tile_label,
     tile_window_group,
+    tile_window_group_after_close,
 )
 
 from ..lazy_facade import facade_loader
@@ -501,11 +502,13 @@ def deactivate_session_by_note_id(
     kill: Callable[[str], bool] = _default_kill_tmux,
     resolve_window: Callable[[str], int] = _default_resolve_window,
     close_window: Callable[[int], bool] = _default_close_window,
+    retile_after_close: Callable[[int], bool] = tile_window_group_after_close,
     logger=None,
 ) -> bool:
     """Deactivate the ACC tmux session directly linked to one note id.
 
-    Used by code-review Done confirmation. Same resolve → kill → close
+    Used by code-review Done confirmation and the taskbar close review flow.
+    Schedules background retiling before the same resolve → kill → close
     sequence as :func:`deactivate_session_by_id`.
 
     Args:
@@ -514,6 +517,8 @@ def deactivate_session_by_note_id(
         kill: Injectable tmux kill helper.
         resolve_window: Injectable platform-window resolver for the tmux name.
         close_window: Injectable single-window closer.
+        retile_after_close: Injectable background retiling scheduler called
+            with the resolved window id before kill and close.
         logger: Optional centralized project logger.
     """
     wanted = (note_id or "").strip()
@@ -544,6 +549,7 @@ def deactivate_session_by_note_id(
             kill=kill,
             resolve_window=resolve_window,
             close_window=close_window,
+            retile_after_close=retile_after_close,
             logger=logger,
         )
     tmux_name = str(row.get("tmux_name") or "").strip()
@@ -562,6 +568,7 @@ def deactivate_session_by_note_id(
         kill=kill,
         resolve_window=effective_resolve,
         close_window=effective_close,
+        retile_after_close=retile_after_close,
         logger=logger,
         note_id=wanted,
     )

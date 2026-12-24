@@ -48,6 +48,7 @@ def review_context(tmp_path, monkeypatch):
             resolve_window=lambda name: events.append(("resolve", name)) or 111,
             kill=lambda name: events.append(("kill", name)) or True,
             close_window=lambda wid: events.append(("close", wid)) or True,
+            retile_after_close=lambda wid: events.append(("retile", wid)) or True,
         )
         print(result)
         return result
@@ -103,7 +104,7 @@ def test_confirmed_window_action_closes_recovered_session(review_context, action
     assert builder._review_note_session_provider(selected.id) is None
     for name in ("done_notes", "used_notes", "current_notes"):
         assert [entry.id for entry in stores[name].read_entries_sorted()] == ([selected.id] if name == destination else [])
-    assert events == [("resolve", "acc-selected"), ("kill", "acc-selected"), ("close", 111)]
+    assert events == [("resolve", "acc-selected"), ("retile", 111), ("kill", "acc-selected"), ("close", 111)]
     print(None)
 
 
@@ -259,5 +260,5 @@ def test_stack_confirmation_keeps_exact_tmux_identity(review_context, tmp_path, 
     else:
         controller.close()
     assert [entry.text for entry in stores["in_progress_notes"].read_entries_sorted()] == ["Keep sibling"]
-    assert events == [("resolve", "acc-selected"), ("kill", "acc-selected"), ("close", 111)]
+    assert events == [("resolve", "acc-selected"), ("retile", 111), ("kill", "acc-selected"), ("close", 111)]
     print(None)

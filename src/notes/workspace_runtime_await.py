@@ -26,8 +26,10 @@ from .workspace_monitor_placement import (
     monitor_label,
     normalize_monitor,
     normalize_tile_mode,
+    schedule_window_retile_after_close,
     tile_label,
     tile_window_group,
+    tile_window_group_after_close,
 )
 
 from ..lazy_facade import facade_loader
@@ -353,14 +355,17 @@ def _deactivate_tmux_and_close_window(
     kill: Callable[[str], bool],
     resolve_window: Callable[[str], int],
     close_window: Callable[[int], bool],
+    retile_after_close: Callable[[int], bool] = tile_window_group_after_close,
     logger=None,
     session_id: str | None = None,
     note_id: str | None = None,
 ) -> bool:
-    """Resolve Kitty window id, kill tmux, then close that one OS window.
+    """Resolve Kitty window id, schedule retiling, kill tmux, then close that one OS window.
 
     Order is mandatory: after ``kill-session`` attach clients exit and Kitty
-    env may vanish, so the platform window id is captured first. Close targets
+    env may vanish, so the platform window id is captured first. Retiling is
+    scheduled with that live window id before teardown so the tiler captures
+    its workspace and monitor and waits for it to disappear. Close targets
     only the resolved id — never other Kitty windows on the same workspace.
 
     Args:
@@ -369,6 +374,8 @@ def _deactivate_tmux_and_close_window(
         resolve_window: Injectable window-id resolver (called before kill).
         close_window: Injectable single-window closer (called after kill when
             resolve returned a positive id).
+        retile_after_close: Injectable background retiling scheduler called
+            with the resolved window id before kill and close.
         logger: Optional centralized project logger.
         session_id: Optional ACC session id for log context.
         note_id: Optional linked note id for log context.
@@ -395,6 +402,14 @@ def _deactivate_tmux_and_close_window(
             "workspace_runtime.py:done_cleanup_window_captured",
             tmux_name=name,
             platform_window_id=platform_id,
+            session_id=session_id,
+            note_id=note_id,
+        )
+    if platform_id > 0:
+        schedule_window_retile_after_close(
+            platform_id,
+            retile=retile_after_close,
+            logger=logger,
             session_id=session_id,
             note_id=note_id,
         )
@@ -437,11 +452,13 @@ def deactivate_session_by_id(
     kill: Callable[[str], bool] = _default_kill_tmux,
     resolve_window: Callable[[str], int] = _default_resolve_window,
     close_window: Callable[[int], bool] = _default_close_window,
+    retile_after_close: Callable[[int], bool] = tile_window_group_after_close,
     logger=None,
 ) -> bool:
     """Deactivate one linked ACC tmux session after its note reaches done.
 
     Resolves the attached Kitty OS window while the session is still live,
+    schedules background retiling for that window's workspace and monitor,
     kills the tmux session, then closes that one platform window. Shared by
     the notes-mode Right-arrow path (session id) and any caller that only
     has the ACC session id.
@@ -452,6 +469,8 @@ def deactivate_session_by_id(
         kill: Injectable tmux kill helper.
         resolve_window: Injectable platform-window resolver for the tmux name.
         close_window: Injectable single-window closer.
+        retile_after_close: Injectable background retiling scheduler called
+            with the resolved window id before kill and close.
         logger: Optional centralized project logger.
     """
     wanted = (session_id or "").strip()
@@ -483,6 +502,7 @@ def deactivate_session_by_id(
         kill=kill,
         resolve_window=effective_resolve,
         close_window=effective_close,
+        retile_after_close=retile_after_close,
         logger=logger,
         session_id=wanted,
     )

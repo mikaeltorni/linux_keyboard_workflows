@@ -239,6 +239,59 @@ def tile_window_group(
     )
 
 
+def tile_window_group_after_close(
+    window_id: str | int,
+    *,
+    run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    which: Callable[[str], str | None] | None = None,
+    logger=None,
+) -> bool:
+    """Schedule background Super+T retiling after one closing X11 window disappears."""
+    return _call_auto_tile(
+        "TileWindowGroupAfterClose", str(window_id), run=run, which=which, logger=logger
+    )
+
+
+def schedule_window_retile_after_close(
+    window_id: int,
+    *,
+    retile: Callable[[int], bool] = tile_window_group_after_close,
+    logger=None,
+    session_id: str | None = None,
+    note_id: str | None = None,
+) -> bool:
+    """Schedule background Super+T retiling for a closing window without blocking close.
+
+    Parameters: window_id - resolved platform window id still alive before teardown;
+        retile - injectable scheduler returning whether the D-Bus request was accepted;
+        logger - optional centralized project logger; session_id - optional ACC session log context;
+        note_id - optional linked note id log context.
+    Returns: whether the retiling request was accepted; failures return False.
+    """
+    print(f"window_id={window_id} logger={logger} session_id={session_id} note_id={note_id}")
+    try:
+        retiled = bool(retile(window_id))
+    except Exception as error:  # pragma: no cover - retile soft-fail
+        retiled = False
+        if logger is not None:
+            logger.warn(
+                "workspace_runtime.py:window_retile_exception",
+                platform_window_id=window_id,
+                error=str(error),
+            )
+    else:
+        if logger is not None:
+            logger.info(
+                "workspace_runtime.py:window_retile_scheduled",
+                platform_window_id=window_id,
+                retiled=retiled,
+                session_id=session_id,
+                note_id=note_id,
+            )
+    print(retiled)
+    return retiled
+
+
 def tile_window_groups(
     window_ids: Sequence[str],
     *,

@@ -13,6 +13,7 @@ from src.notes.workspace_monitor_placement import (
     move_to_monitor_method,
     tile_half_method,
     tile_window_group,
+    tile_window_group_after_close,
     tile_window_groups,
 )
 from src.notes.workspace_runtime import run_terminal_placement
@@ -155,3 +156,25 @@ def test_tile_window_groups_sends_all_xids_to_one_background_request():
         "org.gnome.shell.extensions.AutomaticWindowTiling.TileWindowGroups",
         "['0x2a', '0x2b']",
     ]
+
+
+def test_tile_window_group_after_close_sends_resolved_xid_to_background_method():
+    """Schedule Super+T retiling for one closing X11 window through D-Bus.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    commands = []
+    assert tile_window_group_after_close(
+        400,
+        which=lambda name: "/usr/bin/gdbus" if name == "gdbus" else None,
+        run=lambda command, **_kwargs: commands.append(command) or MagicMock(returncode=0),
+    )
+    assert len(commands) == 1
+    assert commands[0][-2:] == [
+        "org.gnome.shell.extensions.AutomaticWindowTiling.TileWindowGroupAfterClose",
+        "400",
+    ]
+    assert "windowactivate" not in commands[0]
+    print(None)
