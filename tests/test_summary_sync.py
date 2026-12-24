@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 from src.agent_monitor.runner import AgentMonitorRunner
 from src.notes.notes_store import NotesStore
+from src.repository_paths import ACC_OWNER
 
 
 def test_cli_rename_updates_linked_notes_summary(tmp_path):
@@ -14,7 +15,7 @@ def test_cli_rename_updates_linked_notes_summary(tmp_path):
     Returns: None.
     """
     print(f'tmp_path={tmp_path}')
-    scripts = Path(os.environ.get('ACC_TEST_SCRIPTS', Path.home() / 'projects/agent_command_center/scripts'))
+    scripts = Path(os.environ.get('ACC_TEST_SCRIPTS', Path.home() / 'projects' / ACC_OWNER / 'scripts'))
     sys.path.insert(0, str(scripts))
     from tracker_sessions import record_session, list_sessions, session_window_title
     from summary_rename import rename_summary

@@ -9,6 +9,7 @@ import threading
 import time
 from types import SimpleNamespace
 
+from ..service_console import show_message
 from .acc_projects import project_rows
 from .job_queue import KIND_REPO_PUSH
 from .notes_store import _project_from_value
@@ -406,11 +407,11 @@ class VibeAutoPush:
                 if refresh:
                     next_refresh = time.monotonic() + 300
             except Exception as error:
-                print(f"review reconciliation failed: {type(error).__name__}")
+                show_message(f"review reconciliation failed: {type(error).__name__}")
             try:
                 self.poll()
             except Exception as error:
-                print(f"vibe auto push poll failed: {type(error).__name__}")
+                show_message(f"vibe auto push poll failed: {type(error).__name__}")
             self.stop_event.wait(POLL_SECONDS)
         print(None)
 

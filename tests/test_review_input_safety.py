@@ -13,6 +13,7 @@ from evdev import ecodes
 import pytest
 
 from src import app
+from src.service_console import show_message
 from tests.test_code_review_controller import _controller
 
 
@@ -65,7 +66,7 @@ def test_escape_while_service_terminal_is_stopped(tmp_path, monkeypatch, reopen)
         """
         print("parameters=none", flush=True)
         if reopen:
-            print("review-ready", flush=True)
+            show_message("review-ready")
             received = b""
             while b"review-ready" not in received:
                 assert select.select([master], [], [], 0.5)[0]
@@ -74,7 +75,7 @@ def test_escape_while_service_terminal_is_stopped(tmp_path, monkeypatch, reopen)
         termios.tcflow(slave, termios.TCOOFF)
         # A concurrent worker writes while the event loop needs the same stream.
         with ThreadPoolExecutor(max_workers=1) as loader:
-            writing = loader.submit(print, "x" * 2048)
+            writing = loader.submit(show_message, "x" * 2048)
             print("background diagnostics", file=sys.stderr, flush=True)
             decision = review.handle_key(ecodes.KEY_ESC)
             writing.result()

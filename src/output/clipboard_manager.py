@@ -10,6 +10,7 @@ Modules:
     - clipboard_commands: ClipboardCommandExecutor for safe subprocess execution.
 """
 
+from ..service_console import show_message
 from .clipboard_commands import ClipboardCommandExecutor
 from .clipboard_read import ClipboardReadStrategy, ClipboardReadStrategyBuilder
 from .clipboard_write import ClipboardWriteStrategy, ClipboardWriteStrategyBuilder
@@ -143,7 +144,7 @@ class ClipboardManager:
             "clipboard_manager.py__warn_read_failure",
             attempted_count=len(attempted),
         )
-        print(
+        show_message(
             "Warning: Could not read clipboard text (no compatible clipboard utility found). "
             f"Tried: {', '.join(attempted)}"
         )
@@ -158,7 +159,7 @@ class ClipboardManager:
             "clipboard_manager.py__warn_write_failure",
             attempted_count=len(attempted),
         )
-        print(
+        show_message(
             "Warning: Could not update clipboard text (no compatible clipboard utility found). "
             f"Tried: {', '.join(attempted)}"
         )

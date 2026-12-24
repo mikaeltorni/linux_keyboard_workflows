@@ -47,6 +47,7 @@ from .lazy_facade import facade_loader
 _facade = facade_loader(__package__, "interceptor")
 
 from .interceptor_PointerCapture import PointerCapture
+from .service_console import show_message
 
 
 def _impl_HotkeyInterceptor__signal_external_edit_wakeup(self):
@@ -64,8 +65,8 @@ def _impl_HotkeyInterceptor_run(self):
     """Continuously intercept events, rediscovering keyboards after removal."""
     self.log_entry("interceptor.py_run")
 
-    print("Starting § hotkey interceptor with evdev/uinput.")
-    print("Press Ctrl+C to exit.\n")
+    show_message("Starting § hotkey interceptor with evdev/uinput.")
+    show_message("Press Ctrl+C to exit.\n")
 
     pre_device_candidates = self.section_keycode_resolver.pre_device_candidates(
         configured_keycodes=self._configured_section_keycodes,
@@ -408,7 +409,7 @@ def _impl_HotkeyInterceptor__resolve_section_codes_for_devices(self, devices: li
     resolved = sorted(resolved_codes or self._configured_section_keycodes)
     self.section_keycodes = resolved
     self.sequence_tracker.update_section_keycodes(resolved)
-    print(
+    show_message(
         "Listening for section keycodes:",
         ", ".join(self.section_keycode_resolver.codes_to_names(resolved)),
     )

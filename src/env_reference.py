@@ -83,7 +83,8 @@ _PATHS_AND_STATE: dict[str, str] = {
 # Variables that change interceptor, editor, and overlay behavior at runtime.
 _BEHAVIOR: dict[str, str] = {
     "KBW_DEBUG": (
-        "set to 1 to enable debug logging to .log/phrase_automation.log and the console"
+        "set to 1 to enable debug logging to .log/phrase_automation.log and the console, "
+        "including routine function traces"
     ),
     "KBW_KEYSTROKE_LOGGING": (
         "developer override for sensitive key-event logging (1/true/yes/on); "

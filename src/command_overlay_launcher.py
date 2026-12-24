@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .base_component import BaseComponent
 from .hotkey_binding import HotkeyBinding
+from .service_console import show_message
 
 
 class CommandOverlayLauncher(BaseComponent):
@@ -40,10 +41,10 @@ class CommandOverlayLauncher(BaseComponent):
             command_text=command_text,
         )
         if not binding.script:
-            print(f"Skipping binding '{binding.description}': Missing script.")
+            show_message(f"Skipping binding '{binding.description}': Missing script.")
             return
         if not command_text:
-            print(f"Skipping binding '{binding.description}': No command typed.")
+            show_message(f"Skipping binding '{binding.description}': No command typed.")
             return
 
         script_path = Path(binding.script)
@@ -57,7 +58,7 @@ class CommandOverlayLauncher(BaseComponent):
             argv += ["--cwd", binding.base_dir]
         for command in binding.skip_clean_git_for_commands:
             argv += ["--skip-clean-git-command", command]
-        print(f"Launching command overlay script for '{binding.description}': {argv}")
+        show_message(f"Launching command overlay script for '{binding.description}': {argv}")
         try:
             with open(log_dir / "command_overlay.log", "ab") as log_file:
                 subprocess.Popen(
@@ -70,4 +71,4 @@ class CommandOverlayLauncher(BaseComponent):
                     env=os.environ.copy(),
                 )
         except OSError as error:
-            print(f"Failed to launch {script_path}: {error}")
+            show_message(f"Failed to launch {script_path}: {error}")

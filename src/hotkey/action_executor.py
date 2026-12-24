@@ -18,6 +18,7 @@ from ..hotkey_binding import HotkeyBinding
 from ..keystroke_emitter import DEFAULT_KEY_DELAY_SECONDS, KeystrokeEmitter
 from ..output.clipboard_manager import ClipboardManager
 from ..saved_command_store import SavedCommandStore
+from ..service_console import show_message
 
 # Project paths are commonly emitted immediately after a terminal opens. Keep
 # them on the emitter's drop-safe cadence instead of the former 1 ms override,
@@ -133,7 +134,7 @@ class HotkeyActionExecutor(BaseComponent):
             if self.api_command_executor is not None:
                 self.api_command_executor.submit(command_text or "", binding)
             else:
-                print(f"Skipping binding '{binding.description}': API command executor missing.")
+                show_message(f"Skipping binding '{binding.description}': API command executor missing.")
             return
         if binding.action in {"save_project_command", "save_global_command"}:
             self._save_command_in_background(
@@ -165,7 +166,7 @@ class HotkeyActionExecutor(BaseComponent):
             self._execute_list_commands(binding, ui)
             return
 
-        print(f"Skipping binding '{binding.description}': Unsupported action {binding.action}.")
+        show_message(f"Skipping binding '{binding.description}': Unsupported action {binding.action}.")
 
     def _save_command_in_background(self, command_text: str | None, *, scope: str) -> None:
         """Persist a command without running cwd discovery on the hotkey thread.
@@ -296,7 +297,7 @@ class HotkeyActionExecutor(BaseComponent):
             binding_path=binding.path,
         )
         if not binding.path:
-            print(f"Skipping binding '{binding.description}': Missing path.")
+            show_message(f"Skipping binding '{binding.description}': Missing path.")
             print(None)
             return
         path = binding.path
@@ -304,7 +305,7 @@ class HotkeyActionExecutor(BaseComponent):
             # Nordic layouts cannot reliably emit a literal tilde with Shift.
             path = shlex.quote(os.path.expanduser(path))
         command = f"cd {path}"
-        print(f"Typing command for '{binding.description}': {command}")
+        show_message(f"Typing command for '{binding.description}': {command}")
         self.emitter.type_text(
             ui,
             command,
@@ -328,12 +329,12 @@ class HotkeyActionExecutor(BaseComponent):
             append_enter=binding.append_enter,
         )
         if not binding.command:
-            print(f"Skipping binding '{binding.description}': Missing command.")
+            show_message(f"Skipping binding '{binding.description}': Missing command.")
             return
         # Saved commands can contain tokens or credentials. Keep terminal output
         # useful without echoing a command payload that was intentionally stored
         # outside configuration.
-        print(f"Typing command for '{binding.description}' ({len(binding.command)} chars).")
+        show_message(f"Typing command for '{binding.description}' ({len(binding.command)} chars).")
         self.emitter.type_text(ui, binding.command, append_enter=binding.append_enter)
 
     def _execute_paste_command(self, binding: HotkeyBinding, ui: UInput) -> None:
@@ -354,10 +355,10 @@ class HotkeyActionExecutor(BaseComponent):
             binding_command=binding.command,
         )
         if not binding.command:
-            print(f"Skipping binding '{binding.description}': Missing command.")
+            show_message(f"Skipping binding '{binding.description}': Missing command.")
             return
 
-        print(f"Typing note for '{binding.description}' ({len(binding.command)} chars).")
+        show_message(f"Typing note for '{binding.description}' ({len(binding.command)} chars).")
         self.emitter.type_text(
             ui,
             binding.command,
@@ -380,7 +381,7 @@ class HotkeyActionExecutor(BaseComponent):
         self.log_entry("hotkey_action_executor.py__execute_transform_clipboard_name")
         clipboard_text = self.clipboard_manager.read_text()
         if clipboard_text is None:
-            print(
+            show_message(
                 "Clipboard is empty or unavailable; install wl-clipboard, xclip/xsel, "
                 "Gtk (PyGObject), or tkinter for clipboard access."
             )
@@ -388,14 +389,14 @@ class HotkeyActionExecutor(BaseComponent):
 
         transformed = self.name_transformer.transform(clipboard_text)
         if not transformed:
-            print("Clipboard did not contain any alphanumeric tokens to transform.")
+            show_message("Clipboard did not contain any alphanumeric tokens to transform.")
             return
 
         clipboard_updated = self.clipboard_manager.write_text(transformed)
         if clipboard_updated:
-            print(f"Transformed name copied to clipboard: {transformed}")
+            show_message(f"Transformed name copied to clipboard: {transformed}")
         else:
-            print("Transformed name generated (clipboard update failed); typing anyway.")
+            show_message("Transformed name generated (clipboard update failed); typing anyway.")
 
         self.emitter.type_text(ui, transformed, append_enter=False)
 
@@ -417,10 +418,10 @@ class HotkeyActionExecutor(BaseComponent):
         )
 
         if self.bindings is None:
-            print("No bindings available; list_commands requires a populated bindings list.")
+            show_message("No bindings available; list_commands requires a populated bindings list.")
             return
 
-        print(format_command_list(self.bindings))
+        show_message(format_command_list(self.bindings))
 
 
 def _default_project_path_resolver() -> str:

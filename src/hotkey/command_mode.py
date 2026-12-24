@@ -37,6 +37,7 @@ from ..base_component import BaseComponent
 from ..hotkey_binding import HotkeyBinding
 from ..keyboard.translator import KeyTranslator
 from ..overlay.overlay_protocol import OverlayController
+from ..service_console import show_message
 
 RouteDecision = tuple[bool, HotkeyBinding | None, list[int] | None]
 
@@ -99,7 +100,7 @@ class CommandModeController(BaseComponent):
             self.sound_player.play(binding.sound)
         self.overlay.set_color(binding.overlay_color)
         self.overlay.show("", centered=True)
-        print(
+        show_message(
             f"§{binding.sequence} command editor open. "
             "Type a command and press Enter (Esc cancels)."
         )

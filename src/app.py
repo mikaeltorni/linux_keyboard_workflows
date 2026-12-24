@@ -45,6 +45,7 @@ from .interceptor import HotkeyInterceptor
 from .interceptor_builder import HotkeyInterceptorBuilder
 from .notes.in_progress_cli import resolve_project_dir
 from .partial_archive import run_partial_archive
+from .service_console import drop_routine_traces
 
 
 def _key_logging_enabled() -> bool:
@@ -103,7 +104,7 @@ def build_interceptor(logger: DebugLogger) -> HotkeyInterceptor:
 
 
 def _run_interceptor(interceptor: HotkeyInterceptor) -> None:
-    """Keep terminal backpressure off the evdev thread and its workers.
+    """Keep terminal backpressure and routine traces off the evdev thread and its workers.
 
     Parameters: interceptor - configured keyboard service.
     Returns: None.
@@ -130,6 +131,8 @@ def _run_interceptor(interceptor: HotkeyInterceptor) -> None:
                     write_through=True,
                 ))
             stack.enter_context(redirect(console))
+        if os.environ.get("KBW_DEBUG", "") != "1":
+            stack.enter_context(drop_routine_traces())
         interceptor.run()
     print(None, file=sys.stderr)
 

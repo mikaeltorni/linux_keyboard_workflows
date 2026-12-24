@@ -25,6 +25,7 @@ from dataclasses import dataclass
 
 from .base_component import BaseComponent
 from .hotkey_binding import HotkeyBinding
+from .service_console import show_message
 
 DEFAULT_PREFIX = "§"
 _COMMAND_SEPARATORS = ("&&", "||", ";", "|", "&", "\n")
@@ -159,5 +160,5 @@ class CommandVariableExpander(BaseComponent):
 
         expanded = self._token_pattern.sub(_replace, command_text)
         if expanded != command_text:
-            print(f"Expanded command variables: {command_text!r} -> {expanded!r}")
+            show_message(f"Expanded command variables: {command_text!r} -> {expanded!r}")
         return expanded

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 
+from ..service_console import show_message
 from .default_branch_review import read_default_branch
 from .project_unpushed import _run_git, primary_review_checkout, session_branch_start
 
@@ -102,6 +103,6 @@ def remember_skipped_worktrees(paths, confirmed, *, runner=subprocess.run):
                 (directory / oid).touch(mode=0o600)
                 saved.setdefault(primary, set()).add(oid)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
-            print(f"Could not save walkthrough skip for {raw}: {type(error).__name__}")
+            show_message(f"Could not save walkthrough skip for {raw}: {type(error).__name__}")
     print(saved)
     return saved

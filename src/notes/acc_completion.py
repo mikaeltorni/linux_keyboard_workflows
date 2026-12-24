@@ -1,5 +1,7 @@
 """Match a confirmed ACC taskbar completion to its exact bound session."""
 
+from ..service_console import show_message
+
 
 def parse_taskbar_rows(payload):
     """Collect session records from a published ACC taskbar payload.
@@ -323,7 +325,7 @@ class AccCompletionPoller:
             try:
                 self.poll_once()
             except Exception as error:
-                print(f"ACC completion polling failed: {error!r}")
+                show_message(f"ACC completion polling failed: {error!r}")
             self._stop.wait(self._interval)
         print(None)
 

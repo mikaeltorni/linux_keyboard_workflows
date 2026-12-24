@@ -10,6 +10,7 @@ from ..agent_monitor.published_status import edited_worktrees, published_snapsho
 from ..code_review.local_range import local_range
 from ..code_review.progress import already_reviewed, patch_inventory, review_plan
 from ..code_review.session_review import SessionPatch
+from ..service_console import show_message
 from .default_review_queue import queued_review_candidates
 from .git_scan_cache import scan_runner
 from .project_unpushed import _run_git, build_session_review_candidates
@@ -159,7 +160,7 @@ class ReviewPreparer:
             except Exception as error:
                 if key[0] == "session":
                     self.stats.pop(key[1], None)
-                print(f"review preparation failed: {key} {type(error).__name__}")
+                show_message(f"review preparation failed: {key} {type(error).__name__}")
         print(None)
 
     def prepare(self) -> None:
@@ -179,7 +180,7 @@ class ReviewPreparer:
             try:
                 keep_fetched(path, self._scan_runner())
             except Exception as error:
-                print(f"review fetch failed: {path} {type(error).__name__}")
+                show_message(f"review fetch failed: {path} {type(error).__name__}")
         states, wanted = {}, set()
         # A session that starts or stops running changes which commits the queue offers.
         owners = tuple((row.get("tmux_name"), is_running_session(row), edited_worktrees(row)) for row in sessions)
@@ -213,7 +214,7 @@ class ReviewPreparer:
             try:
                 self.prepare()
             except Exception as error:
-                print(f"review preparation pass failed: {type(error).__name__}")
+                show_message(f"review preparation pass failed: {type(error).__name__}")
         print(None)
 
     def start(self) -> None:

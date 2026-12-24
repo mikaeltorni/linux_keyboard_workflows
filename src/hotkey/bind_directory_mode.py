@@ -22,6 +22,7 @@ from evdev import InputEvent, ecodes
 from ..base_component import BaseComponent
 from ..keyboard.translator import KeyTranslator
 from ..overlay.overlay_protocol import OverlayController
+from ..service_console import show_message
 from .line_editor import LineEditor
 from .notes_keymap import BIND_DIRECTORY_KEYCODE
 
@@ -100,7 +101,7 @@ class BindDirectoryModeController(BaseComponent):
         self.overlay.set_color(BIND_DIRECTORY_OVERLAY_COLOR)
         self.overlay.show("", centered=True)
         self.overlay.update(self._render())
-        print(
+        show_message(
             f"F10 bind directory open for {self.target_path}. "
             "Type shorthand, Enter save, Esc cancel."
         )

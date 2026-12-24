@@ -85,6 +85,7 @@ from .devbuild_status import DevbuildStatusNotifier
 from .notes.vibe_auto_push import VibeAutoPush
 
 from .lazy_facade import facade_loader
+from .service_console import show_message
 
 _facade = facade_loader(__package__, "interceptor_builder")
 
@@ -116,9 +117,9 @@ def _impl_HotkeyInterceptorBuilder__open_live_in_progress_workspace_sessions(sel
                 notes_file=str(notes_in_progress_store.path),
                 claim=lambda: _facade().claim_startup_open_for_boot(),
             )
-            print(f"startup_workspace_sessions opened={opened}")
+            show_message(f"startup_workspace_sessions opened={opened}")
         except Exception as error:
-            print(f"startup_workspace_sessions_failed error={error}")
+            show_message(f"startup_workspace_sessions_failed error={error}")
         print(None)
 
     _facade().threading.Thread(target=recover, name="in-progress-boot-restore", daemon=True).start()

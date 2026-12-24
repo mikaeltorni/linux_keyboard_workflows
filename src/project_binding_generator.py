@@ -13,6 +13,7 @@ from pathlib import Path
 from .base_component import BaseComponent
 from .hotkey_binding import HotkeyBinding
 from .sequence_generator import SequenceGenerator
+from .service_console import show_message
 
 
 class BindingGenerationState:
@@ -135,7 +136,7 @@ class ProjectBindingGenerator(BaseComponent):
             exists=exists,
         )
         if not exists:
-            print(
+            show_message(
                 f"Warning: Projects root {self.projects_root} does not exist. "
                 "Skipping auto-generated bindings."
             )
@@ -211,7 +212,7 @@ class ProjectBindingGenerator(BaseComponent):
 
         sequence = self.sequence_generator.generate_sequence(path.name, state.reserved_sequences)
         if not sequence:
-            print(
+            show_message(
                 f"Warning: Could not generate unique sequence for project {path.name}."
             )
             return None
@@ -268,7 +269,7 @@ class ProjectBindingGenerator(BaseComponent):
         if root_path in existing_paths:
             return None
         if self.sequence_generator.has_prefix_conflict(self.root_sequence, reserved_sequences):
-            print(
+            show_message(
                 f"Warning: Skipping root binding for {root_path} due to "
                 f"sequence conflict on '{self.root_sequence}'."
             )

@@ -82,6 +82,7 @@ from .devbuild_status import DevbuildStatusNotifier
 from .notes.vibe_auto_push import VibeAutoPush
 
 from .lazy_facade import facade_loader
+from .service_console import show_message
 
 _facade = facade_loader(__package__, "interceptor_builder")
 
@@ -481,7 +482,7 @@ def _impl_HotkeyInterceptorBuilder__apply_review_note_action(self, note_id: str,
             else:
                 _facade().deactivate_session_by_note_id(note_id, logger=self.logger)
         except Exception as error:  # cleanup must not undo a successful move
-            print(f"session_cleanup_failed note_id={note_id} session_id={session_id} error={error}")
+            show_message(f"session_cleanup_failed note_id={note_id} session_id={session_id} error={error}")
     print(moved)
     return moved
 

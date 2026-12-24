@@ -47,6 +47,7 @@ from .lazy_facade import facade_loader
 _facade = facade_loader(__package__, "interceptor")
 
 from .interceptor_PointerCapture import PointerCapture
+from .service_console import show_message
 
 
 def _impl_HotkeyInterceptor__event_loop(self, devices: list, ui: UInput, watched_paths: set[str] | None=None):
@@ -512,9 +513,9 @@ def _impl_HotkeyInterceptor__announce_devices(self, devices: list):
         devices: The grabbed keyboard devices to announce on the console.
     """
     self.log_entry("interceptor.py__announce_devices", device_count=len(devices))
-    print("Using devices:")
+    show_message("Using devices:")
     for dev in devices:
-        print(f"  {dev.path}: {dev.name}")
+        show_message(f"  {dev.path}: {dev.name}")
 
 
 def _impl_HotkeyInterceptor__announce_bindings(self):
@@ -525,13 +526,13 @@ def _impl_HotkeyInterceptor__announce_bindings(self):
         bindings_count=len(bindings),
     )
     if not bindings:
-        print("No bindings configured.")
+        show_message("No bindings configured.")
         return
-    print("Configured bindings:")
+    show_message("Configured bindings:")
     for binding in bindings:
         description = binding.description or binding.sequence
         target = self._binding_target(binding)
-        print(f"  §{binding.sequence}: {description} -> {target}")
+        show_message(f"  §{binding.sequence}: {description} -> {target}")
 
 
 def _impl_HotkeyInterceptor__binding_target(self, binding):

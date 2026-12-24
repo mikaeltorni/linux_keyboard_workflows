@@ -16,6 +16,7 @@ import subprocess
 from pathlib import Path
 
 from .base_component import BaseComponent
+from .service_console import show_message
 
 # Candidate backends, ordered by preference. Each entry is the argv prefix the
 # sound file path is appended to. ffplay/mpv decode mp3; paplay handles wav.
@@ -97,7 +98,7 @@ class SoundPlayer(BaseComponent):
         if not resolved.is_absolute():
             resolved = self.project_root / resolved
         if not resolved.is_file():
-            print(f"Sound file not found, skipping playback: {resolved}")
+            show_message(f"Sound file not found, skipping playback: {resolved}")
             return False
         try:
             subprocess.Popen(
@@ -108,6 +109,6 @@ class SoundPlayer(BaseComponent):
                 start_new_session=True,
             )
         except OSError as error:
-            print(f"Sound playback failed for {resolved}: {error}")
+            show_message(f"Sound playback failed for {resolved}: {error}")
             return False
         return True
