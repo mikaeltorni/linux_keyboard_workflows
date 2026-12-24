@@ -48,6 +48,7 @@ from .session_review import SessionReview
 from .local_range import LocalRange
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
+from .worktree_scroll import scroll_worktrees
 from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
@@ -252,6 +253,9 @@ class CodeReviewController:
         self.visited_pages: dict[str, set[int]] = {}
         # Last page opened by a page key as (path, line, page); one long line can fill several pages.
         self._opened_page: tuple[str, int, int] = ("", 0, 0)
+        # First visible worktree list row, and the selection it was scrolled for.
+        self._sidebar_offset = 0
+        self._sidebar_scrolled_for: tuple | None = None
         # Memoized wrapped visual rows for the current workspace, keyed by
         # file path; entries keep strong refs to the workspace and file so a
         # reused object id can never serve stale segments.
@@ -399,6 +403,16 @@ class CodeReviewController:
         return _impl_CodeReviewController__auto_close_vibe_result(self, timer)
     def _cancel_vibe_result_timer(self):
         return _impl_CodeReviewController__cancel_vibe_result_timer(self)
+    def scroll_worktrees(self, direction: str) -> bool:
+        """Scroll the worktree list beside the diff.
+        Parameters: self - review controller; direction - wheel direction, "up" or "down".
+        Returns: whether a worktree list was there to scroll.
+        """
+        print(f"self={object.__repr__(self)} direction={direction}")
+        result = scroll_worktrees(self, direction)
+        print(result)
+        return result
+
     def handle_key(self, code: int, *, ctrl_down: bool=False, alt_down: bool=False, shift_down: bool=False):
         return _impl_CodeReviewController_handle_key(self, code, ctrl_down=ctrl_down, alt_down=alt_down, shift_down=shift_down)
     def _summary_step(self):

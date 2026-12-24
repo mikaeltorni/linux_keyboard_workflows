@@ -49,6 +49,7 @@ from .completion_scope import CompletionScope, SummaryAction, advance_summary, c
 from .dismissed_merge import apply_close_dismissal
 from .inline_delivery import delivery_diff, is_push_copy
 from .target_resolver import target_resolver
+from .worktree_scroll import requested_offset
 from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
@@ -517,8 +518,13 @@ def _impl_CodeReviewController__cli_sidebar(self, active_rows: list[str] | None=
         if active_rows and self.workspace:
             inventory = {**inventory, paths[selected]: tuple(file.path for file in self.workspace.files)}
             checked[paths[selected]] = self.reviewed_files
-        rows = _facade().worktree_rows(paths, selected, _facade().REVIEW_MAP_COLUMN_CHARS,
-                             self._visible_diff_rows() + 1, inventory, active_rows or [], checked, published)
+        rows, self._sidebar_offset = _facade().worktree_rows(
+            paths, selected, _facade().REVIEW_MAP_COLUMN_CHARS, self._visible_diff_rows() + 1,
+            inventory, active_rows or [], checked, published,
+            # Notices may precede the files, which always end the active rows.
+            focus=len(active_rows) - len(self.workspace.files) + self.file_index if active_rows else 0,
+            requested=requested_offset(self),
+        )
     print(rows)
     return rows
 

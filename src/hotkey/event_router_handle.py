@@ -104,6 +104,10 @@ def _impl_EventRouter__handle_wheel_event(self, direction: WheelDirection):
     ):
         return None
     if self._review is not None and self._review.active:
+        ctrl_only = (self._modifiers.ctrl_pressed and not self._modifiers.alt_pressed
+                     and not self._modifiers.shift_down)
+        if ctrl_only and self._review.scroll_worktrees(direction):
+            return False, None, None
         return self._review.handle_key(
             _facade().ecodes.KEY_DOWN if direction == "down" else _facade().ecodes.KEY_UP,
             shift_down=bool(self._modifiers.shift_down),

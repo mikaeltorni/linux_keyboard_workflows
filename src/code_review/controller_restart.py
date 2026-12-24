@@ -49,6 +49,7 @@ from .completion_scope import CompletionScope, SummaryAction, advance_summary, c
 from .dismissed_merge import apply_close_dismissal
 from .inline_delivery import reload_task
 from .target_resolver import target_resolver
+from .worktree_scroll import SCROLL_BAR_CELLS
 from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
@@ -418,6 +419,37 @@ def _impl_CodeReviewController__short_review_path(path: str, *, width: int=28):
     return f"…{tail}"
 
 
+def _review_map_row(self, index: int, number: int, grouped: bool) -> str:
+    """Build one file's review map row.
+    Parameters: self - active review; index - file position; number - displayed file number;
+        grouped - whether the row is nested under its checkout.
+    Returns: a formatted row with the file's changes and page coverage.
+    """
+    print(f"self={object.__repr__(self)} index={index} number={number} grouped={grouped}")
+    file = self.workspace.files[index]
+    visited = self.visited_pages.get(file.path, set())
+    page_count = self._page_count(file)
+    pointer = "▶" if index == self.file_index else " "
+    reviewed = "✓" if file.path in self.reviewed_files else " "
+    coverage = self._visited_page_summary(visited, page_count)
+    delta = "binary" if file.binary else f"+{file.additions} -{file.deletions}"
+    row = (
+        f"{pointer}{reviewed} {number:02} {self._short_review_path(file.path, width=24):<24} "
+        f"{delta:>11}  {len(visited)}/{page_count} {coverage}"
+    )
+    width = _facade().REVIEW_MAP_COLUMN_CHARS
+    if grouped:
+        row = "    " + row
+        width -= SCROLL_BAR_CELLS
+    if text_display_width(row) > width:
+        while text_display_width(row) >= width:
+            row = row[:-1]
+        row += "…"
+    result = _facade().format_review_map_text(row, reviewed=file.path in self.reviewed_files)
+    print(result)
+    return result
+
+
 def _impl_CodeReviewController__review_map_lines(self):
     """Build independently colored file/page coverage cells for this page.
 
@@ -429,8 +461,6 @@ def _impl_CodeReviewController__review_map_lines(self):
     files = self.workspace.files
     grouped = self._multiple_cli_worktrees()
     page_size = self._visible_diff_rows()
-    if grouped:
-        page_size = max(1, page_size - 5)  # heading, group and one neighboring file
     done = sum(file.path in self.reviewed_files for file in files)
     lines = [_facade().format_review_map_text(
         f"REVIEW MAP   ✓ {done}/{len(files)} reviewed    ● seen  ○ unseen"
@@ -443,6 +473,13 @@ def _impl_CodeReviewController__review_map_lines(self):
             _facade().format_review_map_text("After merging, the push patch differs from the task diff."),
             _facade().format_review_map_text("Check [push] to verify what will be published."),
         ))
+    if grouped:
+        # The list scrolls over every file, so only its visible rows are built.
+        first, _ = self._file_number(0)
+        lines.extend(partial(_review_map_row, self, index, first + index, True) for index in range(len(files)))
+        result = self._cli_sidebar(lines[1:])
+        print(result)
+        return result
     slots = max(page_size - len(lines) - 2, 1)
     start = min(
         max(self.file_index - slots // 2, 0),
@@ -452,26 +489,10 @@ def _impl_CodeReviewController__review_map_lines(self):
     if start:
         lines.append(_facade().format_review_map_text(f"↑ {start} files"))
     first, _ = self._file_number(start)
-    for index in range(start, end):
-        file = files[index]
-        visited = self.visited_pages.get(file.path, set())
-        page_count = self._page_count(file)
-        pointer = "▶" if index == self.file_index else " "
-        reviewed = "✓" if file.path in self.reviewed_files else " "
-        coverage = self._visited_page_summary(visited, page_count)
-        delta = "binary" if file.binary else f"+{file.additions} -{file.deletions}"
-        row = (
-            f"{pointer}{reviewed} {first + index - start:02} {self._short_review_path(file.path, width=24):<24} "
-            f"{delta:>11}  {len(visited)}/{page_count} {coverage}"
-        )
-        if grouped:
-            row = "    " + row
-        if len(row) > _facade().REVIEW_MAP_COLUMN_CHARS:
-            row = row[: _facade().REVIEW_MAP_COLUMN_CHARS - 1] + "…"
-        lines.append(_facade().format_review_map_text(row, reviewed=file.path in self.reviewed_files))
+    lines.extend(_review_map_row(self, index, first + index - start, False) for index in range(start, end))
     if end < len(files):
         lines.append(_facade().format_review_map_text(f"↓ {len(files) - end} files"))
-    result = self._cli_sidebar(lines[1:page_size + 1]) if grouped else lines[:page_size]
+    result = lines[:page_size]
     print(result)
     return result
 

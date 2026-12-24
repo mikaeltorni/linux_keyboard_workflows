@@ -108,6 +108,10 @@ If checkout names repeat, the list includes parent directories.
   reviewing. On the final worktree, **Enter** finishes the review.
 - **Ctrl+↑** selects the previous checkout and **Ctrl+↓** selects the next.
   Both wrap around. With only one checkout, Ctrl+↑/↓ still scrolls ten lines.
+- **Ctrl+mouse wheel** scrolls the **WORKTREES** list without changing the
+  selected checkout or file. A scroll bar on the right edge shows your position
+  when the list is too long to fit. Selecting another checkout or file brings
+  the list back to it. With only one checkout, Ctrl+wheel scrolls the diff.
   The review window and **WORKTREES** box stay open while the next diff loads.
   In **F4**, a checkout you already finished stays selected when you return to
   it. Press **Right** or **Enter** to continue to one that still needs review.
