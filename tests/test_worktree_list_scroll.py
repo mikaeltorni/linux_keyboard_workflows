@@ -1,0 +1,123 @@
+"""Ctrl+wheel scrolling of the review overlay's worktree list."""
+
+from dataclasses import replace
+
+from evdev import ecodes
+import pytest
+
+from tests.test_code_review_controller_support import _controller, _workspace
+from tests.test_event_router_notes_support import _event, _router, _wheel_event
+
+
+def _open_review(tmp_path, count):
+    """Open a routed review with one checkout per path.
+    Parameters: tmp_path - isolated notes and checkouts; count - number of checkouts.
+    Returns: the router, review controller and recording overlay.
+    """
+    print(f"tmp_path={tmp_path} count={count}")
+    review, overlay, _, repo, *_ = _controller(tmp_path)
+    paths = [tmp_path / f"repo-{index:03}" for index in range(count)]
+    session = replace(review.session_provider()[0], tmux_name="acc-many",
+                      review_worktrees=tuple(map(str, paths)))
+    review.session_provider = lambda: [session]
+    repo.completion_workspaces = {path: _workspace(path) for path in paths}
+    review.open_for_title("acc-many", tmux_name="acc-many")
+    router, _ = _router(tmp_path, notes=["a"])
+    router._review = review
+    result = router, review, overlay
+    print(result)
+    return result
+
+
+def _wheel(router, value, modifier=ecodes.KEY_LEFTCTRL):
+    """Turn the wheel once with a modifier held.
+    Parameters: router - event router; value - evdev wheel value; modifier - held key code.
+    Returns: the route decision for the wheel event.
+    """
+    print(f"router={object.__repr__(router)} value={value} modifier={modifier}")
+    router._modifiers.observe(_event(modifier, 1))
+    result = router.route(_wheel_event(value))
+    router._modifiers.observe(_event(modifier, 0))
+    print(result)
+    return result
+
+
+def _list_cells(overlay):
+    """Read the painted worktree column.
+    Parameters: overlay - recording overlay.
+    Returns: the plain list cells, heading first.
+    """
+    print(f"overlay={object.__repr__(overlay)}")
+    plain = overlay.last_text()
+    cells = [row.split(" │ ", 1)[1] for row in plain.splitlines() if " │ " in row]
+    start = next(index for index, cell in enumerate(cells) if "WORKTREES" in cell)
+    result = cells[start:]
+    print(result)
+    return result
+
+
+def test_ctrl_wheel_reaches_both_ends_of_the_list(tmp_path):
+    """Scroll through every checkout without moving the diff or the selection.
+    Parameters: tmp_path - isolated checkouts.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    router, review, overlay = _open_review(tmp_path, 60)
+    assert "repo-000" in "\n".join(_list_cells(overlay))
+    assert "repo-059" not in overlay.last_text()
+    before = (review.line_index, review.file_index, review.workspace.root)
+    height = len(_list_cells(overlay))
+    text = "\n".join(_list_cells(overlay))
+    seen = {index for index in range(60) if f"repo-{index:03}" in text}
+    for _ in range(80):
+        assert _wheel(router, -1) == (False, None, None)
+        text = "\n".join(_list_cells(overlay))
+        seen.update(index for index in range(60) if f"repo-{index:03}" in text)
+        assert len(_list_cells(overlay)) == height
+    assert seen == set(range(60))
+    assert "repo-059" in text and "repo-000" not in text
+    assert (review.line_index, review.file_index, review.workspace.root) == before
+    # Notches past the end are not stored: one step back moves at once.
+    at_end = _list_cells(overlay)
+    _wheel(router, 1)
+    assert _list_cells(overlay) != at_end
+    for _ in range(80):
+        _wheel(router, 1)
+    assert "repo-000" in _list_cells(overlay)[1]
+    print(None)
+
+
+@pytest.mark.parametrize("code", [ecodes.KEY_DOWN, ecodes.KEY_RIGHT])
+def test_selection_change_brings_the_list_back(tmp_path, code):
+    """Follow the selected checkout or file again after scrolling away.
+    Parameters: tmp_path - isolated checkouts; code - Ctrl+Down for a checkout, Right for a file.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} code={code}")
+    router, review, overlay = _open_review(tmp_path, 60)
+    for _ in range(80):
+        _wheel(router, -1)
+    assert "▶" not in "\n".join(_list_cells(overlay))
+    review.handle_key(code, ctrl_down=code == ecodes.KEY_DOWN)
+    assert "▶ repo-00" in "\n".join(_list_cells(overlay))
+    print(None)
+
+
+@pytest.mark.parametrize("count, modifier", [
+    (60, ecodes.KEY_LEFTSHIFT),  # Shift keeps its old meaning
+    (1, ecodes.KEY_LEFTCTRL),  # no worktree list to scroll
+])
+def test_other_wheel_steps_still_reach_the_diff(tmp_path, monkeypatch, count, modifier):
+    """Leave every other wheel gesture on the diff's own key route.
+    Parameters: tmp_path - isolated checkouts; monkeypatch - records review keys;
+        count - number of checkouts; modifier - held key code.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} count={count} modifier={modifier}")
+    router, review, _ = _open_review(tmp_path, count)
+    keys = []
+    monkeypatch.setattr(review, "handle_key", lambda code, **held: keys.append((code, held)))
+    _wheel(router, -1, modifier)
+    ctrl = modifier == ecodes.KEY_LEFTCTRL
+    assert keys == [(ecodes.KEY_DOWN, {"shift_down": not ctrl, "ctrl_down": ctrl, "alt_down": False})]
+    print(None)

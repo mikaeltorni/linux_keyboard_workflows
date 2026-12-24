@@ -1,9 +1,11 @@
 """One bounded file checklist grouped by the terminal's worktrees."""
 
+from collections.abc import Callable
 from pathlib import Path
 
 from .completion_scope import CompletionScope, DISMISSED_MERGE
 from .models import ReviewWorkspace
+from .worktree_scroll import list_offset
 from ..overlay.review_button import CODE_REVIEW_OVERLAY_COLOR, REVIEW_FOOTER, review_frame
 from ..overlay.notes_display import format_review_map_text, text_display_width
 
@@ -24,65 +26,77 @@ def _fit(label: str, width: int) -> str:
     return result
 
 
+def _file_rows(files: tuple[str, ...] | None, loaded: bool, reviewed: set[str]) -> list[tuple[str, str, bool]]:
+    """List one inactive checkout's files, or its status when there are none.
+    Parameters: files - pending paths, or None when unavailable; loaded - whether Git has answered;
+        reviewed - explicitly reviewed paths.
+    Returns: row prefix, label and reviewed state for each line.
+    """
+    print(f"files={files} loaded={loaded} reviewed={reviewed}")
+    if files:
+        result = [("    ✓ " if name in reviewed else "    ", name, name in reviewed) for name in files]
+    else:
+        status = "Loading…" if not loaded else "Unavailable" if files is None else "No pending changes"
+        result = [("    ", status, False)]
+    print(result)
+    return result
+
+
 def worktree_rows(paths: tuple[Path, ...], selected: int, width: int, height: int,
-                  inventories, active_rows: list[str], checked: dict[Path, set[str]],
-                  published: set[Path]) -> list[str]:
-    """Keep the active checklist visible with neighboring groups in session order.
+                  inventories, active_rows: list[str | Callable[[], str]], checked: dict[Path, set[str]],
+                  published: set[Path], *, focus: int = 0,
+                  requested: int | None = None) -> tuple[list[str], int]:
+    """Show one window of the full checklist, in session order.
     Parameters: paths - checkout roots; selected - active index; width - column cells;
-        height - total row budget; inventories - paths by checkout; active_rows - current file coverage;
-        checked - explicitly reviewed file paths by checkout; published - clean published checkouts.
-    Returns: grouped, marked review map cells.
+        height - total row budget; inventories - paths by checkout; active_rows - current file cells,
+        or functions that build them when visible;
+        checked - explicitly reviewed file paths by checkout; published - clean published checkouts;
+        focus - selected file's index in active_rows; requested - scrolled offset, or None to follow
+        the selection.
+    Returns: the heading with the visible review map cells, and the first visible row's offset.
     """
     print(f"paths={paths} selected={selected} width={width} height={height} "
-          f"inventories={inventories} active_rows={active_rows} checked={checked} published={published}")
+          f"inventories={inventories} active_rows={active_rows} checked={checked} published={published} "
+          f"focus={focus} requested={requested}")
     labels = [path.name for path in paths]
     depth = 1
     while len(set(labels)) < len(paths) and depth < max(len(path.parts) for path in paths):
         depth += 1
         labels = ["/".join(path.parts[-depth:]) for path in paths]
-    rule = format_review_map_text("─" * width)
-    groups = {}
-    remaining = height - 1
-    for index in sorted(range(len(paths)), key=lambda i: abs(i - selected)):
-        if remaining < 3 and groups:
-            break
-        if groups and not (min(groups) - 1 <= index <= max(groups) + 1):
-            continue
-        path = paths[index]
-        pointer = "▶ " if index == selected else "  "
+    # Ready cells stay strings; the rest are formatted only when visible.
+    entries: list[str | Callable[[], str] | tuple[str, str, bool]] = []
+    group = range(0)
+    for index, path in enumerate(paths):
+        start = len(entries)
         files = inventories.get(path)
         reviewed = checked.get(path, set())
         complete = bool(files) and reviewed.issuperset(files)
-        prefix = pointer + ("Published · " if path in published else "✓ " if complete else "")
-        title = format_review_map_text(prefix + _fit(labels[index], width - len(prefix)), reviewed=complete)
+        prefix = "▶ " if index == selected else "  "
+        prefix += "Published · " if path in published else "✓ " if complete else ""
+        entries.append((prefix, labels[index], complete))
         if index == selected and active_rows:
-            rows = active_rows
+            entries.extend(active_rows)
         else:
-            if not files:
-                status = "Loading…" if path not in inventories else (
-                    "Unavailable" if files is None else "No pending changes"
-                )
-                rows = [format_review_map_text("    " + status)]
-            else:
-                limit = max(1, remaining - 2)
-                rows = []
-                for name in files[:limit]:
-                    mark = "    ✓ " if name in reviewed else "    "
-                    rows.append(format_review_map_text(
-                        mark + _fit(name, width - len(mark)), reviewed=name in reviewed,
-                    ))
-                if len(files) > limit:
-                    rows[-1] = format_review_map_text(f"    … {len(files) - limit + 1} more files")
-        groups[index] = [title, *rows, rule]
-        remaining -= len(groups[index])
-    heading = f"WORKTREES {selected + 1}/{len(paths)}   Ctrl+↑/↓   REVIEW MAP"
-    if len(groups) < len(paths):
-        heading += f"   ↑{min(groups)} ↓{len(paths) - max(groups) - 1}"
-    result = [format_review_map_text(heading)]
-    for index in sorted(groups):
-        result.extend(groups[index])
-    print(result)
-    return result
+            entries.extend(_file_rows(files, path in inventories, reviewed))
+        entries.append(("", "─" * width, False))
+        if index == selected:
+            group = range(start, len(entries))
+    visible = max(1, height - 1)
+    focus_row = group.start + (1 + focus if active_rows else 0)
+    offset = list_offset(requested, len(entries), visible, group, focus_row)
+    heading = f"WORKTREES {selected + 1}/{len(paths)}   Ctrl+↑/↓   "
+    if len(entries) > visible:
+        heading += "Ctrl+wheel scroll   "
+    result = [format_review_map_text(heading + "REVIEW MAP")]
+    for entry in entries[offset:offset + visible]:
+        if isinstance(entry, tuple):
+            prefix, label, reviewed_row = entry
+            entry = format_review_map_text(prefix + _fit(label, width - len(prefix)), reviewed=reviewed_row)
+        elif callable(entry):
+            entry = entry()
+        result.append(entry)
+    print((result, offset))
+    return result, offset
 
 
 def empty_review_frame(
