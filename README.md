@@ -18,6 +18,7 @@ It is for people who run coding agents in terminals and want to work from the ke
 - **Notes and tasks:** keep a task list with deadlines, tags, and projects, and start a coding agent from a task.
 - **Git worktree review:** read an agent's changes in a full-screen diff, comment, and deliver them.
 - **Saved commands and terminals:** save commands you repeat, and open one or many kitty terminals at once.
+- **Window tidy-up on close:** closing an agent session with F4 or Alt+click retiles the remaining same-app windows on that workspace and monitor.
 - **AI commands (optional):** describe a command in plain words and have it typed for you through OpenRouter.
 - **`pa` command line:** add notes, archive folders, and list settings from a terminal or script.
 

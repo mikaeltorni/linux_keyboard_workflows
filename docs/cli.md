@@ -73,8 +73,11 @@ The session-only form resolves the note from the selected ACC registry entry
 and prints `{"review_requested": true, "note_id": "..."}` once the request is
 sent. It needs the running Keyboard Workflows interceptor. Finish in the
 review UI to create the private backup, move the task to Done, and close its
-registered session. The explicit bridge checks both note operands against the
-same registry ownership before completing and reports `{"moved": true,
+registered session. Closing the session also asks the automatic window tiling
+extension to grid the remaining same-app windows on the closed window's
+workspace and monitor from the background; if the extension is unavailable,
+closing still succeeds. The explicit bridge checks both note operands against
+the same registry ownership before completing and reports `{"moved": true,
 "note_id": "..."}` on success. Partially supplied note operands are rejected.
 Backups are stored under the local Keyboard Workflows state directory.
 

@@ -263,8 +263,12 @@ shows the outcome while you continue to use Notes.
 Window actions capture the monitor's resolved ACC session id before moving the
 note. This also closes recovered sessions whose launch environment has lost the
 note link. Cleanup resolves the attached Kitty window before stopping that one
-tmux session, then closes only that window. Cancelling the confirmation keeps
-the note and session open.
+tmux session, then closes only that window. Before teardown it asks the
+automatic window tiling extension to tile the remaining non-minimized windows
+of the closing terminal's application group on that same workspace and monitor
+(the plain **Super+T** grid, without changing focus or workspace). If the
+extension is unavailable, cleanup still closes the session normally.
+Cancelling the confirmation keeps the note and session open.
 
 Run the focused completion regressions from the project root with
 `uv run --extra test pytest -q tests/test_review_session_cleanup.py tests/test_code_review_state.py tests/test_code_review_controller.py tests/test_project_workspaces.py tests/test_interceptor_builder.py`.
