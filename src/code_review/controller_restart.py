@@ -45,6 +45,7 @@ from .decline import decline_file
 from .progress import Totals, already_reviewed, external_summary, progress_row
 from .session_review import SessionReview
 from .local_range import LocalRange
+from .checkout_loader import load_concurrently
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
 from .inline_delivery import reload_task
@@ -243,16 +244,12 @@ def _impl_CodeReviewController__scan_scope_files(self, scope: CompletionScope, p
     """
     print(f"self={object.__repr__(self)} scope={object.__repr__(scope)} paths={paths} "
           f"positions={len(positions)} required={required}")
-    for path in map(_facade().Path, paths):
-        with self._lock:
-            if scope is not self._scope or not self.active:
-                break
-            if path in scope.files:
-                continue
-        try:
-            workspace = self._load_selected_review(path, True, required)
-        except Exception:
-            workspace = None
+    with self._lock:
+        pending = [path for path in map(_facade().Path, paths) if path not in scope.files]
+    for path, workspace in load_concurrently(
+        pending, lambda path: self._load_selected_review(path, True, required),
+        lambda: scope is self._scope and self.active,
+    ):
         with self._lock:
             if scope is self._scope and self.active and path not in scope.files:
                 scope.index(path, workspace)
