@@ -19,7 +19,7 @@ import src.notes.in_progress_cli as in_progress_cli
 from src.notes.browse_filter import FILTER_NONE, BrowseFilterState, filter_browse_entries
 
 
-from src.notes.in_progress_cli import add_in_progress_note, mark_in_progress_done
+from src.notes.in_progress_cli import add_in_progress_note
 
 
 from src.notes.notes_store import MAX_PROJECTS, NotesStore

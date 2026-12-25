@@ -14,7 +14,6 @@ from src.cli import (
     CLIArgumentsParser,
     handle_help,
     handle_add_in_progress_note,
-    handle_mark_in_progress_done,
     handle_note_update,
     handle_print_commands,
 )
@@ -355,28 +354,6 @@ class TestInProgressCLIHandlers:
         payload = json.loads(lines[0])
         assert payload["note_id"]
         assert payload["notes_file"] == str(notes_file)
-
-    def test_mark_handler_emits_success_json(self, tmp_path, monkeypatch, capsys):
-        """A linked note can be completed through the machine-readable CLI."""
-        notes_file = tmp_path / "notes.json"
-        store = NotesStore(path=notes_file, collection="in_progress_notes")
-        store.add("done me", note_id="note-1")
-        monkeypatch.setattr(
-            "sys.argv",
-            [
-                "pa",
-                "mark-in-progress-done",
-                "--id",
-                "note-1",
-                "--notes-file",
-                str(notes_file),
-            ],
-        )
-        args = CLIArgumentsParser(logger=MagicMock()).parse()
-
-        handle_mark_in_progress_done(args, logger=MagicMock())
-
-        assert json.loads(capsys.readouterr().out) == {"moved": True, "note_id": "note-1"}
 
 
 class TestHelpCommand:

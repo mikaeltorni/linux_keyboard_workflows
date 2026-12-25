@@ -18,7 +18,6 @@ from .notes.dupecheck_settings import MAX_DUPECHECK_INTERVAL_SECONDS, MIN_DUPECH
 from .notes.duplicate_detection import DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD
 from .notes.in_progress_cli import (
     add_in_progress_note,
-    mark_in_progress_done,
     register_project_for_path,
 )
 from .notes.taskbar_completion import complete_registered_task, request_registered_task_review

@@ -1,5 +1,6 @@
 //! Fields every stored note carries, and changes to one note.
 
+use super::Outcome;
 use crate::trace;
 use serde_json::{json, Map, Value};
 
@@ -86,4 +87,72 @@ pub fn mark_transferred(note: &mut Map<String, Value>, receiver: Option<&Receive
         note["agent_worktree"] = receiver.worktree.clone().into();
     }
     trace!("entry::mark_transferred: result=()");
+}
+
+/// Move a finished note from In Progress to Done and release the notes waiting for it.
+///
+/// Parameters: document - every stored field; id - the note; kept - most finished notes to
+///   keep; now - time at which released timers start.
+/// Returns: unit, or why nothing was moved.
+pub fn finish(document: &mut Map<String, Value>, id: &str, kept: Option<usize>, now: &str) -> Outcome<()> {
+    trace!("entry::finish: document=<private> id={id} kept={kept:?} now={now}");
+    let active = collection(document, "in_progress_notes")?;
+    let found = active.iter().position(|note| text(note, "id") == Some(id));
+    let mut moved = active.remove(found.ok_or("no in-progress note has this id")?);
+    let note = moved.as_object_mut().ok_or("the note must be an object")?;
+    complete(note);
+    note.shift_remove("terminal_launch");
+    release(note, now);
+    note["notify"] = false.into();
+    note["notified_at"] = Value::Null;
+
+    let blocked = collection(document, "blocked_notes")?;
+    let (mut released, waiting): (Vec<Value>, Vec<Value>) =
+        std::mem::take(blocked).into_iter().partition(|note| text(note, "blocked_on") == Some(id));
+    *blocked = waiting;
+    released.iter_mut().filter_map(Value::as_object_mut).for_each(|note| release(note, now));
+    collection(document, "current_notes")?.append(&mut released);
+
+    let done = collection(document, "done_notes")?;
+    done.push(moved);
+    let surplus = kept.map_or(0, |kept| done.len().saturating_sub(kept));
+    done.drain(..surplus);
+    trace!("entry::finish: result=()");
+    Ok(())
+}
+
+/// Find the stored notes of one collection.
+///
+/// Parameters: document - every stored field; name - collection name.
+/// Returns: its notes, or an explanation when it is not a list.
+fn collection<'a>(document: &'a mut Map<String, Value>, name: &str) -> Outcome<&'a mut Vec<Value>> {
+    trace!("entry::collection: document=<private> name={name}");
+    let result = document.get_mut(name).and_then(Value::as_array_mut);
+    trace!("entry::collection: found={}", result.is_some());
+    result.ok_or_else(|| format!("notes JSON field '{name}' must be a list"))
+}
+
+/// Read one text field of a note.
+///
+/// Parameters: note - the stored note; name - field name.
+/// Returns: its text, or nothing when it is absent or not text.
+fn text<'a>(note: &'a Value, name: &str) -> Option<&'a str> {
+    trace!("entry::text: note=<private> name={name}");
+    let result = note.get(name).and_then(Value::as_str);
+    trace!("entry::text: found={}", result.is_some());
+    result
+}
+
+/// Stop a note from waiting for another one and start its timer.
+///
+/// Parameters: note - the stored note; now - time at which its timer starts.
+/// Returns: nothing.
+fn release(note: &mut Map<String, Value>, now: &str) {
+    trace!("entry::release: note=<private> now={now}");
+    note.insert("blocked_on".into(), Value::Null);
+    let timed = note.get("schedule_duration").and_then(Value::as_str).is_some_and(|value| !value.is_empty());
+    if timed && note.get("schedule_started_at").is_none_or(Value::is_null) {
+        note.insert("schedule_started_at".into(), now.into());
+    }
+    trace!("entry::release: result=()");
 }

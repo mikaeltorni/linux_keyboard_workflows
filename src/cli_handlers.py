@@ -17,7 +17,6 @@ from .command_list_formatter import format_command_list
 from .notes.duplicate_detection import DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD
 from .notes.in_progress_cli import (
     add_in_progress_note,
-    mark_in_progress_done,
     register_project_for_path,
 )
 from .notes.taskbar_completion import complete_registered_task, request_registered_task_review
@@ -275,23 +274,24 @@ def handle_mark_in_progress_done(args: argparse.Namespace, logger=None) -> None:
         print(_facade().json.dumps({"review_requested": True, "note_id": reported_id}))
         print(None, file=_facade().sys.stderr)
         return
+    if close_session is None:
+        run_native_command(
+            "mark-in-progress-done",
+            f"--id={args.note_id}",
+            f"--notes-file={args.notes_file}",
+            f"--done-max-entries={args.done_max_entries}",
+        )
+        print(None, file=_facade().sys.stderr)
+        return
     with _facade().redirect_stdout(_facade().sys.stderr):
-        if close_session is None:
-            moved = _facade().mark_in_progress_done(
-                args.note_id,
-                notes_file=_facade().Path(args.notes_file),
-                done_max_entries=args.done_max_entries,
-                logger=logger,
+        try:
+            moved, reported_id = _facade().complete_registered_task(
+                args.note_id, _facade().Path(args.notes_file), close_session,
+                done_max_entries=args.done_max_entries, logger=logger,
             )
-        else:
-            try:
-                moved, reported_id = _facade().complete_registered_task(
-                    args.note_id, _facade().Path(args.notes_file) if args.notes_file is not None else None, close_session,
-                    done_max_entries=args.done_max_entries, logger=logger,
-                )
-            except (OSError, ValueError) as error:
-                print(str(error), file=_facade().sys.stderr)
-                moved = False
+        except (OSError, ValueError) as error:
+            print(str(error), file=_facade().sys.stderr)
+            moved = False
     print(_facade().json.dumps({"moved": moved, "note_id": reported_id}, ensure_ascii=False))
     if not moved:
         raise SystemExit(1)
