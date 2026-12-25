@@ -107,8 +107,7 @@ def _impl_NotesPushMixin__footer_primary_unpushed_cache(self):
         from ..notes.project_unpushed import ProjectUnpushedCache, compute_primary_local_only_count
         cache = ProjectUnpushedCache(
             logger=self.logger, on_update=self._on_browse_git_cache_update,
-            count_function=compute_primary_local_only_count,
-            metric_name="primary_local_only",
+            load=compute_primary_local_only_count,
         )
         self._project_primary_unpushed_cache = cache
     cache.prime([project.path for project in self._projects if not project.hidden])

@@ -16,12 +16,10 @@ from unittest.mock import MagicMock
 from evdev import InputEvent, ecodes
 
 from src.hotkey.notes_mode import NotesModeController
+from src.notes.acc_activity import AccActivityCache
 from src.notes.browse_filter import BrowseFilterState
 from src.notes.notes_store import NotesStore
-from src.notes.project_commits import (
-    ProjectCommitAgeCache,
-    ProjectCommitDaysCache,
-)
+from src.notes.project_commits import ProjectCommitAgeCache
 from src.notes.project_diffstat import ProjectDiffStatCache
 from src.notes.project_unpushed import ProjectUnpushedCache
 from src.notes.worktree_behind import WorktreeBehindCache
@@ -65,22 +63,21 @@ def _install_silent_git_caches(controller: NotesModeController, calls: list) -> 
     hold = lambda target: calls.append(("scheduled", target))
     on_update = controller._on_browse_git_cache_update
     controller._project_unpushed_cache = ProjectUnpushedCache(
-        runner=runner,
+        runner,
         thread_factory=hold,
         on_update=on_update,
     )
     controller._project_commit_age_cache = ProjectCommitAgeCache(
-        runner=runner,
+        runner,
         thread_factory=hold,
         on_update=on_update,
     )
-    controller._project_commit_days_cache = ProjectCommitDaysCache(
-        runner=runner,
+    controller._project_commit_days_cache = AccActivityCache(
         thread_factory=hold,
         on_update=on_update,
     )
     controller._project_diff_stat_cache = ProjectDiffStatCache(
-        runner=runner,
+        runner,
         thread_factory=hold,
         on_update=on_update,
     )

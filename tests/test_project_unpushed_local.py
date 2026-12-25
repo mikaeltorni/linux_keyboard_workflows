@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from tests.test_project_unpushed_support import *  # noqa: F401,F403
-from tests.test_project_unpushed_support import _candidate, _git_runner, _init_local_branch_repo, _init_repo_with_upstream, _visibility_only_runner  # noqa: F401
+from tests.test_project_unpushed_support import _candidate, _init_local_branch_repo, _init_repo_with_upstream, _visibility_only_runner  # noqa: F401
 
 
 
@@ -29,7 +29,9 @@ def test_local_only_count_includes_inactive_local_branch(tmp_path):
 
     assert compute_unpushed_count(local) == 0
     assert compute_local_only_count(local) == 2
-    assert ProjectUnpushedCache().get(local) == 2
+    cache = ProjectUnpushedCache()
+    cache.reload(local)
+    assert cache.peek(local) == 2
 
     def runner(command, **kwargs):
         if command[0] == "gh":

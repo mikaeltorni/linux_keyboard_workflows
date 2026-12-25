@@ -6,8 +6,8 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from ..notes.document_merge import NOTE_COLLECTIONS
 from ..notes.notes_store import NotesStore
+from ..notes.notes_store_constants import COLLECTIONS
 from .notes_draft_journal import DraftJournal
 
 _COMPOSE_FIELDS = (
@@ -54,7 +54,7 @@ class NotesDrafts:
         recovered = False
         if path.exists() and any(key.startswith("edit:") for key in self.entries):
             document = json.loads(path.read_bytes())
-            for collection in NOTE_COLLECTIONS:
+            for collection in COLLECTIONS:
                 for note in document.get(collection, []):
                     if not isinstance(note, dict) or not note.get("id"):
                         continue

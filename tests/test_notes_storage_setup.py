@@ -1,6 +1,7 @@
 """Public behavior of `kbw-setup notes-storage`, with a stand-in `gh` and real Git."""
 
 import copy
+import hashlib
 import json
 import os
 import random
@@ -8,10 +9,9 @@ import subprocess
 
 import pytest
 
-from src.notes.document_merge import merge_notes_documents
 from src.notes.notes_store import NotesStore
 from tests.native_tools import PROJECT, example, tool
-from tests.notes_documents import CURRENT_VERSION, document_for, note_for
+from tests.notes_documents import CURRENT_VERSION, document_for, merge_into, note_for
 
 GH = """#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$GH_LOG"
@@ -108,7 +108,7 @@ def test_existing_repository_is_cloned_and_never_pushed(setup, tmp_path):
     repo = tmp_path / "repo"
     merged = json.loads((repo / "notes.json").read_text(encoding="utf-8"))
     expected = copy.deepcopy(stored)
-    merge_notes_documents(expected, local)
+    merge_into(expected, local)
     assert merged == expected
     assert [note["id"] for note in merged["current_notes"]].count("local") == 1
     assert source.read_bytes() == payload
@@ -278,32 +278,23 @@ def altered(document, chance):
     return result
 
 
-def test_merge_matches_python(tmp_path):
-    """Merge random pairs in both implementations.
+def test_merge_of_random_pairs_is_unchanged():
+    """Merge random pairs and compare with the answers of the former Python merge.
 
-    Parameters: tmp_path - isolated folder.
+    Parameters: None.
     Returns: None.
     """
-    print(f"tmp_path={tmp_path}")
+    print("parameters=none")
     chance = random.Random(11)
     base = document_for(CURRENT_VERSION, notes=3)
-    changes = 0
-    for index in range(300):
+    digest = hashlib.sha256()
+    for _ in range(300):
         target, source = altered(base, chance), altered(base, chance)
-        paths = [tmp_path / "target.json", tmp_path / "source.json"]
-        for path, document in zip(paths, (target, source), strict=True):
-            path.write_text(json.dumps(document), encoding="utf-8")
-        done = subprocess.run([str(example("notes_document")), "merge", *map(str, paths)],
-                              capture_output=True, text=True, timeout=30, check=True)
-        changed = merge_notes_documents(target, source)
-        actual = json.loads(done.stdout)["ok"]
-        # Python also creates empty lists it never fills; readers treat them alike.
-        for name, value in list(target.items()):
-            if value == [] and name not in actual[1]:
-                del target[name]
-        assert actual == [changed, target], index
-        changes += changed
-    assert 100 < changes
+        changed = merge_into(target, source)
+        # Python also created empty lists it never filled; readers treat them alike.
+        filled = {name: value for name, value in target.items() if value != []}
+        digest.update(json.dumps([changed, filled], sort_keys=True).encode())
+    assert digest.hexdigest() == "7d60082a243f26c3a048e66a9fef835d4e605e2c6bee6dcdf3145b5a596904d3"
     print(None)
 
 

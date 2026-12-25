@@ -49,7 +49,7 @@ def scan_unpushed_repos(
         if resolved is None or resolved in seen:
             continue
         seen.add(resolved)
-        ahead = _facade().compute_local_only_count(resolved, runner=runner)
+        ahead = _facade().compute_local_only_count(resolved)
         if ahead is None or ahead <= 0:
             continue
         branch = _facade()._run_git(runner, resolved, ["branch", "--show-current"])

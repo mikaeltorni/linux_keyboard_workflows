@@ -794,7 +794,7 @@ def set_completion_footer_wrap_char_count(budget: int) -> None:
 _HEADER_CLUSTER_SEP = "    "
 
 # Week columns in the completion-footer activity graph: 12 weeks is 84 days,
-# the same window :func:`project_commits.commit_day_counts` collects.
+# counted from the daily commits that Agent Command Center reports.
 COMMIT_GRAPH_WEEKS = 12
 
 # Character columns a whole grid row occupies once its cells are rendered. Room

@@ -8,15 +8,15 @@ from subprocess import CompletedProcess
 
 import pytest
 
-from src.notes.document_merge import merge_notes_documents
 from src.notes.git_sync import (
     NotesGitConfig,
     NotesGitSync,
 )
 from src.notes.notes_store import NotesStore
+from tests.notes_documents import merge_into
 
 
-def test_merge_notes_documents_is_additive_and_preserves_opaque_metadata():
+def test_merge_is_additive_and_preserves_opaque_metadata():
     target = {
         "version": 7,
         "future_state": {"local": True},
@@ -36,7 +36,7 @@ def test_merge_notes_documents_is_additive_and_preserves_opaque_metadata():
         "unknown_remote": {"kept": "yes"},
     }
 
-    assert merge_notes_documents(target, source) is True
+    assert merge_into(target, source) is True
     assert target["version"] == 7
     assert target["future_state"] == {"local": True, "remote": True}
     assert target["current_notes"][0]["priority"] == "high"
@@ -180,7 +180,7 @@ def test_merge_adds_missing_notes_and_projects_without_duplicates():
         "projects": [{"id": "p1", "name": "Alpha"}, {"id": "p2", "name": "Beta"}],
     }
 
-    assert merge_notes_documents(target, source) is True
+    assert merge_into(target, source) is True
     texts = [note["text"] for note in target["current_notes"]]
     assert texts == ["shared", "repo only", "source only"]
     assert [note["text"] for note in target["used_notes"]] == ["old used"]
@@ -199,7 +199,7 @@ def test_merge_restores_lost_metadata_on_matching_text():
         "projects": [],
     }
 
-    assert merge_notes_documents(target, source) is True
+    assert merge_into(target, source) is True
     merged = target["current_notes"][0]
     assert merged["priority"] == "high"
     assert merged["project"] == "p2"
@@ -211,7 +211,7 @@ def test_merge_does_not_resurrect_notes_moved_to_done():
     target = {"version": 5, "current_notes": [], "used_notes": [], "done_notes": [_note("finished")], "projects": []}
     source = {"version": 5, "current_notes": [_note("finished")], "used_notes": [], "done_notes": [], "projects": []}
 
-    assert merge_notes_documents(target, source) is False
+    assert merge_into(target, source) is False
     assert target["current_notes"] == []
     assert [note["text"] for note in target["done_notes"]] == ["finished"]
 

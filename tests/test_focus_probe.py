@@ -1,5 +1,6 @@
 """Tests for FocusProbe and focused-Kitty X11 identity lookup."""
 
+import sys
 from types import SimpleNamespace
 
 from src.hotkey.focus_probe import (
@@ -34,12 +35,30 @@ def test_unknown_when_provider_raises():
     assert probe.editable_text_focused() is None
 
 
-def test_unknown_for_app_not_in_atspi_registry():
-    # A regular app (e.g. kitty) that AT-SPI does not know about: the PID
-    # lookup finds nothing, so the probe reports "unknown" and pasting
-    # proceeds. PID -1 can never match a registered application.
-    probe = FocusProbe(active_window_provider=lambda: (["kitty", "kitty"], -1))
+def test_unknown_for_app_not_in_atspi_registry(monkeypatch):
+    """Report unknown for an app the accessibility registry does not list.
+
+    The registry is a fake: the real library aborts Python without its bus.
+
+    Parameters: monkeypatch - fixture installing the fake registry.
+    Returns: None.
+    """
+    print(f"monkeypatch={monkeypatch}")
+    asked = []
+    other = SimpleNamespace(get_process_id=lambda: 7)
+    desktop = SimpleNamespace(
+        get_child_count=lambda: 1, get_child_at_index=lambda index: other
+    )
+    atspi = SimpleNamespace(get_desktop=lambda index: asked.append(index) or desktop)
+    repository = SimpleNamespace(Atspi=atspi)
+    monkeypatch.setitem(
+        sys.modules, "gi", SimpleNamespace(require_version=lambda *_: None, repository=repository)
+    )
+    monkeypatch.setitem(sys.modules, "gi.repository", repository)
+    probe = FocusProbe(active_window_provider=lambda: (["kitty", "kitty"], 8))
     assert probe.editable_text_focused() is None
+    assert asked == [0]
+    print(None)
 
 
 def test_xprop_active_kitty_window_returns_title_pid_and_window_id(monkeypatch):

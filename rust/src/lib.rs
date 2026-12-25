@@ -9,6 +9,7 @@ pub mod launcher;
 pub mod notes;
 pub mod panes;
 pub mod phrase;
+pub mod project;
 pub mod python_api;
 pub mod python_app;
 pub mod report;

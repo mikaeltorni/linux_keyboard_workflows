@@ -9,8 +9,8 @@ import threading
 from contextlib import nullcontext
 from pathlib import Path
 
+from .. import native
 from .document_lock import document_locks
-from .document_merge import merge_notes_documents
 
 
 def replace_bytes(path: Path, data: bytes) -> None:
@@ -85,8 +85,9 @@ def restore_pending(session: Path, persisted: Path, previous: bytes, flushed: bo
         if local != saved:
             document = json.loads(local)
             if saved and hashlib.sha256(saved).digest() != previous:
-                if merge_notes_documents(document, json.loads(saved)):
-                    local = (json.dumps(document, ensure_ascii=False, indent=2) + "\n").encode()
+                merged = native.call("merge_notes", target=document, source=json.loads(saved))
+                if merged["changed"]:
+                    local = (json.dumps(merged["document"], ensure_ascii=False, indent=2) + "\n").encode()
             replace_bytes(persisted, local)
     print(pending, file=sys.stderr)
     return pending

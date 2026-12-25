@@ -289,7 +289,7 @@ def _mixed_visibility_runner(push_calls: list):
 class _StubCommitDaysCache:
     """Canned commits-per-day histograms, so the render never touches Git.
 
-    Mirrors the render-thread half of :class:`ProjectCommitDaysCache`: ``peek``
+    Mirrors the render-thread half of :class:`AccActivityCache`: ``peek``
     returns what is warm (``None`` for an unknown path, exactly as a cold cache
     does) and ``prime`` records the paths the caller asked to schedule without
     spawning a worker.

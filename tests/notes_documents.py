@@ -1,5 +1,7 @@
 """Synthetic notes documents for every schema version."""
 
+from src import native
+
 CURRENT_VERSION = 23
 UNKNOWN_ROOT = {
     "future_root": {"keep": ["ø", "日本", "👩‍💻", "\u2028", "\x7f"], "empty": {}, "none": []},
@@ -93,3 +95,17 @@ def document_for(version, notes=2):
     document.update(UNKNOWN_ROOT)
     print(f"document={sorted(document)}")
     return document
+
+
+def merge_into(target, source):
+    """Add the source to a target document through the native merge.
+
+    Parameters: target - document changed in place; source - document to add.
+    Returns: whether the target changed.
+    """
+    print(f"target={target} source={source}")
+    merged = native.call("merge_notes", target=target, source=source)
+    target.clear()
+    target.update(merged["document"])
+    print(merged["changed"])
+    return merged["changed"]
