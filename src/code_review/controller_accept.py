@@ -49,6 +49,7 @@ from .completion_scope import CompletionScope, SummaryAction, advance_summary, c
 from .dismissed_merge import apply_close_dismissal
 from .inline_delivery import reload_task, review_changed, reviewed_changes, submit_delivery
 from .target_resolver import target_resolver
+from .review_map import file_deltas
 from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
@@ -166,16 +167,16 @@ def _impl_CodeReviewController__apply_workspace(self, generation: int, requested
             if session.review_worktrees and str(requested) in session.review_worktrees:
                 self.sessions[session_index] = _facade().replace(session, project_path=str(requested))
         if self._completion_review:
-            if self._scope is not None:
-                if requested in self._scope.published and workspace.files:
-                    self._accepted_worktrees.discard(str(requested))
-                self._scope.index(requested, workspace)
             workspace = _facade().replace(
                 workspace,
                 worktrees=self._task_review_worktrees(workspace),
             )
         self.workspace = workspace
         self._warm_visual_cache()
+        if self._completion_review and self._scope is not None:
+            if requested in self._scope.published and workspace.files:
+                self._accepted_worktrees.discard(str(requested))
+            self._scope.index(requested, workspace, file_deltas(workspace, self._visual_diff_rows))
         self.loading = False
         self.message = ""
         self.worktree_index = next(
@@ -191,6 +192,7 @@ def _impl_CodeReviewController__apply_workspace(self, generation: int, requested
         if self._push_review and self._session_plan:
             patch = self._session_plan.patches[self._session_plan.index]
             if patch.candidate == self._push_candidate:
+                patch.changes = file_deltas(workspace, self._visual_diff_rows)
                 if patch.position:
                     restore = _facade().matching_position((patch.position,), workspace)
                 self.confirm_accept = patch.ready and restore is not None

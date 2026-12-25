@@ -515,7 +515,11 @@ def test_cli_worktree_sidebar(cli_review):
         assert "color.txt" in cells[start + 5]
         assert cells[start + 6].startswith("────")
         assert plain.count("color.txt") == 3  # filename header plus both groups
-        assert "+1 -0" in cells[start + (2 if index == 1 else 5)]
+        for offset, seen in ((2, True), (5, index == 2)):
+            row = cells[start + offset]
+            assert "01 color.txt" in row and "+1 -0" in row
+            assert ("1/1 ●" if seen else "0/1 ○") in row
+            assert ("▶" in row) == (offset == (2 if index == 1 else 5))
         assert f"▶ {name}" in cells
         assert "private-peer" not in plain and "other" not in cells
         review.handle_key(ecodes.KEY_DOWN, ctrl_down=True)
@@ -685,7 +689,12 @@ def test_scoped_right_traversal_and_revision_guard(tmp_path):
     assert "✓" not in title and "✓" in first and "src/a.py" in first
     assert "▶" in second and "src/b.py" in second and "✓" not in second
     review.handle_key(ecodes.KEY_DOWN, ctrl_down=True)
-    assert ["✓" in cell for cell in _group_cells(overlay, "left")] == [False, True, False]
+    inactive = _group_cells(overlay, "left")
+    assert ["✓" in cell for cell in inactive] == [False, True, False]
+    assert inactive[1:] == [first, second.removeprefix("▶").strip()]
+    assert "01 src/a.py" in first and "+1 -1" in first and "1/1 ●" in first
+    assert "02 src/b.py" in second and "1/1 ●" in second
+    assert "03 src/a.py" in _group_cells(overlay, "right")[1]
     review.handle_key(ecodes.KEY_UP, ctrl_down=True)
     assert "▶" in _group_cells(overlay, "left")[2]
     review.handle_key(ecodes.KEY_RIGHT)
