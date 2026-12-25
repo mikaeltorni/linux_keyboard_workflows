@@ -228,7 +228,7 @@ def test_review_column_alignment(tmp_path):
 
     controller, overlay, _, repo, *_ = _controller(tmp_path)
     file = repo.workspace.files[0]
-    line = replace(file.lines[-1], text="\treturn '变化'")
+    line = file.lines[-1]._replace(text="\treturn '变化'")
     repo.workspace = replace(repo.workspace, files=tuple(
         replace(file, path=f"src/part-{i}.py", lines=(line,)) for i in range(10)
     ))

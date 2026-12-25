@@ -42,7 +42,6 @@ from .status import AgentRunStatus
 from .status_prefix import format_agent_status_prefix
 from .tmux_activity import (
     TmuxPaneActivityState,
-    default_capture_pane_tail,
     note_tmux_for_agent,
     resolve_tmux_session_for_agent,
     update_tmux_pane_activity,

@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import hashlib
-import re
 import shutil
+import sys
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -13,52 +12,9 @@ from typing import Any
 
 from .handoff_notes import normalize_project_path
 from .iso_timestamps import parse_iso_utc
-from .stale_pane import is_keybinding_legend, strip_live_text_box_draft, strip_pane_styling
+from .. import native
+from .stale_pane import pane_facts
 from .tracker_state import phrase_automation_link_from_agent, phrase_automation_link_from_registry
-
-_STATUS_LINE_RE = re.compile(
-    r"("
-    r"bypass permissions|"
-    r"for agents|"
-    r"^\s*⏵|"
-    r"^[─━\-=]{8,}|"
-    r"\d+\.\d*k/\d+\.\d*k|"
-    r"\$\d+\.\d+\s*$|"
-    r"^\s*✻\s+\w+\s+for\s+\d+[smhd]|"
-    r"^\s*◎\s*/goal\s+active\s+\(|"
-    r"^\s*•\s+You have \d+ usage limit reset available\.|"
-    r"^\s*•\s+(?:Working|Waiting)\s+\("
-    r")",
-    re.MULTILINE | re.IGNORECASE,
-)
-
-
-# Box-drawing, block and shade glyphs a TUI paints around content it is merely
-# decorating: selection frames, rules, cursors and scrollbar thumbs. None of them
-# carry agent output, and all of them move when the operator clicks a pane.
-_SELECTION_CHROME_CHARS = "│┃╭╮╯╰┌┐┘└├┤┬┴┼╞╡╟╢╔╗╚╝║─━═┄┈┆┊▏▎▍▌▋▊▉█▐░▒▓"
-_SELECTION_CHROME_TRANSLATION = str.maketrans({ch: " " for ch in _SELECTION_CHROME_CHARS})
-_WHITESPACE_RUN_RE = re.compile(r"\s+")
-
-
-def normalize_pane_line(line: str) -> str:
-    """Return *line* stripped of selection/border chrome and padding.
-
-    Grok redraws a selected message inside a box: the same sentence gains a
-    ``│`` on each side plus alignment padding, and a block cursor or scrollbar
-    thumb may appear at the edge. Reducing every line to its bare text makes the
-    selected and unselected renderings hash identically, so clicking a pane no
-    longer looks like the agent wrote something.
-
-    Args:
-        line: One captured pane line.
-
-    Returns:
-        The line with box glyphs replaced by spaces, whitespace runs collapsed,
-        and the ends trimmed. Rows that were pure chrome collapse to "".
-    """
-    return _WHITESPACE_RUN_RE.sub(" ", line.translate(_SELECTION_CHROME_TRANSLATION)).strip()
-
 
 @dataclass
 class TmuxPaneActivityState:
@@ -68,80 +24,42 @@ class TmuxPaneActivityState:
 
 
 def meaningful_pane_lines(text: str) -> list[str]:
-    """Return pane lines that are not ACC/CLI status chrome.
+    """Return the lines an agent may have written.
 
-    Claude's elapsed-work counter and Codex's usage-limit/working notices repaint
-    while no prompt is progressing. Excluding them keeps an idle tmux pane from
-    being reported as a fresh ``0s ago`` agent action on every monitor poll.
+    Counters, legends and selection borders change without agent activity.
 
-    Shortcut legends and selection borders are dropped for the same reason: they
-    change when the operator clicks or moves the selection inside a pane, which
-    is operator input rather than agent output.
+    Parameters: text - terminal capture.
+    Returns: bare lines without decoration.
     """
-    lines: list[str] = []
-    for raw in text.splitlines():
-        line = raw.rstrip()
-        if not line.strip():
-            continue
-        if _STATUS_LINE_RE.search(line):
-            continue
-        # Checked before normalization, which would strip the ``│`` separators
-        # that identify a legend.
-        if is_keybinding_legend(line):
-            continue
-        normalized = normalize_pane_line(line)
-        if not normalized:
-            continue
-        lines.append(normalized)
-    return lines
+    print(f"text=<{len(text)} chars>", file=sys.stderr)
+    result = list(pane_facts(text)["meaningful"])
+    print(f"result=<{len(result)} lines>", file=sys.stderr)
+    return result
 
 
 def pane_write_fingerprint(*, history_size: int, pane_text: str) -> str:
-    """Hash meaningful pane content without treating scrollback growth as a write.
+    """Hash what the agent wrote, without its counters or the typed draft.
 
-    ``history_size`` is retained for the caller's per-pane diagnostics, but
-    terminal UIs add status-only lines to scrollback. Only actual non-chrome
-    console content is therefore eligible to refresh last activity.
-
-    Live text-box draft edits are stripped before hashing so typing into the
-    agent input box does not look like the agent is actively writing.
+    Parameters: history_size - scrollback size, which status lines also grow, so
+        it does not count; pane_text - terminal capture.
+    Returns: hexadecimal hash.
     """
-    without_draft = strip_live_text_box_draft(pane_text)
-    meaningful = "\n".join(meaningful_pane_lines(without_draft))
-    return hashlib.sha256(meaningful.encode("utf-8")).hexdigest()
+    print(f"history_size={history_size} pane_text=<{len(pane_text)} chars>", file=sys.stderr)
+    result = pane_facts(pane_text)["fingerprint"]
+    print(f"result={result}", file=sys.stderr)
+    return result
 
 
-def default_capture_pane_tail(session_name: str, *, line_count: int = 40) -> str | None:
-    """Capture the bottom of one tmux session pane.
+def capture_pane_tails(sessions: list[str], *, line_count: int = 40) -> dict[str, str | None]:
+    """Capture the bottom of many sessions with one tmux process.
 
-    ``-e`` preserves SGR colour so ghost placeholder text in an empty input
-    box (Grok's ``Build anything``) can be told apart from real typing; the
-    escapes are removed again before the text is returned, so callers still
-    receive plain pane text.
+    Parameters: sessions - session names; line_count - lines of history to add.
+    Returns: plain text by session, None for one that cannot be read.
     """
-    if not session_name or not shutil.which("tmux"):
-        return None
-    try:
-        result = subprocess.run(
-            [
-                "tmux",
-                "capture-pane",
-                "-p",
-                "-e",
-                "-t",
-                session_name,
-                "-S",
-                f"-{max(int(line_count), 1)}",
-            ],
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-    except OSError:
-        return None
-    if result.returncode != 0:
-        return None
-    return strip_pane_styling(result.stdout)
+    print(f"sessions={len(sessions)} line_count={line_count}", file=sys.stderr)
+    result = native.call("capture_panes", sessions=sessions, line_count=line_count)
+    print(f"result={len(result)} captures", file=sys.stderr)
+    return result
 
 
 def default_tmux_history_sizes() -> dict[str, int]:
@@ -219,7 +137,6 @@ def update_tmux_pane_activity(
     reference = now or datetime.now(timezone.utc)
     if reference.tzinfo is None:
         reference = reference.replace(tzinfo=timezone.utc)
-    capture = capture_pane_tail or default_capture_pane_tail
     live_sessions = sorted({name.strip() for name in session_names if name and name.strip()})
     if history_size_for is not None:
         history_lookup = history_size_for
@@ -233,6 +150,9 @@ def update_tmux_pane_activity(
     # sessions would grow this store without bound across a long uptime.
     for ended_session in set(state.by_session) - set(live_sessions):
         del state.by_session[ended_session]
+    capture = capture_pane_tail
+    if capture is None:
+        capture = capture_pane_tails(live_sessions).get if live_sessions else {}.get
     last_writes: dict[str, datetime] = {}
     for session_name in live_sessions:
         pane_text = capture(session_name)

@@ -6,13 +6,12 @@ mod wrap;
 use crate::trace;
 use layout::Section;
 use serde::{Deserialize, Serialize};
-use std::io;
 
 const SEARCH_CARET: &str = "\u{258c}";
 
 /// One page request. The service owns the catalog and its wording.
 #[derive(Debug, Deserialize)]
-struct Request {
+pub struct Request {
     /// Zero-based page, clamped to the pages that exist.
     page: i64,
     /// Rows the overlay can show, including title and footer.
@@ -29,28 +28,16 @@ struct Request {
 
 /// The rendered page.
 #[derive(Debug, PartialEq, Serialize)]
-struct Page {
+pub struct Page {
     text: String,
     pages: usize,
-}
-
-/// Render the page requested on standard input.
-///
-/// Parameters: none, reads JSON from stdin and writes JSON to stdout.
-/// Returns: unit, or an error for a malformed request.
-pub fn run() -> serde_json::Result<()> {
-    trace!("help::run: parameters=none");
-    let request = serde_json::from_reader(io::stdin().lock())?;
-    println!("{}", serde_json::to_string(&render(&request))?);
-    trace!("help::run: result=()");
-    Ok(())
 }
 
 /// Lay out the matching hotkeys and format one page.
 ///
 /// Parameters: request - page, search and catalog.
 /// Returns: the page text and the page count.
-fn render(request: &Request) -> Page {
+pub fn render(request: &Request) -> Page {
     trace!("render: page={}, rows={}", request.page, request.rows);
     let searching = request.active || !request.query.is_empty();
     // The title, footer and overlay margin take three rows.

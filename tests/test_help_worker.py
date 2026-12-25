@@ -1,18 +1,15 @@
 """Tests for help rendering away from the grabbed input thread."""
 
-import json
-import subprocess
 import threading
 from queue import Queue
-from types import SimpleNamespace
 
 from src.hotkey.help_worker import AsyncHelpView, start_help_render
 
 
 def test_help_worker_returns_immediately_and_publishes_render(monkeypatch):
-    """Publish the worker result without waiting for its child process.
+    """Publish the worker result without waiting for the native library.
 
-    Parameters: monkeypatch - subprocess replacement isolated from the desktop.
+    Parameters: monkeypatch - native call replacement.
     Returns: None.
     """
     print(f"monkeypatch={monkeypatch}")
@@ -21,16 +18,16 @@ def test_help_worker_returns_immediately_and_publishes_render(monkeypatch):
     finished = threading.Event()
     results = Queue()
 
-    def fake_run(argv, **kwargs):
-        """Pause a child render and return an independently specified payload.
+    def fake_call(op, **arguments):
+        """Pause a render and return an independently specified payload.
 
-        Parameters: argv - child command; kwargs - child process options.
-        Returns: successful completed-process stand-in.
+        Parameters: op - operation name; arguments - its values.
+        Returns: the rendered page.
         """
-        print(f"argv={argv}, kwargs={kwargs}")
+        print(f"op={op}, arguments={arguments}")
         started.set()
         release.wait(3)
-        result = SimpleNamespace(returncode=0, stdout=json.dumps({'text': 'page text', 'pages': 3}) + '\n', stderr='')
+        result = {"text": "page text", "pages": 3}
         print(result)
         return result
 
@@ -44,11 +41,11 @@ def test_help_worker_returns_immediately_and_publishes_render(monkeypatch):
         finished.set()
         print(None)
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr("src.native.call", fake_call)
     worker = start_help_render({"page": 1, "rows": 40, "query": "agent", "active": False, "terminal": False}, results, wakeup)
     try:
-        assert started.wait(1), "child render did not start"
-        assert worker.is_alive(), "worker should still be waiting for the child"
+        assert started.wait(1), "render did not start"
+        assert worker.is_alive(), "worker should still be waiting for the library"
     finally:
         release.set()
         worker.join(timeout=3)
@@ -58,8 +55,8 @@ def test_help_worker_returns_immediately_and_publishes_render(monkeypatch):
     print(None)
 
 
-def test_help_worker_runs_real_child_without_leaking_trace(capsys):
-    """Render a filtered real help page and keep bulk traces in the child.
+def test_help_worker_renders_real_page_without_leaking_trace(capsys):
+    """Render a filtered real help page and keep bulk traces out of the output.
 
     Parameters: capsys - output capture for parent-process trace inspection.
     Returns: None.
@@ -79,28 +76,26 @@ def test_help_worker_runs_real_child_without_leaking_trace(capsys):
     print(None)
 
 
-def test_help_worker_reports_child_failure(monkeypatch):
-    """Wake the caller with an error if the child renderer fails.
+def test_help_worker_reports_library_failure(monkeypatch):
+    """Wake the caller with an error if the native library refuses the request.
 
-    Parameters: monkeypatch - subprocess replacement isolated from the desktop.
+    Parameters: monkeypatch - native call replacement.
     Returns: None.
     """
     print(f"monkeypatch={monkeypatch}")
     results = Queue()
     finished = threading.Event()
 
-    def fail_run(argv, **kwargs):
-        """Return a failed child result.
+    def fail_call(op, **arguments):
+        """Refuse the request.
 
-        Parameters: argv - child command; kwargs - child process options.
-        Returns: unsuccessful completed-process stand-in.
+        Parameters: op - operation name; arguments - its values.
+        Returns: None, always raises ValueError.
         """
-        print(f"argv={argv}, kwargs={kwargs}")
-        result = SimpleNamespace(returncode=2, stdout='', stderr='render failed')
-        print(result)
-        return result
+        print(f"op={op}, arguments={arguments}")
+        raise ValueError("render failed")
 
-    monkeypatch.setattr(subprocess, "run", fail_run)
+    monkeypatch.setattr("src.native.call", fail_call)
     worker = start_help_render({"page": 0, "rows": 40, "query": "", "active": False, "terminal": False}, results, finished.set)
     worker.join(timeout=3)
     assert not worker.is_alive()
@@ -160,39 +155,9 @@ def test_missing_renderer_shows_a_message(monkeypatch, tmp_path):
     print(f"monkeypatch={monkeypatch} tmp_path={tmp_path}")
     from src.hotkey import notes_help
 
-    monkeypatch.setattr(notes_help, "_RENDERER", tmp_path / "kbw-help")
+    monkeypatch.setattr("src.native.LIBRARY", tmp_path / "missing.so")
     assert notes_help.render_help_page(0, 40) == notes_help.HELP_UNAVAILABLE
     assert notes_help.render_terminal_help_page(0, 40) == notes_help.HELP_UNAVAILABLE
-    print(None)
-
-
-def test_help_worker_rejects_incomplete_child_response(monkeypatch):
-    """Report malformed child output rather than stranding the help view.
-
-    Parameters: monkeypatch - subprocess replacement isolated from the desktop.
-    Returns: None.
-    """
-    print(f"monkeypatch={monkeypatch}")
-    results = Queue()
-    finished = threading.Event()
-
-    def incomplete_run(argv, **kwargs):
-        """Return a successful child response lacking its required page count.
-
-        Parameters: argv - child command; kwargs - child process options.
-        Returns: completed-process stand-in with incomplete JSON.
-        """
-        print(f"argv={argv}, kwargs={kwargs}")
-        result = SimpleNamespace(returncode=0, stdout='{"text":"incomplete"}\n', stderr='')
-        print(result)
-        return result
-
-    monkeypatch.setattr(subprocess, "run", incomplete_run)
-    worker = start_help_render({"page": 0, "rows": 40, "query": "", "active": False, "terminal": False}, results, finished.set)
-    worker.join(timeout=3)
-    assert not worker.is_alive()
-    assert finished.wait(1)
-    assert "error" in results.get_nowait()
     print(None)
 
 

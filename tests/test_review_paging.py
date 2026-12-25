@@ -20,7 +20,7 @@ def _open_wrapped(tmp_path, words):
     first, *others = workspace.files
     lines = list(first.lines)
     boundary = controller._visible_diff_rows() - 1
-    lines[boundary] = replace(lines[boundary], text="start" + " word" * words)
+    lines[boundary] = lines[boundary]._replace(text="start" + " word" * words)
     first = replace(first, lines=tuple(lines))
     repo.workspace = replace(workspace, files=(first, *others))
     controller.open()

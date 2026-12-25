@@ -299,6 +299,6 @@ def _default_bind_runner(sequence: str, path: str, config_path: str, *, replace:
     Returns: 0 when saved, otherwise the reason's exit status.
     """
     print(f"sequence={sequence} path={path} config_path={config_path} replace={replace}")
-    result = bind_directory(sequence, path, config_path, *(["--replace"] if replace else []))
+    result = bind_directory(sequence, path, config_path, replace=replace)
     print(result)
     return result

@@ -7,31 +7,27 @@ pub mod words;
 use crate::trace;
 use score::Corpus;
 use serde::Deserialize;
-use std::io;
 
 /// Position of a text in the request and its similarity.
 pub type Match = (usize, f64);
 
 /// A scan the service asks for.
 #[derive(Deserialize)]
-struct Request {
+pub struct Request {
     minimum: f64,
     /// Each text is `[normalized, sorted words]`.
     texts: Vec<(String, String)>,
 }
 
-/// Answer the scan requested on stdin.
+/// Compare the first text of a request with the others.
 ///
-/// Parameters: none, reads JSON from stdin and writes JSON to stdout.
-/// Returns: unit, or an error for a malformed request.
-pub fn run() -> serde_json::Result<()> {
-    trace!("similar::run: parameters=none");
-    let request: Request = serde_json::from_reader(io::stdin().lock())?;
-    let corpus = Corpus::new(&request.texts);
-    let reply = serde_json::to_string(&rank(&corpus, request.minimum))?;
-    println!("{reply}");
-    trace!("similar::run: result=()");
-    Ok(())
+/// Parameters: request - prepared texts and the lowest score to keep.
+/// Returns: matches numbered from the first candidate.
+pub fn answer(request: &Request) -> Vec<Match> {
+    trace!("similar::answer: texts={}", request.texts.len());
+    let result = rank(&Corpus::new(&request.texts), request.minimum);
+    trace!("similar::answer: matches={}", result.len());
+    result
 }
 
 /// Score every text after the first against the first.

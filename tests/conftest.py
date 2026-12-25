@@ -299,8 +299,7 @@ def native_help_renderer():
     print("parameters=none")
     from tests.native_tools import tool
 
-    for name in ("kbw-help", "kbw-similar"):
-        tool(name)
+    tool("libkeyboard_workflows.so")
     print(None)
 
 

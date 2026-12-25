@@ -1,0 +1,229 @@
+//! Lets the Python service call this library inside its own process.
+//!
+//! A request is `{"op": NAME, "arguments": {...}}` and a reply is `{"result": ...}`
+//! or `{"error": TEXT}`, both as JSON text.
+
+use crate::phrase;
+use crate::shortcuts::{bind, listing, load::Source, sequence, Binding};
+use crate::{help, panes, review, similar, trace};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::ffi::{c_char, CStr, CString};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+
+/// One request from Python.
+#[derive(Deserialize)]
+struct Request {
+    op: String,
+    #[serde(default)]
+    arguments: Value,
+}
+
+/// Choose keys for a folder name.
+#[derive(Deserialize)]
+struct Suggest {
+    name: String,
+    reserved: Vec<String>,
+}
+
+/// Check keys against those in use.
+#[derive(Deserialize)]
+struct Conflicts {
+    sequence: String,
+    reserved: Vec<String>,
+}
+
+/// Lay out a list of shortcuts.
+#[derive(Deserialize)]
+struct Listing {
+    bindings: Vec<Binding>,
+}
+
+/// Terminals to capture.
+#[derive(Deserialize)]
+struct Capture {
+    sessions: Vec<String>,
+    line_count: usize,
+}
+
+/// A captured terminal, with its agent program where that matters.
+#[derive(Deserialize)]
+struct Pane {
+    #[serde(default)]
+    kind: String,
+    text: String,
+}
+
+/// Run the operation a request names.
+///
+/// Parameters: request - operation and its arguments.
+/// Returns: the result, or why the request is invalid.
+fn answer(request: Request) -> Result<Value, String> {
+    trace!("python_api::answer: op={}", request.op);
+    let arguments = request.arguments;
+    let result = match request.op.as_str() {
+        "load_shortcuts" => encode(read::<Source>(arguments)?.load()?),
+        "list_shortcuts" => encode(listing::format(&read::<Listing>(arguments)?.bindings)),
+        "suggest_sequence" => {
+            let Suggest { name, reserved } = read(arguments)?;
+            encode(sequence::suggest(&name, &reserved))
+        }
+        "sequence_conflicts" => {
+            let Conflicts { sequence, reserved } = read(arguments)?;
+            encode(sequence::conflicts(&sequence, &reserved))
+        }
+        "bind_folder" => Ok(match read::<bind::Request>(arguments)?.run() {
+            Ok(()) => json!({"code": 0, "message": ""}),
+            Err(failure) => json!({"code": failure.code, "message": failure.message}),
+        }),
+        "read_phrase" => phrase::answer(&read(arguments)?),
+        "rank_similar" => encode(similar::answer(&read(arguments)?)),
+        "help_page" => encode(help::render(&read(arguments)?)),
+        "capture_panes" => {
+            let Capture { sessions, line_count } = read(arguments)?;
+            encode(panes::capture::capture(&sessions, line_count))
+        }
+        "plain_pane" => encode(panes::styling::plain(&read::<Pane>(arguments)?.text)),
+        "read_pane" => encode(panes::facts::read(&read::<Pane>(arguments)?.text)),
+        "parse_patch" => encode(review::patch::parse(&read::<Pane>(arguments)?.text)),
+        "review_files" => encode(review::changes::files(&read(arguments)?)?),
+        "review_patch" => encode(review::changes::text(&read(arguments)?)?),
+        "review_snapshot" => encode(review::snapshot::hash(&read(arguments)?)?),
+        "observe_model" => {
+            let Pane { kind, text } = read(arguments)?;
+            encode(panes::model::observe(&kind, &text))
+        }
+        other => Err(format!("unknown operation {other}")),
+    };
+    trace!("python_api::answer: result={result:?}");
+    result
+}
+
+/// Decode the arguments of one operation.
+///
+/// Parameters: arguments - JSON object.
+/// Returns: the arguments, or what is wrong with them.
+fn read<T: DeserializeOwned>(arguments: Value) -> Result<T, String> {
+    trace!("python_api::read: arguments={arguments}");
+    let result = serde_json::from_value(arguments).map_err(|error| format!("invalid request: {error}"));
+    trace!("python_api::read: valid={}", result.is_ok());
+    result
+}
+
+/// Encode a result.
+///
+/// Parameters: value - what an operation returned.
+/// Returns: its JSON form, or why it has none.
+fn encode(value: impl Serialize) -> Result<Value, String> {
+    trace!("python_api::encode: parameters=<value>");
+    let result = serde_json::to_value(value).map_err(|error| error.to_string());
+    trace!("python_api::encode: valid={}", result.is_ok());
+    result
+}
+
+/// Answer JSON text with JSON text.
+///
+/// Parameters: request - JSON request.
+/// Returns: the JSON reply; a failure inside an operation becomes an error reply.
+fn reply(request: &[u8]) -> String {
+    trace!("python_api::reply: bytes={}", request.len());
+    let outcome = catch_unwind(AssertUnwindSafe(|| {
+        let request = serde_json::from_slice(request).map_err(|error| format!("invalid request: {error}"))?;
+        answer(request)
+    }))
+    .unwrap_or_else(|_| Err("the native library failed".into()));
+    let result = match outcome {
+        Ok(result) => json!({"result": result}),
+        Err(error) => json!({"error": error}),
+    }
+    .to_string();
+    trace!("python_api::reply: bytes={}", result.len());
+    result
+}
+
+/// Answer a request from Python.
+///
+/// Parameters: request - NUL-terminated JSON text.
+/// Returns: a NUL-terminated JSON reply, which the caller gives back to `kbw_free`.
+///
+/// # Safety
+/// `request` must point to a NUL-terminated string that stays valid during the call.
+#[no_mangle]
+pub unsafe extern "C" fn kbw_call(request: *const c_char) -> *mut c_char {
+    trace!("kbw_call: request={request:?}");
+    let bytes = unsafe { CStr::from_ptr(request) }.to_bytes();
+    // JSON text escapes NUL, so the conversion cannot fail.
+    let result = CString::new(reply(bytes)).unwrap_or_default().into_raw();
+    trace!("kbw_call: result={result:?}");
+    result
+}
+
+/// Release a reply of `kbw_call`.
+///
+/// Parameters: reply - pointer returned by `kbw_call`, or null.
+/// Returns: None.
+///
+/// # Safety
+/// `reply` must come from `kbw_call` and be released once.
+#[no_mangle]
+pub unsafe extern "C" fn kbw_free(reply: *mut c_char) {
+    trace!("kbw_free: reply={reply:?}");
+    if !reply.is_null() {
+        drop(unsafe { CString::from_raw(reply) });
+    }
+    trace!("kbw_free: result=()");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Send one request and decode the reply.
+    ///
+    /// Parameters: request - JSON request.
+    /// Returns: the reply.
+    fn ask(request: Value) -> Value {
+        trace!("ask: request={request}");
+        let result = serde_json::from_str(&reply(request.to_string().as_bytes())).unwrap();
+        trace!("ask: result={result}");
+        result
+    }
+
+    /// Every operation accepts the arguments the service sends.
+    ///
+    /// Parameters: none.
+    /// Returns: None.
+    #[test]
+    fn answers_each_operation() {
+        trace!("answers_each_operation: parameters=none");
+        let conflict = json!({"op": "sequence_conflicts", "arguments": {"sequence": "ab", "reserved": ["a"]}});
+        assert_eq!(ask(conflict), json!({"result": true}));
+        let texts = json!([["buy milk", "buy milk"], ["buy milk", "buy milk"], ["other", "other"]]);
+        let similar = json!({"op": "rank_similar", "arguments": {"minimum": 0.8, "texts": texts}});
+        assert_eq!(ask(similar), json!({"result": [[0, 1.0]]}));
+        let phrase = json!({"phrase": "2h", "now": "2026-12-25T12:00:00", "current": null, "length": true});
+        assert_eq!(ask(json!({"op": "read_phrase", "arguments": phrase})), json!({"result": {"minutes": 120}}));
+        let bind = json!({"op": "bind_folder", "arguments": {
+            "sequence": "", "path": "/", "config": "/none", "replace": false,
+            "keep_service": true, "keep_uncommitted": true,
+        }});
+        assert_eq!(ask(bind)["result"]["code"], 1);
+        trace!("answers_each_operation: result=()");
+    }
+
+    /// Unusable requests explain themselves instead of ending the service.
+    ///
+    /// Parameters: none.
+    /// Returns: None.
+    #[test]
+    fn reports_invalid_requests() {
+        trace!("reports_invalid_requests: parameters=none");
+        assert_eq!(ask(json!({"op": "nothing"})), json!({"error": "unknown operation nothing"}));
+        for request in [json!({}), json!({"op": "help_page"}), json!([])] {
+            let error = ask(request)["error"].to_string();
+            assert!(error.contains("invalid request"), "{error}");
+        }
+        trace!("reports_invalid_requests: result=()");
+    }
+}

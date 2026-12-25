@@ -6,22 +6,19 @@ never by the grabbed-input event thread.
 
 from __future__ import annotations
 
-import ast
 from functools import lru_cache, partial
-import hashlib
 import os
 from pathlib import Path
 import re
-import shlex
-import stat
 import subprocess
+from typing import Any
 
+from .. import native
 from ..notes.release_imports import session_range
 from .models import DiffFile, DiffLine, ReviewWorkspace, WorktreeInfo
 from ..notes.default_review_queue import reviewed_task_base
 from ..notes.project_unpushed import session_branch_start
 
-_HUNK_RE = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 _CONVENTIONAL_SUBJECT_RE = re.compile(
     r"^(?:feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)"
     r"(?:\([a-zA-Z0-9._/-]+\))?!?: .{1,100}$"
@@ -59,26 +56,11 @@ class GitReviewRepository:
         branch = self._git(root, "branch", "--show-current").strip()
         if not branch:
             branch = f"detached@{self._git(root, 'rev-parse', '--short', 'HEAD').strip()}"
-        patch = self._git(
-            root,
-            "diff",
-            "--no-ext-diff",
-            "--no-color",
-            "--unified=3",
-            "--find-renames",
-            "HEAD",
-            "--",
-        )
-        files = list(parse_unified_diff(patch))
-        tracked_paths = {item.path for item in files}
-        for relative in self._untracked_paths(root):
-            if relative not in tracked_paths:
-                files.append(self._untracked_file(root, relative))
-        files.sort(key=lambda item: item.path)
+        files = self._changed_files(root, "HEAD", untracked=True)
         return ReviewWorkspace(
             root=root,
             branch=branch,
-            files=tuple(files),
+            files=files,
             worktrees=tuple(self.list_worktrees(root)),
             snapshot=self.snapshot(root),
         )
@@ -127,17 +109,7 @@ class GitReviewRepository:
         )
         if local_base != upstream:
             upstream, branch_ref = local_base, head
-        patch = self._git(
-            root,
-            "diff",
-            "--no-ext-diff",
-            "--no-color",
-            "--unified=3",
-            "--find-renames",
-            f"{upstream}..{branch_ref}",
-            "--",
-        )
-        files = tuple(sorted(parse_unified_diff(patch), key=lambda item: item.path))
+        files = self._changed_files(root, f"{upstream}..{branch_ref}")
         result = ReviewWorkspace(
             root=root,
             branch=selected_branch,
@@ -204,27 +176,10 @@ class GitReviewRepository:
         base, task_base, published_ref, reviewed_head, imported_from = self._completion_range(
             root, branch, worktrees, head, base_ref,
         )
-        patch = self._git(
-            root,
-            "diff",
-            "--no-ext-diff",
-            "--no-color",
-            "--unified=3",
-            "--find-renames",
-            base,
-            "--",
-        )
-        files = list(parse_unified_diff(patch))
-        tracked_paths = {item.path for item in files}
-        for relative in self._untracked_paths(root):
-            if relative not in tracked_paths:
-                files.append(self._untracked_file(root, relative))
-        files.sort(key=lambda item: item.path)
+        files = self._changed_files(root, base, untracked=True)
         approved = ()
         if reviewed_head and not files:
-            history = self._git(root, "diff", "--no-ext-diff", "--no-color", "--unified=3",
-                                "--find-renames", task_base, head, "--")
-            approved = tuple(sorted(parse_unified_diff(history), key=lambda f: f.path))
+            approved = self._changed_files(root, task_base, head)
         reviewed_paths = tuple(f.path for f in approved)
         published = (
             self._published_task_review(root, branch, head, published_ref)
@@ -233,7 +188,7 @@ class GitReviewRepository:
         result = ReviewWorkspace(
             root=root,
             branch=branch,
-            files=tuple(files),
+            files=files,
             worktrees=worktrees or (WorktreeInfo(root, branch),),
             snapshot=self.snapshot(root),
             published_ref=published_ref.removeprefix("refs/remotes/"),
@@ -463,66 +418,58 @@ class GitReviewRepository:
                 current_path = None
         return worktrees
 
+    def _native(self, operation: str, **values: Any) -> Any:
+        """Read the checkout with the native library.
+
+        Parameters: self - review repository; operation - library function; values - its arguments.
+        Returns: the decoded result; raises GitReviewError when the checkout cannot be read.
+        """
+        print(f"self={object.__repr__(self)} operation={operation} values={values}")
+        try:
+            result = native.call(operation, timeout=self.timeout, **values)
+        except (OSError, ValueError) as error:
+            raise GitReviewError(str(error)) from error
+        print(f"result={type(result).__name__}")
+        return result
+
+    def _changed_files(self, root: Path, *revisions: str, untracked: bool = False) -> tuple[DiffFile, ...]:
+        """Read changed files, sorted by name.
+
+        Parameters: self - review repository; root - checkout; revisions - what to compare;
+            untracked - whether to add files that Git does not track.
+        Returns: review files.
+        """
+        print(f"self={object.__repr__(self)} root={root} revisions={revisions} untracked={untracked}")
+        rows = self._native("review_files", root=_wire(root), revisions=revisions, untracked=untracked)
+        result = _diff_files(rows)
+        print(f"result={len(result)} files")
+        return result
+
     def diff_for_commit_message(self, path: str | os.PathLike[str]) -> str:
-        """Return the complete review patch supplied to the Qwen generator."""
-        root = Path(path).resolve()
-        tracked = self._git(
-            root,
-            "diff",
-            "--no-ext-diff",
-            "--no-color",
-            "--unified=3",
-            "HEAD",
-            "--",
-        )
-        additions: list[str] = [tracked]
-        for relative in self._untracked_paths(root):
-            item = self._untracked_file(root, relative)
-            mode = self._untracked_mode(root / relative)
-            additions.append(
-                f"diff --git a/{relative} b/{relative}\n"
-                f"new file mode {mode}\n--- /dev/null\n+++ b/{relative}\n"
-            )
-            for line in item.lines:
-                if line.kind == "hunk":
-                    additions.append(line.text + "\n")
-                elif line.kind == "added":
-                    additions.append("+" + line.text + "\n")
-        return "".join(additions)
+        """Return the complete review patch supplied to the Qwen generator.
+
+        Parameters: self - review repository; path - checkout.
+        Returns: patch text with untracked files as additions.
+        """
+        print(f"self={object.__repr__(self)} path={path}")
+        root = _wire(Path(path).resolve())
+        result = self._native("review_patch", root=root, revisions=["HEAD"], untracked=True)
+        print(f"result={len(result)} chars")
+        return result
 
     def snapshot(self, path: str | os.PathLike[str]) -> str:
-        """Hash the resulting changed file tree independently of index state.
+        """Hash the changed files, so that later edits are noticed.
 
-        The digest is stable when existing changes are merely staged, but
-        changes whenever a reviewed path, mode, symlink target, deletion, or
-        ``HEAD`` changes. Ignored files are excluded because ``git add --all``
-        will not commit them.
+        Staging a change keeps the hash. Ignored files are left out, because
+        they are not committed.
+
+        Parameters: self - review repository; path - checkout.
+        Returns: hexadecimal hash.
         """
-        root = Path(self._git(path, "rev-parse", "--show-toplevel").strip()).resolve()
-        digest = hashlib.sha256()
-        digest.update(self._git(root, "rev-parse", "HEAD").strip().encode("ascii"))
-        for relative in self._changed_paths(root):
-            digest.update(b"\0path\0")
-            digest.update(relative.encode("utf-8", "surrogateescape"))
-            target = root / relative
-            try:
-                metadata = target.lstat()
-            except FileNotFoundError:
-                digest.update(b"\0deleted")
-                continue
-            digest.update(f"\0mode:{metadata.st_mode:o}\0".encode("ascii"))
-            if stat.S_ISLNK(metadata.st_mode):
-                digest.update(os.readlink(target).encode("utf-8", "surrogateescape"))
-            elif stat.S_ISREG(metadata.st_mode):
-                with target.open("rb") as handle:
-                    for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-                        digest.update(chunk)
-            elif stat.S_ISDIR(metadata.st_mode):
-                # Git directories in a changed-path list are submodules. Their
-                # checked-out commit and dirtiness determine the gitlink result.
-                digest.update(self._git(target, "rev-parse", "HEAD").encode("ascii"))
-                digest.update(self._git(target, "status", "--porcelain").encode("utf-8"))
-        return digest.hexdigest()
+        print(f"self={object.__repr__(self)} path={path}")
+        result = self._native("review_snapshot", path=_wire(path))
+        print(f"result={result}")
+        return result
 
     def commit_all(
         self,
@@ -564,81 +511,6 @@ class GitReviewRepository:
                 "worktree changed during review; the diff must be refreshed before committing"
             )
 
-    def _changed_paths(self, root: Path) -> list[str]:
-        """Return paths whose final working-tree state differs from ``HEAD``."""
-        tracked = self._run_git(
-            root,
-            "diff",
-            "--name-only",
-            "--no-renames",
-            "-z",
-            "HEAD",
-            "--",
-            text=False,
-        ).stdout
-        paths = {
-            item.decode("utf-8", "surrogateescape")
-            for item in tracked.split(b"\0")
-            if item
-        }
-        paths.update(self._untracked_paths(root))
-        return sorted(paths)
-
-    def _untracked_paths(self, root: Path) -> list[str]:
-        """List untracked project files, excluding the linked worktree scratch directory.
-
-        Parameters: self - review repository; root - exact Git checkout.
-        Returns: paths to include in both the review and commit.
-        """
-        print(f"self={self} root={root}")
-        output = self._run_git(
-            root, "ls-files", "--others", "--exclude-standard", "-z", text=False,
-        ).stdout
-        paths = [item.decode("utf-8", "surrogateescape") for item in output.split(b"\0") if item]
-        result = [path for path in paths if not path.startswith("tmp/")] if (root / ".git").is_file() else paths
-        print(result)
-        return result
-
-    @staticmethod
-    def _untracked_file(root: Path, relative: str) -> DiffFile:
-        path = root / relative
-        if path.is_symlink():
-            target = os.readlink(path)
-            lines = (
-                DiffLine("hunk", "@@ -0,0 +1 @@", None, None),
-                DiffLine("added", target, None, 1),
-            )
-            return DiffFile(relative, "/dev/null", "untracked", lines, additions=1)
-        data = path.read_bytes()
-        if b"\0" in data:
-            return DiffFile(relative, "/dev/null", "untracked", (), binary=True)
-        text = data.decode("utf-8", "replace")
-        content = text.splitlines()
-        lines: list[DiffLine] = []
-        if content:
-            lines.append(DiffLine("hunk", f"@@ -0,0 +1,{len(content)} @@", None, None))
-            lines.extend(
-                DiffLine("added", value, None, index)
-                for index, value in enumerate(content, start=1)
-            )
-        return DiffFile(
-            relative,
-            "/dev/null",
-            "untracked",
-            tuple(lines),
-            additions=len(content),
-        )
-
-    @staticmethod
-    def _untracked_mode(path: Path) -> str:
-        """Return the Git mode used for one untracked file's synthetic patch."""
-        if path.is_symlink():
-            return "120000"
-        try:
-            return "100755" if path.stat().st_mode & stat.S_IXUSR else "100644"
-        except OSError:
-            return "100644"
-
     def _git(self, path, *args: str, timeout: float | None = None) -> str:
         result = self._run_git(path, *args, timeout=timeout)
         return result.stdout
@@ -664,101 +536,59 @@ class GitReviewRepository:
             raise GitReviewError(str(detail).strip()) from error
 
 
-def _decode_patch_path(raw: str) -> str:
-    """Decode a Git patch header path and remove its ``a/`` or ``b/`` prefix."""
-    value = raw.strip()
-    if value.startswith('"'):
-        try:
-            value = ast.literal_eval(value)
-        except (SyntaxError, ValueError):
-            pass
-    if value.startswith(("a/", "b/")):
-        value = value[2:]
-    return value
+def _wire(path: str | os.PathLike[str]) -> str:
+    """Write a path with one character per byte, because names need not be UTF-8.
+
+    Parameters: path - file path.
+    Returns: text for the native library.
+    """
+    print(f"path={path!r}")
+    result = os.fsencode(path).decode("latin-1")
+    print(f"result={result!r}")
+    return result
+
+
+def _diff_lines(kinds: str, texts: str, old: str, new: str) -> tuple[DiffLine, ...]:
+    """Build display lines from the columns of a native reply.
+
+    Parameters: kinds - space-separated line kinds; texts - newline-separated line texts;
+        old - comma-separated line numbers before the change; new - line numbers after it.
+    Returns: display lines.
+    """
+    print(f"kinds={len(kinds)} chars texts={len(texts)} chars old={len(old)} chars new={len(new)} chars")
+    numbers = ((int(cell) if cell else None for cell in side.split(",")) for side in (old, new))
+    result = tuple(map(DiffLine._make, zip(kinds.split(), texts.split("\n"), *numbers)))
+    print(f"result={len(result)} lines")
+    return result
+
+
+def _diff_files(rows: list[dict[str, Any]]) -> tuple[DiffFile, ...]:
+    """Build review files from a native reply.
+
+    Parameters: rows - files with their display lines.
+    Returns: review files.
+    """
+    print(f"rows={len(rows)}")
+    result = tuple(
+        DiffFile(**{
+            **row,
+            "path": os.fsdecode(row["path"].encode("latin-1")),
+            "old_path": os.fsdecode(row["old_path"].encode("latin-1")),
+            "lines": _diff_lines(*row["lines"]),
+        })
+        for row in rows
+    )
+    print(f"result={len(result)} files")
+    return result
 
 
 def parse_unified_diff(patch: str) -> tuple[DiffFile, ...]:
-    """Parse Git patches into display rows, collapsing deletions to one notice.
+    """Read a Git patch into display rows. A deleted file has one notice instead of its contents.
 
-    Deleted files retain their path, binary flag, and original change counts,
-    but their removed contents are not review pages. An emptied existing file
-    remains a normal modification with its numbered removed-line diff.
+    Parameters: patch - output of ``git diff``.
+    Returns: review files in patch order.
     """
-    files: list[DiffFile] = []
-    path = old_path = ""
-    status = "modified"
-    binary = False
-    lines: list[DiffLine] = []
-    additions = deletions = 0
-    old_line = new_line = 0
-
-    def finish() -> None:
-        nonlocal path, old_path, status, binary, lines, additions, deletions
-        if path or old_path:
-            resolved_path = path if path and path != "/dev/null" else old_path
-            display_lines = (
-                (DiffLine("deleted", "FILE DELETED — THIS FILE DOES NOT EXIST ANYMORE.", None, None),)
-                if status == "deleted"
-                else tuple(lines)
-            )
-            files.append(
-                DiffFile(
-                    resolved_path,
-                    old_path or resolved_path,
-                    status,
-                    display_lines,
-                    additions,
-                    deletions,
-                    binary,
-                )
-            )
-        path = old_path = ""
-        status = "modified"
-        binary = False
-        lines = []
-        additions = deletions = 0
-
-    for raw in [*patch.splitlines(), "diff --git __END__ __END__"]:
-        if raw.startswith("diff --git "):
-            finish()
-            try:
-                parts = shlex.split(raw)
-            except ValueError:
-                parts = []
-            if len(parts) >= 4 and parts[2] != "__END__":
-                old_path = _decode_patch_path(parts[2])
-                path = _decode_patch_path(parts[3])
-            continue
-        if raw.startswith("new file mode "):
-            status = "added"
-        elif raw.startswith("deleted file mode "):
-            status = "deleted"
-        elif raw.startswith("rename from "):
-            status = "renamed"
-            old_path = _decode_patch_path(raw.removeprefix("rename from "))
-        elif raw.startswith("rename to "):
-            path = _decode_patch_path(raw.removeprefix("rename to "))
-        elif raw.startswith("Binary files "):
-            binary = True
-        elif raw.startswith("--- "):
-            old_path = _decode_patch_path(raw[4:])
-        elif raw.startswith("+++ "):
-            path = _decode_patch_path(raw[4:])
-        elif raw.startswith("@@ "):
-            match = _HUNK_RE.match(raw)
-            if match:
-                old_line, new_line = int(match.group(1)), int(match.group(2))
-            lines.append(DiffLine("hunk", raw, None, None))
-        elif raw.startswith("+") and not raw.startswith("+++"):
-            lines.append(DiffLine("added", raw[1:], None, new_line))
-            additions += 1
-            new_line += 1
-        elif raw.startswith("-") and not raw.startswith("---"):
-            lines.append(DiffLine("removed", raw[1:], old_line, None))
-            deletions += 1
-            old_line += 1
-        elif raw.startswith(" "):
-            lines.append(DiffLine("context", raw[1:], old_line, new_line))
-            old_line += 1
-            new_line += 1
-    return tuple(files)
+    print(f"patch={len(patch)} chars")
+    result = _diff_files(native.call("parse_patch", text=patch))
+    print(f"result={len(result)} files")
+    return result

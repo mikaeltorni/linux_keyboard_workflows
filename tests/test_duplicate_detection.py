@@ -180,7 +180,7 @@ def test_missing_scorer_is_reported(monkeypatch, tmp_path):
     Returns: None.
     """
     print(f"monkeypatch={monkeypatch} tmp_path={tmp_path}")
-    monkeypatch.setattr("src.notes.duplicate_detection._SCORER", tmp_path / "kbw-similar")
+    monkeypatch.setattr("src.native.LIBRARY", tmp_path / "missing.so")
     with pytest.raises(RuntimeError, match="Duplicate check failed"):
         similarity("a", "b")
     print(None)

@@ -102,7 +102,7 @@ def test_add_succeeds_without_the_scorer(tmp_path, monkeypatch):
     Returns: None.
     """
     print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
-    monkeypatch.setattr("src.notes.duplicate_detection._SCORER", tmp_path / "kbw-similar")
+    monkeypatch.setattr("src.native.LIBRARY", tmp_path / "missing.so")
     store = _store(tmp_path)
     store.add("Renew my passport", detect_duplicates=True)
     store.add("Renew my passport!", detect_duplicates=True)

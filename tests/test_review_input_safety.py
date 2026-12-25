@@ -26,7 +26,7 @@ def test_focused_review_keeps_patch_in_overlay(tmp_path, capsys, line_count):
     print(f"{tmp_path=} {capsys=} {line_count=}")
     review, overlay, _, repo, _, completed = _controller(tmp_path)
     file = repo.workspace.files[0]
-    row = replace(file.lines[-1], text="private-review-canary")
+    row = file.lines[-1]._replace(text="private-review-canary")
     repo.workspace = replace(repo.workspace, files=(replace(file, lines=(row,) * line_count),))
     capsys.readouterr()
 

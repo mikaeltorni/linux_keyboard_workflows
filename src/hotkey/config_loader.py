@@ -1,4 +1,4 @@
-"""Hotkey configuration, read by the native ``kbw-shortcuts`` program."""
+"""Hotkey configuration, read by the native library."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,7 +11,7 @@ from ..base_component import BaseComponent
 from ..feature_flags import FeatureFlags
 from ..hotkey_binding import HotkeyBinding
 from ..service_console import show_message
-from ..shortcut_tool import ask
+from .. import native
 
 
 @dataclass
@@ -70,8 +70,8 @@ class HotkeyConfigLoader(BaseComponent):
         Returns: the settings; raises ValueError for an invalid list of excluded projects.
         """
         print(f"self={object.__repr__(self)} config_path={config_path}", file=sys.stderr)
-        data = ask(
-            "load",
+        data = native.call(
+            "load_shortcuts",
             project=str(self.project_root),
             config=str(self.resolve_config_path(config_path)),
             projects_root=str(self.projects_root),

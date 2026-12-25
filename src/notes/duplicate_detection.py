@@ -5,29 +5,23 @@ byte-identical (typos, reordered words, added punctuation, differing case or
 whitespace). It backs the check when a note is created.
 
 ``normalize_for_comparison`` and ``tokens`` turn raw text into a canonical form
-here. The native ``kbw-similar`` program compares the prepared texts: it takes
+here. The native library compares the prepared texts: it takes
 the strongest of a character ratio (as ``difflib.SequenceMatcher``), the same
 ratio with the words sorted, and the overlap of the word sets.
 
 Callers pass candidate objects and a ``key`` returning each one's text. The
 functions never change the candidates. They raise :class:`RuntimeError` when
-the native program is missing or fails.
+the native library is missing or fails.
 """
 
 from __future__ import annotations
 
-import json
 import re
-import subprocess
 import unicodedata
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, Callable, Iterable, Sequence, TypeVar
 
-# Built from rust/ by install.sh.
-_SCORER = Path(__file__).resolve().parents[2] / "dist" / "kbw-similar"
-# Far above any real scan; only stops a stuck program.
-_SCORER_TIMEOUT_SECONDS = 60
+from .. import native
 
 # Default similarity at or above which two notes are treated as near-duplicates.
 # Chosen high enough that only genuinely redundant phrasings match (typos,
@@ -98,20 +92,9 @@ def _scan(texts: Sequence[str], minimum: float) -> list[Any]:
         normalized = normalize_for_comparison(text).encode("utf-8", "replace").decode("utf-8")
         prepared.append((normalized, " ".join(sorted(_WORD_RE.findall(normalized)))))
     try:
-        child = subprocess.run(
-            [str(_SCORER)],
-            input=json.dumps({"minimum": minimum, "texts": prepared}),
-            text=True,
-            encoding="utf-8",
-            capture_output=True,
-            timeout=_SCORER_TIMEOUT_SECONDS,
-        )
-        if child.returncode:
-            raise ValueError(child.stderr.strip() or f"exit status {child.returncode}")
-        result = json.loads(child.stdout)
-    except (OSError, subprocess.TimeoutExpired, ValueError) as error:
+        return native.call("rank_similar", minimum=minimum, texts=prepared)
+    except (OSError, ValueError) as error:
         raise RuntimeError(f"Duplicate check failed: {error}") from error
-    return result
 
 
 def similarity(a: str, b: str) -> float:
