@@ -78,49 +78,35 @@ pub unsafe extern "C" fn kbw_editor_insert(editor: *mut Editor, text: *const u8,
     trace!("kbw_editor_insert: result=()");
 }
 
-/// Count an editor's code points.
-///
-/// Parameters: editor - its handle.
-/// Returns: the count.
-///
-/// # Safety
-/// `editor` must be a live handle.
-#[no_mangle]
-pub unsafe extern "C" fn kbw_editor_length(editor: *const Editor) -> usize {
-    trace!("kbw_editor_length: editor={editor:?}");
-    let result = (*editor).text().len();
-    trace!("kbw_editor_length: result={result}");
-    result
+/// What a redraw needs from an editor, read in one call.
+#[repr(C)]
+pub struct View {
+    /// UTF-32 text, valid until the editor next changes.
+    text: *const u32,
+    /// Code points in the text.
+    length: usize,
+    /// Code points before the cursor.
+    cursor: usize,
 }
 
-/// Locate an editor's text for an immediate copy.
+/// Describe an editor's text and cursor for an immediate copy.
 ///
-/// Parameters: editor - its handle.
-/// Returns: its UTF-32 text, valid until the editor next changes.
-///
-/// # Safety
-/// `editor` must be a live handle.
-#[no_mangle]
-pub unsafe extern "C" fn kbw_editor_text(editor: *const Editor) -> *const u32 {
-    trace!("kbw_editor_text: editor={editor:?}");
-    let result = (*editor).text().as_ptr();
-    trace!("kbw_editor_text: result={result:?}");
-    result
-}
-
-/// Read an editor's cursor.
-///
-/// Parameters: editor - its handle.
-/// Returns: the code points before the cursor.
+/// Parameters: editor - its handle; view - where to write the description.
+/// Returns: None.
 ///
 /// # Safety
-/// `editor` must be a live handle.
+/// `editor` must be a live handle and `view` must be writable.
 #[no_mangle]
-pub unsafe extern "C" fn kbw_editor_cursor(editor: *const Editor) -> usize {
-    trace!("kbw_editor_cursor: editor={editor:?}");
-    let result = (*editor).cursor();
-    trace!("kbw_editor_cursor: result={result}");
-    result
+pub unsafe extern "C" fn kbw_editor_view(editor: *const Editor, view: *mut View) {
+    trace!("kbw_editor_view: editor={editor:?}");
+    let editor = &*editor;
+    let text = editor.text();
+    view.write(View {
+        text: text.as_ptr(),
+        length: text.len(),
+        cursor: editor.cursor(),
+    });
+    trace!("kbw_editor_view: result=()");
 }
 
 /// Move an editor's cursor.

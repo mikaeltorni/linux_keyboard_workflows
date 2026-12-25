@@ -26,6 +26,16 @@ CARET = "█"  # full block (no blank on either side)
 _CODEC = ("utf-32-le", "surrogatepass")
 
 
+class _View(ctypes.Structure):
+    """An editor's text and cursor, as described by `kbw_editor_view`."""
+
+    _fields_ = [
+        ("text", ctypes.c_void_p),
+        ("length", ctypes.c_size_t),
+        ("cursor", ctypes.c_size_t),
+    ]
+
+
 @lru_cache(maxsize=1)
 def _library() -> ctypes.PyDLL:
     """Load the native editor functions once.
@@ -43,9 +53,7 @@ def _library() -> ctypes.PyDLL:
         ("free", None, handle),
         ("set_text", None, handle, ctypes.c_char_p, size),
         ("insert", None, handle, ctypes.c_char_p, size),
-        ("length", size, handle),
-        ("text", handle, handle),
-        ("cursor", size, handle),
+        ("view", None, handle, ctypes.POINTER(_View)),
         ("set_cursor", None, handle, size),
         ("key", ctypes.c_bool, handle, ctypes.c_uint16, ctypes.c_bool),
     ):
@@ -70,6 +78,7 @@ class LineEditor:
         self._native = _library()
         self._handle = self._native.kbw_editor_new(self.MULTILINE)
         self._text: str | None = ""
+        self._cursor: int | None = 0
         if text:
             self.insert(text)
 
@@ -91,10 +100,7 @@ class LineEditor:
         Returns: the text.
         """
         if self._text is None:
-            native, handle = self._native, self._handle
-            size = native.kbw_editor_length(handle) * 4
-            data = ctypes.string_at(native.kbw_editor_text(handle), size)
-            self._text = data.decode(*_CODEC)
+            self._read()
         return self._text
 
     @buffer.setter
@@ -106,6 +112,7 @@ class LineEditor:
         """
         self._native.kbw_editor_set_text(self._handle, text.encode(*_CODEC), len(text))
         self._text = text
+        self._cursor = None
 
     @property
     def cursor(self) -> int:
@@ -114,7 +121,20 @@ class LineEditor:
         Parameters: self - the editor.
         Returns: the number of characters before it.
         """
-        return self._native.kbw_editor_cursor(self._handle)
+        if self._cursor is None:
+            self._read()
+        return self._cursor
+
+    def _read(self) -> None:
+        """Copy the text and cursor from the native editor.
+
+        Parameters: self - the editor.
+        Returns: None.
+        """
+        view = _View()
+        self._native.kbw_editor_view(self._handle, view)
+        self._text = ctypes.string_at(view.text, view.length * 4).decode(*_CODEC)
+        self._cursor = view.cursor
 
     @cursor.setter
     def cursor(self, cursor: int) -> None:
@@ -124,6 +144,7 @@ class LineEditor:
         Returns: None.
         """
         self._native.kbw_editor_set_cursor(self._handle, max(0, cursor))
+        self._cursor = None
 
     def reset(self, text: str = "") -> None:
         """Replace the text and move the cursor to its end.
@@ -141,7 +162,7 @@ class LineEditor:
         Returns: None.
         """
         self._native.kbw_editor_insert(self._handle, char.encode(*_CODEC), len(char))
-        self._text = None
+        self._text = self._cursor = None
 
     def apply_editing_key(self, keycode: int, ctrl_down: bool) -> bool:
         """Apply a movement or deletion key.
@@ -150,7 +171,7 @@ class LineEditor:
             Ctrl is held.
         Returns: True when the key was used, so nothing is typed.
         """
-        self._text = None
+        self._text = self._cursor = None
         return self._native.kbw_editor_key(self._handle, keycode, bool(ctrl_down))
 
     def render(self) -> str:
