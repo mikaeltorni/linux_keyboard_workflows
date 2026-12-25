@@ -808,7 +808,8 @@ def _impl_HotkeyInterceptorBuilder__build_job_coordinator(self):
     )
     queue = _facade().JobQueue()
     panel_overlay = _facade().build_overlay_controller(
-        logger=self.logger, helper_module="src.notes.job_indicator_helper",
+        logger=self.logger,
+        helper_program=_facade().Path(__file__).resolve().parents[1] / "dist" / "kbw-job-indicator",
     )
     panel = _facade().JobPanel(panel_overlay, queue, logger=self.logger)
     _facade().atexit.register(panel.stop)

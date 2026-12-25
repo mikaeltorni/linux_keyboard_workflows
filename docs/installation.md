@@ -176,7 +176,7 @@ The installer adds only the packages that are missing.
 | `sequence_overlay`, `devbuild`, `api_commands` | GTK overlay packages: `python3-gi`, `python3-gi-cairo`, `gir1.2-gtk-3.0`, `x11-utils`, `x11-xserver-utils` |
 | `sound_effects` | `ffmpeg` |
 | `kitty_overlays` | GTK overlay packages, `kitty`, `git`, `wl-clipboard`, `xclip` |
-| `notes_overlay` | GTK overlay packages, `gir1.2-ayatanaappindicator3-0.1`, `gnome-shell-extension-appindicator`, `xdotool`, `zenity`, `wl-clipboard`, `xclip`, `git`; also VS Code (`code`) for `Ctrl+E` when your package sources offer it |
+| `notes_overlay` | GTK overlay packages, `gnome-shell-extension-appindicator`, `xdotool`, `zenity`, `wl-clipboard`, `xclip`, `git`; also VS Code (`code`) for `Ctrl+E` when your package sources offer it |
 | `deadline_notifications` | GTK overlay packages, `ffmpeg`, `yaru-theme-sound` |
 | `git_notes` | `git`, `gh` |
 | `name_transformer` | `wl-clipboard`, `xclip` |

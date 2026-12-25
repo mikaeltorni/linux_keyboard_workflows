@@ -379,7 +379,7 @@ configure_notes_overlay() {
   # Recording the flag activates the §+arrow triggers in the running service.
   install_overlay_packages "notes overlay"
   install_apt_packages "notes taskbar jobs indicator" \
-    gir1.2-ayatanaappindicator3-0.1 gnome-shell-extension-appindicator
+    gnome-shell-extension-appindicator
   configure_notes_workspaces
   install_apt_packages "notes workspace placement" xdotool
   # The card-image manager opens Zenity's native file chooser at the user's

@@ -465,7 +465,7 @@ configure_notes_overlay
         ["bash", "-c", script, "test-installer", str(tmp_path)],
         check=True, text=True, capture_output=True,
     )
-    for package in ("gir1.2-ayatanaappindicator3-0.1", "gnome-shell-extension-appindicator"):
+    for package in ("gnome-shell-extension-appindicator",):
         assert result.stdout.splitlines().count(package) == 2, package
     print(None)
 

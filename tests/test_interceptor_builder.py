@@ -1,5 +1,6 @@
 """Tests for src/interceptor_builder.py — HotkeyInterceptorBuilder."""
 
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -365,7 +366,7 @@ def test_background_push_uses_taskbar_helper(monkeypatch):
             coordinator.panel.refresh()
             coordinator.panel.overlay.flush()
 
-            assert spawn.call_args.args[0][-1] == "src.notes.job_indicator_helper"
+            assert [Path(part).name for part in spawn.call_args.args[0]] == ["kbw-job-indicator"]
             frames = "".join(call.args[0].decode() for call in process.stdin.write.call_args_list)
             assert "1 running" in frames and "Git push: Example" in frames
             assert "1 done" in frames and "Pushed" in frames

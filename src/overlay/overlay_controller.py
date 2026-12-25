@@ -156,16 +156,19 @@ class SubprocessOverlayController(OverlayController):
         logger=None,
         *,
         helper_module: str = "src.overlay.overlay_helper",
+        helper_program: Path | None = None,
     ):
         """Start the helper process.
 
         Parameters: self - controller; spawn - optional process factory;
-        logger - shared logger; helper_module - stdin protocol renderer to start.
+        logger - shared logger; helper_module - stdin protocol renderer to start;
+        helper_program - native renderer to start instead.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} spawn={spawn} logger={logger} helper_module={helper_module}")
+        print(f"self={object.__repr__(self)} spawn={spawn} logger={logger} helper_module={helper_module} helper_program={helper_program}")
         super().__init__(logger)
         self._helper_module = helper_module
+        self._helper_program = helper_program
         self._lock = threading.Lock()
         self._spawn = spawn or self._default_spawn
         self._process: Optional[subprocess.Popen] = self._spawn()
@@ -189,15 +192,19 @@ class SubprocessOverlayController(OverlayController):
         print(None)
 
     def _default_spawn(self) -> subprocess.Popen:
-        """Launch the overlay helper with a PyGObject-capable interpreter.
+        """Launch the native helper, or the GTK one with a PyGObject-capable interpreter.
 
         Parameters: self - controller owning the selected renderer.
         Returns: started helper subprocess.
         """
         print(f"self={object.__repr__(self)}")
-        interpreter = _find_gi_interpreter()
-        if interpreter is None:
-            raise RuntimeError("No PyGObject-capable Python interpreter found.")
+        if self._helper_program is not None:
+            command = [str(self._helper_program)]
+        else:
+            interpreter = _find_gi_interpreter()
+            if interpreter is None:
+                raise RuntimeError("No PyGObject-capable Python interpreter found.")
+            command = [interpreter, "-m", self._helper_module]
         project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         helper_environment = _overlay_helper_environment()
         self.log_entry(
@@ -207,7 +214,7 @@ class SubprocessOverlayController(OverlayController):
             xauthority_available=bool(helper_environment.get("XAUTHORITY")),
         )
         process = subprocess.Popen(
-            [interpreter, "-m", self._helper_module],
+            command,
             cwd=project_root,
             env=helper_environment,
             stdin=subprocess.PIPE,
@@ -554,6 +561,7 @@ def _find_gi_interpreter() -> Optional[str]:
 
 def build_overlay_controller(
     logger=None, *, helper_module: str = "src.overlay.overlay_helper",
+    helper_program: Path | None = None,
 ) -> OverlayController:
     """Return a usable overlay controller for the current environment.
 
@@ -563,21 +571,25 @@ def build_overlay_controller(
     :class:`NullOverlayController` is returned so the interceptor keeps working
     without an overlay.
 
-    Parameters: logger - shared logger; helper_module - stdin protocol renderer to start.
+    Parameters: logger - shared logger; helper_module - stdin protocol renderer to start;
+    helper_program - native renderer to start instead.
     Returns: subprocess controller on a graphical session, otherwise a null controller.
     """
-    print(f"logger={logger} helper_module={helper_module}")
+    print(f"logger={logger} helper_module={helper_module} helper_program={helper_program}")
     disabled = os.environ.get("KBW_DISABLE_OVERLAY", "").lower() in {
         "1", "true", "yes", "on",
     }
     has_display = os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
     controller: OverlayController
-    if disabled or not has_display or _find_gi_interpreter() is None:
+    if disabled or not has_display or (helper_program is None and _find_gi_interpreter() is None):
         controller = NullOverlayController(logger=logger)
     else:
         try:
-            controller = SubprocessOverlayController(logger=logger, helper_module=helper_module)
-        except Exception:
+            controller = SubprocessOverlayController(
+                logger=logger, helper_module=helper_module, helper_program=helper_program,
+            )
+        except Exception as error:
+            print(f"Overlay helper did not start: {error}", file=sys.stderr)
             controller = NullOverlayController(logger=logger)
     print(controller)
     return controller

@@ -1,6 +1,7 @@
 //! Native parts of Linux Keyboard Workflows, shared by its executables.
 
 pub mod archive;
+pub mod indicator;
 pub mod launcher;
 pub mod python_app;
 pub mod setup;
