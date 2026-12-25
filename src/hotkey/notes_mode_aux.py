@@ -309,10 +309,8 @@ from .notes_mode_constants import (  # noqa: F401  (re-exported on purpose)
     WorktreeBreakdownRow,
 )
 from .notes_repo_discovery import (  # noqa: F401  (re-exported for call sites/tests)
-    _git_common_dir_for_checkout,
     _git_lines,
     _one_line_preview,
-    _REPO_SCAN_MAX_DEPTH,
     _SHARED_WORKTREES_DIRNAME,
     _WORKTREE_GIT_TIMEOUT,
     discover_git_repos,

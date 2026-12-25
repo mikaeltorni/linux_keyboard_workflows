@@ -14,10 +14,8 @@ import pytest
 # module path (relative to ``src.hotkey``) -> names it owns and notes_mode re-exports
 COMPONENT_REEXPORTS: dict[str, tuple[str, ...]] = {
     "notes_repo_discovery": (
-        "_REPO_SCAN_MAX_DEPTH",
         "_SHARED_WORKTREES_DIRNAME",
         "_WORKTREE_GIT_TIMEOUT",
-        "_git_common_dir_for_checkout",
         "_git_lines",
         "_one_line_preview",
         "discover_git_repos",

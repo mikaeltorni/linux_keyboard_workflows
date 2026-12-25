@@ -159,6 +159,9 @@ fn answer(request: Request) -> Result<Value, String> {
         "primary_worktree" => {
             encode(project::worktrees::is_primary(&read::<Folder>(arguments)?.path))
         }
+        "checkouts" => encode(project::discovery::checkouts(&read::<Folder>(arguments)?.path)),
+        "worktrees" => encode(project::discovery::worktrees(&read::<Folder>(arguments)?.path)),
+        "primary_checkout" => encode(project::discovery::primary(&read::<Folder>(arguments)?.path)),
         "linked_branches" => {
             encode(project::worktrees::linked_branches(&read::<Folder>(arguments)?.path))
         }
