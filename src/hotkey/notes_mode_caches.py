@@ -152,7 +152,7 @@ from ..notes.repo_clone_menu import (
     plan_clones,
     read_favourite_owners,
     read_last_owner,
-    read_owner_repo_cache,
+    read_stored_repos,
     remove_favourite_owner,
     suggest_project_label,
     suggest_project_name,
