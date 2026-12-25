@@ -7,6 +7,7 @@ monkeypatching the facade module keeps affecting callers.
 from __future__ import annotations
 
 from dataclasses import replace
+import sys
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -126,7 +127,7 @@ def _impl_AgentMonitorRunner___init__(self, *, on_change: Callable[[], None] | N
     self._live_models_by_note: dict[str, str] = {}
     self._observed_models_by_session: dict[str, str] = {}
     self._review_sessions: list[_facade().ReviewSession] = []
-    self._prefix_snapshot: dict[str, str] = {}
+    self._snapshot_at: datetime | None = None
     self._notify_tail_state = _facade().NotifyLogTailState()
     self._tmux_activity_state = _facade().TmuxPaneActivityState()
     self._cached_pane_models: dict[str, _facade().ObservedAgentModel] = {}
@@ -149,7 +150,13 @@ def _impl_AgentMonitorRunner_get_status(self, note_id: str):
 def _impl_AgentMonitorRunner_snapshot_prefixes(self):
     """Return rendered prefix strings keyed by note id (test/diagnostic aid)."""
     with self._lock:
-        return dict(self._prefix_snapshot)
+        statuses, now = self._statuses, self._snapshot_at
+    result = {
+        note_id: _facade().format_agent_status_prefix(status, now=now)
+        for note_id, status in statuses.items()
+    }
+    print(f"result={len(result)} prefixes", file=sys.stderr)
+    return result
 
 
 def _impl_AgentMonitorRunner_get_attachable_session_id(self, note_id: str):
@@ -233,18 +240,12 @@ def _impl_AgentMonitorRunner__run(self):
 
 
 def _impl_AgentMonitorRunner__apply_snapshot(self, mapped: dict[str, AgentRunStatus], now: datetime):
-    prefixes = {
-        note_id: _facade().format_agent_status_prefix(status, now=now)
-        for note_id, status in mapped.items()
-    }
-    # Every phase renders a live "— Ns ago" suffix (DONE included), so any
-    # visible badge keeps the redraw clock ticking.
-    ticking = bool(mapped)
     with self._lock:
         previous = dict(self._statuses)
         self._statuses = mapped
-        changed = prefixes != self._prefix_snapshot or ticking
-        self._prefix_snapshot = prefixes
+        self._snapshot_at = now
+        # Every phase shows a live "— Ns ago" suffix, so any badge keeps ticking.
+        changed = bool(mapped or previous)
     for note_id, status in mapped.items():
         previous_status = previous.get(note_id)
         if previous_status is not None and previous_status.phase == status.phase:

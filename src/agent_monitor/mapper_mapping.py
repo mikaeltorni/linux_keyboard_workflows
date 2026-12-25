@@ -7,6 +7,8 @@ monkeypatching the facade module keeps affecting callers.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from functools import lru_cache
+import sys
 from typing import Any
 from .handoff_notes import (
     HandoffNote,
@@ -38,6 +40,29 @@ from ..lazy_facade import facade_loader
 _facade = facade_loader(__package__, "mapper")
 
 from .mapper_config import DEFAULT_IDLE_DONE_THRESHOLD_SECONDS, DEFAULT_STARTUP_SETTLE_SECONDS
+
+
+_ENDED_SESSION_FIELDS = (
+    "id", "kind", "active_started_at", "ended_at", "started_at", "last_opened_at",
+)
+
+
+@lru_cache(maxsize=8192)
+def _ended_session_status(run_token: str, kind: str, *times: str) -> AgentRunStatus | None:
+    """Describe a session whose terminal is gone, which can no longer change.
+
+    Most registry rows are such sessions, and each poll meets all of them.
+
+    Parameters: run_token - session id; kind - agent program; times - recorded activity times.
+    Returns: finished status, or None without a usable time.
+    """
+    print(f"run_token={run_token} kind={kind} times={times}", file=sys.stderr)
+    known = [moment for moment in map(_facade().parse_iso_timestamp, times) if moment is not None]
+    result = AgentRunStatus(
+        phase=AgentRunPhase.DONE, last_activity_at=max(known), run_token=run_token, kind=kind,
+    ) if known else None
+    print(f"result={result}", file=sys.stderr)
+    return result
 
 
 def map_tracker_agents_to_note_statuses(
@@ -115,6 +140,10 @@ def map_tracker_agents_to_note_statuses(
     )
 
     statuses: dict[str, _facade().AgentRunStatus] = {}
+    # An agent can only resolve to a live session, so ended rows cannot matter.
+    live_rows = [
+        row for row in registry_rows if str(row.get("tmux_name") or "").strip() in live_tmux
+    ]
     seen_note_ids: set[str] = set()
     for note_id, agent in _facade()._linked_agents_by_note_id(
         agents, selected_registry
@@ -122,7 +151,7 @@ def map_tracker_agents_to_note_statuses(
         seen_note_ids.add(note_id)
         pane_write_at = _facade()._tmux_last_write_for_agent(
             agent,
-            registry=registry_rows,
+            registry=live_rows,
             tmux_by_note=tmux_by_note,
             live_tmux=live_tmux,
             tmux_writes=pane_writes,
@@ -136,7 +165,7 @@ def map_tracker_agents_to_note_statuses(
         kind = str(agent.get("kind") or "").strip()
         linked_session = _facade().resolve_tmux_session_for_agent(
             agent,
-            registry_rows,
+            live_rows,
             note_tmux=_facade().note_tmux_for_agent(agent, tmux_by_note),
             live_tmux=live_tmux,
         )
@@ -177,8 +206,18 @@ def map_tracker_agents_to_note_statuses(
         if not note_id or note_id in seen_note_ids:
             continue
         tmux_name = str(entry.get("tmux_name") or "").strip()
-        is_live = tmux_name in live_tmux
         seen_note_ids.add(note_id)
+        if tmux_name not in live_tmux:
+            ended = _ended_session_status(
+                *(str(entry.get(field) or "").strip() for field in _ENDED_SESSION_FIELDS)
+            )
+            statuses[note_id] = ended or AgentRunStatus(
+                phase=AgentRunPhase.DONE,
+                last_activity_at=reference.astimezone(timezone.utc),
+                run_token=str(entry.get("id") or "").strip(),
+                kind=str(entry.get("kind") or "").strip(),
+            )
+            continue
         pane_write_at = _facade()._tmux_last_write_for_registry_entry(
             entry,
             tmux_by_note=tmux_by_note,
@@ -194,7 +233,7 @@ def map_tracker_agents_to_note_statuses(
         kind = str(entry.get("kind") or "").strip()
         phase = _facade()._resolve_phase(
             note_id,
-            alive=is_live,
+            alive=True,
             attention=attention,
             pulse_instants=pulse_instants,
             last_activity_at=last_activity,
@@ -233,7 +272,7 @@ def map_tracker_agents_to_note_statuses(
         seen_note_ids.add(note_id)
         pane_write_at = _facade()._tmux_last_write_for_agent(
             agent,
-            registry=registry_rows,
+            registry=live_rows,
             tmux_by_note=tmux_by_note,
             live_tmux=live_tmux,
             tmux_writes=pane_writes,
@@ -247,7 +286,7 @@ def map_tracker_agents_to_note_statuses(
         kind = str(agent.get("kind") or "").strip()
         linked_session = _facade().resolve_tmux_session_for_agent(
             agent,
-            registry_rows,
+            live_rows,
             note_tmux=_facade().note_tmux_for_agent(agent, tmux_by_note),
             live_tmux=live_tmux,
         )
