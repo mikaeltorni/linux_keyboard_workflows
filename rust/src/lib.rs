@@ -3,4 +3,5 @@
 pub mod archive;
 pub mod launcher;
 pub mod python_app;
+pub mod setup;
 pub mod trace;

@@ -18,6 +18,10 @@ path = "src/bin/kitty-launcher.rs"
 name = "kitty-clipboard-clone"
 path = "src/bin/kitty-clipboard-clone.rs"
 
+[[bin]]
+name = "kbw-setup"
+path = "src/bin/kbw-setup.rs"
+
 [dependencies]
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
