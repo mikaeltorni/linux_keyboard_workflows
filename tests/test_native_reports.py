@@ -14,10 +14,10 @@ from src.cli import CLIArgumentsParser
 from src.cli_handlers import handle_audit_agent_tasks
 from src.notes.agent_task_audit import find_agent_task_conflicts, repair_agent_task_conflicts
 from src.notes.agent_title import is_agent_title, split_acc_title
-from src.notes.duplicate_detection import normalize_for_comparison, tokens
 from src.notes.git_sync import NotesGitConfig, NotesGitSync
 from src.notes.notes_store import NotesStore
 from tests.native_tools import example, run_pa
+from tests.text_reference import normalize_for_comparison, tokens
 from tests.notes_documents import CURRENT_VERSION, document_for, note_for
 
 

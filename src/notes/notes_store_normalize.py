@@ -25,15 +25,8 @@ from .agent_title import is_agent_title
 from .browse_filter import BrowseFilterState, FILTER_CATEGORIES, FILTER_NONE
 from .acc_projects import ProjectDocument, attach_projects, persist_projects
 from .document_lock import document_lock
-from .duplicate_detection import (
-    DEFAULT_MIN_REPORT_SCORE as DUPLICATE_MIN_REPORT_SCORE,
-    DEFAULT_RANK_LIMIT as DUPLICATE_RANK_LIMIT,
-    DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD,
-    find_near_duplicates as _find_near_duplicates,
-    rank_similar as _rank_similar,
-    similarity as _text_similarity,
-)
 from .workspace_monitor_placement import normalize_monitor, normalize_tile_mode
+from .. import native
 from .workspace_runtime import WORKSPACE_COUNT, normalize_workspace
 
 from ..lazy_facade import facade_loader
@@ -144,34 +137,38 @@ def _ranked_duplicates(
     text: str,
     pairs: list[tuple[str, NoteEntry]],
     *,
-    limit: int,
+    limit: int | None,
     min_score: float,
 ) -> list["NoteDuplicate"]:
-    """Rank ``(collection, note)`` pairs against ``text`` as duplicate results.
+    """Rank notes by similarity to a text.
 
-    Shared by the write-time similarity report and the read-only preview scan
-    so both surface identical scores and ordering.
-
-    Args:
-        text: Candidate note text.
-        pairs: ``(collection_name, NoteEntry)`` candidates to compare against.
-        limit: Maximum number of matches to keep.
-        min_score: Lowest similarity still worth keeping.
-
-    Returns:
-        :class:`NoteDuplicate` results sorted by descending similarity.
+    Parameters: text - candidate note text; pairs - collection name and note to
+        compare; limit - most matches to return, or None for all; min_score -
+        lowest similarity to keep.
+    Returns: matches, best first; equal scores keep the input order. Raises
+        RuntimeError when the native library is missing or fails.
     """
-    matches = _facade()._rank_similar(
-        text,
-        pairs,
-        limit=limit,
-        min_score=min_score,
-        key=lambda pair: pair[1].text,
-    )
-    return [
-        _facade().NoteDuplicate(note=match.item[1], collection=match.item[0], score=match.score)
-        for match in matches
+    print("text=<private>", f"pairs={len(pairs)} limit={limit} min_score={min_score}", file=sys.stderr)
+    if not pairs or (limit is not None and limit <= 0):
+        print([], file=sys.stderr)
+        return []
+    # A lone surrogate cannot be sent as UTF-8.
+    texts = [
+        item.encode("utf-8", "replace").decode("utf-8")
+        for item in (text, *(entry.text for _collection, entry in pairs))
     ]
+    try:
+        scores = native.call("rank_similar", minimum=min_score, texts=texts)
+    except (OSError, ValueError) as error:
+        raise RuntimeError(f"Duplicate check failed: {error}") from error
+    scores.sort(key=lambda match: match[1], reverse=True)
+    result = [
+        _facade().NoteDuplicate(note=pairs[index][1], collection=pairs[index][0], score=score)
+        for index, score in scores[:limit]
+    ]
+    print(f"matches={len(result)}", file=sys.stderr)
+    return result
+
 
 def _tag_from_value(value: dict[str, Any]) -> TagEntry:
     return _facade().TagEntry(

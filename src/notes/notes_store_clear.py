@@ -25,14 +25,7 @@ from .agent_title import is_agent_title
 from .browse_filter import BrowseFilterState, FILTER_CATEGORIES, FILTER_NONE
 from .acc_projects import ProjectDocument, attach_projects, persist_projects
 from .document_lock import document_lock
-from .duplicate_detection import (
-    DEFAULT_MIN_REPORT_SCORE as DUPLICATE_MIN_REPORT_SCORE,
-    DEFAULT_RANK_LIMIT as DUPLICATE_RANK_LIMIT,
-    DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD,
-    find_near_duplicates as _find_near_duplicates,
-    rank_similar as _rank_similar,
-    similarity as _text_similarity,
-)
+from .notes_store_constants import DUPLICATE_THRESHOLD
 from .workspace_monitor_placement import normalize_monitor, normalize_tile_mode
 from .workspace_runtime import WORKSPACE_COUNT, normalize_workspace
 
@@ -73,17 +66,12 @@ def _impl_NotesStore_find_near_duplicates(self, text: str, *, threshold: float=D
     with self._lock:
         document = self._read_document()
         pairs = self._scan_candidates(document, collections)
-    matches = _facade()._find_near_duplicates(
+    results = _facade()._ranked_duplicates(
         text,
-        pairs,
-        threshold=threshold,
-        key=lambda pair: pair[1].text,
-        skip=(lambda pair: pair[1].id == exclude_id) if exclude_id else None,
+        [pair for pair in pairs if exclude_id is None or pair[1].id != exclude_id],
+        limit=None,
+        min_score=threshold,
     )
-    results = [
-        _facade().NoteDuplicate(note=match.item[1], collection=match.item[0], score=match.score)
-        for match in matches
-    ]
     if results:
         self.logger.info(
             "notes_store.py:find_near_duplicates",

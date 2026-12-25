@@ -25,14 +25,6 @@ from .agent_title import is_agent_title
 from .browse_filter import BrowseFilterState, FILTER_CATEGORIES, FILTER_NONE
 from .acc_projects import ProjectDocument, attach_projects, persist_projects
 from .document_lock import document_lock
-from .duplicate_detection import (
-    DEFAULT_MIN_REPORT_SCORE as DUPLICATE_MIN_REPORT_SCORE,
-    DEFAULT_RANK_LIMIT as DUPLICATE_RANK_LIMIT,
-    DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD,
-    find_near_duplicates as _find_near_duplicates,
-    rank_similar as _rank_similar,
-    similarity as _text_similarity,
-)
 from .workspace_monitor_placement import normalize_monitor, normalize_tile_mode
 from .workspace_runtime import WORKSPACE_COUNT, normalize_workspace
 
@@ -52,7 +44,7 @@ class NoteDuplicate:
         collection: The collection name (from :data:`COLLECTIONS`) the note
             lives in, so callers can report where the redundant entry sits.
         score: The content-similarity score in ``[0.0, 1.0]`` against the query
-            (see :func:`src.notes.duplicate_detection.similarity`).
+            (see :func:`src.notes.notes_store_normalize._ranked_duplicates`).
     """
 
     note: NoteEntry

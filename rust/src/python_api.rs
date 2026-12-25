@@ -10,6 +10,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
+use crate::similar::words;
 use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
@@ -95,6 +96,12 @@ struct PushRemote {
     remotes: BTreeSet<String>,
 }
 
+/// A text to split into comparable words.
+#[derive(Deserialize)]
+struct Words {
+    text: String,
+}
+
 /// A project whose outgoing branches are wanted.
 #[derive(Deserialize)]
 struct PushTargets {
@@ -127,6 +134,7 @@ fn answer(request: Request) -> Result<Value, String> {
         }),
         "read_phrase" => phrase::answer(&read(arguments)?),
         "rank_similar" => encode(similar::answer(&read(arguments)?)),
+        "words" => encode(words::tokens(&words::normalize(&read::<Words>(arguments)?.text))),
         "help_page" => encode(help::render(&read(arguments)?)),
         "capture_panes" => {
             let Capture { sessions, line_count } = read(arguments)?;
@@ -279,9 +287,11 @@ mod tests {
         trace!("answers_each_operation: parameters=none");
         let conflict = json!({"op": "sequence_conflicts", "arguments": {"sequence": "ab", "reserved": ["a"]}});
         assert_eq!(ask(conflict), json!({"result": true}));
-        let texts = json!([["buy milk", "buy milk"], ["buy milk", "buy milk"], ["other", "other"]]);
+        let texts = json!(["buy milk", "Buy MILK!", "other"]);
         let similar = json!({"op": "rank_similar", "arguments": {"minimum": 0.8, "texts": texts}});
         assert_eq!(ask(similar), json!({"result": [[0, 1.0]]}));
+        let words = json!({"op": "words", "arguments": {"text": "Café, DÉJÀ_vu"}});
+        assert_eq!(ask(words), json!({"result": ["cafe", "deja_vu"]}));
         let phrase = json!({"phrase": "2h", "now": "2026-12-25T12:00:00", "current": null, "length": true});
         assert_eq!(ask(json!({"op": "read_phrase", "arguments": phrase})), json!({"result": {"minutes": 120}}));
         let bind = json!({"op": "bind_folder", "arguments": {

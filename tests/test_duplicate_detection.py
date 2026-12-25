@@ -1,32 +1,70 @@
 """Tests for the content-similarity near-duplicate detection engine."""
 
 import random
-from dataclasses import dataclass
 from difflib import SequenceMatcher
 
 import pytest
 
 import pytest
 
-from src.notes.duplicate_detection import (
-    DEFAULT_THRESHOLD,
-    DuplicateMatch,
-    find_near_duplicates,
-    normalize_for_comparison,
-    similarity,
-    tokens,
-)
+from src import native
+from src.notes.notes_store_constants import DUPLICATE_THRESHOLD
+from src.notes.notes_store_NoteDuplicate import NoteDuplicate
+from src.notes.notes_store_NoteEntry import NoteEntry
+from src.notes.notes_store_normalize import _ranked_duplicates
+from tests.text_reference import normalize_for_comparison, tokens
 
 
-def test_normalize_collapses_case_accents_and_whitespace():
-    assert normalize_for_comparison("  Café   Déjà\tVu  ") == "cafe deja vu"
-    assert normalize_for_comparison("RENEW passport") == "renew passport"
-    assert normalize_for_comparison("") == ""
-    assert normalize_for_comparison(None) == ""  # type: ignore[arg-type]
+def _find(query: str, notes: list[tuple[str, str]], threshold: float = DUPLICATE_THRESHOLD) -> list[NoteDuplicate]:
+    """Find the notes that resemble a text.
+
+    Parameters: query - text to compare; notes - identifier and text of each
+        note; threshold - lowest similarity to keep.
+    Returns: matches, best first.
+    """
+    print(f"notes={len(notes)} threshold={threshold}")
+    pairs = [("current_notes", NoteEntry(id=name, text=text, created_at="")) for name, text in notes]
+    result = _ranked_duplicates(query, pairs, limit=None, min_score=threshold)
+    print(f"matches={len(result)}")
+    return result
 
 
-def test_tokens_drop_punctuation():
-    assert tokens("Deploy, the app! (v2)") == ["deploy", "the", "app", "v2"]
+def similarity(a: str, b: str) -> float:
+    """Score two texts.
+
+    Parameters: a - first text; b - second text.
+    Returns: the score from 0 to 1.
+    """
+    print(f"a={a!r} b={b!r}")
+    result = _find(a, [("b", b)], 0.0)[0].score
+    print(result)
+    return result
+
+
+def _words(text: str) -> list[str]:
+    """Split a text with the native library.
+
+    Parameters: text - any text.
+    Returns: its words.
+    """
+    print(f"text={text!r}")
+    result = native.call("words", text=text)
+    print(result)
+    return result
+
+
+def test_words_ignore_case_accents_spacing_and_punctuation():
+    """Cosmetic differences leave the same words.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    assert _words("  Caf\u00e9   D\u00e9j\u00e0\tVu  ") == ["cafe", "deja", "vu"]
+    assert _words("RENEW passport") == ["renew", "passport"]
+    assert _words("") == []
+    assert _words("Deploy, the app! (v2)") == ["deploy", "the", "app", "v2"]
+    print(None)
 
 
 def test_identical_text_scores_one():
@@ -48,63 +86,68 @@ def test_word_reordering_is_detected():
 
 def test_typo_is_near_but_below_exact():
     score = similarity("renew the passport", "renew the passprt")
-    assert DEFAULT_THRESHOLD <= score < 1.0
+    assert DUPLICATE_THRESHOLD <= score < 1.0
 
 
 def test_distinct_notes_score_low():
     assert similarity("buy milk at the store", "schedule dentist appointment") < 0.4
-    assert similarity("write the quarterly report", "walk the dog in the park") < DEFAULT_THRESHOLD
+    assert similarity("write the quarterly report", "walk the dog in the park") < DUPLICATE_THRESHOLD
 
 
 def test_punctuation_and_case_only_difference_is_duplicate():
     assert similarity("Deploy the app.", "deploy the app") == 1.0
 
 
-@dataclass(frozen=True)
-class _Note:
-    id: str
-    text: str
+def test_ranks_and_filters():
+    """Close notes come back best first, without unrelated ones.
 
-
-def test_find_near_duplicates_ranks_and_filters():
-    candidates = [
-        _Note("a", "renew my passport before the trip"),
-        _Note("b", "buy groceries for the week"),
-        _Note("c", "renew passport before trip"),
-        _Note("d", "renew the passport before our trip"),
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    notes = [
+        ("a", "renew my passport before the trip"),
+        ("b", "buy groceries for the week"),
+        ("c", "renew passport before trip"),
+        ("d", "renew passport before our trip"),
     ]
-    matches = find_near_duplicates(
-        "renew passport before the trip",
-        candidates,
-        key=lambda note: note.text,
-    )
-    assert all(isinstance(match, DuplicateMatch) for match in matches)
-    matched_ids = [match.item.id for match in matches]
-    # 'b' is unrelated and must be excluded; the near-identical ones are found.
-    assert "b" not in matched_ids
-    assert {"a", "c", "d"}.issubset(set(matched_ids))
-    # Sorted by descending score.
+    matches = _find("renew my passport before the trip", notes)
+    assert all(isinstance(match, NoteDuplicate) for match in matches)
+    matched = [match.note.id for match in matches]
+    assert "b" not in matched
+    assert {"a", "c", "d"}.issubset(matched)
     scores = [match.score for match in matches]
     assert scores == sorted(scores, reverse=True)
+    print(None)
 
 
-def test_find_near_duplicates_skip_predicate_excludes_self():
-    me = _Note("self", "finish the report")
-    other = _Note("other", "finish the report")
-    matches = find_near_duplicates(
-        me.text,
-        [me, other],
-        key=lambda note: note.text,
-        skip=lambda note: note.id == "self",
-    )
-    assert [match.item.id for match in matches] == ["other"]
+def test_limit_and_empty_input_need_no_scan(monkeypatch):
+    """A report without notes or with no room is empty.
+
+    Parameters: monkeypatch - makes any native call fail.
+    Returns: None.
+    """
+    print("monkeypatch=set")
+    pairs = [("current_notes", NoteEntry(id=str(i), text="buy milk", created_at="")) for i in range(3)]
+    best = _ranked_duplicates("buy milk", pairs, limit=2, min_score=0.5)
+    assert [match.note.id for match in best] == ["0", "1"]
+    monkeypatch.setattr(native, "call", None)
+    assert _ranked_duplicates("buy milk", pairs, limit=0, min_score=0.5) == []
+    assert _ranked_duplicates("buy milk", [], limit=5, min_score=0.5) == []
+    print(None)
 
 
 def test_threshold_is_respected():
-    candidates = ["renew the passport soon"]
-    query = "renew the passport"
-    assert find_near_duplicates(query, candidates, threshold=0.99) == []
-    assert find_near_duplicates(query, candidates, threshold=0.5)
+    """A stricter threshold keeps fewer notes.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    notes = [("a", "renew the passport soon")]
+    assert _find("renew the passport", notes, 0.99) == []
+    assert _find("renew the passport", notes, 0.5)
+    print(None)
 
 
 def _reference_similarity(a: str, b: str) -> float:
@@ -157,8 +200,8 @@ def test_ranking_matches_python_matcher_exactly():
         for threshold in (0.0, 0.3, 0.82):
             expected = [(text, _reference_similarity(query, text)) for text in texts]
             expected = sorted((row for row in expected if row[1] >= threshold), key=lambda row: -row[1])
-            found = find_near_duplicates(query, texts, threshold=threshold)
-            assert [(match.item, match.score) for match in found] == expected, query
+            found = _find(query, [(text, text) for text in texts], threshold)
+            assert [(match.note.text, match.score) for match in found] == expected, query
     print(None)
 
 
@@ -169,7 +212,7 @@ def test_lone_surrogate_does_not_break_the_scan():
     Returns: None.
     """
     print("parameters=none")
-    assert similarity("buy milk \ud800", "buy milk") > DEFAULT_THRESHOLD
+    assert similarity("buy milk \ud800", "buy milk") > DUPLICATE_THRESHOLD
     print(None)
 
 

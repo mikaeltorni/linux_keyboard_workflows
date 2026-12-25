@@ -15,17 +15,18 @@ pub type Match = (usize, f64);
 #[derive(Deserialize)]
 pub struct Request {
     minimum: f64,
-    /// Each text is `[normalized, sorted words]`.
-    texts: Vec<(String, String)>,
+    /// The text to compare, then its candidates.
+    texts: Vec<String>,
 }
 
 /// Compare the first text of a request with the others.
 ///
-/// Parameters: request - prepared texts and the lowest score to keep.
+/// Parameters: request - texts and the lowest score to keep.
 /// Returns: matches numbered from the first candidate.
 pub fn answer(request: &Request) -> Vec<Match> {
     trace!("similar::answer: texts={}", request.texts.len());
-    let result = rank(&Corpus::new(&request.texts), request.minimum);
+    let texts: Vec<_> = request.texts.iter().map(|text| words::prepare(text)).collect();
+    let result = rank(&Corpus::new(&texts), request.minimum);
     trace!("similar::answer: matches={}", result.len());
     result
 }
