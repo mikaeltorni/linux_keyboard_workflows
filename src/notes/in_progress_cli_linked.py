@@ -77,9 +77,7 @@ def _register_project_jump_binding(
 ) -> bool:
     """Persist ``§sequence`` → ``path`` in the live hotkey config (no push).
 
-    Writes ``default.json`` directly so the installed ``pa`` entrypoint does not
-    need ``scripts.bind_directory`` on ``sys.path`` (that import was failing in
-    production and left projects without a jump sequence).
+    Existing shortcuts with the same keys or folder are replaced.
 
     Args:
         sequence: Shorthand typed after the law/§ key (e.g. ``kwad``).
@@ -91,7 +89,7 @@ def _register_project_jump_binding(
     """
     import json
 
-    from ..sequence_generator import SequenceGenerator
+    from ..shortcut_tool import sequence_conflicts
 
     normalized = _facade()._jump_sequence_from_identifier(sequence)
     if not normalized:
@@ -152,8 +150,7 @@ def _register_project_jump_binding(
         for entry in bindings
         if isinstance(entry, dict) and entry.get("sequence")
     }
-    generator = SequenceGenerator(logger=None)
-    if generator.has_prefix_conflict(normalized, reserved):
+    if sequence_conflicts(normalized, reserved):
         logger.file_log(
             "warning",
             "in_progress_cli.py:jump_bind_prefix_conflict",

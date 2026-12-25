@@ -1,5 +1,6 @@
 //! Keyboard shortcuts read from the configuration and found in the projects folder.
 
+pub mod bind;
 pub mod command;
 pub mod discover;
 pub mod features;

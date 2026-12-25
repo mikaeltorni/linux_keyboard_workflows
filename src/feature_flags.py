@@ -20,6 +20,7 @@ Components:
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 from .base_component import BaseComponent
@@ -134,6 +135,17 @@ class FeatureFlags(BaseComponent):
             exists); ``False`` when it was deselected at install time.
         """
         return feature in self._enabled
+
+    def enabled_features(self) -> list[str]:
+        """List the active features.
+
+        Parameters: self - resolved flags.
+        Returns: feature ids in name order.
+        """
+        print(f"self={object.__repr__(self)}", file=sys.stderr)
+        result = sorted(self._enabled)
+        print(result, file=sys.stderr)
+        return result
 
     def is_action_enabled(self, action: str | None) -> bool:
         """Return whether bindings using ``action`` should remain active.

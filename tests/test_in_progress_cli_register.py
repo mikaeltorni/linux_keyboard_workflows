@@ -32,12 +32,6 @@ def test_register_project_jump_binding_writes_default_json(tmp_path, monkeypatch
         "resolve_project_dir",
         lambda project_dir=None: tmp_path,
     )
-    # Avoid git commit noise in the temp tree.
-    monkeypatch.setattr(
-        in_progress_cli.subprocess,
-        "run",
-        lambda *a, **k: type("R", (), {"returncode": 0})(),
-    )
     from src.debug_logger import DebugLogger
 
     ok = in_progress_cli._register_project_jump_binding(

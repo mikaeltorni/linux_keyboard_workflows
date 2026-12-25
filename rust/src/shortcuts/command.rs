@@ -101,7 +101,7 @@ fn target(binding: &Binding) -> Option<PathBuf> {
 ///
 /// Parameters: text - configured path.
 /// Returns: the text; unknown variables stay as written.
-fn expand_variables(text: &str) -> String {
+pub fn expand_variables(text: &str) -> String {
     trace!("shortcuts::expand_variables: text={text}");
     let mut result = String::new();
     let mut rest = text;

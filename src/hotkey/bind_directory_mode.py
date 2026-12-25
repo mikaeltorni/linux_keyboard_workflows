@@ -3,7 +3,7 @@
 The user presses the bare F10 function key (no § prefix, no modifier) to bind the focused terminal's
 working directory to a new shorthand sequence. The overlay shows the resolved
 path and a single-line editor for the sequence (without the § prefix). Enter
-persists the binding through :mod:`scripts.bind_directory`; Esc cancels.
+persists the binding through :mod:`src.shortcut_tool`; Esc cancels.
 
 Components:
     - BindDirectoryModeController: Owns the overlay-driven bind flow.
@@ -23,6 +23,7 @@ from ..base_component import BaseComponent
 from ..keyboard.translator import KeyTranslator
 from ..overlay.overlay_protocol import OverlayController
 from ..service_console import show_message
+from ..shortcut_tool import bind_directory
 from .line_editor import LineEditor
 from .notes_keymap import BIND_DIRECTORY_KEYCODE
 
@@ -54,7 +55,7 @@ class BindDirectoryModeController(BaseComponent):
                 the focused terminal cwd via launcher helpers.
             bind_runner: Callable ``(sequence, path, config_path, replace=False)``
                 returning an exit code, invoked on Enter; defaults to
-                :func:`scripts.bind_directory.bind_directory`.
+                :func:`src.shortcut_tool.bind_directory`.
             logger: Debug logger instance used for entry logs.
         """
         self.config_path = config_path
@@ -291,16 +292,13 @@ def _default_cwd_resolver() -> str:
 
 
 def _default_bind_runner(sequence: str, path: str, config_path: str, *, replace: bool = False) -> int:
-    """Invoke the shipped bind-directory script logic in-process."""
-    if str(PROJECT_ROOT) not in sys.path:
-        sys.path.insert(0, str(PROJECT_ROOT))
-    from scripts.bind_directory import bind_directory
+    """Save a folder shortcut, commit it and restart the service.
 
-    return bind_directory(
-        sequence=sequence,
-        path=path,
-        config_path=config_path,
-        no_restart=False,
-        replace=replace,
-        auto_commit=True,
-    )
+    Parameters: sequence - keys; path - folder; config_path - file to change;
+        replace - whether an existing shortcut may be overwritten.
+    Returns: 0 when saved, otherwise the reason's exit status.
+    """
+    print(f"sequence={sequence} path={path} config_path={config_path} replace={replace}")
+    result = bind_directory(sequence, path, config_path, *(["--replace"] if replace else []))
+    print(result)
+    return result

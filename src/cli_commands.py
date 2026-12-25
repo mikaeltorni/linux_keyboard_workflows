@@ -13,7 +13,6 @@ import sys
 from pathlib import Path
 from typing import Any
 from .base_component import BaseComponent
-from .command_list_formatter import format_command_list
 from .notes.duplicate_detection import DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD
 from .notes.in_progress_cli import (
     in_progress_options,

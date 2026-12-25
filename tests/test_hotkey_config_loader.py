@@ -10,7 +10,7 @@ from evdev import ecodes
 
 from src.hotkey_binding import HotkeyBinding
 from src.hotkey.config_loader import HotkeyConfig, HotkeyConfigLoader
-from src.sequence_generator import SequenceGenerator
+from src.shortcut_tool import sequence_conflicts
 
 
 class TestHotkeyConfig:
@@ -145,11 +145,10 @@ class TestHotkeyConfigLoader:
             if item.get("action") == "change_directory"
         }
 
-        generator = SequenceGenerator()
         assert sequences
         for sequence in sequences:
             reserved_sequences = sequences - {sequence}
-            assert not generator.has_prefix_conflict(sequence, reserved_sequences)
+            assert not sequence_conflicts(sequence, reserved_sequences)
 
     def test_default_config_has_clear_descriptions_for_every_shortcut(self):
         """Every static shortcut keeps its intended user-facing description.
@@ -239,92 +238,57 @@ class TestHotkeyConfigLoader:
         assert isinstance(config.section_keycodes, list)
         assert isinstance(config.bindings, list)
 
-    def test_parse_section_keycodes_int(self):
-        """_parse_section_keycodes should handle integer input."""
-        mock_logger = MagicMock()
-        loader = HotkeyConfigLoader(logger=mock_logger)
-        result = loader._parse_section_keycodes(96)  # KEY_GRAVE
-        assert isinstance(result, list)
-        assert len(result) == 1
+    @pytest.mark.parametrize("configured, expected", [
+        (96, [96]), ("KEY_A", [ecodes.KEY_A]), (["KEY_GRAVE", 30], [ecodes.KEY_GRAVE, 30]),
+        ("KEY_BOGUS", [ecodes.KEY_GRAVE]), ([], [ecodes.KEY_GRAVE]),
+    ])
+    def test_section_keycodes(self, tmp_path, configured, expected):
+        """Key names and codes become codes; unusable values fall back to the key above Tab.
 
-    def test_parse_section_keycodes_string(self):
-        """_parse_section_keycodes should handle string input."""
-        mock_logger = MagicMock()
-        loader = HotkeyConfigLoader(logger=mock_logger)
-        result = loader._parse_section_keycodes("KEY_GRAVE")
-        assert isinstance(result, list)
-        assert ecodes.KEY_GRAVE in result
+        Parameters: self - test case; tmp_path - isolated files; configured - setting; expected - codes.
+        Returns: None.
+        """
+        print(f"tmp_path={tmp_path} configured={configured} expected={expected}")
+        assert _load(tmp_path, section_keycodes=configured).section_keycodes == expected
+        print(None)
 
-    def test_parse_section_keycodes_list(self):
-        """_parse_section_keycodes should handle list input."""
-        mock_logger = MagicMock()
-        loader = HotkeyConfigLoader(logger=mock_logger)
-        result = loader._parse_section_keycodes(["KEY_GRAVE", "KEY_A"])
-        assert isinstance(result, list)
-        assert ecodes.KEY_GRAVE in result
-        assert ecodes.KEY_A in result
+    def test_incomplete_shortcuts_are_left_out(self, tmp_path):
+        """Entries lacking keys, an action or its operand are ignored; complete ones load.
 
-    def test_parse_bindings_empty(self):
-        """_parse_bindings should return empty list for empty input."""
-        mock_logger = MagicMock()
-        loader = HotkeyConfigLoader(logger=mock_logger)
-        result = loader._parse_bindings([])
-        assert result == []
+        Parameters: self - test case; tmp_path - isolated files. Returns: None.
+        """
+        print(f"tmp_path={tmp_path}")
+        entries = [
+            {"action": "type_command", "command": "x"},
+            {"sequence": "a", "command": "x"},
+            {"sequence": "b", "action": "change_directory"},
+            {"sequence": "c", "action": "type_command"},
+            {"sequence": "d", "action": "launch_command"},
+            {"sequence": "e", "action": "command_overlay"},
+            {"sequence": "f", "action": "toggle_speech_to_text"},
+            {"sequence": "OK", "action": "type_command", "command": "ls", "append_enter": True,
+             "skip_clean_git_for_commands": ["git", "", 1]},
+        ]
+        assert _load(tmp_path, bindings=[]).bindings == []
+        assert _load(tmp_path, bindings=entries).bindings == [HotkeyBinding(
+            sequence="ok", action="type_command", description="ok", command="ls", append_enter=True,
+            skip_clean_git_for_commands=("git",))]
+        print(None)
 
-    def test_build_binding_valid(self):
-        """_build_binding should create a valid HotkeyBinding from dict."""
-        mock_logger = MagicMock()
-        loader = HotkeyConfigLoader(logger=mock_logger)
-        entry = {
-            "sequence": "§",
-            "action": "command",
-            "description": "Test",
-            "command": "echo hi",
-        }
-        binding = loader._build_binding(entry)
-        assert isinstance(binding, HotkeyBinding)
-        assert binding.sequence == "§"
-        assert binding.action == "command"
 
-    def test_build_binding_missing_sequence_returns_none(self):
-        """_build_binding should return None when sequence is missing."""
-        mock_logger = MagicMock()
-        loader = HotkeyConfigLoader(logger=mock_logger)
-        entry = {"action": "command", "description": "Test"}
-        result = loader._build_binding(entry)
-        assert result is None
+def _load(folder, **settings):
+    """Load a synthetic configuration without any project folders.
 
-    def test_build_binding_missing_action_returns_none(self):
-        """_build_binding should return None when action is missing."""
-        mock_logger = MagicMock()
-        loader = HotkeyConfigLoader(logger=mock_logger)
-        entry = {"sequence": "§", "description": "Test"}
-        result = loader._build_binding(entry)
-        assert result is None
-
-    def test_build_binding_change_directory_without_path_returns_none(self):
-        """_build_binding should return None for change_directory without path."""
-        mock_logger = MagicMock()
-        loader = HotkeyConfigLoader(logger=mock_logger)
-        entry = {"sequence": "§", "action": "change_directory", "description": "Test"}
-        result = loader._build_binding(entry)
-        assert result is None
-
-    def test_build_binding_type_command_without_command_returns_none(self):
-        """_build_binding should return None for type_command without command."""
-        mock_logger = MagicMock()
-        loader = HotkeyConfigLoader(logger=mock_logger)
-        entry = {"sequence": "§", "action": "type_command", "description": "Test"}
-        result = loader._build_binding(entry)
-        assert result is None
-
-    def test_build_binding_launch_command_without_command_returns_none(self):
-        """_build_binding should return None for launch_command without command."""
-        mock_logger = MagicMock()
-        loader = HotkeyConfigLoader(logger=mock_logger)
-        entry = {"sequence": "1", "action": "launch_command", "description": "Test"}
-        result = loader._build_binding(entry)
-        assert result is None
+    Parameters: folder - isolated files; settings - configuration values.
+    Returns: the loaded configuration.
+    """
+    print(f"folder={folder} settings={settings}")
+    (folder / "projects").mkdir(exist_ok=True)
+    config = folder / "config.json"
+    config.write_text(json.dumps(settings), encoding="utf-8")
+    result = HotkeyConfigLoader(projects_root=folder / "projects", root_sequence="").load(str(config))
+    print(result)
+    return result
 
 
 def test_excluded_projects_stay_out_of_explicit_and_automatic_shortcuts(tmp_path):
