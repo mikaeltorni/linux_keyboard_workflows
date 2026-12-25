@@ -676,22 +676,31 @@ install_native_linker() {
   printf '0\n' >&2
 }
 
-# Build the native pa command and place it beside pa-python. Without a C linker or
-# network the installation continues with the Python command alone.
-# Parameters: none. Returns: zero, or the failed file operation's status.
+# Build the native tools the command line and the service depend on.
+# Nothing installed or running has been changed when this fails.
+# Parameters: none. Returns: zero with NATIVE_DIST set, or 1 when the build failed.
+prepare_native_tools() {
+  printf 'parameters=none\n' >&2
+  local dist
+  msg "Building native tools..."
+  install_native_linker
+  if ! dist="$(run_as_target bash "$PROJECT_DIR/scripts/build_rust_tools.sh")"; then
+    msg "ERROR: the native tools could not be built, so nothing was installed. An existing installation and its running service are unchanged. Fix the build error above, then rerun install.sh."
+    printf '1\n' >&2
+    return 1
+  fi
+  NATIVE_DIST="${dist##*$'\n'}"
+  printf '0\n' >&2
+}
+
+# Place the built pa command beside pa-python.
+# Parameters: none; reads NATIVE_DIST. Returns: zero, or the failed file operation's status.
 install_pa_command() {
   printf 'parameters=none\n' >&2
-  local bin_dir="$TARGET_HOME/.local/bin" dist
-  install_native_linker
-  if dist="$(run_as_target bash "$PROJECT_DIR/scripts/build_rust_tools.sh")"; then
-    dist="${dist##*$'\n'}"
-    # The rename replaces the link left by releases whose pa was a Python script.
-    run_as_target install -m 0755 "$dist/pa" "$bin_dir/.pa.new" || return $?
-    run_as_target mv -fT "$bin_dir/.pa.new" "$bin_dir/pa" || return $?
-  else
-    msg "WARN: the native pa command was not built; pa fast-archive, gcl, hotkey help, the duplicate-note check, pa env, pa ap, pa dupecheck_interval, the background-jobs icon and the ki, km and ks terminals are unavailable until install.sh succeeds"
-    run_as_target ln -sfnT pa-python "$bin_dir/pa" || return $?
-  fi
+  local bin_dir="$TARGET_HOME/.local/bin"
+  # The rename replaces the link left by releases whose pa was a Python script.
+  run_as_target install -m 0755 "$NATIVE_DIST/pa" "$bin_dir/.pa.new" || return $?
+  run_as_target mv -fT "$bin_dir/.pa.new" "$bin_dir/pa" || return $?
   printf '0\n' >&2
 }
 
@@ -733,7 +742,7 @@ configure_user_setup() {
 ###############################################################################
 # Core setup
 ###############################################################################
-# Validate ACC before migrating or installing Phrase Automation state.
+# Validate ACC and build the native tools before migrating or installing Phrase Automation state.
 # Parameters: none. Returns: 0 on success or the failed step's status.
 configure_core_setup() {
   printf 'parameters=none\n' >&2
@@ -746,6 +755,7 @@ configure_core_setup() {
     printf '1\n' >&2
     return 1
   fi
+  prepare_native_tools || { printf '1\n' >&2; return 1; }
   remove_legacy_speech_to_text_state
   msg "Installing Linux Keyboard Workflows core..."
   configure_input_permissions

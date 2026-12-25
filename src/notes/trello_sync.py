@@ -26,7 +26,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Callable
+from typing import Any
 
 from ..trello_client import STATUS_OK, TrelloClient, TrelloResult
 from .notes_store import NoteEntry
@@ -85,14 +85,6 @@ class BoardSnapshot:
                 return name
         return ""
 
-    def category_names(self) -> list[str]:
-        """Return mirrored list names in board order, Done excluded."""
-        return [
-            name
-            for identifier, name in self.lists
-            if identifier != self.done_list_id
-        ]
-
 
 _EMPTY = BoardSnapshot(board_id="")
 
@@ -100,16 +92,6 @@ _EMPTY = BoardSnapshot(board_id="")
 _CACHE: dict[str, BoardSnapshot] = {}
 _INFLIGHT: set[str] = set()
 _LOCK = threading.Lock()
-
-# Called (with no arguments) after a background refresh changes the cache, so
-# the overlay can repaint. Set by the notes controller.
-_ON_REFRESH: Callable[[], None] | None = None
-
-
-def set_refresh_callback(callback: Callable[[], None] | None) -> None:
-    """Install the repaint hook fired when a background refresh lands."""
-    global _ON_REFRESH
-    _ON_REFRESH = callback
 
 
 def invalidate(board_id: str | None = None) -> None:
@@ -225,12 +207,6 @@ def _refresh_in_background(binding: TrelloBinding) -> None:
         finally:
             with _LOCK:
                 _INFLIGHT.discard(board_id)
-        callback = _ON_REFRESH
-        if callback is not None:
-            try:
-                callback()
-            except Exception as exc:  # pragma: no cover - defensive
-                LOGGER.debug("Trello refresh callback failed: %s", exc)
 
     threading.Thread(target=worker, name="trello-refresh", daemon=True).start()
 

@@ -72,16 +72,8 @@ def test_machine_command_logger_uses_active_project_dir(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(
         app,
-        "HotkeySettings",
-        lambda logger: (_ for _ in ()).throw(
-            AssertionError("machine commands must not load hotkey settings")
-        ),
-    )
-    monkeypatch.setattr(
-        app,
         "CLIArgumentsParser",
-        lambda logger, bindings: captured.update({"bindings": bindings})
-        or _StopParser(),
+        lambda logger: _StopParser(),
     )
 
     try:
@@ -92,7 +84,6 @@ def test_machine_command_logger_uses_active_project_dir(tmp_path, monkeypatch):
     assert captured == {
         "project_dir": active_root,
         "console_output": False,
-        "bindings": [],
     }
 
 

@@ -10,7 +10,7 @@ from evdev import UInput
 
 from ..base_component import BaseComponent
 from ..clipboard_name_transformer import ClipboardNameTransformer
-from ..command_list_formatter import format_command_list
+from ..shortcut_tool import format_command_list
 from ..command_overlay_launcher import CommandOverlayLauncher
 from .api_command_executor import ApiCommandExecutor
 from ..command_variable_expander import CommandVariableExpander

@@ -134,26 +134,6 @@ def _matches_tag_dimension(tags: list[str], selected: set[str]) -> bool:
     return bool(real and real.issubset(set(tags)))
 
 
-def filter_workspace_entries(
-    entries: Sequence[NoteEntry], workspace_filter: set[str]
-) -> list[NoteEntry]:
-    """Narrow entries to the saved per-workspace project selection.
-
-    The workspace filter is a saved set of project ids attached to one desktop
-    workspace: while it is non-empty only notes tagged with one of those
-    projects are visible on that workspace. Selecting ``FILTER_NONE`` also
-    shows notes that carry no project tag. An empty filter (no selection saved
-    for the workspace) leaves every entry visible.
-    """
-    if not workspace_filter:
-        return list(entries)
-    return [
-        entry
-        for entry in entries
-        if _matches_or_dimension(entry.project, workspace_filter)
-    ]
-
-
 def filter_browse_entries(
     entries: list[NoteEntry],
     *,

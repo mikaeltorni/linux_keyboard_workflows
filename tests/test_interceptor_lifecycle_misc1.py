@@ -1,5 +1,6 @@
 """Tests for test_interceptor_lifecycle: misc1 scenarios (moved from tests/test_interceptor_lifecycle.py)."""
 
+from tests.fake_devices import FAKE_FD
 from tests.test_interceptor_lifecycle_support import *  # noqa: F401,F403
 from tests.test_interceptor_lifecycle_support import _order_keyboard_batch  # noqa: F401
 
@@ -20,11 +21,11 @@ def test_grabbed_key_activity_reaches_afk_watcher_without_affecting_forwarding(t
         receiver.settimeout(0.1)
         tracker = MagicMock()
         tracker.handle_event.return_value = MagicMock(forward_event=False, flush_keycodes=None, binding=None)
-        device = MagicMock(fd=31)
+        device = MagicMock(fd=FAKE_FD)
         device.read.return_value = [MagicMock(type=ecodes.EV_KEY, code=ecodes.KEY_DOWN, value=1)]
         interceptor = HotkeyInterceptor(MagicMock(), MagicMock(), MagicMock(), MagicMock(), tracker, MagicMock(), MagicMock())
         ui = MagicMock()
-        with patch("select.select", side_effect=iter([([31], [], []), ([], [], [])])):
+        with patch("select.select", side_effect=iter([([FAKE_FD], [], []), ([], [], [])])):
             interceptor._event_loop([device], ui)
         assert receiver.recv(100) == b"activity"
         ui.write.assert_not_called()
@@ -44,11 +45,11 @@ def test_forwarding_continues_when_afk_indicator_is_absent(tmp_path, monkeypatch
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
     tracker = MagicMock()
     tracker.handle_event.return_value = MagicMock(forward_event=True, flush_keycodes=None, binding=None)
-    device = MagicMock(fd=31)
+    device = MagicMock(fd=FAKE_FD)
     device.read.return_value = [MagicMock(type=ecodes.EV_KEY, code=ecodes.KEY_A, value=1)]
     interceptor = HotkeyInterceptor(MagicMock(), MagicMock(), MagicMock(), MagicMock(), tracker, MagicMock(), MagicMock())
     ui = MagicMock()
-    with patch("select.select", side_effect=iter([([31], [], []), ([], [], [])])):
+    with patch("select.select", side_effect=iter([([FAKE_FD], [], []), ([], [], [])])):
         interceptor._event_loop([device], ui)
     ui.write.assert_called_once_with(ecodes.EV_KEY, ecodes.KEY_A, 1)
     print(None)
@@ -71,11 +72,11 @@ def test_mixed_media_and_regular_key_report_activity(tmp_path, monkeypatch):
         receiver.settimeout(0.1)
         tracker = MagicMock()
         tracker.handle_event.return_value = MagicMock(forward_event=True, flush_keycodes=None, binding=None)
-        device = MagicMock(fd=31)
+        device = MagicMock(fd=FAKE_FD)
         device.read.return_value = [MagicMock(type=ecodes.EV_KEY, code=code, value=1) for code in (ecodes.KEY_PLAYPAUSE, ecodes.KEY_A)]
         interceptor = HotkeyInterceptor(MagicMock(), MagicMock(), MagicMock(), MagicMock(), tracker, MagicMock(), MagicMock())
         ui = MagicMock()
-        with patch("select.select", side_effect=iter([([31], [], []), ([], [], [])])):
+        with patch("select.select", side_effect=iter([([FAKE_FD], [], []), ([], [], [])])):
             interceptor._event_loop([device], ui)
         assert receiver.recv(100) == b"activity"
         assert ui.write.call_count == 2

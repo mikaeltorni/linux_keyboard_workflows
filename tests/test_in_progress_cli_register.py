@@ -32,12 +32,6 @@ def test_register_project_jump_binding_writes_default_json(tmp_path, monkeypatch
         "resolve_project_dir",
         lambda project_dir=None: tmp_path,
     )
-    # Avoid git commit noise in the temp tree.
-    monkeypatch.setattr(
-        in_progress_cli.subprocess,
-        "run",
-        lambda *a, **k: type("R", (), {"returncode": 0})(),
-    )
     from src.debug_logger import DebugLogger
 
     ok = in_progress_cli._register_project_jump_binding(
@@ -194,3 +188,49 @@ def test_register_project_for_path_honors_explicit_name_and_skips_jump(
     project = store.read_projects()[0]
     assert project.name == "Handy Scripts"
     assert project.label == "scr"
+
+
+def test_jump_binding_commit_leaves_staged_files_alone(tmp_path, monkeypatch):
+    """Registering a shortcut commits only the configuration.
+
+    Parameters: tmp_path - isolated repository; monkeypatch - project folder override.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    import subprocess
+
+    from src.debug_logger import DebugLogger
+
+    def git(*arguments):
+        """Run Git in the test repository.
+
+        Parameters: arguments - command.
+        Returns: its output.
+        """
+        print(f"arguments={arguments}")
+        result = subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", *arguments],
+            cwd=tmp_path, text=True, capture_output=True, check=True,
+        ).stdout
+        print(result)
+        return result
+
+    for name in ("NAME", "EMAIL"):
+        monkeypatch.setenv(f"GIT_AUTHOR_{name}", "test@example.com")
+        monkeypatch.setenv(f"GIT_COMMITTER_{name}", "test@example.com")
+    (tmp_path / "default.json").write_text('{"bindings": []}', encoding="utf-8")
+    git("init", "-q")
+    git("add", "default.json")
+    git("commit", "-qm", "initial")
+    (tmp_path / "other.txt").write_text("unfinished", encoding="utf-8")
+    git("add", "other.txt")
+    (tmp_path / "webar-demo").mkdir()
+    monkeypatch.setattr(in_progress_cli, "resolve_project_dir", lambda project_dir=None: tmp_path)
+
+    assert in_progress_cli._register_project_jump_binding(
+        "kwad", str(tmp_path / "webar-demo"), logger=DebugLogger(console_output=False),
+    )
+
+    assert git("show", "--format=", "--name-only").split() == ["default.json"]
+    assert "A  other.txt" in git("status", "--porcelain")
+    print(None)

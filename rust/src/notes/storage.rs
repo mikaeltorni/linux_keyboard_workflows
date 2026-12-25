@@ -75,7 +75,7 @@ fn session_path(project: &Path) -> PathBuf {
 ///
 /// Parameters: none.
 /// Returns: the checkout's folder.
-fn built_from() -> &'static Path {
+pub fn built_from() -> &'static Path {
     trace!("storage::built_from: parameters=none");
     let result = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap_or(Path::new("/"));
     trace!("storage::built_from: result={}", result.display());

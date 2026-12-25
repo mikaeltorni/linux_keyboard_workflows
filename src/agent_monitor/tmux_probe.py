@@ -6,14 +6,6 @@ import shutil
 import subprocess
 from collections.abc import Callable, Sequence
 from datetime import datetime, timezone
-from typing import Protocol
-
-
-class TmuxListRunner(Protocol):
-    """Callable that returns live tmux session names."""
-
-    def __call__(self) -> Sequence[str]:
-        """Return tmux session names currently present on the host."""
 
 
 def default_list_tmux_sessions() -> list[str]:

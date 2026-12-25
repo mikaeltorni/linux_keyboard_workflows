@@ -5,6 +5,7 @@ import re
 import sys
 from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from src.cli import CLIArgumentsParser, handle_note_add, handle_note_update
@@ -247,7 +248,7 @@ def test_shared_notes_are_committed_once(tmp_path, isolated):  # noqa: F811
     ],
 )
 def test_deadline_phrase_uses_the_local_calendar(phrase, expected):
-    """Python turns phrases into the exact moment the native program reads.
+    """Phrases become an exact local moment.
 
     Parameters: phrase - what the user wrote; expected - the stored moment.
     Returns: None.
@@ -256,6 +257,23 @@ def test_deadline_phrase_uses_the_local_calendar(phrase, expected):
     now = datetime.fromisoformat("2026-08-29T12:00:00+03:00")
     found = resolve_deadline(phrase, now=now).replace(tzinfo=None).isoformat(timespec="minutes")
     assert found == expected[:16]
+    print(None, file=sys.stderr)
+
+
+@pytest.mark.parametrize("phrase", ["jan 15 8:00", "jul 15 8.00", "maanantai klo 8:00"])
+def test_deadline_phrase_is_stored_with_the_offset_of_its_date(notes, phrase):
+    """Winter and summer deadlines keep their local time, without Python.
+
+    Parameters: notes - stored notes; phrase - what the user wrote.
+    Returns: None.
+    """
+    print(f"notes={notes} phrase={phrase}", file=sys.stderr)
+    result = edit(notes, "note-update", "--id=open", f"--deadline={phrase}", TZ="Europe/Helsinki")
+    assert result.returncode == 0, result.stderr
+    stored = datetime.fromisoformat(json.loads(result.stdout)["note"]["deadline"])
+    local = stored.replace(tzinfo=ZoneInfo("Europe/Helsinki"))
+    assert (stored.hour, stored.minute) == (8, 0)
+    assert stored.utcoffset() == local.utcoffset()
     print(None, file=sys.stderr)
 
 

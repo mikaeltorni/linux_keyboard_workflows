@@ -590,12 +590,3 @@ def resolve_blocked_run_phase(
         result = AgentRunPhase.STOPPED
     print(result)
     return result
-
-
-def agent_is_stopped(
-    agent: dict,
-    *,
-    pane_text: str = "",
-) -> bool:
-    """Return whether ACC (or pane fallback) reports a blocked STOPPED run."""
-    return resolve_blocked_run_phase(agent, pane_text=pane_text) == AgentRunPhase.STOPPED

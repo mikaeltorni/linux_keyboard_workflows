@@ -27,8 +27,7 @@ src/
 ├── interceptor.py           # Main keyboard event interceptor
 ├── interceptor_builder.py   # Dependency wiring / factory
 ├── keystroke_emitter.py     # uinput keystroke emission
-├── project_binding_generator.py  # Auto-generate bindings from project dirs
-├── sequence_generator.py    # Unique prefix-safe hotkey sequences
+├── shortcut_tool.py         # Calls the native kbw-shortcuts program
 ├── clipboard_name_transformer.py  # Transform clipboard text to identifiers
 ├── hotkey/                  # Hotkey interception domain
 │   ├── __init__.py          # Re-exports: all hotkey components
@@ -76,7 +75,7 @@ tests/
 ├── test_interceptor_lifecycle.py        # NEW: lifecycle/integration tests (192 lines)
 ├── test_keyboard_finder.py              # NEW: KeyboardFinder tests
 ├── test_keystroke_emitter.py            # NEW: KeystrokeEmitter tests
-├── test_project_binding_generator.py
+├── test_shortcut_discovery.py
 ├── test_section_keycode_resolver.py     # NEW: SectionKeycodeResolver tests
 ├── test_system_keymap_resolver.py
 ├── test_cli.py                          # NEW: CLIArgumentsParser tests (4)

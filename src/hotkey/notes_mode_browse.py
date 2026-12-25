@@ -480,10 +480,6 @@ class NotesBrowseMixin:
             return None
         return " · ".join(parts)
 
-    def _search_active(self) -> bool:
-        """Return whether a temporary Ctrl+F search query is currently set."""
-        return bool(self._search_query)
-
     def _toggle_search(self) -> RouteDecision:
         """Open or close the temporary search box.
 

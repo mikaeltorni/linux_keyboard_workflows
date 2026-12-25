@@ -25,9 +25,6 @@ def _run_service(monkeypatch, tmp_path, debug: str) -> tuple[str, bool]:
     monkeypatch.setattr(sys, "argv", ["pa"])
     logger = DebugLogger(enabled=False, log_path=tmp_path / "service.log")
     monkeypatch.setattr(app, "build_debug_logger", Mock(return_value=logger))
-    settings = Mock()
-    settings.get_bindings.return_value = []
-    monkeypatch.setattr(app, "HotkeySettings", lambda logger: settings)
 
     def crash() -> None:
         """Fail like a broken service worker.

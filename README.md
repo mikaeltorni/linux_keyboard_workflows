@@ -26,6 +26,7 @@ It is for people who run coding agents in terminals and want to work from the ke
 
 - **Tested on:** Ubuntu 24.04.5 LTS (x86_64) with GNOME Shell 46 on X11.
 - **Python 3.13 or newer.** [uv](https://docs.astral.sh/uv/) is recommended for installing `pa`.
+- **Rust and a C linker**: parts of the program are built from Rust source. The installer adds both when they are missing; Rust needs no `sudo`, the linker (`gcc`) does. Without them the installer stops before it changes anything.
 - **[Linux Agent Command Center](https://github.com/mikaeltorni/linux_agent_command_center) (ACC),** installed first. It tracks coding agent sessions, and the installer stops if it is missing.
 - **Access to keyboard devices.** The program reads `/dev/input/event*`. The installer sets this up, and that step needs `sudo`.
 - **A clipboard tool:** `wl-clipboard`, `xclip`, or `xsel`.

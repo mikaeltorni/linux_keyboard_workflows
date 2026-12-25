@@ -13,7 +13,6 @@ import sys
 from pathlib import Path
 from typing import Any
 from .base_component import BaseComponent
-from .command_list_formatter import format_command_list
 from .notes.dupecheck_settings import MAX_DUPECHECK_INTERVAL_SECONDS, MIN_DUPECHECK_INTERVAL_SECONDS
 from .notes.duplicate_detection import DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD
 from .notes.in_progress_cli import (
@@ -27,21 +26,19 @@ from .lazy_facade import facade_loader
 _facade = facade_loader(__package__, "cli")
 
 
-def _impl_CLIArgumentsParser___init__(self, logger=None, bindings=None):
+def _impl_CLIArgumentsParser___init__(self, logger=None):
     """
     Prepare the CLI parser.
 
-    Args:
-        logger: Debug logger instance used for entry logs.
-        bindings: Optional list of HotkeyBinding objects for 'pa ls' command.
+    Parameters: self - parser owner; logger - debug logger used for entry logs.
+    Returns: None.
     """
     super(_facade().CLIArgumentsParser, self).__init__(logger)
-    self._bindings = bindings or []
     # Live map of subcommand name (including aliases) -> its own parser,
     # populated by _build_parser and used to render ``pa help <command>``.
     self._subcommands: dict[str, _facade().argparse.ArgumentParser] = {}
     self._parser = self._build_parser()
-    self.log_entry("cli.py_CLIArgumentsParser.__init__", bindings_count=len(self._bindings))
+    self.log_entry("cli.py_CLIArgumentsParser.__init__")
 
 
 def _impl_CLIArgumentsParser__build_parser(self):

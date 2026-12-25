@@ -1,5 +1,6 @@
 """Tests for test_interceptor_lifecycle: media scenarios (moved from tests/test_interceptor_lifecycle.py)."""
 
+from tests.fake_devices import FAKE_FD
 from tests.test_interceptor_lifecycle_support import *  # noqa: F401,F403
 from tests.test_interceptor_lifecycle_support import _order_keyboard_batch  # noqa: F401
 
@@ -20,12 +21,12 @@ def test_media_keys_do_not_report_afk_activity(tmp_path, monkeypatch):
         receiver.settimeout(0.1)
         tracker = MagicMock()
         tracker.handle_event.return_value = MagicMock(forward_event=True, flush_keycodes=None, binding=None)
-        device = MagicMock(fd=31)
+        device = MagicMock(fd=FAKE_FD)
         codes = [ecodes.KEY_PLAYPAUSE, ecodes.KEY_PLAY, ecodes.KEY_PAUSECD, ecodes.KEY_PREVIOUSSONG, ecodes.KEY_NEXTSONG, ecodes.KEY_STOPCD, ecodes.KEY_REWIND, ecodes.KEY_FASTFORWARD, ecodes.KEY_PLAYCD, ecodes.KEY_PAUSE, ecodes.KEY_STOP, ecodes.KEY_MEDIA_REPEAT, ecodes.KEY_NEXT, ecodes.KEY_PREVIOUS, ecodes.KEY_MICMUTE, ecodes.KEY_UNMUTE]
         device.read.return_value = [MagicMock(type=ecodes.EV_KEY, code=code, value=value) for code in codes for value in (1, 0)]
         interceptor = HotkeyInterceptor(MagicMock(), MagicMock(), MagicMock(), MagicMock(), tracker, MagicMock(), MagicMock())
         ui = MagicMock()
-        with patch("select.select", side_effect=iter([([31], [], []), ([], [], [])])):
+        with patch("select.select", side_effect=iter([([FAKE_FD], [], []), ([], [], [])])):
             interceptor._event_loop([device], ui)
         assert ui.write.call_count == len(codes) * 2
         assert receiver.recv(100).startswith(b"media:")

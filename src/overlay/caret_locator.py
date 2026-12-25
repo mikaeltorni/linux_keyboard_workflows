@@ -92,10 +92,6 @@ class CaretLocator(BaseComponent):
         )
         return CaretPosition(x=int(x), y=int(y), centered=True)
 
-    def locate_primary_monitor_center(self) -> Optional[CaretPosition]:
-        """Return the overlay centre through the legacy public method name."""
-        return self.locate_overlay_monitor_center()
-
     def overlay_monitor_rect(self) -> Optional[MonitorRect]:
         """Return the configured primary monitor used for overlay centring.
 
@@ -104,10 +100,6 @@ class CaretLocator(BaseComponent):
         """
         self.log_entry("caret_locator.py_overlay_monitor_rect")
         return self._safe_call(self._monitor_rect_provider, "monitor_rect_provider")
-
-    def primary_monitor_rect(self) -> Optional[MonitorRect]:
-        """Return overlay bounds through the legacy public method name."""
-        return self.overlay_monitor_rect()
 
     def _safe_call(self, provider: Callable, name: str):
         """Invoke a provider, swallowing and logging any failure.

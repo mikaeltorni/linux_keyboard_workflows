@@ -1,10 +1,10 @@
-"""Tests for src/command_list_formatter.py — format_command_list."""
+"""Tests for the shortcut list — format_command_list."""
 
 from unittest.mock import MagicMock
 
 import pytest
 
-from src.command_list_formatter import format_command_list
+from src.shortcut_tool import format_command_list
 from src.hotkey_binding import HotkeyBinding
 
 

@@ -13,7 +13,6 @@ import sys
 from pathlib import Path
 from typing import Any
 from .base_component import BaseComponent
-from .command_list_formatter import format_command_list
 from .notes.duplicate_detection import DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD
 from .notes.in_progress_cli import (
     in_progress_options,
@@ -53,11 +52,13 @@ ENV_COMMAND = "env"
 # Short command that prints the configured change-directory shortcut for the
 # current directory. Exported so the parser and ``app.py`` dispatch share one
 # spelling for "Phrase Automation shortcut".
-PROJECT_SHORTCUT_COMMAND = "sc"
 
 FAST_ARCHIVE_PARTIAL_COMMAND = "fast-archive-partial"
 # Commands implemented by the Rust ``pa`` in ``rust/``.
+PROJECT_SHORTCUT_COMMAND = "sc"
+LIST_COMMAND = "ls"
 NATIVE_COMMANDS = (
+    LIST_COMMAND, PROJECT_SHORTCUT_COMMAND,
     "fast-archive", "fast-archive-noworktrees", FAST_ARCHIVE_PARTIAL_COMMAND, "fast-archive-test",
 )
 

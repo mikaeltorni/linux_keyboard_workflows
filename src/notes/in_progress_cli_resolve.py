@@ -172,7 +172,7 @@ def _soft_reload_app_bindings(logger: DebugLogger) -> None:
     )
 
 def _suggest_jump_sequence(folder_name: str, *, logger: DebugLogger) -> str:
-    """Pick a short § jump sequence from a folder name using SequenceGenerator.
+    """Pick a short § jump sequence from a folder name that does not clash.
 
     Falls back to the alphanumeric slug of ``folder_name`` when generation
     cannot reserve a short candidate against the live config (e.g. empty name).
@@ -186,7 +186,7 @@ def _suggest_jump_sequence(folder_name: str, *, logger: DebugLogger) -> str:
     """
     import json
 
-    from ..sequence_generator import SequenceGenerator
+    from ..shortcut_tool import suggest_sequence
 
     reserved: set[str] = set()
     config_path = _facade()._hotkey_config_path()
@@ -197,8 +197,7 @@ def _suggest_jump_sequence(folder_name: str, *, logger: DebugLogger) -> str:
                 reserved.add(str(entry["sequence"]).lower())
     except (OSError, json.JSONDecodeError, TypeError):
         reserved = set()
-    generator = SequenceGenerator(logger=None)
-    generated = generator.generate_sequence(folder_name, reserved)
+    generated = suggest_sequence(folder_name, reserved)
     if generated:
         return generated
     fallback = _facade()._jump_sequence_from_identifier(folder_name)

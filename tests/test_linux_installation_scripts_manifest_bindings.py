@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from src.sequence_generator import SequenceGenerator
+from src.shortcut_tool import sequence_conflicts
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_JSON = ROOT / "default.json"
@@ -75,7 +75,7 @@ def test_linux_task_workspaces_binding() -> None:
     assert binding["path"] == "~/projects/linux_task_workspaces"
     others = {b["sequence"] for name, b in _linux_bindings().items()
               if name != "linux_task_workspaces"}
-    assert not SequenceGenerator().has_prefix_conflict("ctws", others)
+    assert not sequence_conflicts("ctws", others)
 
 
 def test_claude_code_status_bar_binding() -> None:
@@ -100,7 +100,6 @@ def test_all_manifest_repos_are_bound_with_c_sequences() -> None:
         if repo != "programming_prompts":
             assert binding["sequence"].startswith("c"), repo
     sequences = {binding["sequence"] for binding in bindings.values()}
-    generator = SequenceGenerator()
     for sequence in sequences:
         reserved = sequences - {sequence}
-        assert not generator.has_prefix_conflict(sequence, reserved)
+        assert not sequence_conflicts(sequence, reserved)

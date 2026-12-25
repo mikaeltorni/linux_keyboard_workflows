@@ -163,9 +163,7 @@ cd ~/projects/webar-demo
 pa sc                  # prints: kwad
 shortcut=$(pa sc)      # also works in command substitutions
 ```
-The repository installer includes this command because it installs the `pa`
-console entry point from the editable Linux Keyboard Workflows package. If no
-configured directory binding matches, `pa sc` exits with status 1 and explains
+If no configured directory binding matches, `pa sc` exits with status 1 and explains
 which directory was not found.
 
 Use `pa env` to list every environment variable Linux Keyboard Workflows reads,

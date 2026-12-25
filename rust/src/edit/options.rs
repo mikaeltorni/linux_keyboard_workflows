@@ -1,6 +1,7 @@
 //! Command-line options of the note editing commands.
 
 use crate::notes::instant;
+use crate::phrase;
 use crate::trace;
 use std::path::PathBuf;
 
@@ -102,8 +103,11 @@ impl Options {
             }
             "--project" => clearable(&mut self.project)?,
             "--priority" if PRIORITIES.contains(&value) => clearable(&mut self.priority)?,
-            // Every other spelling, such as "tomorrow", is resolved by Python first.
-            "--deadline" if is_stored_moment(value) => clearable(&mut self.deadline)?,
+            "--deadline" => {
+                let moment = resolve_deadline(value)?;
+                *clearable(&mut self.deadline)? = Some(moment);
+                return Some(());
+            }
             _ => return None,
         };
         *field = Some(value.to_owned());
@@ -124,6 +128,25 @@ fn clearable(field: &mut Change) -> Option<&mut Option<String>> {
     let result = field.get_or_insert_default();
     trace!("options::clearable: result={result:?}");
     Some(result)
+}
+
+/// Read a deadline.
+///
+/// Parameters: value - a stored moment or a phrase such as `next monday`.
+/// Returns: the moment to store, or nothing for text the Python parser must handle: other
+///   ISO spellings, which start with a year, and phrases it has to explain.
+fn resolve_deadline(value: &str) -> Option<String> {
+    trace!("options::resolve_deadline: value={value}");
+    let year = value.trim_start().bytes().take(4).filter(u8::is_ascii_digit).count() == 4;
+    let result = if is_stored_moment(value) {
+        Some(value.to_owned())
+    } else if year {
+        None
+    } else {
+        phrase::deadline(value)
+    };
+    trace!("options::resolve_deadline: result={result:?}");
+    result
 }
 
 /// Report whether a moment is spelled as notes store it: `2030-01-02T09:30+02:00`.
