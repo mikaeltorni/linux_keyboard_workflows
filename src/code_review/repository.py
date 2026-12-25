@@ -125,11 +125,8 @@ class GitReviewRepository:
         print(f"self={self} root={root} start={start} end={end}")
         result = None
         if start:
-            from .progress import parse_inventory
-
-            raw = self._git(root, "diff", "--no-ext-diff", "--find-renames", "--numstat", "-z", start, end, "--")
-            added, removed, _ = parse_inventory(raw, include_paths=False)
-            result = added, removed
+            counts = self._native("review_inventory", path=_wire(root), base=start, head=end)
+            result = counts["added"], counts["removed"]
         print(result)
         return result
 
@@ -248,16 +245,7 @@ class GitReviewRepository:
         Returns: the containing remote-tracking ref or an empty string.
         """
         print(f"self={self} root={root} primary_branch={primary_branch} head={head}")
-        local_ref = f"refs/heads/{primary_branch}"
-        upstream = self._git(root, "for-each-ref", "--format=%(upstream)", local_ref).strip()
-        candidates = self._git(
-            root, "for-each-ref", "--format=%(refname)", "--contains", head, "refs/remotes",
-        ).splitlines()
-        if upstream:
-            result = upstream if upstream in candidates else ""
-        else:
-            matching = [ref for ref in candidates if ref.split("/", 3)[-1] == primary_branch]
-            result = matching[0] if len(matching) == 1 else ""
+        result = self._native("review_published_ref", path=_wire(root), branch=primary_branch, head=head)
         print(result)
         return result
 
@@ -271,45 +259,13 @@ class GitReviewRepository:
         Returns: historical review or None when the range is ambiguous.
         """
         print(f"self={self} root={root} branch={branch} head={head} published_ref={published_ref}")
-        merges = self._git(
-            root, "rev-list", "--first-parent", "--merges", "--parents", "--ancestry-path",
-            f"{head}..{published_ref}",
+        found = self._native(
+            "review_published_range", path=_wire(root), branch=branch, head=head, published=published_ref,
         )
-        for line in merges.splitlines():
-            parts = line.split()
-            if len(parts) == 3 and parts[2] == head:
-                merge, base, _task = parts
-                result = self.load_unpushed_workspace(root, branch=branch, head_ref=merge, base_ref=base)
-                print(result)
-                return result
-        base = self._published_fast_forward_base(root, branch, head, published_ref)
         result = (
-            self.load_unpushed_workspace(root, branch=branch, head_ref=head, base_ref=base)
-            if base else None
+            self.load_unpushed_workspace(root, branch=branch, head_ref=found["tip"], base_ref=found["base"])
+            if found else None
         )
-        print(result)
-        return result
-
-    def _published_fast_forward_base(
-        self, root: Path, branch: str, head: str, published_ref: str,
-    ) -> str:
-        """Recover the fork point when the primary branch fast-forwarded over task commits.
-
-        Parameters: self - review repository; root - task checkout; branch - task reflog to inspect;
-            head - task tip; published_ref - containing remote-tracking ref.
-        Returns: the recorded fork point if the whole first-parent range matches the task reflog.
-        """
-        print(f"self={self} root={root} branch={branch} head={head} published_ref={published_ref}")
-        result = ""
-        if not branch.startswith("detached@"):
-            reflog = self._git(root, "reflog", "show", "--format=%H %gs", f"refs/heads/{branch}").splitlines()
-            if len(reflog) > 1 and " branch: Created from " in reflog[-1]:
-                base = reflog[-1].split()[0]
-                recorded = [item.split()[0] for item in reflog[:-1] if " commit: " in item]
-                history = self._git(root, "rev-list", "--first-parent", f"{base}..{published_ref}").splitlines()
-                if head in history and len(recorded) == len(reflog) - 1:
-                    if recorded == history[history.index(head):]:
-                        result = base
         print(result)
         return result
 
@@ -320,12 +276,7 @@ class GitReviewRepository:
         subject = self._git(root, "log", "-1", "--pretty=%s").strip()
         return commit, subject
 
-    def _completion_base(
-        self,
-        root: Path,
-        branch: str,
-        worktrees: tuple[WorktreeInfo, ...],
-    ) -> str:
+    def _completion_base(self, root: Path, branch: str, worktrees: tuple[WorktreeInfo, ...]) -> str:
         """Resolve the base tree for a task-completion diff.
 
         Parameters: self - review repository; root - exact checkout; branch - checkout branch;
@@ -333,83 +284,24 @@ class GitReviewRepository:
         Returns: the revision before the task changes that still require review.
         """
         print(f"self={self} root={root} branch={branch} worktrees={worktrees}")
-        head = self._git(root, "rev-parse", "HEAD").strip()
-        if worktrees:
-            primary = worktrees[0]
-            if root != primary.path or branch != primary.branch:
-                merged_task_base = self._merged_task_base(
-                    root,
-                    primary.branch,
-                    branch,
-                )
-                if merged_task_base:
-                    print(merged_task_base)
-                    return merged_task_base
-                merge_base = self._git(
-                    root, "merge-base", primary.branch, "HEAD"
-                ).strip()
-                if merge_base != head:
-                    print(merge_base)
-                    return merge_base
-                raw = self._git(
-                    root, "rev-list", "--merges", "--parents", primary.branch
-                )
-                for line in raw.splitlines():
-                    parts = line.split()
-                    if len(parts) >= 3 and head in parts[2:]:
-                        print(parts[1])
-                        return parts[1]
-                print(merge_base)
-                return merge_base
-        try:
-            upstream = self._git(root, "rev-parse", "@{upstream}").strip()
-        except GitReviewError:
-            upstream = ""
-        result = upstream or head
-        print(result)
-        return result
-
-    def _merged_task_base(
-        self,
-        root: Path,
-        primary_branch: str,
-        task_branch: str,
-    ) -> str:
-        """Find the merge base before the first merge of task-branch commits.
-
-        Parameters: self - repository; root - task checkout; primary_branch - primary branch; task_branch - task branch.
-        Returns: merge base, or an empty string if no task merge exists.
-        """
-        print(f"self={self}, root={root}, primary_branch={primary_branch}, task_branch={task_branch}")
-        primary_history = set(self._git(root, "rev-list", "--first-parent", primary_branch).splitlines())
-        task_history = set(self._git(root, "rev-list", "--first-parent", "HEAD").splitlines())
-        task_commits = task_history - primary_history
-        raw = self._git(root, "rev-list", "--first-parent", "--merges", "--parents", primary_branch)
-        matches = []
-        for line in raw.splitlines():
-            parts = line.split()
-            if len(parts) >= 3 and any(parent in task_commits for parent in parts[2:]):
-                matches.append((parts[1], next(parent for parent in parts[2:] if parent in task_commits)))
-        result = self._git(root, "merge-base", *matches[-1]).strip() if matches else ""
+        is_task = bool(worktrees) and (root, branch) != (worktrees[0].path, worktrees[0].branch)
+        result = self._native(
+            "review_start", path=_wire(root), branch=branch, primary=worktrees[0].branch if is_task else None,
+        )
         print(result)
         return result
 
     def list_worktrees(self, path: str | os.PathLike[str]) -> list[WorktreeInfo]:
-        """Return every linked worktree in Git's stable porcelain order."""
-        raw = self._git(path, "worktree", "list", "--porcelain")
-        worktrees: list[WorktreeInfo] = []
-        current_path: Path | None = None
-        branch = "detached"
-        for line in [*raw.splitlines(), ""]:
-            if line.startswith("worktree "):
-                current_path = Path(line.removeprefix("worktree ")).resolve()
-                branch = "detached"
-            elif line.startswith("branch "):
-                branch = line.removeprefix("branch ").removeprefix("refs/heads/")
-            elif not line and current_path is not None:
-                worktrees.append(WorktreeInfo(current_path, branch))
-                current_path = None
-        return worktrees
+        """Return every linked worktree in Git's stable porcelain order.
+
+        Parameters: self - review repository; path - any checkout.
+        Returns: checkouts with their branches, the main one first.
+        """
+        print(f"self={self} path={path}")
+        rows = self._native("review_worktrees", path=_wire(path))
+        result = [WorktreeInfo(Path(os.fsdecode(row["path"].encode("latin-1"))), row["branch"]) for row in rows]
+        print(result)
+        return result
 
     def _native(self, operation: str, **values: Any) -> Any:
         """Read the checkout with the native library.
@@ -512,12 +404,14 @@ class GitReviewRepository:
         text: bool = True,
     ):
         try:
+            # Folder names need not be UTF-8.
+            encoding = {"encoding": "utf-8", "errors": "surrogateescape"} if text else {}
             return self._runner(
                 ["git", "-C", str(Path(path).resolve()), *args],
                 check=check,
                 capture_output=True,
-                text=text,
                 timeout=timeout or self.timeout,
+                **encoding,
             )
         except (OSError, subprocess.SubprocessError) as error:
             detail = getattr(error, "stderr", "") or str(error)

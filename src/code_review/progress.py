@@ -1,10 +1,13 @@
 """Review workload for pinned Git ranges and the visible file checklist."""
 
 from dataclasses import dataclass
+from functools import lru_cache
+import os
 from pathlib import Path
 import subprocess
 from typing import TYPE_CHECKING
 
+from .. import native
 from ..notes.release_imports import session_range
 from ..notes.project_unpushed import UnpushedPushCandidate
 from ..overlay.notes_display import (
@@ -75,26 +78,18 @@ def review_plan(candidates, runner, sessions=()) -> ReviewPlan:
     return result
 
 
-def parse_inventory(raw: str, *, include_paths: bool = True) -> tuple[int, int, tuple[str, ...]]:
-    """Read NUL-delimited numstat records including rename destinations.
-    Parameters: raw - Git diff --numstat -z output; include_paths - collect paths for a local checklist.
-    Returns: added lines, removed lines and sorted display paths when requested.
+@lru_cache(maxsize=256)
+def _measure(path: str, base: str, head: str) -> tuple[int, int, tuple[str, ...]]:
+    """Count the changes between two full commit IDs, which never change.
+    Parameters: path - checkout; base - older commit; head - newer commit.
+    Returns: added lines, removed lines and sorted file names; raises ValueError when Git fails.
     """
-    print(f"raw={len(raw)} chars include_paths={include_paths}")
-    added = removed = 0
-    paths = []
-    fields = iter(raw.removesuffix("\0").split("\0") if raw else ())
-    for entry in fields:
-        plus, minus, name = entry.split("\t", 2)
-        if not name:
-            next(fields)  # old name
-            name = next(fields)
-        if include_paths:
-            paths.append(name)
-        if plus != "-":
-            added += int(plus)
-            removed += int(minus)
-    result = added, removed, tuple(sorted(paths))
+    print(f"{path=} {base=} {head=}")
+    counts = native.call(
+        "review_inventory", path=os.fsencode(path).decode("latin-1"), base=base, head=head, timeout=5,
+    )
+    paths = tuple(sorted(os.fsdecode(name.encode("latin-1")) for name in counts["paths"]))
+    result = counts["added"], counts["removed"], paths
     print(result)
     return result
 
@@ -129,14 +124,11 @@ def patch_inventory(item, runner) -> tuple[Totals, tuple[str, ...] | None]:
             )
             if local is not None:
                 commits = local
-            diff = runner(
-                ["git", "diff", "--no-ext-diff", "--no-color", "--find-renames",
-                 "--numstat", "-z", f"{base}..{head}", "--"],
-                cwd=item.repo_path, capture_output=True, text=True, check=True, timeout=5,
-            )
-            added, removed, paths = parse_inventory(diff.stdout)
+            pinned = all(len(name) == 40 and not name.strip("0123456789abcdef") for name in (base, head))
+            measure = _measure if pinned else _measure.__wrapped__
+            added, removed, paths = measure(str(item.repo_path), base, head)
             result = Totals(commits, added, removed), paths
-        except (OSError, ValueError, StopIteration, subprocess.SubprocessError):
+        except (OSError, ValueError, subprocess.SubprocessError):
             pass
     print(result)
     return result
