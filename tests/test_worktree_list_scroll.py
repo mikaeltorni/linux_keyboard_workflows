@@ -210,3 +210,25 @@ def test_ctrl_right_skips_only_the_current_worktree(tmp_path, count):
     router.route(_event(ecodes.KEY_LEFTCTRL, 0))
     assert review.reviewed_files == {"src/a.py"} and review.file_index == 1
     print(None)
+
+
+def test_right_continues_forward_before_returning_to_skipped_work(tmp_path):
+    """Check each remaining file once, including a partially skipped checkout.
+    Parameters: tmp_path - isolated review session.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    _, review, _ = _open_review(tmp_path, 3)
+    review.repository.load_workspace = lambda path: replace(_workspace(path), files=())
+    review.handle_key(ecodes.KEY_RIGHT)
+    review.handle_key(ecodes.KEY_RIGHT, ctrl_down=True)
+    for index in (1, 2):
+        assert review.workspace.root == tmp_path / f"repo-{index:03}"
+        for _ in range(2):
+            review.handle_key(ecodes.KEY_RIGHT)
+    assert review.workspace.root == tmp_path / "repo-000"
+    assert review.file_index == 1 and review.reviewed_files == {"src/a.py"}
+    review.handle_key(ecodes.KEY_RIGHT)
+    assert review.confirm_accept and not review.pending_completion
+    assert not review.repository.commits
+    print(None)

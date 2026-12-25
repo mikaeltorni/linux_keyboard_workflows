@@ -682,7 +682,7 @@ HOTKEYS: tuple[Hotkey, ...] = (
     Hotkey('GIT', '  ↑/↓', 'in review: move line selection; hold for smooth repeat'),
     Hotkey('GIT', '← (review)', 'previous file / cancel confirmation; close push review'),
     Hotkey('GIT', 'Esc / Backspace (review)', 'close the review'),
-    Hotkey('GIT', '  →', 'check file after seeing all pages or continue past published history'),
+    Hotkey('GIT', '  →', 'check file after all pages, advance to next worktree or continue past history'),
     Hotkey('GIT', '  Enter', 'in review: finish / confirm Done / push after all files are checked'),
     Hotkey('GIT', 'Alt+↑ / Alt+↓ (review)', 'switch review session'),
     Hotkey('GIT', 'Ctrl+Alt+↑ / Ctrl+Alt+↓ (review)', 'switch review worktree'),

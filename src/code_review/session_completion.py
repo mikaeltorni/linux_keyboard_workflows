@@ -56,14 +56,35 @@ def checked_targets(scope, paths, progress, selected):
 def remaining_worktrees(self):
     """Find the other worktrees still awaiting traversal in this session.
     Parameters: self - reviewer displaying a completed checkout.
-    Returns: outstanding checkout paths in session order.
+    Returns: outstanding paths after the selected checkout, wrapping to earlier skipped work.
     """
     print(f"self={object.__repr__(self)}")
     paths = self.sessions[self.session_index].review_worktrees or ()
     current = str(self.workspace.root) if self.workspace else ""
-    result = tuple(path for path in paths if path != current and path not in (self._accepted_worktrees or ()))
+    start = paths.index(current) + 1 if current in paths else 0
+    result = tuple(path for path in paths[start:] + paths[:start]
+                   if path != current and path not in (self._accepted_worktrees or ()))
     print(result)
     return result
+
+
+def confirm_local_commit(review, generation, dirty):
+    """Pause automatic navigation when proceeding would commit local files.
+    Parameters: review - active review controller; generation - original review request;
+        dirty - fresh working tree diff.
+    Returns: whether the worker must stop before acceptance.
+    """
+    print(f"review={object.__repr__(review)} generation={generation} dirty={dirty.root}")
+    pause = bool(dirty.files)
+    if pause:
+        with review._lock:
+            if review.active and review._generation == generation:
+                review.accepting = False
+                review.confirm_accept = True
+                review.message = "Local changes · → or Enter to commit and continue"
+                review._present()
+    print(pause)
+    return pause
 
 
 def session_delivery(self):

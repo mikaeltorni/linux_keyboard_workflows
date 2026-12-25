@@ -108,6 +108,7 @@ class CodeReviewController:
     _handle_delivery_choice = _handle_delivery_choice
     _submit_session = _submit_session
     _remaining_worktrees = _remaining_worktrees
+    _advance_completed_worktree = _impl_CodeReviewController__advance_completed_worktree
     _file_number = _file_number
 
     queued_review_hint = None
@@ -454,19 +455,18 @@ class CodeReviewController:
         return _impl_CodeReviewController__remember_scoped_review(self, position)
     def _switch_worktree(self, offset: int):
         return _impl_CodeReviewController__switch_worktree(self, offset)
-    def _advance_completed_worktree(self):
-        return _impl_CodeReviewController__advance_completed_worktree(self)
     def _advance_or_accept(self):
         return _impl_CodeReviewController__advance_or_accept(self)
     def _skip_review(self):
         return _impl_CodeReviewController__skip_review(self)
-    def _accept(self, action=None):
+    def _accept(self, action=None, *, advance_only=False):
         """Start verification of the selected review.
-        Parameters: self - active review controller; action - optional final delivery choice.
+        Parameters: self - active review controller; action - optional final delivery choice;
+            advance_only - pause before any local commit when advancing automatically.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} action={action}")
-        result = _impl_CodeReviewController__accept(self, action)
+        print(f"self={object.__repr__(self)} action={action} advance_only={advance_only}")
+        result = _impl_CodeReviewController__accept(self, action, advance_only=advance_only)
         print(result)
         return result
     def _approved_close_delivery(self, root: Path, reviewed_files: tuple[DiffFile, ...]):
