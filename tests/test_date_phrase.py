@@ -120,3 +120,37 @@ def test_model_is_not_called_when_the_grammar_succeeds(service, monkeypatch):
 
     monkeypatch.setattr(service, "_parse_with_model", _boom)
     assert service.parse("tomorrow 9", kind="event", now=NOW).status == STATUS_OK
+
+
+@pytest.mark.parametrize("phrase", ["29.2.", "feb 29"])
+def test_leap_day_that_passed_is_reported(phrase):
+    """A date missing from next year is an unreadable phrase, not a crash.
+
+    Parameters: phrase - leap day without a year.
+    Returns: None.
+    """
+    print(f"phrase={phrase}")
+    result = parse_local(phrase, now=datetime.datetime(2028, 3, 1, 9, 0))
+    assert result.status == STATUS_UNPARSED
+    print(None)
+
+
+@pytest.mark.parametrize(("phrase", "start", "end"), [
+    ("tonight for 2 h", (2026, 8, 26, 20, 0), (2026, 8, 26, 22, 0)),
+    ("22-2", (2026, 8, 26, 22, 0), (2026, 8, 27, 2, 0)),
+    ("next month", (2026, 9, 26, 9, 0), None),
+    ("8:00", (2026, 8, 27, 8, 0), None),
+    ("1.3.", (2027, 3, 1, 9, 0), None),
+    ("12 am 31/12/26", (2026, 12, 31, 0, 0), None),
+    ("ylihuomenna keskipäivä", (2026, 8, 28, 12, 0), None),
+])
+def test_combined_words(phrase, start, end):
+    """Dates, times and lengths combine, and past ones move forward.
+
+    Parameters: phrase - what is typed; start, end - expected calendar parts.
+    Returns: None.
+    """
+    print(f"phrase={phrase} start={start} end={end}")
+    result = parse_local(phrase, now=datetime.datetime(2026, 8, 26, 9, 30))
+    assert (result.start, result.end) == (datetime.datetime(*start), datetime.datetime(*end) if end else None)
+    print(None)

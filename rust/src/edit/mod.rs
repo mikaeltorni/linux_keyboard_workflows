@@ -1,6 +1,6 @@
 //! `pa note-add` and `pa note-update`: single note changes for coding agents.
 //!
-//! Python resolves spoken deadlines such as "next Monday" and then starts this program.
+//! Python resolves unusual ISO deadlines and then starts this program.
 
 mod closest;
 pub mod launch;

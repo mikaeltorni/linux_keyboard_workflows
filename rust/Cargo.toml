@@ -35,6 +35,10 @@ name = "kbw-similar"
 path = "src/bin/kbw-similar.rs"
 
 [[bin]]
+name = "kbw-date-phrase"
+path = "src/bin/kbw-date-phrase.rs"
+
+[[bin]]
 name = "kbw-shortcuts"
 path = "src/bin/kbw-shortcuts.rs"
 

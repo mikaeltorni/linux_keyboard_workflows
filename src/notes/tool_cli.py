@@ -84,7 +84,8 @@ def resolve_deadline(
     result = parse_local(raw, now=reference, kind="deadline")
     if not result.ok or result.start is None:
         raise ValueError(f"could not parse deadline phrase: {raw}")
-    return result.start
+    # The UTC offset on that date can differ from today's.
+    return result.start.replace(tzinfo=None).astimezone() if now is None else result.start
 
 
 __all__ = ["resolve_deadline"]
