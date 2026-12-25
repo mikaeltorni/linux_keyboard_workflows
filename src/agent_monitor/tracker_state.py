@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from ..json_document_cache import read_json_document
+
 KBW_IN_PROGRESS_NOTE_ID_ENV = "KBW_IN_PROGRESS_NOTE_ID"
 KBW_NOTES_FILE_ENV = "KBW_NOTES_FILE"
 # Sessions launched before the KBW_ rename keep these names in the ACC registry.
@@ -32,14 +34,14 @@ def read_tracker_state(state_file: Path | None = None) -> dict[str, Any]:
     """Load tracker ``state.json``; returns ``{"agents": {}}`` when absent."""
     path = state_file or (default_state_dir() / "state.json")
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = read_json_document(path)
     except (OSError, ValueError, json.JSONDecodeError):
         return {"agents": {}}
     if not isinstance(raw, dict):
         return {"agents": {}}
     agents = raw.get("agents")
     if not isinstance(agents, dict):
-        raw["agents"] = {}
+        return {**raw, "agents": {}}
     return raw
 
 
@@ -75,7 +77,7 @@ def read_session_registry(registry_file: Path | None = None) -> list[dict[str, A
     print(f"registry_file={registry_file}")
     path = registry_file or (default_state_dir() / REGISTRY_RELATIVE)
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = read_json_document(path)
     except (OSError, ValueError, json.JSONDecodeError):
         print([])
         return []
