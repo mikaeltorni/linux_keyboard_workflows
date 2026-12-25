@@ -26,6 +26,7 @@ from .browse_filter import BrowseFilterState, FILTER_CATEGORIES, FILTER_NONE
 from .acc_projects import ProjectDocument, attach_projects, persist_projects
 from .document_lock import document_lock
 from .duplicate_detection import (
+    cluster_near_duplicates,
     DEFAULT_MIN_REPORT_SCORE as DUPLICATE_MIN_REPORT_SCORE,
     DEFAULT_RANK_LIMIT as DUPLICATE_RANK_LIMIT,
     DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD,
@@ -119,48 +120,13 @@ def _impl_NotesStore_find_duplicate_clusters(self, *, threshold: float=DUPLICATE
     with self._lock:
         document = self._read_document()
         pairs = self._scan_candidates(document, collections)
-    # Union-find over note indices so chains of similar notes collapse into
-    # a single cluster even when not every pair individually crosses the bar.
-    parent = list(range(len(pairs)))
-
-    def find(node: int) -> int:
-        while parent[node] != node:
-            parent[node] = parent[parent[node]]
-            node = parent[node]
-        return node
-
-    def union(left: int, right: int) -> None:
-        parent[find(left)] = find(right)
-
-    for i in range(len(pairs)):
-        for j in range(i + 1, len(pairs)):
-            if _facade()._find_near_duplicates(
-                pairs[i][1].text,
-                [pairs[j]],
-                threshold=threshold,
-                key=lambda pair: pair[1].text,
-            ):
-                union(i, j)
-    grouped: dict[int, list[int]] = {}
-    for index in range(len(pairs)):
-        grouped.setdefault(find(index), []).append(index)
-    clusters: list[list[_facade().NoteDuplicate]] = []
-    for members in grouped.values():
-        if len(members) < 2:
-            continue
-        anchor_collection, anchor_note = pairs[members[0]]
-        cluster = [_facade().NoteDuplicate(note=anchor_note, collection=anchor_collection, score=1.0)]
-        for member in members[1:]:
-            collection, note = pairs[member]
-            cluster.append(
-                _facade().NoteDuplicate(
-                    note=note,
-                    collection=collection,
-                    score=_facade()._text_similarity(anchor_note.text, note.text),
-                )
-            )
-        clusters.append(cluster)
-    clusters.sort(key=len, reverse=True)
+    clusters = [
+        [
+            _facade().NoteDuplicate(note=match.item[1], collection=match.item[0], score=match.score)
+            for match in group
+        ]
+        for group in cluster_near_duplicates(pairs, threshold=threshold, key=lambda pair: pair[1].text)
+    ]
     if clusters:
         self.logger.info(
             "notes_store.py:find_duplicate_clusters",

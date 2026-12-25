@@ -1,39 +1,34 @@
 """Content-similarity near-duplicate detection for notes.
 
-This module is a small, dependency-free detection engine used to spot notes
-whose *content* is nearly the same even when the wording is not byte-identical
-(typos, reordered words, added punctuation, differing case/whitespace). It backs
-both the automatic check performed when a note is created and the manual
+This spots notes whose content is nearly the same even when the wording is not
+byte-identical (typos, reordered words, added punctuation, differing case or
+whitespace). It backs the check when a note is created and the manual
 ``pa find-duplicates`` scan.
 
-Major components:
+``normalize_for_comparison`` and ``tokens`` turn raw text into a canonical form
+here. The native ``kbw-similar`` program compares the prepared texts: it takes
+the strongest of a character ratio (as ``difflib.SequenceMatcher``), the same
+ratio with the words sorted, and the overlap of the word sets.
 
-* :func:`normalize_for_comparison` / :func:`tokens` — turn raw note text into a
-  canonical form (case-folded, accent-stripped, punctuation-dropped) and a word
-  token list so that superficial differences do not defeat matching.
-* :func:`similarity` — a fuzzy score in ``[0.0, 1.0]`` combining three signals:
-  a character-level ratio (:func:`difflib.SequenceMatcher`), a *token-sort*
-  ratio (order-insensitive fuzzy match), and Jaccard overlap of the word sets.
-  Taking the strongest signal makes the score robust to typos *and* word
-  reordering.
-* :func:`find_near_duplicates` — rank a pool of candidate items against one text
-  and return those at or above a threshold, most similar first.
-* :func:`rank_similar` — the threshold-free variant used by the always-on
-  on-write check: return the N closest candidates *with their scores* so the
-  user can be shown how near the new note is to what already exists.
-
-The engine is intentionally pure (no I/O, no store access): callers pass in the
-candidate objects and a ``key`` describing how to read each one's text, so the
-same logic serves note dataclasses, plain strings, or CLI input.
+Callers pass candidate objects and a ``key`` returning each one's text. The
+functions never change the candidates. They raise :class:`RuntimeError` when
+the native program is missing or fails.
 """
 
 from __future__ import annotations
 
+import json
 import re
+import subprocess
 import unicodedata
 from dataclasses import dataclass
-from difflib import SequenceMatcher
-from typing import Callable, Iterable, Sequence, TypeVar
+from pathlib import Path
+from typing import Any, Callable, Iterable, Sequence, TypeVar
+
+# Built from rust/ by install.sh.
+_SCORER = Path(__file__).resolve().parents[2] / "dist" / "kbw-similar"
+# Far above any real scan; only stops a stuck program.
+_SCORER_TIMEOUT_SECONDS = 60
 
 # Default similarity at or above which two notes are treated as near-duplicates.
 # Chosen high enough that only genuinely redundant phrasings match (typos,
@@ -92,89 +87,41 @@ def tokens(text: str) -> list[str]:
     return _WORD_RE.findall(normalize_for_comparison(text))
 
 
-def _ratio(a: str, b: str) -> float:
-    """Return the :class:`difflib.SequenceMatcher` ratio for two strings."""
-    if not a or not b:
-        return 0.0
-    return SequenceMatcher(None, a, b).ratio()
+def _scan(kind: str, texts: Sequence[str], minimum: float) -> list[Any]:
+    """Compare texts with the native scorer.
 
-
-def _token_sort_ratio(a_tokens: Sequence[str], b_tokens: Sequence[str]) -> float:
-    """Return the fuzzy ratio of the two token lists after sorting each.
-
-    Sorting the tokens before comparing makes the score insensitive to word
-    order, so "call the bank tomorrow" and "tomorrow call the bank" match.
+    Parameters: kind - ``rank`` or ``cluster``; texts - raw note texts; minimum - lowest score to report.
+    Returns: ``[index, score]`` pairs for ``rank``, or lists of them for ``cluster``.
     """
-    if not a_tokens or not b_tokens:
-        return 0.0
-    return _ratio(" ".join(sorted(a_tokens)), " ".join(sorted(b_tokens)))
-
-
-def _jaccard(a_tokens: Iterable[str], b_tokens: Iterable[str]) -> float:
-    """Return the Jaccard overlap of two token *sets* in ``[0.0, 1.0]``.
-
-    This captures shared vocabulary independent of order or repetition, catching
-    reordered or lightly-edited notes that share most of their words.
-    """
-    a_set, b_set = set(a_tokens), set(b_tokens)
-    if not a_set or not b_set:
-        return 0.0
-    intersection = len(a_set & b_set)
-    union = len(a_set | b_set)
-    return intersection / union if union else 0.0
+    prepared = []
+    for text in texts:
+        # A lone surrogate cannot be sent as UTF-8.
+        normalized = normalize_for_comparison(text).encode("utf-8", "replace").decode("utf-8")
+        prepared.append((normalized, " ".join(sorted(_WORD_RE.findall(normalized)))))
+    try:
+        child = subprocess.run(
+            [str(_SCORER)],
+            input=json.dumps({"scan": kind, "minimum": minimum, "texts": prepared}),
+            text=True,
+            encoding="utf-8",
+            capture_output=True,
+            timeout=_SCORER_TIMEOUT_SECONDS,
+        )
+        if child.returncode:
+            raise ValueError(child.stderr.strip() or f"exit status {child.returncode}")
+        result = json.loads(child.stdout)
+    except (OSError, subprocess.TimeoutExpired, ValueError) as error:
+        raise RuntimeError(f"Duplicate check failed: {error}") from error
+    return result
 
 
 def similarity(a: str, b: str) -> float:
     """Return a fuzzy content-similarity score for two note texts.
 
-    The score is the strongest of three complementary signals, each in
-    ``[0.0, 1.0]``:
-
-    * character-level :class:`difflib.SequenceMatcher` ratio on the normalized
-      strings (sensitive to typos and small edits);
-    * a token-sort ratio (order-insensitive fuzzy match);
-    * Jaccard overlap of the word sets (shared vocabulary).
-
-    Taking the maximum means a note is flagged when *any* signal is strong,
-    which suits duplicate *detection* (surface the candidate; let the user
-    decide) rather than strict equality. Identical texts score ``1.0``; a blank
-    on either side scores ``0.0``.
-
-    Args:
-        a: First note text.
-        b: Second note text.
-
-    Returns:
-        Similarity in ``[0.0, 1.0]``.
+    Parameters: a - first note text; b - second note text.
+    Returns: 1.0 for equivalent texts, 0.0 when either is blank, otherwise the strongest signal.
     """
-    norm_a = normalize_for_comparison(a)
-    norm_b = normalize_for_comparison(b)
-    if not norm_a or not norm_b:
-        return 0.0
-    if norm_a == norm_b:
-        return 1.0
-    a_tokens = _WORD_RE.findall(norm_a)
-    b_tokens = _WORD_RE.findall(norm_b)
-    return max(
-        _ratio(norm_a, norm_b),
-        _token_sort_ratio(a_tokens, b_tokens),
-        _jaccard(a_tokens, b_tokens),
-    )
-
-
-def is_near_duplicate(a: str, b: str, *, threshold: float = DEFAULT_THRESHOLD) -> bool:
-    """Return whether two texts are near-duplicates at ``threshold``.
-
-    Args:
-        a: First note text.
-        b: Second note text.
-        threshold: Minimum :func:`similarity` (``0.0``-``1.0``) to count as a
-            duplicate.
-
-    Returns:
-        ``True`` when ``similarity(a, b) >= threshold``.
-    """
-    return similarity(a, b) >= threshold
+    return _scan("rank", [a, b], 0.0)[0][1]
 
 
 @dataclass(frozen=True)
@@ -182,10 +129,8 @@ class DuplicateMatch:
     """One candidate that scored as a near-duplicate of a query text.
 
     Attributes:
-        item: The original candidate object passed in by the caller (a note
-            dataclass, a string, etc.), returned untouched so callers can read
-            whatever metadata they need.
-        score: The :func:`similarity` value in ``[0.0, 1.0]`` for this item.
+        item: The original candidate object passed in by the caller.
+        score: The similarity in ``[0.0, 1.0]`` for this item.
     """
 
     item: object
@@ -202,27 +147,17 @@ def find_near_duplicates(
 ) -> list[DuplicateMatch]:
     """Return candidates whose text is a near-duplicate of ``text``.
 
-    Args:
-        text: The query note text to compare every candidate against.
-        candidates: Iterable of candidate objects to score.
-        threshold: Minimum :func:`similarity` to include a candidate.
-        key: Callable extracting the comparable text from each candidate;
-            defaults to the identity (candidates are already strings).
-        skip: Optional predicate; when it returns ``True`` for a candidate that
-            candidate is excluded before scoring (e.g. to skip the note itself
-            by identity when scanning a collection that contains it).
-
-    Returns:
-        Matching :class:`DuplicateMatch` objects sorted by descending score;
-        ties keep the input order (Python's sort is stable).
+    Parameters: text - query; candidates - objects to score; threshold - lowest score to include;
+        key - returns a candidate's text; skip - excludes a candidate, such as the note itself.
+    Returns: matches by descending score; ties keep the input order.
     """
-    matches: list[DuplicateMatch] = []
-    for candidate in candidates:
-        if skip is not None and skip(candidate):
-            continue
-        score = similarity(text, key(candidate))
-        if score >= threshold:
-            matches.append(DuplicateMatch(item=candidate, score=score))
+    kept = [item for item in candidates if skip is None or not skip(item)]
+    if not kept:
+        return []
+    matches = [
+        DuplicateMatch(item=kept[index], score=score)
+        for index, score in _scan("rank", [text, *map(key, kept)], threshold)
+    ]
     matches.sort(key=lambda match: match.score, reverse=True)
     return matches
 
@@ -236,37 +171,30 @@ def rank_similar(
     key: Callable[[T], str] = lambda item: item,  # type: ignore[return-value]
     skip: Callable[[T], bool] | None = None,
 ) -> list[DuplicateMatch]:
-    """Return the ``limit`` candidates closest to ``text``, scores included.
+    """Return the ``limit`` candidates closest to ``text``, however weak.
 
-    Unlike :func:`find_near_duplicates` this never applies the duplicate
-    threshold: it always reports *how close* the nearest existing texts are, so
-    a caller can show the user a ranked "closest matches" list with the actual
-    similarity value even when nothing is an outright duplicate. Candidates
-    scoring below ``min_score`` are dropped because a near-zero score carries no
-    information for the reader.
-
-    Args:
-        text: The query note text to compare every candidate against.
-        candidates: Iterable of candidate objects to score.
-        limit: Maximum number of matches to return (``<= 0`` returns none).
-        min_score: Lowest :func:`similarity` value still worth reporting.
-        key: Callable extracting the comparable text from each candidate;
-            defaults to the identity (candidates are already strings).
-        skip: Optional predicate; when it returns ``True`` the candidate is
-            excluded before scoring (e.g. to skip the note itself by identity).
-
-    Returns:
-        Up to ``limit`` :class:`DuplicateMatch` objects sorted by descending
-        score; ties keep the input order (Python's sort is stable).
+    Parameters: text - query; candidates - objects to score; limit - most matches to return;
+        min_score - lowest score worth showing; key - returns a candidate's text; skip - excludes a candidate.
+    Returns: matches by descending score; ties keep the input order.
     """
     if limit <= 0:
         return []
-    scored: list[DuplicateMatch] = []
-    for candidate in candidates:
-        if skip is not None and skip(candidate):
-            continue
-        score = similarity(text, key(candidate))
-        if score >= min_score:
-            scored.append(DuplicateMatch(item=candidate, score=score))
-    scored.sort(key=lambda match: match.score, reverse=True)
-    return scored[:limit]
+    return find_near_duplicates(text, candidates, threshold=min_score, key=key, skip=skip)[:limit]
+
+
+def cluster_near_duplicates(
+    candidates: Sequence[T],
+    *,
+    threshold: float = DEFAULT_THRESHOLD,
+    key: Callable[[T], str] = lambda item: item,  # type: ignore[return-value]
+) -> list[list[DuplicateMatch]]:
+    """Group candidates that are near-duplicates, directly or through others.
+
+    Parameters: candidates - objects to compare; threshold - lowest score that links two;
+        key - returns a candidate's text.
+    Returns: groups of two or more, largest first, scored against their first member.
+    """
+    return [
+        [DuplicateMatch(item=candidates[index], score=score) for index, score in group]
+        for group in _scan("cluster", [key(item) for item in candidates], threshold)
+    ]

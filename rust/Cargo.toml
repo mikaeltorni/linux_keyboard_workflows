@@ -30,10 +30,14 @@ path = "src/bin/kbw-job-indicator.rs"
 name = "kbw-help"
 path = "src/bin/kbw-help.rs"
 
+[[bin]]
+name = "kbw-similar"
+path = "src/bin/kbw-similar.rs"
+
 [dependencies]
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1.0", features = ["preserve_order"] }
+serde_json = { version = "1.0", features = ["float_roundtrip", "preserve_order"] }
 sha2 = "0.10"
 x11rb = { version = "0.13", features = ["randr"] }
 

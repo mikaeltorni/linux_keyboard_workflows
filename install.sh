@@ -688,7 +688,7 @@ install_pa_command() {
     run_as_target install -m 0755 "$dist/pa" "$bin_dir/.pa.new" || return $?
     run_as_target mv -fT "$bin_dir/.pa.new" "$bin_dir/pa" || return $?
   else
-    msg "WARN: the native pa command was not built; pa fast-archive, gcl, hotkey help, the background-jobs icon and the ki, km and ks terminals are unavailable until install.sh succeeds"
+    msg "WARN: the native pa command was not built; pa fast-archive, gcl, hotkey help, the duplicate-note check, the background-jobs icon and the ki, km and ks terminals are unavailable until install.sh succeeds"
     run_as_target ln -sfnT pa-python "$bin_dir/pa" || return $?
   fi
   printf '0\n' >&2

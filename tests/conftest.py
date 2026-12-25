@@ -298,5 +298,6 @@ def native_help_renderer():
     print("parameters=none")
     from tests.native_tools import tool
 
-    tool("kbw-help")
+    for name in ("kbw-help", "kbw-similar"):
+        tool(name)
     print(None)
