@@ -92,3 +92,27 @@ def test_compose_live_preview_clears_on_empty_buffer(tmp_path):
     rendered = controller._render_compose()
     assert "1.00" not in rendered
     assert not controller._live_dupe_matches
+
+
+def test_failed_live_duplicate_scan_is_reported(tmp_path):
+    """A failing scan leaves its error for the status line and does not raise.
+
+    Parameters: tmp_path - notes folder.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    controller, _overlay, store = _controller(tmp_path, notes=["Add"])
+
+    def fail(text, **kwargs):
+        """Fail like a missing native program.
+
+        Parameters: text - scanned text; kwargs - scan options.
+        Returns: never.
+        """
+        print(f"text={text!r} kwargs={kwargs}")
+        raise RuntimeError("scorer missing")
+
+    store.rank_similar_notes = fail  # type: ignore[assignment]
+    controller._run_live_duplicate_scan("add")
+    assert controller._live_dupe_pending == ("add", None, "scorer missing")
+    print(None)
