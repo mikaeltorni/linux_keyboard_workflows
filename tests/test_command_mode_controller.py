@@ -39,7 +39,7 @@ def _binding() -> HotkeyBinding:
         sequence="ki",
         action="command_overlay",
         description="Kitty instance",
-        script="scripts/kitty_single_launcher.py",
+        script="dist/kitty-single-launcher",
         overlay_color="rgba(255, 111, 60, 0.9)",
         sound="sounds/kitten.mp3",
     )

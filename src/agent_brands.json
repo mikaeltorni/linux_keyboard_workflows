@@ -1,0 +1,9 @@
+{
+  "ca": {"name": "Codex", "glyph": "✾", "color": "10a37f", "artwork": "openai-knot.svg", "binaries": ["codex"], "kinds": ["codex"]},
+  "na": {"name": "NVIDIA Codex", "glyph": "◉", "color": "76b900", "artwork": "nvidia-eye.svg", "binaries": ["nvidia"], "kinds": ["nvidia"]},
+  "cca": {"name": "Claude Code", "glyph": "✳", "color": "d97757", "artwork": "anthropic-burst.svg", "binaries": ["claude"], "kinds": ["claude"]},
+  "ga": {"name": "Grok", "glyph": "𝕏", "color": "e6e6e6", "artwork": "grok-x.svg", "binaries": ["grok"], "kinds": ["grok"]},
+  "cla": {"name": "Cline", "glyph": "⌥", "color": "9d7cd8", "artwork": "cline-brackets.svg", "binaries": ["cline"], "kinds": ["cline"]},
+  "oa": {"name": "OpenRouter", "glyph": "⊙", "color": "8b9dff", "artwork": "openrouter-compass.svg", "binaries": ["openrouter", "openr"], "kinds": ["openrouter"]},
+  "qa": {"name": "Qwen", "glyph": "◆", "color": "615ced", "artwork": "qwen-facet.svg", "binaries": ["qwen", "qwen-local"], "kinds": ["qwen"]}
+}

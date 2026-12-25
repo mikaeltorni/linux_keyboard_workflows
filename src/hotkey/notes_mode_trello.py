@@ -359,7 +359,7 @@ class NotesTrelloMixin:
             self.logger.info("notes_mode.py:trello_card_created", board=binding.board_name)
             trello_sync.invalidate(binding.board_id)
         else:
-            self.logger.warning(
+            self.logger.warn(
                 "notes_mode.py:trello_card_failed",
                 status=result.status,
                 detail=result.detail or "",
@@ -384,7 +384,7 @@ class NotesTrelloMixin:
             return True
         result = trello_sync.complete_card(binding, card_id)
         if result.status != STATUS_OK:
-            self.logger.warning(
+            self.logger.warn(
                 "notes_mode.py:trello_done_failed",
                 status=result.status,
                 detail=result.detail or "",

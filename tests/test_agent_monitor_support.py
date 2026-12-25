@@ -98,7 +98,6 @@ from src.agent_monitor.tmux_probe import list_acc_tmux_sessions
 from src.agent_monitor.tracker_state import registry_rows_with_phrase_automation_link
 
 
-from src.notes.kitty_outline import resolve_outline_color
 
 
 

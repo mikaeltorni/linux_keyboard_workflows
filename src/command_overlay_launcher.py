@@ -1,6 +1,7 @@
 """Detached process launcher for commands entered through the command overlay."""
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -47,13 +48,21 @@ class CommandOverlayLauncher(BaseComponent):
             show_message(f"Skipping binding '{binding.description}': No command typed.")
             return
 
-        script_path = Path(binding.script)
+        # Custom bindings may still name the Python launchers that dist/ replaced.
+        script_path = Path(
+            re.sub(
+                r"^scripts/kitty_(single|multi|split)_launcher\.py$",
+                r"dist/kitty-\1-launcher",
+                binding.script,
+            )
+        )
         if not script_path.is_absolute():
             script_path = self.project_root / script_path
         log_dir = self.project_root / ".log"
         log_dir.mkdir(exist_ok=True)
-        interpreter = sys.executable or "/usr/bin/python3"
-        argv = [interpreter, str(script_path), "--command", command_text]
+        argv = [str(script_path), "--command", command_text]
+        if script_path.suffix == ".py":
+            argv.insert(0, sys.executable or "/usr/bin/python3")
         if binding.base_dir:
             argv += ["--cwd", binding.base_dir]
         for command in binding.skip_clean_git_for_commands:

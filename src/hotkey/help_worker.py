@@ -1,75 +1,29 @@
-"""Run potentially verbose help-page formatting outside the input process."""
+"""Render help pages without waiting on the input loop."""
 
 from __future__ import annotations
 
-import json
-import subprocess
-import sys
 import threading
 from collections.abc import Callable
 from queue import Queue
 
 
-def _render_in_child(request: dict) -> dict:
-    """Render one Notes or terminal help request in the child process.
-
-    Parameters: request - page, row budget, search state and catalog selection.
-    Returns: rendered page text and page count.
-    """
-    print(f"request={request}")
-    from . import notes_help
-    from .notes_help import (
-        help_page_count,
-        render_help_page,
-        render_terminal_help_page,
-        terminal_help_page_count,
-    )
-
-    notes_help._HELP_CELL_WIDTH = 21
-    rows = request["rows"]
-    page = request["page"]
-    if request["terminal"]:
-        result = {
-            "text": render_terminal_help_page(page, rows),
-            "pages": terminal_help_page_count(rows),
-        }
-    else:
-        query = request["query"]
-        active = request["active"]
-        result = {
-            "text": render_help_page(page, rows, query, active),
-            "pages": help_page_count(rows, query, active),
-        }
-    print(result)
-    return result
-
-
 def _run_help_render(request: dict, results: Queue, wakeup: Callable[[], None]) -> None:
-    """Collect one child-process render and signal the waiting controller.
+    """Render one page and signal the waiting controller.
 
     Parameters: request - help render settings; results - result queue; wakeup - completion notifier.
     Returns: None.
     """
     print(f"request={request}, results={results}, wakeup={wakeup}")
-    try:
-        child = subprocess.run(
-            [sys.executable, "-m", "src.hotkey.help_worker", "--child"],
-            input=json.dumps(request),
-            text=True,
-            capture_output=True,
-            timeout=10,
-            check=False,
+    from .notes_help import COMPACT_CELL_WIDTH, help_request, run_help_renderer, terminal_help_request
+
+    page, rows = request["page"], request["rows"]
+    if request["terminal"]:
+        page_request = terminal_help_request(page, rows, COMPACT_CELL_WIDTH)
+    else:
+        page_request = help_request(
+            page, rows, request["query"], request["active"], width=COMPACT_CELL_WIDTH,
         )
-        if child.returncode:
-            result = {"error": f"help renderer exited {child.returncode}"}
-        else:
-            result = json.loads(child.stdout.splitlines()[-1])
-            if (not isinstance(result, dict) or not isinstance(result.get("text"), str)
-                    or not isinstance(result.get("pages"), int) or result["pages"] < 1):
-                raise ValueError("invalid help renderer response")
-    except (OSError, subprocess.TimeoutExpired, ValueError, IndexError) as error:
-        result = {"error": str(error)}
-    results.put(result)
+    results.put(run_help_renderer(page_request))
     wakeup()
     print(None)
 
@@ -156,7 +110,9 @@ class AsyncHelpView:
         with self._lock:
             if generation == self._generation:
                 if "error" in result:
-                    self._overlay.update("Could not load hotkey help. Close and retry.")
+                    from .notes_help import HELP_UNAVAILABLE
+
+                    self._overlay.update(HELP_UNAVAILABLE)
                 else:
                     self.pages = result["pages"]
                     self.page = max(0, min(page, self.pages - 1))
@@ -166,7 +122,3 @@ class AsyncHelpView:
             self._running = item is not None
         if item is not None:
             self._start(item)
-
-
-if __name__ == "__main__" and sys.argv[1:] == ["--child"]:
-    print(json.dumps(_render_in_child(json.load(sys.stdin))))

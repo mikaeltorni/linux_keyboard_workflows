@@ -462,7 +462,7 @@ def test_command_overlay_still_uses_overlay_when_sequence_overlay_is_off():
         sequence="w",
         action="command_overlay",
         description="Open command overlay",
-        script="scripts/kitty_single_launcher.py",
+        script="dist/kitty-single-launcher",
         overlay_color="rgba(255, 111, 60, 0.88)",
     )
     router = _make_router_without_sequence_overlay(overlay, bindings=[binding])

@@ -16,18 +16,13 @@ from src.hotkey.notes_help import (
     INLINE_EDIT_HELP_MODES,
     PROJECT_MENU_HELP_ENTRIES,
     TERMINAL_HELP_SECTIONS,
-    filter_help_sections,
-    help_columns,
-    help_match_count,
-    help_page_count,
-    help_pages,
     render_event_edit_help_lines,
     render_help_page,
     render_terminal_help_page,
     render_inline_edit_help_lines,
     render_key_grid,
-    terminal_help_page_count,
 )
+from tests.help_layout import filter_help_sections, help_match_count, help_page_count, help_pages, terminal_help_page_count
 
 
 from src.hotkey.notes_help import HelpEntry

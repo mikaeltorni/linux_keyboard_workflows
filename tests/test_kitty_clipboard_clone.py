@@ -2,7 +2,6 @@
 
 import os
 import subprocess
-import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -13,6 +12,7 @@ from src.feature_flags import FeatureFlags, KITTY_OVERLAYS
 from src.hotkey.action_executor import HotkeyActionExecutor
 from src.hotkey.config_loader import HotkeyConfigLoader
 from src.hotkey.event_router import EventRouter
+from tests.native_tools import tool
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -62,7 +62,7 @@ def test_section_gcl_routes_to_a_detached_kitty_command(tmp_path):
     argv = launch.call_args.args[0]
     assert argv[:2] == ["bash", "-lc"]
     assert "kitty --detach" in argv[2]
-    assert "python3 -m src.kitty_clipboard_clone" in argv[2]
+    assert "dist/kitty-clipboard-clone" in argv[2]
     assert launch.call_args.kwargs["start_new_session"] is True
     print(None)
 
@@ -76,6 +76,8 @@ def test_section_gcl_routes_to_a_detached_kitty_command(tmp_path):
         ("blank", 2),
         ("git clone https://example.org/a.git", 2),
         ("ext::echo unwanted", 2),
+        ("ext::echo", 2),
+        ("[::1]::x", 2),
         ("--upload-pack=echo", 2),
     ],
 )
@@ -113,7 +115,7 @@ def test_terminal_command_clones_only_a_clipboard_url(tmp_path, clipboard_text, 
             ["git", "config", "--global", f"url.{source.as_uri()}.insteadOf", url],
             env=env, check=True,
         )
-    argv = [sys.executable, "-m", "src.kitty_clipboard_clone"]
+    argv = [str(tool("kitty-clipboard-clone"))]
     result = subprocess.run(
         argv, cwd=ROOT, env=env, capture_output=True, text=True, timeout=10,
     )

@@ -19,7 +19,7 @@ from ..notes.notes_store import (
 from ..notes.session_open_batch import (
     build_session_open_jobs,
 )
-from ..notes.kitty_outline import (
+from ..notes.kitty_targets import (
     resolve_kitty_targets_for_tmux,
 )
 from ..notes.workspace_runtime import (

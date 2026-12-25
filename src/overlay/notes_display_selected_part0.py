@@ -14,6 +14,7 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import date
 from html import escape
+from pathlib import Path
 from typing import Callable, Sequence
 from ..command_usage_store import format_relative_age
 from ..debug_logger import get_logger
@@ -677,25 +678,11 @@ TRANSFERRED_BACKGROUND_HEX = "6b2e2e"
 # glyph (the closest Pango can get to the company mark — the overlay is a
 # single Pango label, so real inline SVGs are not renderable there) plus the
 # company's brand color used for both the glyph and the ALL-CAPS model name.
+# The native kitty launchers read the same file.
+_AGENT_BRANDS_FILE = Path(__file__).resolve().parents[1] / "agent_brands.json"
+AGENT_BRAND_CATALOG = json.loads(_AGENT_BRANDS_FILE.read_text(encoding="utf-8"))
 AGENT_BRANDS = {
-    # Codex / OpenAI — six-petal knot mark, OpenAI teal.  The matching
-    # scalable artwork is ``assets/openai-knot.svg``; this text-safe florette
-    # is used because a Pango label cannot embed an inline SVG.
-    "ca": ("✾", "10a37f"),
-    # NVIDIA-hosted Codex catalog — NVIDIA eye-green.
-    "na": ("◉", "76b900"),
-    # Claude Code / Anthropic — starburst mark, Anthropic clay.
-    "cca": ("✳", "d97757"),
-    # Grok / xAI — double-struck X mark.  The matching scalable artwork is
-    # ``assets/grok-x.svg``; this text-safe glyph is used because a Pango label
-    # cannot embed an inline SVG.
-    "ga": ("𝕏", "e6e6e6"),
-    # Cline — angle-bracket mark, Cline purple.
-    "cla": ("⌥", "9d7cd8"),
-    # OpenRouter — compass mark, OpenRouter periwinkle.
-    "oa": ("⊙", "8b9dff"),
-    # Local Qwen via LM Studio — Alibaba/Qwen violet.
-    "qa": ("◆", "615ced"),
+    key: (brand["glyph"], brand["color"]) for key, brand in AGENT_BRAND_CATALOG.items()
 }
 
 # Fallback brand for unknown launchers: neutral robot-grey.
@@ -706,15 +693,7 @@ DEFAULT_AGENT_BRAND = ("⬡", "7f8ea3")
 # label is needed instead of a glyph — currently the generated window-icon
 # desktop entries (:mod:`src.agent_window_icons`) that give each agent terminal
 # its provider icon in the dock/task switcher.
-AGENT_BRAND_NAMES = {
-    "ca": "Codex",
-    "na": "NVIDIA Codex",
-    "cca": "Claude Code",
-    "ga": "Grok",
-    "cla": "Cline",
-    "oa": "OpenRouter",
-    "qa": "Qwen",
-}
+AGENT_BRAND_NAMES = {key: brand["name"] for key, brand in AGENT_BRAND_CATALOG.items()}
 
 DEFAULT_AGENT_BRAND_NAME = "Agent"
 

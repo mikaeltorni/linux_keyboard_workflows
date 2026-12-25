@@ -1,6 +1,10 @@
 """Tests for the content-similarity near-duplicate detection engine."""
 
+import random
 from dataclasses import dataclass
+from difflib import SequenceMatcher
+
+import pytest
 
 import pytest
 
@@ -8,7 +12,6 @@ from src.notes.duplicate_detection import (
     DEFAULT_THRESHOLD,
     DuplicateMatch,
     find_near_duplicates,
-    is_near_duplicate,
     normalize_for_comparison,
     similarity,
     tokens,
@@ -50,13 +53,11 @@ def test_typo_is_near_but_below_exact():
 
 def test_distinct_notes_score_low():
     assert similarity("buy milk at the store", "schedule dentist appointment") < 0.4
-    assert not is_near_duplicate(
-        "write the quarterly report", "walk the dog in the park"
-    )
+    assert similarity("write the quarterly report", "walk the dog in the park") < DEFAULT_THRESHOLD
 
 
 def test_punctuation_and_case_only_difference_is_duplicate():
-    assert is_near_duplicate("Deploy the app.", "deploy the app")
+    assert similarity("Deploy the app.", "deploy the app") == 1.0
 
 
 @dataclass(frozen=True)
@@ -104,3 +105,82 @@ def test_threshold_is_respected():
     query = "renew the passport"
     assert find_near_duplicates(query, candidates, threshold=0.99) == []
     assert find_near_duplicates(query, candidates, threshold=0.5)
+
+
+def _reference_similarity(a: str, b: str) -> float:
+    """Score two texts with Python's own matcher.
+
+    Parameters: a - first text; b - second text.
+    Returns: the score the native program must reproduce exactly.
+    """
+    print(f"a={a!r} b={b!r}")
+    left, right = normalize_for_comparison(a), normalize_for_comparison(b)
+    score = 0.0
+    if left and right:
+        words = tokens(a), tokens(b)
+        joined = [" ".join(sorted(item)) for item in words]
+        union = set(words[0]) | set(words[1])
+        score = max(
+            SequenceMatcher(None, left, right).ratio(),
+            SequenceMatcher(None, *joined).ratio() if all(joined) else 0.0,
+            len(set(words[0]) & set(words[1])) / len(union) if all(words) else 0.0,
+        )
+    print(score)
+    return score
+
+
+def _sample_texts() -> list[str]:
+    """Build texts that cover long, short, blank, repeated and non-Latin notes.
+
+    Parameters: none.
+    Returns: the same texts on every run.
+    """
+    print("parameters=none")
+    rng = random.Random(7)
+    words = ["".join(rng.choices("etaoinsäß", k=rng.randint(1, 7))) for _ in range(40)]
+    texts = [" ".join(rng.choices(words, k=rng.randint(1, 70))) for _ in range(30)]
+    texts += [text[:-3] + "xyz" for text in texts[:8]]
+    texts += ["", "  ", "!!!", "?!", "漢字 テスト", "漢字 テスト。", "a" * 250, "a" * 251 + "b", "Straße 😀", "STRASSE 😀"]
+    print(texts)
+    return texts
+
+
+def test_ranking_matches_python_matcher_exactly():
+    """Scores and order equal Python's matcher, including its long-text rule.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    texts = _sample_texts()
+    for query in texts:
+        for threshold in (0.0, 0.3, 0.82):
+            expected = [(text, _reference_similarity(query, text)) for text in texts]
+            expected = sorted((row for row in expected if row[1] >= threshold), key=lambda row: -row[1])
+            found = find_near_duplicates(query, texts, threshold=threshold)
+            assert [(match.item, match.score) for match in found] == expected, query
+    print(None)
+
+
+def test_lone_surrogate_does_not_break_the_scan():
+    """Text that is not valid Unicode is still compared.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    assert similarity("buy milk \ud800", "buy milk") > DEFAULT_THRESHOLD
+    print(None)
+
+
+def test_missing_scorer_is_reported(monkeypatch, tmp_path):
+    """A missing native program raises instead of reporting no duplicates.
+
+    Parameters: monkeypatch - program path override; tmp_path - empty folder.
+    Returns: None.
+    """
+    print(f"monkeypatch={monkeypatch} tmp_path={tmp_path}")
+    monkeypatch.setattr("src.notes.duplicate_detection._SCORER", tmp_path / "kbw-similar")
+    with pytest.raises(RuntimeError, match="Duplicate check failed"):
+        similarity("a", "b")
+    print(None)

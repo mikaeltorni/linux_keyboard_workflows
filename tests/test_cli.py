@@ -27,7 +27,7 @@ def test_project_exposes_pa_console_command():
     """The installed package should expose ``pa`` as a console command."""
     project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
 
-    assert project["project"]["scripts"]["pa"] == "src.app:main"
+    assert project["project"]["scripts"]["pa-python"] == "src.app:main"
     assert project["tool"]["setuptools"]["packages"]["find"]["include"] == ["src*"]
 
 

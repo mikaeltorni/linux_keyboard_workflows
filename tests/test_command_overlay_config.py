@@ -40,7 +40,7 @@ def test_command_overlay_binding_fields_are_parsed(tmp_path):
                 "sequence": "ki",
                 "action": "command_overlay",
                 "description": "Kitty instance",
-                "script": "scripts/kitty_single_launcher.py",
+                "script": "dist/kitty-single-launcher",
                 "overlay_color": "rgba(255, 111, 60, 0.9)",
                 "sound": "sounds/kitten.mp3",
             },
@@ -48,7 +48,7 @@ def test_command_overlay_binding_fields_are_parsed(tmp_path):
     })
     binding = next(b for b in config.bindings if b.sequence == "ki")
     assert binding.action == "command_overlay"
-    assert binding.script == "scripts/kitty_single_launcher.py"
+    assert binding.script == "dist/kitty-single-launcher"
     assert binding.overlay_color == "rgba(255, 111, 60, 0.9)"
     assert binding.sound == "sounds/kitten.mp3"
 
@@ -93,7 +93,7 @@ def test_command_overlay_base_dir_is_parsed(tmp_path):
             {
                 "sequence": "ki",
                 "action": "command_overlay",
-                "script": "scripts/kitty_single_launcher.py",
+                "script": "dist/kitty-single-launcher",
                 "base_dir": "/home/mk/projects",
             },
         ],
@@ -108,7 +108,7 @@ def test_command_overlay_clean_git_commands_are_parsed(tmp_path):
             {
                 "sequence": "km",
                 "action": "command_overlay",
-                "script": "scripts/kitty_multi_launcher.py",
+                "script": "dist/kitty-multi-launcher",
                 "skip_clean_git_for_commands": ["custom-commit", "other-commit"],
             },
         ],

@@ -303,16 +303,16 @@ def test_close_platform_window_soft_fails_without_xdotool():
 
 def test_resolve_tmux_kitty_platform_window_id_uses_targets():
     """Default resolver returns the first non-zero platform id for the session."""
-    from src.notes.kitty_outline import KittyOutlineTarget
+    from src.notes.kitty_targets import KittyTarget
 
     targets = [
-        KittyOutlineTarget(
+        KittyTarget(
             note_id="n1",
             listen_on="unix:@kitty",
             window_id="1",
             platform_window_id=0,
         ),
-        KittyOutlineTarget(
+        KittyTarget(
             note_id="n1",
             listen_on="unix:@kitty",
             window_id="2",

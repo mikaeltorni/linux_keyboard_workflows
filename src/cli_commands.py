@@ -14,28 +14,9 @@ from pathlib import Path
 from typing import Any
 from .base_component import BaseComponent
 from .command_list_formatter import format_command_list
-from .env_reference import (
-    ENVIRONMENT_VARIABLES,
-    environment_reference_payload,
-    render_environment_reference,
-)
-from .fast_archive import run_fast_archive, run_fast_archive_test
-from .notes.dupecheck_settings import (
-    MAX_DUPECHECK_INTERVAL_SECONDS,
-    MIN_DUPECHECK_INTERVAL_SECONDS,
-    dupecheck_settings_path,
-    read_dupecheck_interval,
-    write_dupecheck_interval,
-)
 from .notes.agent_task_audit import format_conflicts
 from .notes.agent_task_cli import audit_agent_tasks, conflicts_payload
-from .notes.duplicate_cli import find_duplicate_clusters, format_clusters
 from .notes.duplicate_detection import DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD
-from .notes.git_sync import (
-    notes_git_config_path,
-    read_notes_auto_push,
-    write_notes_auto_push,
-)
 from .notes.in_progress_cli import (
     add_in_progress_note,
     mark_in_progress_done,
@@ -80,6 +61,10 @@ ENV_COMMAND = "env"
 PROJECT_SHORTCUT_COMMAND = "sc"
 
 FAST_ARCHIVE_PARTIAL_COMMAND = "fast-archive-partial"
+# Commands implemented by the Rust ``pa`` in ``rust/``.
+NATIVE_COMMANDS = (
+    "fast-archive", "fast-archive-noworktrees", FAST_ARCHIVE_PARTIAL_COMMAND, "fast-archive-test",
+)
 
 # Subcommand that reads/writes the live duplicate-check refresh interval used by
 # the compose editor. Exported so the parser, the machine-command detection, and
@@ -90,11 +75,6 @@ DUPECHECK_INTERVAL_COMMAND = "dupecheck_interval"
 # notes-git.conf). Exported so the parser, machine-command detection, and
 # dispatch in ``app.py`` share one spelling.
 AP_COMMAND = "ap"
-
-# Tokens accepted by ``pa ap <mode>`` (case-insensitive) mapped to enabled.
-_AP_ENABLE_TOKENS = frozenset({"on", "enable", "true", "1", "yes"})
-
-_AP_DISABLE_TOKENS = frozenset({"off", "disable", "false", "0", "no"})
 
 # Canonical spelling of the duplicate scan plus its short aliases. Exported as
 # one tuple so the parser, the machine-command detection, and the dispatch in

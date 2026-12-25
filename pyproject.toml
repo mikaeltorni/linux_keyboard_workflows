@@ -9,7 +9,9 @@ dependencies = [
 ]
 
 [project.scripts]
-pa = "src.app:main"
+# install.sh places the native `pa` from rust/ beside this command; it hands over
+# every command that is still implemented in Python.
+pa-python = "src.app:main"
 
 [project.optional-dependencies]
 test = [

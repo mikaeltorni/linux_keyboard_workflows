@@ -85,7 +85,12 @@ def _impl_NotesStore__report_similar_notes(self, document: dict[str, Any], text:
     if not text:
         return []
     pairs = self._scan_candidates(document, None)
-    results = _facade()._ranked_duplicates(text, pairs, limit=limit, min_score=min_score)
+    try:
+        results = _facade()._ranked_duplicates(text, pairs, limit=limit, min_score=min_score)
+    except RuntimeError as error:
+        # The note is already saved; a failed check must not report otherwise.
+        self.logger.file_log("warn", "notes_store.py:similarity_check_failed", error=str(error))
+        return []
     if not results:
         self.logger.file_log(
             "info",

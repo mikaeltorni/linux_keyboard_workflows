@@ -13,7 +13,7 @@ def _binding(**overrides) -> HotkeyBinding:
         "sequence": "ki",
         "action": "command_overlay",
         "description": "Kitty launcher",
-        "script": "scripts/kitty_single_launcher.py",
+        "script": "dist/kitty-single-launcher",
     }
     values.update(overrides)
     return HotkeyBinding(**values)
@@ -35,7 +35,7 @@ def test_launch_resolves_relative_script_and_detaches_process(tmp_path):
 
     expected_script = tmp_path / binding.script
     popen.assert_called_once_with(
-        [sys.executable, str(expected_script), "--command", "pytest -q"],
+        [str(expected_script), "--command", "pytest -q"],
         cwd=str(tmp_path),
         stdout=log_handle,
         stderr=log_handle,
@@ -142,3 +142,20 @@ def test_executor_delegates_command_overlay_to_injected_launcher():
     executor.execute(binding, MagicMock(), command_text="pytest")
 
     launcher.launch.assert_called_once_with(binding, "pytest")
+
+
+def test_launch_accepts_the_retired_python_launcher_name(tmp_path):
+    """Keep custom bindings that name a replaced launcher script working.
+
+    Parameters: tmp_path - isolated project root.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    from src.command_overlay_launcher import CommandOverlayLauncher
+
+    launcher = CommandOverlayLauncher(project_root=tmp_path)
+    with patch("src.command_overlay_launcher.subprocess.Popen") as popen:
+        launcher.launch(_binding(script="scripts/kitty_multi_launcher.py"), "ls")
+    expected = [str(tmp_path / "dist/kitty-multi-launcher"), "--command", "ls"]
+    assert popen.call_args.args[0] == expected
+    print("None")

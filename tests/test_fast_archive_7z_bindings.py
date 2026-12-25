@@ -1,7 +1,7 @@
 """Tests for the §za / §zt fast-archive hotkey bindings.
 
 These cover the config contract only; the archiving behavior itself lives in
-``src/fast_archive.py`` and is exercised by ``test_fast_archive.py``.
+``rust/src/archive`` and is exercised by ``test_fast_archive.py``.
 
 The bindings type the bare, installed ``pa fast-archive`` / ``pa
 fast-archive-test`` commands. This keeps the typed payload to layout-safe

@@ -1,8 +1,45 @@
 """Tests for src/interceptor_builder.py — HotkeyInterceptorBuilder."""
 
+from pathlib import Path
+import threading
 from unittest.mock import MagicMock, patch
 
 import pytest
+
+
+@pytest.fixture
+def stop_built_workers(monkeypatch):
+    """Stop the background workers a full build starts, which otherwise print into later tests.
+
+    Parameters: monkeypatch - patch fixture.
+    Returns: None through a generator; the workers have ended when it finishes.
+    """
+    print(f"monkeypatch={monkeypatch}")
+    before = set(threading.enumerate())
+    stops = []
+
+    def register(stop, *args, **kwargs):
+        """Keep a shutdown step for this test instead of for interpreter exit.
+
+        Parameters: stop - callable; args and kwargs - its arguments.
+        Returns: the callable, as atexit does.
+        """
+        print(f"stop={stop} args={args} kwargs={kwargs}")
+        stops.append(lambda: stop(*args, **kwargs))
+        print(stop)
+        return stop
+
+    monkeypatch.setattr("atexit.register", register)
+    yield
+    for stop in reversed(stops):
+        stop()
+    # The review overlay thread has no stop: it sleeps until a drawing is queued, so it prints nothing.
+    started = {worker for worker in set(threading.enumerate()) - before
+               if worker.name != "phrase-automation-review-overlay"}
+    for worker in started:
+        worker.join(timeout=5)
+    assert [worker.name for worker in started if worker.is_alive()] == []
+    print(None)
 
 
 class TestHotkeyInterceptorBuilder:
@@ -32,7 +69,7 @@ class TestHotkeyInterceptorBuilder:
         builder = HotkeyInterceptorBuilder(logger=mock_logger)
         assert builder.logger is not None
 
-    def test_build_returns_interceptor(self):
+    def test_build_returns_interceptor(self, stop_built_workers):
         """build() should return a HotkeyInterceptor instance."""
         from src.interceptor_builder import HotkeyInterceptorBuilder
 
@@ -365,7 +402,7 @@ def test_background_push_uses_taskbar_helper(monkeypatch):
             coordinator.panel.refresh()
             coordinator.panel.overlay.flush()
 
-            assert spawn.call_args.args[0][-1] == "src.notes.job_indicator_helper"
+            assert [Path(part).name for part in spawn.call_args.args[0]] == ["kbw-job-indicator"]
             frames = "".join(call.args[0].decode() for call in process.stdin.write.call_args_list)
             assert "1 running" in frames and "Git push: Example" in frames
             assert "1 done" in frames and "Pushed" in frames

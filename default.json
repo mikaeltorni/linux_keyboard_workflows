@@ -237,13 +237,13 @@
       "description": "Clone clipboard repository into ~/projects",
       "action": "launch_command",
       "feature": "kitty_overlays",
-      "command": "kitty --detach --session none --title 'Git clone' --directory \"$PWD\" bash -c 'python3 -m src.kitty_clipboard_clone; cd \"$HOME/projects\" 2>/dev/null || cd \"$HOME\"; exec bash'"
+      "command": "kitty --detach --session none --title 'Git clone' --directory \"$PWD\" bash -c 'dist/kitty-clipboard-clone; cd \"$HOME/projects\" 2>/dev/null || cd \"$HOME\"; exec bash'"
     },
     {
       "sequence": "ki",
       "description": "Open a kitty terminal running a command",
       "action": "command_overlay",
-      "script": "scripts/kitty_single_launcher.py",
+      "script": "dist/kitty-single-launcher",
       "overlay_color": "rgba(255, 111, 60, 0.88)",
       "sound": "sounds/kitten.mp3",
       "base_dir": "$HOME/projects"
@@ -264,7 +264,7 @@
       "sequence": "km",
       "description": "Open kitty terminals per subfolder running a command",
       "action": "command_overlay",
-      "script": "scripts/kitty_multi_launcher.py",
+      "script": "dist/kitty-multi-launcher",
       "overlay_color": "rgba(0, 184, 169, 0.88)",
       "sound": "sounds/kitten.mp3",
       "base_dir": "$HOME/projects",
@@ -282,7 +282,7 @@
       "sequence": "ks",
       "description": "Open split kitty terminals per project with cca/ca",
       "action": "command_overlay",
-      "script": "scripts/kitty_split_launcher.py",
+      "script": "dist/kitty-split-launcher",
       "overlay_color": "rgba(138, 75, 255, 0.9)",
       "sound": "sounds/kitten.mp3",
       "base_dir": "$HOME/projects"
@@ -320,7 +320,7 @@
       "append_enter": true
     },
     {
-      "_comment": "Fast 7z archive of the current directory via the installed 'pa fast-archive' CLI. Types only layout-safe characters (letters/space/hyphen) because the keystroke emitter has no AltGr/level-3 support, so $, {, } would mistype on Finnish/Swedish/etc. layouts. The Python subcommand (src/fast_archive.py) writes <timestamp>-<folder>.7z into the PARENT directory (sortable, never self-embedding) and appends -copy instead of overwriting. Requires 7z on PATH.",
+      "_comment": "Fast 7z archive of the current directory via the installed 'pa fast-archive' CLI. Types only layout-safe characters (letters/space/hyphen) because the keystroke emitter has no AltGr/level-3 support, so $, {, } would mistype on Finnish/Swedish/etc. layouts. The native command (rust/src/archive) writes <timestamp>-<folder>.7z into the PARENT directory (sortable, never self-embedding) and appends -copy instead of overwriting. Requires 7z on PATH.",
       "sequence": "za",
       "description": "Fast 7z-archive the current directory (timestamped, to parent)",
       "action": "type_command",
@@ -336,7 +336,7 @@
       "append_enter": true
     },
     {
-      "_comment": "Like §za but excludes the .worktrees directory (and everything under it) from the archive. Types only layout-safe characters. The Python subcommand (src/fast_archive.py) uses the same timestamped parent-directory path as pa fast-archive, with 7z -x and -xr excludes for .worktrees. §za still includes every folder. Requires 7z on PATH.",
+      "_comment": "Like §za but excludes the .worktrees directory (and everything under it) from the archive. Types only layout-safe characters. The native command (rust/src/archive) uses the same timestamped parent-directory path as pa fast-archive, with 7z -x and -xr excludes for .worktrees. §za still includes every folder. Requires 7z on PATH.",
       "sequence": "zw",
       "description": "Fast 7z-archive the current directory excluding .worktrees",
       "action": "type_command",

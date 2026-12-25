@@ -72,7 +72,7 @@ def _impl_NotesStore_recurring_occurrences(self, start: datetime, end: datetime)
     window_end = end if end.tzinfo else end.astimezone()
     occurrences: list[_facade().EventOccurrence] = []
     if window_end < window_start:
-        self.logger.warning(
+        self.logger.warn(
             "notes_store.py:recurring_occurrences.empty_window",
             start=window_start.isoformat(timespec="minutes"),
             end=window_end.isoformat(timespec="minutes"),
