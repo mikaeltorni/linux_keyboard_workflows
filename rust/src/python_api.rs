@@ -5,7 +5,7 @@
 
 use crate::phrase;
 use crate::shortcuts::{bind, listing, load::Source, sequence, Binding};
-use crate::{help, similar, trace};
+use crate::{help, panes, similar, trace};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -40,6 +40,21 @@ struct Listing {
     bindings: Vec<Binding>,
 }
 
+/// Terminals to capture.
+#[derive(Deserialize)]
+struct Capture {
+    sessions: Vec<String>,
+    line_count: usize,
+}
+
+/// A captured terminal, with its agent program where that matters.
+#[derive(Deserialize)]
+struct Pane {
+    #[serde(default)]
+    kind: String,
+    text: String,
+}
+
 /// Run the operation a request names.
 ///
 /// Parameters: request - operation and its arguments.
@@ -65,6 +80,16 @@ fn answer(request: Request) -> Result<Value, String> {
         "read_phrase" => phrase::answer(&read(arguments)?),
         "rank_similar" => encode(similar::answer(&read(arguments)?)),
         "help_page" => encode(help::render(&read(arguments)?)),
+        "capture_panes" => {
+            let Capture { sessions, line_count } = read(arguments)?;
+            encode(panes::capture::capture(&sessions, line_count))
+        }
+        "plain_pane" => encode(panes::styling::plain(&read::<Pane>(arguments)?.text)),
+        "read_pane" => encode(panes::facts::read(&read::<Pane>(arguments)?.text)),
+        "observe_model" => {
+            let Pane { kind, text } = read(arguments)?;
+            encode(panes::model::observe(&kind, &text))
+        }
         other => Err(format!("unknown operation {other}")),
     };
     trace!("python_api::answer: result={result:?}");

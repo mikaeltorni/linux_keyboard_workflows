@@ -46,7 +46,6 @@ from .status import AgentRunStatus
 from .status_prefix import format_agent_status_prefix
 from .tmux_activity import (
     TmuxPaneActivityState,
-    default_capture_pane_tail,
     note_tmux_for_agent,
     resolve_tmux_session_for_agent,
     update_tmux_pane_activity,
@@ -86,7 +85,7 @@ def _impl_AgentMonitorRunner___init__(self, *, on_change: Callable[[], None] | N
     self._read_state = read_state or (lambda: _facade().read_tracker_state())
     self._read_registry = read_registry or (lambda: _facade().read_session_registry())
     self._read_handoff_notes = read_handoff_notes
-    self._capture_pane_tail = capture_pane_tail or _facade().default_capture_pane_tail
+    self._capture_pane_tail = capture_pane_tail
     # Left as None when not injected so update_tmux_pane_activity() can use its
     # batched one-call-per-poll history lookup instead of one probe per session.
     self._history_size_for = history_size_for

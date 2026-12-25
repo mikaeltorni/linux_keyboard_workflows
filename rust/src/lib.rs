@@ -7,6 +7,7 @@ pub mod help;
 pub mod indicator;
 pub mod launcher;
 pub mod notes;
+pub mod panes;
 pub mod phrase;
 pub mod python_api;
 pub mod python_app;
