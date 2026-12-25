@@ -439,7 +439,6 @@ TIMEFIELD_METHODS = (
     "_adjust_duration",
     "_adjust_notify_before",
     "_adjust_notify_before_duration",
-    "_bracketed_date_fields",
     "_bracketed_duration_fields",
     "_bracketed_time_fields",
     "_format_duration",
@@ -658,7 +657,6 @@ AUTOREPEAT_METHODS = ("_autorepeat_allowed",)
 
 SECTION_GEOMETRY_METHODS = (
     "_in_progress_count",
-    "_blocked_count",
     "_notification_is_on_screen",
 )
 

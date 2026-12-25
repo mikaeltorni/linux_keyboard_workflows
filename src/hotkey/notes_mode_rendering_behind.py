@@ -508,11 +508,6 @@ def _impl_NotesRenderingMixin__cancel_browse_git_repaint(self):
         timer.cancel()
 
 
-def _impl_NotesRenderingMixin__on_worktree_behind_update(self):
-    """Schedule the shared browse repaint after a behind-count landed."""
-    self._on_browse_git_cache_update()
-
-
 def _impl_NotesRenderingMixin__notes_auto_push_disabled(self):
     """Read cached effective sync state and start an asynchronous settings watcher.
 

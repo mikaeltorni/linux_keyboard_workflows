@@ -608,23 +608,6 @@ class NotesTimeFieldsMixin:
             for index, part in enumerate(values)
         ]
 
-    def _bracketed_date_fields(self, value: datetime, active: int | None) -> list[str]:
-        """Return day/month/year zero-padded, bracketing the active field.
-
-        Args:
-            value: The datetime whose day/month/year to render.
-            active: Index of the field to wrap in ``[]``, or ``None``.
-
-        Returns:
-            ``[day, month, year]`` as strings, with the field at ``active``
-            wrapped in square brackets.
-        """
-        values = (f"{value.day:02d}", f"{value.month:02d}", f"{value.year:04d}")
-        return [
-            f"[{part}]" if index == active else part
-            for index, part in enumerate(values)
-        ]
-
     def _recompute_compose_time_focus(self) -> None:
         """Pick which compose metadata block F4 reopens."""
         if self._notify_before_value is not None:

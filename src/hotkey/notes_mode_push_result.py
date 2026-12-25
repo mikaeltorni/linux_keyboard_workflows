@@ -169,33 +169,3 @@ def _impl_NotesPushMixin__local_unpushed_commit_total(self):
         if isinstance(count, int) and count > 0:
             total += count
     return total
-
-
-def _impl_NotesPushMixin__off_main_commit_total(self):
-    """Return unique local commits outside main/master across visible repos.
-
-    The commit-count cache is primed in the background with the other
-    footer Git data. This render-thread read is peek-only, and duplicate
-    project tags for one checkout contribute only once.
-    """
-    cache = getattr(self, "_project_off_main_cache", None)
-    if cache is None:
-        return 0
-    total = 0
-    seen_paths: set[str] = set()
-    for project in self._projects:
-        if project.hidden or not project.path:
-            continue
-        try:
-            key = str(
-                _facade().Path(project.path).expanduser().resolve(strict=False)
-            )
-        except OSError:
-            continue
-        if key in seen_paths:
-            continue
-        seen_paths.add(key)
-        count = cache.peek(project.path)
-        if isinstance(count, int) and count > 0:
-            total += count
-    return total

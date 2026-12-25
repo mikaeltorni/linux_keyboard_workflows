@@ -123,7 +123,6 @@ from ..notes.project_unpushed import (
     ProjectVisibilityCache,
     UnpushedPushCandidate,
     build_unpushed_push_plan,
-    compute_off_main_count,
     format_public_push_preview,
     format_push_result_body,
     push_unpushed_repos,
@@ -397,11 +396,6 @@ def _init_caches(self, logger):
         self._project_unpushed_cache = _facade().ProjectUnpushedCache(
             logger=logger,
             on_update=self._on_browse_git_cache_update,
-        )
-        self._project_off_main_cache = _facade().ProjectUnpushedCache(
-            logger=logger,
-            on_update=self._on_browse_git_cache_update,
-            load=_facade().compute_off_main_count,
         )
         # Per-project private/public classification for the projects menu and
         # push-message indicators. Never cold-fills with ``gh`` on the hotkey

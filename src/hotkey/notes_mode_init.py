@@ -123,7 +123,6 @@ from ..notes.project_unpushed import (
     ProjectVisibilityCache,
     UnpushedPushCandidate,
     build_unpushed_push_plan,
-    compute_off_main_count,
     format_public_push_preview,
     format_push_result_body,
     push_unpushed_repos,
