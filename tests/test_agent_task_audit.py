@@ -8,7 +8,6 @@ import pytest
 
 from src.notes.agent_task_audit import (
     find_agent_task_conflicts,
-    format_conflicts,
     ownership_score,
     repair_agent_task_conflicts,
     title_keywords,
@@ -137,18 +136,3 @@ def test_clear_agent_task_by_id_is_a_no_op_for_unknown_or_empty(store):
     entry = store.read_entries_sorted()[0]
     assert store.clear_agent_task_by_id("missing-id") is None
     assert store.clear_agent_task_by_id(entry.id) is None
-
-
-def test_format_conflicts_reports_owner_and_duplicates(store):
-    """The report names the kept owner and the cleared notes."""
-    store.add("first note")
-    store.add("second note")
-    document = json.loads(store.path.read_text(encoding="utf-8"))
-    for value in document["in_progress_notes"]:
-        value["agent_task"] = WORKSPACE
-    store.path.write_text(json.dumps(document), encoding="utf-8")
-
-    conflicts = find_agent_task_conflicts(store.read_entries_sorted())
-    report = format_conflicts(conflicts, fixed=False)
-    assert WORKSPACE in report and "owner" in report
-    assert "No AI task summary" in format_conflicts([], fixed=True)

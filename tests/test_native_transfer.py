@@ -239,3 +239,32 @@ def test_empty_id_never_matches_a_note(tmp_path, isolated):  # noqa: F811
     result = mark(tmp_path, path, note="")
     assert result.returncode == 1 and path.read_bytes() == before
     print(None, file=sys.stderr)
+
+
+def test_repaired_summaries_are_committed(tmp_path, isolated):  # noqa: F811
+    """Clearing shared summaries in the application's copy commits the result once.
+
+    Parameters: tmp_path - isolated folder; isolated - settings file.
+    Returns: None
+    """
+    print(f"tmp_path={tmp_path} isolated={isolated}", file=sys.stderr)
+    folder = tmp_path / "work"
+    folder.mkdir()
+    repositories = Repositories(folder)
+    isolated.write_text(
+        f"mode=git\nrepo_dir={repositories.local}\nrepo_slug=owner/notes\nauto_commit=true\n",
+        encoding="utf-8",
+    )
+    session = tmp_path / "project/.notes-session/notes.json"
+    document = write(session)
+    for value in document["in_progress_notes"]:
+        value["agent_task"] = "Kitty filter - wt-kitty"
+    session.write_text(json.dumps(document), encoding="utf-8")
+    arguments = ("ata", "--fix", f"--notes-file={session}")
+    for expected in ("1 AI task summary(s)", "No AI task summary"):
+        result = run_pa(tmp_path, tmp_path / "cache", *arguments)
+        assert result.returncode == 0 and expected in result.stdout, result.stderr
+    assert (repositories.local / "notes.json").read_bytes() == session.read_bytes()
+    log = repositories.git(repositories.local, "log", "--pretty=%s").split("\n")
+    assert log.count("Clear duplicated agent task summary") == 1
+    print(None, file=sys.stderr)

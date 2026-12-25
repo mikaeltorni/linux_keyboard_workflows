@@ -41,6 +41,29 @@ fn defaults() -> Map<String, Value> {
     result
 }
 
+/// Remove the name of the AI task from a note.
+///
+/// Parameters: note - the stored note.
+/// Returns: nothing.
+pub fn clear_task(note: &mut Map<String, Value>) {
+    trace!("entry::clear_task: note=<private>");
+    complete(note);
+    note["agent_task"] = Value::Null;
+    trace!("entry::clear_task: result=()");
+}
+
+/// Add the fields a note written by an older version lacks.
+///
+/// Parameters: note - the stored note.
+/// Returns: nothing.
+fn complete(note: &mut Map<String, Value>) {
+    trace!("entry::complete: note=<private>");
+    for (name, value) in defaults() {
+        note.entry(name).or_insert(value);
+    }
+    trace!("entry::complete: result=()");
+}
+
 /// Record that a note's work moved to another agent.
 ///
 /// Fields written by newer versions are kept.
@@ -49,9 +72,7 @@ fn defaults() -> Map<String, Value> {
 /// Returns: nothing.
 pub fn mark_transferred(note: &mut Map<String, Value>, receiver: Option<&Receiver>) {
     trace!("entry::mark_transferred: note=<private> receiver={receiver:?}");
-    for (name, value) in defaults() {
-        note.entry(name).or_insert(value);
-    }
+    complete(note);
     if let Some(tags) = note["system_tags"].as_array_mut() {
         tags.retain(|tag| tag.as_str().is_none_or(|tag| tag.to_lowercase() != TRANSFER_TAG));
         tags.push(TRANSFER_TAG.into());

@@ -1,7 +1,7 @@
 //! Agent task summaries that are saved on more than one note.
 
 use super::rounded;
-use crate::notes::{store::Document, text::strip, title};
+use crate::notes::{entry, store::Document, text::strip, title};
 use crate::similar::words;
 use crate::trace;
 use serde::Serialize;
@@ -19,13 +19,13 @@ const SHORTEST_WORD: usize = 3;
 /// Every summary that needs a single owner.
 #[derive(Serialize)]
 pub struct Report {
-    fixed: bool,
-    conflicts: Vec<Conflict>,
+    pub fixed: bool,
+    pub conflicts: Vec<Conflict>,
 }
 
 /// One summary and the notes that carry it.
 #[derive(Serialize)]
-struct Conflict {
+pub struct Conflict {
     title: String,
     owner_id: String,
     duplicate_ids: Vec<String>,
@@ -68,6 +68,28 @@ pub fn find(document: &Document) -> Report {
     let conflicts: Vec<Conflict> = shared.map(|(title, holders)| rank(title, holders)).collect();
     trace!("owners::find: conflicts={}", conflicts.len());
     Report { fixed: false, conflicts }
+}
+
+/// Clear every shared summary from the notes that do not own it.
+///
+/// Parameters: document - notes to change.
+/// Returns: the summaries that were shared.
+pub fn repair(document: &mut Document) -> Report {
+    trace!("owners::repair: document=<private>");
+    let result = find(document);
+    let notes = document.fields.get_mut("in_progress_notes").and_then(Value::as_array_mut);
+    for note in notes.into_iter().flatten().filter_map(Value::as_object_mut) {
+        let field = |name: &str| note.get(name).and_then(Value::as_str).unwrap_or_default();
+        let (id, task) = (field("id"), strip(field("agent_task")));
+        let shared = |conflict: &Conflict| {
+            conflict.title == task && conflict.duplicate_ids.iter().any(|other| other == id)
+        };
+        if result.conflicts.iter().any(shared) {
+            entry::clear_task(note);
+        }
+    }
+    trace!("owners::repair: conflicts={}", result.conflicts.len());
+    result
 }
 
 /// Choose the owner of one summary.
@@ -141,9 +163,10 @@ pub fn describe(report: &Report) -> String {
         let mut lines = vec![format!("{count} AI task summary(s) shared by several notes:")];
         for conflict in &report.conflicts {
             lines.push(format!("\n  {}", conflict.title));
+            let duplicate = if report.fixed { "cleared from" } else { "also on" };
             let ids = std::iter::once(&conflict.owner_id).chain(&conflict.duplicate_ids);
             for (index, (id, score)) in ids.zip(&conflict.evidence).enumerate() {
-                let role = if index == 0 { "owner " } else { "also on" };
+                let role = if index == 0 { "owner " } else { duplicate };
                 lines.push(format!("    {role} {id}  (evidence {score:.2})"));
             }
         }

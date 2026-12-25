@@ -92,7 +92,7 @@ impl Request {
         if wanted.is_empty() {
             return Err("the note id is empty".into());
         }
-        let store = storage::writable(&self.notes_file)?;
+        let store = storage::writable(Some(&self.notes_file))?;
         store.update(|document| {
             let notes = document.fields.get_mut("in_progress_notes").and_then(Value::as_array_mut);
             let note = notes

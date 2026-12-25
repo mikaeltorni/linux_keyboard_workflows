@@ -14,8 +14,6 @@ from pathlib import Path
 from typing import Any
 from .base_component import BaseComponent
 from .command_list_formatter import format_command_list
-from .notes.agent_task_audit import format_conflicts
-from .notes.agent_task_cli import audit_agent_tasks, conflicts_payload
 from .notes.duplicate_detection import DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD
 from .notes.in_progress_cli import (
     add_in_progress_note,
@@ -349,22 +347,17 @@ def handle_find_duplicates(args: argparse.Namespace, logger=None) -> None:
 
 
 def handle_audit_agent_tasks(args: argparse.Namespace, logger=None) -> None:
-    """Report — and with ``--fix`` repair — AI summaries shared by two notes.
+    """Hand a parsed ``audit-agent-tasks`` command to the native ``pa``.
 
-    Args:
-        args: Parsed ``audit-agent-tasks`` (or ``ata``) arguments (``fix``,
-            ``notes_file``, ``as_json``).
-        logger: Shared logger used for file-only diagnostics.
+    Parameters: args - parsed command options; logger - existing diagnostics.
+    Returns: None; the process is replaced or exits.
     """
-    conflicts = _facade().audit_agent_tasks(
-        fix=args.fix,
-        notes_file=_facade().Path(args.notes_file) if args.notes_file else None,
-        logger=logger,
-    )
-    if args.as_json:
-        print(_facade().json.dumps(_facade().conflicts_payload(conflicts, fixed=args.fix), ensure_ascii=False))
-    else:
-        print(_facade().format_conflicts(conflicts, fixed=args.fix))
+    print(f"args={args} logger={logger}", file=_facade().sys.stderr)
+    options = [f"--notes-file={args.notes_file}"] if args.notes_file else []
+    options += ["--fix"] * args.fix + ["--json"] * args.as_json
+    run_native_command(_facade().AUDIT_AGENT_TASKS_COMMAND, *options)
+    print(None, file=_facade().sys.stderr)
+
 
 def handle_dupecheck_interval(args: argparse.Namespace, logger=None) -> None:
     """Hand a parsed ``dupecheck_interval`` command to the native ``pa``.

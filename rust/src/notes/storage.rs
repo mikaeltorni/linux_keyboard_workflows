@@ -33,14 +33,13 @@ pub fn open(requested: Option<&Path>) -> Outcome<Store> {
     Ok(result)
 }
 
-/// Open a named document for changes, including the shared project catalogue.
+/// Open the notes for changes, including the shared project catalogue.
 ///
-/// Parameters: requested - file named by the user.
+/// Parameters: requested - file named by the user, if any.
 /// Returns: its store, or why it could not be prepared.
-pub fn writable(requested: &Path) -> Outcome<Store> {
-    trace!("storage::writable: requested={}", requested.display());
-    let result =
-        Store { registry: Registry::discover(Some(built_from())), ..open(Some(requested))? };
+pub fn writable(requested: Option<&Path>) -> Outcome<Store> {
+    trace!("storage::writable: requested={requested:?}");
+    let result = Store { registry: Registry::discover(Some(built_from())), ..open(requested)? };
     trace!("storage::writable: result={result:?}");
     Ok(result)
 }
