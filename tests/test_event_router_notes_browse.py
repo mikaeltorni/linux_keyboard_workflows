@@ -1,5 +1,6 @@
 """Tests for test_event_router_notes: browse scenarios (moved from tests/test_event_router_notes.py)."""
 
+from tests.fake_devices import FAKE_FD
 from tests.test_event_router_notes_support import *  # noqa: F401,F403
 from tests.test_event_router_notes_support import _RecordingOverlay, _button_event, _event, _format_history_timestamp, _router, _router_with_chars, _tag_note_with_repo_project, _wheel_event  # noqa: F401
 
@@ -35,7 +36,7 @@ def test_browse_arrow_release_discards_queued_repeats(tmp_path, monkeypatch, dir
         interceptor._handle_keyboard_event(MagicMock(), _event(key, value))
     initial = tracker._router._notes.cursor
     now = 1_800_000_000
-    keyboard = MagicMock(fd=31)
+    keyboard = MagicMock(fd=FAKE_FD)
     keyboard.read.side_effect = [
         [InputEvent(now, 0, ecodes.EV_KEY, ecodes.KEY_LEFTSHIFT, 0),
          InputEvent(now, 0, ecodes.EV_KEY, direction, 1)],
@@ -47,7 +48,7 @@ def test_browse_arrow_release_discards_queued_repeats(tmp_path, monkeypatch, dir
            InputEvent(now, 0, ecodes.EV_KEY, direction, 0)],
     ]
     monkeypatch.setattr("src.interceptor.time.time", lambda: now)
-    select_ready = MagicMock(side_effect=[([31], [], [])] * 4 + [([], [], [])])
+    select_ready = MagicMock(side_effect=[([FAKE_FD], [], [])] * 4 + [([], [], [])])
     monkeypatch.setattr("src.interceptor.select.select", select_ready)
     relay = MagicMock()
     interceptor._event_loop([keyboard], relay)
@@ -64,7 +65,7 @@ def test_browse_arrow_release_discards_queued_repeats(tmp_path, monkeypatch, dir
         InputEvent(now - 1, 0, ecodes.EV_KEY, direction, 2),
         InputEvent(now, 0, ecodes.EV_KEY, direction, 0),
     ]]
-    select_ready.side_effect = [([31], [], []), ([], [], [])]
+    select_ready.side_effect = [([FAKE_FD], [], []), ([], [], [])]
     relay.reset_mock()
     interceptor._event_loop([keyboard], relay)
     assert [call.args for call in relay.write.call_args_list] == [
@@ -125,7 +126,7 @@ def test_browse_opens_and_releases_shift_during_slow_github_probe(
     interceptor = HotkeyInterceptor(
         MagicMock(), MagicMock(), MagicMock(), MagicMock(), tracker, MagicMock(), MagicMock()
     )
-    keyboard = MagicMock(fd=31)
+    keyboard = MagicMock(fd=FAKE_FD)
     keyboard.read.return_value = [
         InputEvent(0, 0, ecodes.EV_KEY, code, value)
         for code, value in [
@@ -134,7 +135,7 @@ def test_browse_opens_and_releases_shift_during_slow_github_probe(
         ]
     ]
     monkeypatch.setattr("src.interceptor.select.select", MagicMock(side_effect=[
-        ([31], [], []), ([], [], []),
+        ([FAKE_FD], [], []), ([], [], []),
     ]))
     relay = MagicMock()
 
@@ -172,7 +173,7 @@ def test_browse_opens_and_releases_shift_during_slow_github_probe(
         InputEvent(0, 0, ecodes.EV_KEY, ecodes.KEY_DOWN, 1),
     ]
     monkeypatch.setattr("src.interceptor.select.select", MagicMock(side_effect=[
-        ([31], [], []), ([], [], []),
+        ([FAKE_FD], [], []), ([], [], []),
     ]))
     interceptor._event_loop([keyboard], relay)
     assert router._notes._projects[0].vibe is allowed
