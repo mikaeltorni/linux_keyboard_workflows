@@ -16,16 +16,14 @@ from __future__ import annotations
 
 import json
 import os
-import re
-import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from threading import RLock
 from typing import Any
-from urllib.request import Request, urlopen
 
+from ..native import call
 from .codex_models import CODEX_MODELS
 
 
@@ -368,135 +366,35 @@ def merge_discovered_options(
     return tuple(rows)
 
 
-def _run_capture(command: list[str], *, timeout: float = 15.0) -> str:
-    result = subprocess.run(
-        command,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-    )
-    if result.returncode != 0:
-        return ""
-    return result.stdout
-
-
-def _discover_opencode() -> tuple[ModelOption, ...]:
-    rows: list[ModelOption] = []
-    for line in _run_capture(["opencode", "models"]).splitlines():
-        model_id = line.strip()
-        if "/" not in model_id or any(char.isspace() for char in model_id):
-            continue
-        rows.append(
-            _argument(
-                model_id,
-                efforts=_OPENCODE_EFFORTS,
-                source="opencode models",
-            )
-        )
-    return tuple(rows)
-
-
-def _discover_lmstudio() -> tuple[ModelOption, ...]:
-    rows: list[ModelOption] = []
-    for line in _run_capture(["lms", "ls"]).splitlines():
-        match = re.match(r"^\s*([A-Za-z0-9_.:-]+)\s+", line)
-        if not match:
-            continue
-        model_id = match.group(1)
-        if model_id.lower() in {"model", "embedding", "name"}:
-            continue
-        rows.append(
-            _argument(
-                model_id,
-                efforts=_NO_EFFORTS,
-                source="lms ls",
-            )
-        )
-    return tuple(rows)
-
-
-def _discover_cline(home: Path | None = None) -> tuple[ModelOption, ...]:
-    path = (home or Path.home()) / ".cline" / "data" / "settings" / "providers.json"
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return ()
-    rows: list[ModelOption] = []
-    seen: set[str] = set()
-    providers = data if isinstance(data, dict) else {}
-    for provider_name, provider in providers.items():
-        if not isinstance(provider, dict):
-            continue
-        model_id = provider.get("model")
-        if not isinstance(model_id, str) or not model_id.strip():
-            continue
-        model_id = model_id.strip()
-        # Cline's own provider model is already namespaced in current config;
-        # namespace an unqualified BYOK value to avoid confusing providers.
-        qualified = model_id if "/" in model_id else f"{provider_name}/{model_id}"
-        if qualified in seen:
-            continue
-        seen.add(qualified)
-        rows.append(
-            _argument(
-                qualified,
-                efforts=_FOUR_LEVEL_EFFORTS,
-                source="Cline providers.json",
-            )
-        )
-    return tuple(rows)
-
-
-def _discover_openrouter() -> tuple[ModelOption, ...]:
-    request = Request(
-        "https://openrouter.ai/api/v1/models",
-        headers={"Accept": "application/json", "User-Agent": "phrase-automation"},
-    )
-    try:
-        with urlopen(request, timeout=10) as response:  # noqa: S310 - fixed HTTPS URL
-            payload = json.load(response)
-    except (OSError, ValueError, json.JSONDecodeError):
-        return ()
-    rows: list[ModelOption] = []
-    for item in payload.get("data", []) if isinstance(payload, dict) else []:
-        if not isinstance(item, dict):
-            continue
-        model_id = item.get("id")
-        if not isinstance(model_id, str) or not model_id.strip():
-            continue
-        supported = item.get("supported_parameters", ())
-        has_reasoning = isinstance(supported, list) and "reasoning" in supported
-        rows.append(
-            _argument(
-                model_id,
-                label=str(item.get("name") or model_id),
-                efforts=_FIVE_LEVEL_EFFORTS if has_reasoning else _NO_EFFORTS,
-                source="OpenRouter /api/v1/models",
-            )
-        )
-    return tuple(rows)
+# Reasoning settings and wording for the models that each program reports.
+_DISCOVERED = {
+    "oca": (_OPENCODE_EFFORTS, "opencode models"),
+    "oa": (_FIVE_LEVEL_EFFORTS, "OpenRouter /api/v1/models"),
+    "cla": (_FOUR_LEVEL_EFFORTS, "Cline providers.json"),
+    "qa": (_NO_EFFORTS, "lms ls"),
+}
 
 
 def discover_models(harness: str, *, home: Path | None = None) -> tuple[ModelOption, ...]:
-    """Discover currently available models for a dynamic harness.
+    """Ask an agent program which models it offers now.
 
-    This function performs subprocess/network I/O and must run in a worker
-    thread. It intentionally returns an empty tuple on a missing optional
-    harness or unavailable network, leaving the static catalog usable.
+    This waits for a program or the network, so call it from a worker thread.
+
+    Parameters: harness - launcher; home - folder with the user's settings.
+    Returns: the models; empty when the program or network is missing.
     """
-    try:
-        if harness == "oca":
-            return _discover_opencode()
-        if harness == "oa":
-            return _discover_openrouter()
-        if harness == "cla":
-            return _discover_cline(home)
-        if harness == "qa":
-            return _discover_lmstudio()
-    except (OSError, subprocess.SubprocessError, TimeoutError):
+    print(f"{harness=} {home=}", file=sys.stderr)
+    if harness not in _DISCOVERED:
+        print((), file=sys.stderr)
         return ()
-    return ()
+    efforts, source = _DISCOVERED[harness]
+    rows = call("discover_models", harness=harness, home=str(home or Path.home()))
+    result = tuple(
+        _argument(row["id"], label=row["label"], efforts=efforts if row["reasoning"] else _NO_EFFORTS, source=source)
+        for row in rows
+    )
+    print(result, file=sys.stderr)
+    return result
 
 
 class ModelCatalogPreferences:

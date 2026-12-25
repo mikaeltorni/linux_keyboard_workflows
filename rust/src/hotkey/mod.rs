@@ -6,3 +6,4 @@
 pub mod editor;
 pub mod handle;
 pub mod keys;
+pub mod models;
