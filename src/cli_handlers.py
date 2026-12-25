@@ -20,7 +20,6 @@ from .notes.duplicate_detection import DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD
 from .notes.in_progress_cli import (
     add_in_progress_note,
     mark_in_progress_done,
-    mark_in_progress_transferred,
     register_project_for_path,
 )
 from .notes.taskbar_completion import complete_registered_task, request_registered_task_review
@@ -303,25 +302,21 @@ def handle_mark_in_progress_done(args: argparse.Namespace, logger=None) -> None:
 def handle_mark_in_progress_transferred(
     args: argparse.Namespace, logger=None
 ) -> None:
-    """Mark one linked note as transferred and print a JSON result.
+    """Hand a parsed ``mark-in-progress-transferred`` command to the native ``pa``.
 
-    Args:
-        args: Parsed ``mark-in-progress-transferred`` arguments.
-        logger: Shared logger used for file-only bridge diagnostics.
+    Parameters: args - parsed command options; logger - existing diagnostics.
+    Returns: None; the process is replaced or exits.
     """
-    marked = _facade().mark_in_progress_transferred(
-        args.note_id,
-        notes_file=_facade().Path(args.notes_file),
-        harness=getattr(args, "harness", None),
-        model=getattr(args, "model", ""),
-        effort=getattr(args, "effort", ""),
-        codex_instance=(getattr(args, "codex_instance", 0) or None),
-        worktree=getattr(args, "worktree", ""),
-        logger=logger,
-    )
-    print(_facade().json.dumps({"marked": marked, "note_id": args.note_id}, ensure_ascii=False))
-    if not marked:
-        raise SystemExit(1)
+    print(f"args={args} logger={logger}", file=_facade().sys.stderr)
+    options = [
+        f"--id={args.note_id}", f"--notes-file={args.notes_file}",
+        f"--harness={args.harness or ''}", f"--model={args.model}",
+        f"--effort={args.effort}", f"--worktree={args.worktree}",
+        f"--codex-instance={args.codex_instance}",
+    ]
+    run_native_command(_facade().MARK_TRANSFERRED_COMMAND, *options)
+    print(None, file=_facade().sys.stderr)
+
 
 def handle_env(args: argparse.Namespace, logger=None) -> None:
     """Hand a parsed ``env`` command to the native ``pa``.

@@ -4,6 +4,7 @@
 //! and the same project catalogue, so either may write at any time. Fields
 //! this revision does not know are always carried through unchanged.
 
+pub mod entry;
 pub mod file;
 pub mod instant;
 pub mod lock;
@@ -11,6 +12,7 @@ pub mod merge;
 pub mod migrate;
 pub mod paths;
 pub mod registry;
+pub mod session;
 pub mod storage;
 pub mod store;
 pub mod sync;
