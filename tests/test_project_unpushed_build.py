@@ -75,11 +75,6 @@ def test_build_plan_public_requires_preview_with_commits(tmp_path):
         "feat public",
         "chore docs",
     ]
-    preview = format_public_push_preview(plan.candidates)
-    assert "acme/pub" in preview
-    assert "PubProj" in preview
-    assert "enter-confirm" in preview
-    assert "esc-cancel" in preview
 
 
 

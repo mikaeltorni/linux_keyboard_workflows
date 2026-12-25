@@ -140,34 +140,6 @@ def list_unpushed_commits(
     commits.reverse()
     return commits
 
-def format_public_push_preview(candidates: Sequence[UnpushedPushCandidate]) -> str:
-    """Format the centered public-push confirmation body.
-
-    Each listed repo carries a colored private/public/unknown visibility
-    indicator (via :func:`format_visibility_indicator`) so the user can see
-    which remotes are public before confirming.
-
-    Args:
-        candidates: Repos that would be pushed (public and/or private mixed).
-
-    Returns:
-        Multi-line text listing each repo identity, colored visibility tag,
-        and commit subjects, ending with enter-confirm / esc-cancel hints.
-    """
-    lines: list[str] = ["⚠ push unpushed commits to remote?"]
-    for item in candidates:
-        vis = _facade().format_visibility_indicator(item.visibility)
-        lines.append(
-            f"• {item.project_name} — {item.identity}{vis} ({item.count})"
-        )
-        if item.commits:
-            for commit in item.commits:
-                lines.append(f"    {commit.sha} {commit.subject}")
-        else:
-            lines.append(f"    ({item.count} commit(s); subjects unavailable)")
-    lines.append("enter-confirm  esc-cancel")
-    return "\n".join(lines)
-
 def format_push_result_body(
     candidates: Sequence[UnpushedPushCandidate],
     results: Sequence[tuple[str, bool, str]],

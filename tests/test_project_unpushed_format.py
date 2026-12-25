@@ -54,53 +54,6 @@ def test_format_push_result_body_reports_failures():
 
 
 
-def test_format_public_push_preview_embeds_colored_visibility():
-    """Preview lists private/public/unknown labels with distinct FG markers."""
-    candidates = (
-        _candidate(name="Priv", identity="acme/priv", path="/p", visibility="private"),
-        _candidate(
-            name="Pub",
-            identity="acme/pub",
-            path="/u",
-            visibility="public",
-            count=2,
-            subjects=("a", "b"),
-        ),
-        _candidate(
-            name="Mystery",
-            identity="acme/x",
-            path="/x",
-            visibility="unknown",
-        ),
-    )
-    preview = format_public_push_preview(candidates)
-    assert "[private]" in preview
-    assert "[public]" in preview
-    assert "[unknown]" in preview
-    assert PRIVATE_VIS_FG_MARKER in preview
-    assert PUBLIC_VIS_FG_MARKER in preview
-    assert UNKNOWN_VIS_FG_MARKER in preview
-    # Shared helper is the single source of the colored fragment.
-    assert format_visibility_indicator("private") in preview
-    assert format_visibility_indicator("public") in preview
-    assert format_visibility_indicator("unknown") in preview
-    assert "Priv" in preview and "Pub" in preview and "Mystery" in preview
-    assert "enter-confirm" in preview
-
-    plain, markup = notes_overlay_markup(preview)
-    assert "[private]" in plain and "[public]" in plain and "[unknown]" in plain
-    assert PRIVATE_VIS_FG_MARKER not in plain
-    assert (
-        f'<span foreground="{PRIVATE_VIS_TEXT_COLOR}">[private]</span>' in markup
-    )
-    assert (
-        f'<span foreground="{PUBLIC_VIS_TEXT_COLOR}">[public]</span>' in markup
-    )
-    assert PRIVATE_VIS_TEXT_COLOR != PUBLIC_VIS_TEXT_COLOR
-
-
-
-
 def test_format_push_result_body_embeds_colored_visibility():
     """Success and failure result rows carry the same visibility indicators."""
     private = _candidate(

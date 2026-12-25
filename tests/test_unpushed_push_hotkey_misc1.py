@@ -169,34 +169,6 @@ def test_help_catalog_documents_ctrl_shift_p(tmp_path):
 
 
 
-def test_format_preview_lists_repo_and_commits():
-    from src.notes.project_unpushed import format_public_push_preview
-    from src.overlay.notes_display import format_visibility_indicator
-
-    candidates = (
-        UnpushedPushCandidate(
-            repo_path="/tmp/x",
-            project_name="Widget",
-            identity="acme/widget",
-            count=2,
-            visibility="public",
-            commits=(
-                UnpushedCommit("aaa", "first"),
-                UnpushedCommit("bbb", "second"),
-            ),
-        ),
-    )
-    text = format_public_push_preview(candidates)
-    assert "Widget" in text
-    assert "acme/widget" in text
-    assert "aaa first" in text
-    assert "bbb second" in text
-    assert "[public]" in text
-    assert format_visibility_indicator("public") in text
-
-
-
-
 def test_repo_scan_job_queues_each_current_project_branch_without_selection(tmp_path):
     repos = []
     for name in ("alpha", "beta"):
