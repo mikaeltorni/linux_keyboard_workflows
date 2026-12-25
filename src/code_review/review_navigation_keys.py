@@ -42,11 +42,13 @@ def switch_worktree(self, key):
     Parameters: self - review controller; key - review key press.
     Returns: the key decision, or UNHANDLED.
     """
+    print(f"self={object.__repr__(self)} key={key._replace(ordered_candidate=None)}")
     if (key.ctrl_down and key.code in _keymap().REVIEW_WORKTREE_DIRECTIONS
             and (key.alt_down or (not key.shift_down and self._multiple_cli_worktrees()))):
         self._switch_worktree(_keymap().REVIEW_WORKTREE_DIRECTIONS[key.code])
         print(False, None, None)
         return False, None, None
+    print(UNHANDLED)
     return UNHANDLED
 
 

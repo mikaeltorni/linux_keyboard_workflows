@@ -48,6 +48,7 @@ def keep_history_read_only(self, key):
     Parameters: self - review controller; key - review key press.
     Returns: the key decision, or UNHANDLED.
     """
+    print(f"self={object.__repr__(self)} key={key._replace(ordered_candidate=None)}")
     if key.preview and not (
         (key.code in (_facade().ecodes.KEY_UP, _facade().ecodes.KEY_DOWN) and not key.alt_down)
         or key.code in (_facade().ecodes.KEY_PAGEUP, _facade().ecodes.KEY_PAGEDOWN)
@@ -55,6 +56,7 @@ def keep_history_read_only(self, key):
     ):
         print(False, None, None)
         return False, None, None
+    print(UNHANDLED)
     return UNHANDLED
 
 
