@@ -11,6 +11,7 @@ pub mod python_app;
 pub mod report;
 pub mod settings;
 pub mod setup;
+pub mod shortcuts;
 pub mod similar;
 pub mod trace;
 pub mod transfer;

@@ -13,7 +13,6 @@ import sys
 from pathlib import Path
 from typing import Any
 from .base_component import BaseComponent
-from .command_list_formatter import format_command_list
 from .notes.duplicate_detection import DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD
 from .notes.in_progress_cli import (
     in_progress_options,
@@ -26,92 +25,6 @@ from .lazy_facade import facade_loader
 
 _facade = facade_loader(__package__, "cli")
 
-
-def handle_print_commands(bindings: list, logger=None) -> None:
-    """
-    Print all configured bindings to console.
-
-    Args:
-        bindings: List of HotkeyBinding objects to display.
-        logger: Optional debug logger for entry logs.
-    """
-    if logger:
-        logger.log_entry("cli.py_handle_print_commands", bindings_count=len(bindings))
-
-    print(_facade().format_command_list(bindings))
-
-def _resolved_binding_path(binding: Any) -> Path | None:
-    """Resolve a binding path for ancestor matching without requiring it to exist."""
-    raw_path = getattr(binding, "path", None)
-    if not isinstance(raw_path, str) or not raw_path.strip():
-        return None
-    try:
-        return _facade().Path(_facade().os.path.expandvars(raw_path)).expanduser().resolve(strict=False)
-    except (OSError, RuntimeError, ValueError):
-        return None
-
-def _find_project_shortcut(bindings: list, current_directory: Path) -> str | None:
-    """Return the deepest change-directory shortcut containing ``current_directory``."""
-    resolved_current = current_directory.resolve(strict=False)
-    best_depth = -1
-    best_sequence: str | None = None
-
-    for binding in bindings:
-        if getattr(binding, "action", None) != "change_directory":
-            continue
-        sequence = getattr(binding, "sequence", None)
-        binding_path = _facade()._resolved_binding_path(binding)
-        if not isinstance(sequence, str) or not sequence or binding_path is None:
-            continue
-        try:
-            resolved_current.relative_to(binding_path)
-        except ValueError:
-            continue
-        if len(binding_path.parts) > best_depth:
-            best_depth = len(binding_path.parts)
-            best_sequence = sequence
-
-    return best_sequence
-
-def handle_project_shortcut(bindings: list, logger=None) -> None:
-    """Print the configured Phrase Automation shortcut for the current directory.
-
-    Directory bindings match both their own directory and descendants. If
-    bindings overlap, the most specific (deepest) configured directory wins so
-    a project shortcut such as ``kwad`` overrides a general ``~/projects``
-    shortcut. The command emits only the shortcut on stdout for easy use in
-    shell command substitutions.
-
-    Args:
-        bindings: Loaded hotkey bindings to search.
-        logger: Optional shared debug logger for the lookup result.
-
-    Raises:
-        SystemExit: With status 1 when the current directory has no match.
-    """
-    try:
-        current_directory = _facade().Path.cwd().resolve(strict=False)
-    except (OSError, RuntimeError) as error:
-        if logger:
-            logger.log_entry("cli.py_handle_project_shortcut_cwd_error", error=str(error))
-        print(f"pa sc: could not resolve the current directory ({error})", file=_facade().sys.stderr)
-        raise SystemExit(1) from None
-
-    shortcut = _facade()._find_project_shortcut(bindings, current_directory)
-    if logger:
-        logger.log_entry(
-            "cli.py_handle_project_shortcut",
-            current_directory=str(current_directory),
-            matched=shortcut is not None,
-        )
-    if shortcut is None:
-        print(
-            f"pa sc: no configured shortcut for {current_directory}",
-            file=_facade().sys.stderr,
-        )
-        raise SystemExit(1)
-
-    print(shortcut)
 
 def handle_help(
     args: argparse.Namespace,

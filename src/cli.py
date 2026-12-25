@@ -8,7 +8,6 @@ import sys
 from pathlib import Path
 from typing import Any
 from .base_component import BaseComponent
-from .command_list_formatter import format_command_list
 from .notes.dupecheck_settings import MAX_DUPECHECK_INTERVAL_SECONDS, MIN_DUPECHECK_INTERVAL_SECONDS
 from .notes.duplicate_detection import DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD
 from .notes.in_progress_cli import (
@@ -19,15 +18,15 @@ from .notes.taskbar_completion import complete_registered_task, request_register
 from .notes.tool_cli import resolve_deadline
 
 from .cli_commands import ADD_PROJECT_COMMAND, AP_COMMAND, AUDIT_AGENT_TASKS_ALIASES, AUDIT_AGENT_TASKS_COMMAND, AUDIT_AGENT_TASKS_NAMES, DUPECHECK_INTERVAL_COMMAND, ENV_COMMAND, FAST_ARCHIVE_PARTIAL_COMMAND, NATIVE_COMMANDS, FIND_DUPLICATES_ALIASES, FIND_DUPLICATES_COMMAND, FIND_DUPLICATES_NAMES, HELP_COMMAND, MARK_TRANSFERRED_COMMAND, NOTE_ADD_COMMAND, NOTE_LAUNCH_COMMAND, NOTE_UPDATE_COMMAND, PROJECT_SHORTCUT_COMMAND
-from .cli_handlers import _find_project_shortcut, _resolved_binding_path, handle_add_in_progress_note, handle_add_project, handle_ap, handle_audit_agent_tasks, handle_dupecheck_interval, handle_env, run_native_command, handle_find_duplicates, handle_help, handle_mark_in_progress_done, handle_mark_in_progress_transferred, handle_note_add, handle_note_launch, handle_note_update, handle_print_commands, handle_project_shortcut
+from .cli_handlers import handle_add_in_progress_note, handle_add_project, handle_ap, handle_audit_agent_tasks, handle_dupecheck_interval, handle_env, run_native_command, handle_find_duplicates, handle_help, handle_mark_in_progress_done, handle_mark_in_progress_transferred, handle_note_add, handle_note_launch, handle_note_update
 from .cli_parser import _impl_CLIArgumentsParser___init__, _impl_CLIArgumentsParser__build_parser, _impl_CLIArgumentsParser_command_names, _impl_CLIArgumentsParser_format_help, _impl_CLIArgumentsParser_parse
 
 
 
 class CLIArgumentsParser(BaseComponent):
     """Constructs and parses command-line arguments for the interceptor."""
-    def __init__(self, logger=None, bindings=None):
-        return _impl_CLIArgumentsParser___init__(self, logger, bindings)
+    def __init__(self, logger=None):
+        return _impl_CLIArgumentsParser___init__(self, logger)
     def _build_parser(self):
         return _impl_CLIArgumentsParser__build_parser(self)
     def parse(self):

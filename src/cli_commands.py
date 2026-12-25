@@ -53,11 +53,13 @@ ENV_COMMAND = "env"
 # Short command that prints the configured change-directory shortcut for the
 # current directory. Exported so the parser and ``app.py`` dispatch share one
 # spelling for "Phrase Automation shortcut".
-PROJECT_SHORTCUT_COMMAND = "sc"
 
 FAST_ARCHIVE_PARTIAL_COMMAND = "fast-archive-partial"
 # Commands implemented by the Rust ``pa`` in ``rust/``.
+PROJECT_SHORTCUT_COMMAND = "sc"
+LIST_COMMAND = "ls"
 NATIVE_COMMANDS = (
+    LIST_COMMAND, PROJECT_SHORTCUT_COMMAND,
     "fast-archive", "fast-archive-noworktrees", FAST_ARCHIVE_PARTIAL_COMMAND, "fast-archive-test",
 )
 

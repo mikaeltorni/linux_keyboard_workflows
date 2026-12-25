@@ -19,7 +19,6 @@ from .cli import (
     NOTE_ADD_COMMAND,
     NOTE_LAUNCH_COMMAND,
     NOTE_UPDATE_COMMAND,
-    PROJECT_SHORTCUT_COMMAND,
     CLIArgumentsParser,
     handle_add_in_progress_note,
     handle_add_project,
@@ -35,11 +34,8 @@ from .cli import (
     handle_note_add,
     handle_note_launch,
     handle_note_update,
-    handle_project_shortcut,
-    handle_print_commands,
 )
 from .debug_logger import DebugLogger
-from .hotkey.settings import HotkeySettings
 from .interceptor import HotkeyInterceptor
 from .interceptor_builder import HotkeyInterceptorBuilder
 from .notes.in_progress_cli import resolve_project_dir
@@ -156,7 +152,6 @@ def main() -> None:
         DUPECHECK_INTERVAL_COMMAND,
         AP_COMMAND,
         ENV_COMMAND,
-        PROJECT_SHORTCUT_COMMAND,
         HELP_COMMAND,
     }
     project_dir = (
@@ -172,33 +167,11 @@ def main() -> None:
     )
     logger.log_entry("app.py_main")
 
-    if not machine_command:
-        settings = HotkeySettings(logger=logger)
-    elif sys.argv[1] == PROJECT_SHORTCUT_COMMAND:
-        # Config auto-generation can emit warnings. Keep ``pa sc`` stdout
-        # machine-readable so command substitution returns only the shortcut.
-        with redirect_stdout(sys.stderr):
-            settings = HotkeySettings(logger=logger)
-    else:
-        settings = None
-    bindings = [] if settings is None else settings.get_bindings()
-    cli_parser = CLIArgumentsParser(logger=logger, bindings=bindings)
+    cli_parser = CLIArgumentsParser(logger=logger)
     args = cli_parser.parse()
 
     if args.command == HELP_COMMAND:
         handle_help(args, cli_parser, logger=logger)
-        sys.exit(0)
-
-    if args.command == "ls":
-        if settings is None:  # pragma: no cover - guarded by machine_command
-            raise RuntimeError("hotkey settings unavailable for command listing")
-        handle_print_commands(settings.get_bindings(), logger=logger)
-        sys.exit(0)
-
-    if args.command == PROJECT_SHORTCUT_COMMAND:
-        if settings is None:  # pragma: no cover - guarded by machine_command
-            raise RuntimeError("hotkey settings unavailable for shortcut lookup")
-        handle_project_shortcut(settings.get_bindings(), logger=logger)
         sys.exit(0)
 
     if args.command == "add-in-progress":

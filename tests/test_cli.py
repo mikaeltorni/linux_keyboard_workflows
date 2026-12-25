@@ -15,9 +15,7 @@ from src.cli import (
     handle_help,
     handle_add_in_progress_note,
     handle_note_update,
-    handle_print_commands,
 )
-from src.hotkey_binding import HotkeyBinding
 from src.notes.notes_store import NotesStore
 
 
@@ -271,47 +269,6 @@ class TestHandleNoteUpdate:
         assert args.effort == "high"
         assert args.codex_instance == 2
         assert args.worktree == "/repo/.worktrees/repo/repo_fix-forecast"
-
-
-class TestHandlePrintCommands:
-    """Test suite for handle_print_commands function."""
-
-    def test_handle_print_commands_prints_bindings(self, capsys):
-        """handle_print_commands should print all bindings to console."""
-        bindings = [
-            HotkeyBinding(sequence="cac", action="change_directory",
-                          description="Agent Command Center", path="/home/mk/projects/agent_command_center"),
-            HotkeyBinding(sequence="tn", action="transform_clipboard_name",
-                          description="Transform clipboard name"),
-        ]
-
-        handle_print_commands(bindings)
-
-        captured = capsys.readouterr()
-        assert "Available Phrase Automation Commands" in captured.out
-        assert "cac - Agent Command Center" in captured.out
-        assert "tn - Transform clipboard name" in captured.out
-
-    def test_handle_print_commands_sorts_by_sequence(self, capsys):
-        """Commands should print alphabetically by shortcut sequence."""
-        bindings = [
-            HotkeyBinding(sequence="z", action="type_command", description="Alpha action"),
-            HotkeyBinding(sequence="a", action="type_command", description="Zulu action"),
-        ]
-
-        handle_print_commands(bindings)
-
-        lines = capsys.readouterr().out.splitlines()
-        data_lines = [line for line in lines[2:] if line and not line.startswith("===")]
-        assert data_lines == ["a - Zulu action", "z - Alpha action"]
-
-    def test_handle_print_commands_handles_empty_bindings(self, capsys):
-        """handle_print_commands should handle empty bindings gracefully."""
-        handle_print_commands([])
-
-        captured = capsys.readouterr()
-        assert "Available Phrase Automation Commands" in captured.out
-        assert "(no commands configured)" in captured.out
 
 
 class TestInProgressCLIHandlers:

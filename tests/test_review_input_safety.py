@@ -53,9 +53,6 @@ def test_escape_while_service_terminal_is_stopped(tmp_path, monkeypatch, reopen)
     review.open_for_title("first - Demo - feature/review")
     assert review.active
     monkeypatch.setattr(sys, "argv", ["pa"])
-    settings = Mock()
-    settings.get_bindings.return_value = []
-    monkeypatch.setattr(app, "HotkeySettings", lambda logger: settings)
     monkeypatch.setattr(app, "build_debug_logger", Mock())
     master, slave = os.openpty()
 
