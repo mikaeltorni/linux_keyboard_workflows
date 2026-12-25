@@ -77,30 +77,6 @@ def test_add_detect_duplicates_is_non_destructive(tmp_path):
     assert len(texts) == 2
 
 
-def test_find_duplicate_clusters_groups_redundant_notes(tmp_path):
-    store = _store(tmp_path)
-    store.add("Renew my passport before the trip")
-    store.add("renew passport before trip")
-    store.add("buy groceries for the week")
-
-    clusters = store.find_duplicate_clusters()
-
-    assert len(clusters) == 1
-    cluster_texts = {member.note.text for member in clusters[0]}
-    assert cluster_texts == {
-        "Renew my passport before the trip",
-        "renew passport before trip",
-    }
-
-
-def test_find_duplicate_clusters_empty_when_all_distinct(tmp_path):
-    store = _store(tmp_path)
-    store.add("water the plants")
-    store.add("file the tax return")
-
-    assert store.find_duplicate_clusters() == []
-
-
 def test_scans_never_mutate_the_document(tmp_path):
     store = _store(tmp_path)
     store.add("Renew my passport before the trip")
@@ -108,7 +84,6 @@ def test_scans_never_mutate_the_document(tmp_path):
     before = json.loads(store.path.read_text(encoding="utf-8"))
 
     store.find_near_duplicates("renew passport before trip")
-    store.find_duplicate_clusters()
 
     after = json.loads(store.path.read_text(encoding="utf-8"))
     assert before == after

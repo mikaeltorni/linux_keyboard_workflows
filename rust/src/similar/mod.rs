@@ -15,20 +15,9 @@ pub type Match = (usize, f64);
 /// A scan the service asks for.
 #[derive(Deserialize)]
 struct Request {
-    scan: Scan,
     minimum: f64,
     /// Each text is `[normalized, sorted words]`.
     texts: Vec<(String, String)>,
-}
-
-/// The kinds of scan.
-#[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Scan {
-    /// Compare the first text with every later one.
-    Rank,
-    /// Group texts linked directly or through other texts.
-    Cluster,
 }
 
 /// Answer the scan requested on stdin.
@@ -39,10 +28,7 @@ pub fn run() -> serde_json::Result<()> {
     trace!("similar::run: parameters=none");
     let request: Request = serde_json::from_reader(io::stdin().lock())?;
     let corpus = Corpus::new(&request.texts);
-    let reply = match request.scan {
-        Scan::Rank => serde_json::to_string(&rank(&corpus, request.minimum)),
-        Scan::Cluster => serde_json::to_string(&cluster(&corpus, request.minimum)),
-    }?;
+    let reply = serde_json::to_string(&rank(&corpus, request.minimum))?;
     println!("{reply}");
     trace!("similar::run: result=()");
     Ok(())

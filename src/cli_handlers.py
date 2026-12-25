@@ -28,7 +28,6 @@ from .notes.dupecheck_settings import (
 )
 from .notes.agent_task_audit import format_conflicts
 from .notes.agent_task_cli import audit_agent_tasks, conflicts_payload
-from .notes.duplicate_cli import find_duplicate_clusters, format_clusters
 from .notes.duplicate_detection import DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD
 from .notes.git_sync import (
     notes_git_config_path,
@@ -357,25 +356,23 @@ def handle_env(args: argparse.Namespace, logger=None) -> None:
         print(_facade().render_environment_reference(name_filter))
 
 def handle_find_duplicates(args: argparse.Namespace, logger=None) -> None:
-    """Scan the notes document for near-duplicates and print the report.
+    """Hand a parsed ``find-duplicates`` command to the native ``pa``.
 
-    Args:
-        args: Parsed ``find-duplicates`` (or ``fd``) arguments (``threshold``,
-            ``notes_file``, ``as_json``).
-        logger: Shared logger used for file-only diagnostics.
+    Parameters: args - parsed command options; logger - existing diagnostics.
+    Returns: None; the process is replaced or exits.
     """
-    threshold = args.threshold
-    if not 0.0 <= threshold <= 1.0:
-        raise SystemExit("--threshold must be between 0.0 and 1.0")
-    clusters = _facade().find_duplicate_clusters(
-        threshold=threshold,
-        notes_file=_facade().Path(args.notes_file) if args.notes_file else None,
-        logger=logger,
-    )
+    print(f"args={args} logger={logger}", file=_facade().sys.stderr)
+    options = [f"--threshold={args.threshold}"]
+    if args.notes_file:
+        # The native program returns names it cannot read here, which would never end.
+        if any("\ud800" <= character <= "\udfff" for character in args.notes_file):
+            raise SystemExit("pa: --notes-file must be valid UTF-8")
+        options.append(f"--notes-file={args.notes_file}")
     if args.as_json:
-        print(_facade().json.dumps({"threshold": threshold, "clusters": clusters}, ensure_ascii=False))
-    else:
-        print(_facade().format_clusters(clusters, threshold=threshold))
+        options.append("--json")
+    run_native_command(_facade().FIND_DUPLICATES_COMMAND, *options)
+    print(None, file=_facade().sys.stderr)
+
 
 def handle_audit_agent_tasks(args: argparse.Namespace, logger=None) -> None:
     """Report — and with ``--fix`` repair — AI summaries shared by two notes.
@@ -459,17 +456,17 @@ def handle_ap(args: argparse.Namespace, logger=None) -> None:
     print(_facade()._format_ap_status(enabled))
     print(f"saved to {_facade().notes_git_config_path()}", file=_facade().sys.stderr)
 
-def run_native_command(command: str) -> None:
+def run_native_command(command: str, *options: str) -> None:
     """Replace this process with the native ``pa`` for a converted command.
 
-    Parameters: command - converted subcommand name without arguments.
+    Parameters: command - converted subcommand name; options - its options.
     Returns: None; exits with an explanation when the program is not built.
     """
-    print(f"command={command}", file=sys.stderr)
+    print(f"command={command} options={options}", file=sys.stderr)
     program = Path(__file__).resolve().parents[1] / "dist" / "pa"
     sys.stdout.flush()
     try:
-        os.execv(program, ["pa", command])
+        os.execv(program, ["pa", command, *options])
     except OSError as error:
         raise SystemExit(f"pa: {program} is not available ({error}). Run install.sh again.") from error
 

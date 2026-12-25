@@ -14,8 +14,25 @@ from typing import Any
 
 from ..debug_logger import DebugLogger
 from .agent_task_audit import AgentTaskConflict, repair_agent_task_conflicts
-from .duplicate_cli import _store_for_notes_file
-from .in_progress_cli import _resolve_notes_storage, resolve_project_dir
+from .git_sync import NotesGitConfig
+from .in_progress_cli import _build_store, _resolve_notes_storage, resolve_project_dir
+from .notes_store import NotesStore
+
+
+def _store_for_notes_file(notes_file: Path, logger: DebugLogger) -> NotesStore:
+    """Build a read-only store bound to an explicit notes document path."""
+    path = notes_file.expanduser()
+    if path.suffix == ".txt":
+        path = path.with_suffix(".json")
+    project_dir = path.parent.parent if path.parent.name == ".notes-session" else path.parent
+    return _build_store(
+        path,
+        project_dir=project_dir,
+        persisted_path=None,
+        legacy_current_path=project_dir / "notes.txt",
+        config=NotesGitConfig.load(),
+        logger=logger,
+    )
 
 
 def _conflict_to_dict(conflict: AgentTaskConflict) -> dict[str, Any]:

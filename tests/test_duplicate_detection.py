@@ -11,7 +11,6 @@ import pytest
 from src.notes.duplicate_detection import (
     DEFAULT_THRESHOLD,
     DuplicateMatch,
-    cluster_near_duplicates,
     find_near_duplicates,
     normalize_for_comparison,
     similarity,
@@ -160,24 +159,6 @@ def test_ranking_matches_python_matcher_exactly():
             expected = sorted((row for row in expected if row[1] >= threshold), key=lambda row: -row[1])
             found = find_near_duplicates(query, texts, threshold=threshold)
             assert [(match.item, match.score) for match in found] == expected, query
-    print(None)
-
-
-def test_clusters_follow_chains_and_put_largest_first():
-    """Linked texts share a group even when its ends are not alike.
-
-    Parameters: none.
-    Returns: None.
-    """
-    print("parameters=none")
-    texts = ["milk", "abcdefgh", "abcdefxy", "milk", "abcdwvxy", "alone"]
-    assert similarity("abcdefgh", "abcdwvxy") < 0.7
-    groups = cluster_near_duplicates(texts, threshold=0.7)
-    assert [[(match.item, match.score) for match in group] for group in groups] == [
-        [("abcdefgh", 1.0), ("abcdefxy", 0.75), ("abcdwvxy", 0.5)],
-        [("milk", 1.0), ("milk", 1.0)],
-    ]
-    assert cluster_near_duplicates([]) == []
     print(None)
 
 

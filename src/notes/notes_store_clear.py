@@ -26,7 +26,6 @@ from .browse_filter import BrowseFilterState, FILTER_CATEGORIES, FILTER_NONE
 from .acc_projects import ProjectDocument, attach_projects, persist_projects
 from .document_lock import document_lock
 from .duplicate_detection import (
-    cluster_near_duplicates,
     DEFAULT_MIN_REPORT_SCORE as DUPLICATE_MIN_REPORT_SCORE,
     DEFAULT_RANK_LIMIT as DUPLICATE_RANK_LIMIT,
     DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD,
@@ -93,47 +92,6 @@ def _impl_NotesStore_find_near_duplicates(self, text: str, *, threshold: float=D
             top_score=round(results[0].score, 3),
         )
     return results
-
-
-def _impl_NotesStore_find_duplicate_clusters(self, *, threshold: float=DUPLICATE_THRESHOLD, collections: Iterable[str] | None=None):
-    """Group existing notes into clusters of mutual near-duplicates.
-
-    Every pair of notes in the scanned collections is compared; notes that
-    are near-duplicates (transitively) are unioned into one cluster. Only
-    clusters holding at least two notes are returned, so the result is
-    exactly the redundant groups a user would want to reconcile. Read-only.
-
-    Args:
-        threshold: Minimum similarity (``0.0``-``1.0``) linking two notes.
-        collections: Collections to scan; defaults to the active task lists.
-
-    Returns:
-        A list of clusters, each a list of :class:`NoteDuplicate` (the score
-        is that note's similarity to the first note of its cluster), ordered
-        largest cluster first.
-    """
-    self.log_entry(
-        "notes_store.py_find_duplicate_clusters",
-        collection=self.collection,
-        threshold=threshold,
-    )
-    with self._lock:
-        document = self._read_document()
-        pairs = self._scan_candidates(document, collections)
-    clusters = [
-        [
-            _facade().NoteDuplicate(note=match.item[1], collection=match.item[0], score=match.score)
-            for match in group
-        ]
-        for group in cluster_near_duplicates(pairs, threshold=threshold, key=lambda pair: pair[1].text)
-    ]
-    if clusters:
-        self.logger.info(
-            "notes_store.py:find_duplicate_clusters",
-            cluster_count=len(clusters),
-            threshold=threshold,
-        )
-    return clusters
 
 
 def _impl_NotesStore_ensure_exists(self):

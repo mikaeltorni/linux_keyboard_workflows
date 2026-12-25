@@ -2,8 +2,7 @@
 
 This spots notes whose content is nearly the same even when the wording is not
 byte-identical (typos, reordered words, added punctuation, differing case or
-whitespace). It backs the check when a note is created and the manual
-``pa find-duplicates`` scan.
+whitespace). It backs the check when a note is created.
 
 ``normalize_for_comparison`` and ``tokens`` turn raw text into a canonical form
 here. The native ``kbw-similar`` program compares the prepared texts: it takes
@@ -87,11 +86,11 @@ def tokens(text: str) -> list[str]:
     return _WORD_RE.findall(normalize_for_comparison(text))
 
 
-def _scan(kind: str, texts: Sequence[str], minimum: float) -> list[Any]:
+def _scan(texts: Sequence[str], minimum: float) -> list[Any]:
     """Compare texts with the native scorer.
 
-    Parameters: kind - ``rank`` or ``cluster``; texts - raw note texts; minimum - lowest score to report.
-    Returns: ``[index, score]`` pairs for ``rank``, or lists of them for ``cluster``.
+    Parameters: texts - the query and then each candidate; minimum - lowest score to report.
+    Returns: ``[index, score]`` pairs numbered from the first candidate.
     """
     prepared = []
     for text in texts:
@@ -101,7 +100,7 @@ def _scan(kind: str, texts: Sequence[str], minimum: float) -> list[Any]:
     try:
         child = subprocess.run(
             [str(_SCORER)],
-            input=json.dumps({"scan": kind, "minimum": minimum, "texts": prepared}),
+            input=json.dumps({"minimum": minimum, "texts": prepared}),
             text=True,
             encoding="utf-8",
             capture_output=True,
@@ -121,7 +120,7 @@ def similarity(a: str, b: str) -> float:
     Parameters: a - first note text; b - second note text.
     Returns: 1.0 for equivalent texts, 0.0 when either is blank, otherwise the strongest signal.
     """
-    return _scan("rank", [a, b], 0.0)[0][1]
+    return _scan([a, b], 0.0)[0][1]
 
 
 @dataclass(frozen=True)
@@ -156,7 +155,7 @@ def find_near_duplicates(
         return []
     matches = [
         DuplicateMatch(item=kept[index], score=score)
-        for index, score in _scan("rank", [text, *map(key, kept)], threshold)
+        for index, score in _scan([text, *map(key, kept)], threshold)
     ]
     matches.sort(key=lambda match: match.score, reverse=True)
     return matches
@@ -180,21 +179,3 @@ def rank_similar(
     if limit <= 0:
         return []
     return find_near_duplicates(text, candidates, threshold=min_score, key=key, skip=skip)[:limit]
-
-
-def cluster_near_duplicates(
-    candidates: Sequence[T],
-    *,
-    threshold: float = DEFAULT_THRESHOLD,
-    key: Callable[[T], str] = lambda item: item,  # type: ignore[return-value]
-) -> list[list[DuplicateMatch]]:
-    """Group candidates that are near-duplicates, directly or through others.
-
-    Parameters: candidates - objects to compare; threshold - lowest score that links two;
-        key - returns a candidate's text.
-    Returns: groups of two or more, largest first, scored against their first member.
-    """
-    return [
-        [DuplicateMatch(item=candidates[index], score=score) for index, score in group]
-        for group in _scan("cluster", [key(item) for item in candidates], threshold)
-    ]

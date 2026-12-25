@@ -23,7 +23,6 @@ from .notes.dupecheck_settings import (
 )
 from .notes.agent_task_audit import format_conflicts
 from .notes.agent_task_cli import audit_agent_tasks, conflicts_payload
-from .notes.duplicate_cli import find_duplicate_clusters, format_clusters
 from .notes.duplicate_detection import DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD
 from .notes.git_sync import (
     notes_git_config_path,
