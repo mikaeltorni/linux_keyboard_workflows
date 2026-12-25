@@ -232,13 +232,16 @@ def ingest_attention_from_notify_logs(
             continue
         start = state.offsets.get(path_key, 0)
         try:
-            raw = path.read_bytes()
+            # Read only the new tail: these logs reach many megabytes.
+            with path.open("rb") as log:
+                if start > log.seek(0, 2):
+                    start = 0
+                log.seek(start)
+                raw = log.read()
         except OSError:
             continue
-        if start > len(raw):
-            start = 0
-        chunk = raw[start:].decode("utf-8", errors="replace")
-        state.offsets[path_key] = len(raw)
+        chunk = raw.decode("utf-8", errors="replace")
+        state.offsets[path_key] = start + len(raw)
         skipped_stale = 0
         skipped_undated = 0
         for line in chunk.splitlines():

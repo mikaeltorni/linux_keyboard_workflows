@@ -4,6 +4,7 @@
 //! and the same project catalogue, so either may write at any time. Fields
 //! this revision does not know are always carried through unchanged.
 
+pub mod backup;
 pub mod entry;
 pub mod file;
 pub mod instant;

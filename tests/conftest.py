@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -301,3 +302,25 @@ def native_help_renderer():
     for name in ("kbw-help", "kbw-similar"):
         tool(name)
     print(None)
+
+
+@pytest.fixture(autouse=True)
+def _forbid_process_replacement(monkeypatch):
+    """Fail a test that would replace pytest itself, which would end the run as a success.
+
+    Parameters: monkeypatch - program start override.
+    Returns: None.
+    """
+    print(f"monkeypatch={monkeypatch}", file=sys.stderr)
+
+    def refuse(program, arguments):
+        """Report an unexpected handover to another program.
+
+        Parameters: program - its path; arguments - its command line.
+        Returns: never.
+        """
+        print(f"program={program} arguments={arguments}", file=sys.stderr)
+        raise AssertionError(f"the test would replace pytest with {program}")
+
+    monkeypatch.setattr(os, "execv", refuse)
+    print(None, file=sys.stderr)

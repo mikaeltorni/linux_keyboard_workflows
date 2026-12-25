@@ -1,6 +1,6 @@
 //! `pa`: runs converted commands natively and hands every other one to Python.
 
-use keyboard_workflows::{archive, python_app, report::Request, settings, trace, transfer};
+use keyboard_workflows::{archive, done, edit, python_app, report::Request, settings, trace, transfer};
 use std::ffi::OsString;
 use std::process::ExitCode;
 
@@ -22,13 +22,22 @@ fn main() -> ExitCode {
     let report = Request::parse(&words).filter(|_| complete);
     let setting = settings::Request::parse(&words).filter(|_| complete);
     let transfer = transfer::Request::parse(&words).filter(|_| complete);
+    let done = done::Request::parse(&words).filter(|_| complete);
+    let edit = edit::Request::parse(&words).filter(|_| complete);
+    let launch = edit::launch::Launch::parse(&words).filter(|_| complete);
     let result = if let Some(command) = archive {
         archive::run(command)
     } else if let Some(request) = report {
         request.run()
     } else if let Some(request) = setting {
         request.run()
+    } else if let Some(request) = edit {
+        request.run()
+    } else if let Some(launch) = launch {
+        launch.run()
     } else if let Some(request) = transfer {
+        request.run()
+    } else if let Some(request) = done {
         request.run()
     } else {
         python_app::replace_process(&arguments)

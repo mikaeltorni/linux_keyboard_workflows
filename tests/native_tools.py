@@ -83,6 +83,7 @@ def run_pa(source, cache, *args, path=None, **settings):
     env = {
         **os.environ,
         "XDG_CACHE_HOME": str(cache),
+        "XDG_STATE_HOME": str(cache.parent / "state"),
         "KBW_PROJECT_DIR": str(PROJECT),
         "KBW_CONFIG_DIR": str(cache.parent / "config"),
         "KBW_DEBUG": "",

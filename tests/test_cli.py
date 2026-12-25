@@ -14,7 +14,6 @@ from src.cli import (
     CLIArgumentsParser,
     handle_help,
     handle_add_in_progress_note,
-    handle_mark_in_progress_done,
     handle_note_update,
     handle_print_commands,
 )
@@ -206,41 +205,21 @@ class TestCLIArgumentsParser:
 class TestHandleNoteUpdate:
     """CLI handler for the additive one-note update surface."""
 
-    def test_handle_note_update_enables_notify_on_tmp_notes(self, tmp_path, capsys, monkeypatch):
-        """The shipped handler can turn the bell on without moving the note."""
-        notes_file = tmp_path / "notes.json"
-        store = NotesStore(notes_file)
-        store.add(
-            "keep this wording",
-            deadline="2026-09-02T23:59:00+03:00",
-            notify=False,
-        )
-        note_id = store.read_entries_sorted()[0].id
-        monkeypatch.setattr(
-            "sys.argv",
-            [
-                "pa",
-                NOTE_UPDATE_COMMAND,
-                "--id",
-                note_id,
-                "--notify",
-                "--notes-file",
-                str(notes_file),
-            ],
-        )
+    def test_handle_note_update_enables_notify_on_tmp_notes(self, tmp_path, monkeypatch):
+        """The bell option reaches the native command with nothing else changed.
 
+        Parameters: tmp_path - isolated folder; monkeypatch - program and argument override.
+        Returns: None.
+        """
+        print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+        calls = []
+        monkeypatch.setattr("src.cli_handlers.os.execv", lambda program, args: calls.append(args))
+        path = tmp_path / "notes.json"
+        options = ["--id", "note-1", "--notify", "--notes-file", str(path)]
+        monkeypatch.setattr("sys.argv", ["pa", NOTE_UPDATE_COMMAND, *options])
         handle_note_update(CLIArgumentsParser(logger=MagicMock()).parse())
-
-        payload = json.loads(capsys.readouterr().out)
-        entry = NotesStore(notes_file).read_entries_sorted()[0]
-        assert payload["status"] == "updated"
-        assert payload["note"]["id"] == note_id
-        assert payload["note"]["notify"] is True
-        assert payload["note"]["text"] == "keep this wording"
-        assert entry.id == note_id
-        assert entry.notify is True
-        assert entry.text == "keep this wording"
-        assert NotesStore(notes_file).read_newest_first() == ["keep this wording"]
+        assert calls == [["pa", NOTE_UPDATE_COMMAND, "--id=note-1", f"--notes-file={path}", "--notify"]]
+        print(None)
 
     def test_mark_in_progress_done_parses_required_linkage(self, monkeypatch):
         """The completion bridge requires both the note id and exact file path."""
@@ -338,45 +317,26 @@ class TestHandlePrintCommands:
 class TestInProgressCLIHandlers:
     """Bridge handlers keep stdout machine-readable for launcher subprocesses."""
 
-    def test_add_handler_emits_one_json_line(self, tmp_path, monkeypatch, capsys):
-        """A successful add returns linkage JSON and no logger diagnostics."""
-        notes_file = tmp_path / "notes.json"
-        monkeypatch.setenv("KBW_NOTES_FILE", str(notes_file))
+    def test_add_handler_starts_the_native_program(self, tmp_path, monkeypatch):
+        """Launch metadata reaches the native program, which never hands it back.
+
+        Parameters: tmp_path - isolated folder; monkeypatch - program and argument override.
+        Returns: None.
+        """
+        print(f"{tmp_path=} {monkeypatch=}")
+        calls = []
+        monkeypatch.setenv("KBW_NOTES_FILE", str(tmp_path / "notes.json"))
+        monkeypatch.setattr("src.cli_handlers.os.execv", lambda program, args: calls.append(args))
+        missing = str(tmp_path / "missing")
         monkeypatch.setattr(
             "sys.argv",
-            ["pa", "add-in-progress", "--text", "launch this idea", "--harness", "ca"],
+            ["pa", "add-in-progress", "--text=-launch this", "--harness", "ca", "--project-path", missing],
         )
-        args = CLIArgumentsParser(logger=MagicMock()).parse()
 
-        handle_add_in_progress_note(args, logger=MagicMock())
+        handle_add_in_progress_note(CLIArgumentsParser(logger=MagicMock()).parse(), logger=MagicMock())
 
-        lines = capsys.readouterr().out.splitlines()
-        assert len(lines) == 1
-        payload = json.loads(lines[0])
-        assert payload["note_id"]
-        assert payload["notes_file"] == str(notes_file)
-
-    def test_mark_handler_emits_success_json(self, tmp_path, monkeypatch, capsys):
-        """A linked note can be completed through the machine-readable CLI."""
-        notes_file = tmp_path / "notes.json"
-        store = NotesStore(path=notes_file, collection="in_progress_notes")
-        store.add("done me", note_id="note-1")
-        monkeypatch.setattr(
-            "sys.argv",
-            [
-                "pa",
-                "mark-in-progress-done",
-                "--id",
-                "note-1",
-                "--notes-file",
-                str(notes_file),
-            ],
-        )
-        args = CLIArgumentsParser(logger=MagicMock()).parse()
-
-        handle_mark_in_progress_done(args, logger=MagicMock())
-
-        assert json.loads(capsys.readouterr().out) == {"moved": True, "note_id": "note-1"}
+        assert calls == [["pa", "add-in-progress", "--text=-launch this", "--harness=ca", "--project-id="]]
+        print(None)
 
 
 class TestHelpCommand:

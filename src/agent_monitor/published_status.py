@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from ..debug_logger import get_logger
+from ..json_document_cache import read_json_document
 from .iso_timestamps import parse_iso_utc
 from .status import AgentRunPhase, AgentRunStatus
 from .tracker_state import default_state_dir
@@ -100,7 +101,7 @@ def read_published_snapshot(
     """
     target = path or published_snapshot_path()
     try:
-        raw = json.loads(target.read_text(encoding="utf-8"))
+        raw = read_json_document(target)
     except (OSError, ValueError, json.JSONDecodeError):
         return {}
     return raw if isinstance(raw, dict) else {}

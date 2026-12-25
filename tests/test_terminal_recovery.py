@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock
 
 from src.agent_monitor.runner import AgentMonitorRunner
-from src.notes.in_progress_cli import add_in_progress_note
+from tests.test_in_progress_cli_support import add_in_progress_note
 from src.notes.notes_store import NotesStore
 
 

@@ -450,54 +450,6 @@ def _offer_new_project_for_path(
     )
     return project_id
 
-def mark_in_progress_done(
-    note_id: str,
-    *,
-    notes_file: Path,
-    done_max_entries: int | None = 200,
-    logger: DebugLogger | None = None,
-) -> bool:
-    """Move one linked in-progress note to ``done_notes`` by stable id.
-
-    Args:
-        note_id: Stable id returned by :func:`add_in_progress_note`.
-        notes_file: Exact JSON document returned with the note id.
-        done_max_entries: Optional retention cap for ``done_notes``.
-        logger: Shared file logger for bridge diagnostics.
-
-    Returns:
-        ``True`` when the note moved; ``False`` when it was absent or invalid.
-    """
-    path = _facade().Path(notes_file).expanduser()
-    if path.suffix == ".txt":
-        path = path.with_suffix(".json")
-    active_logger = logger or _facade().DebugLogger(console_output=False)
-    source = _facade()._linked_in_progress_store(path, active_logger)
-    try:
-        moved = source.move_by_id(
-            note_id,
-            "done_notes",
-            target_cap=done_max_entries if done_max_entries and done_max_entries > 0 else None,
-        )
-    except (OSError, ValueError) as exc:
-        active_logger.file_log(
-            "error",
-            "in_progress_cli.py:mark_in_progress_done",
-            note_id=note_id,
-            notes_file=str(path),
-            moved=False,
-            error=str(exc),
-        )
-        return False
-    active_logger.file_log(
-        "info" if moved is not None else "warning",
-        "in_progress_cli.py:mark_in_progress_done",
-        note_id=note_id,
-        notes_file=str(path),
-        moved=moved is not None,
-    )
-    return moved is not None
-
 def _linked_in_progress_store(path: Path, logger: DebugLogger) -> NotesStore:
     """Build the Git-sync-aware store for an exact linked notes document."""
     project_dir = path.parent.parent if path.parent.name == ".notes-session" else path.parent

@@ -1,12 +1,12 @@
 """Select a visible ACC session for a note without blocking input handling."""
 
-import json
 from dataclasses import replace
 import threading
 import time
 
 from evdev import ecodes
 
+from ..json_document_cache import read_json_document
 from ..agent_monitor.published_status import read_published_snapshot
 from ..agent_monitor.tracker_state import default_state_dir, read_session_registry
 from ..notes.acc_session_binding import parse_session_candidates, parse_taskbar_candidates
@@ -22,7 +22,7 @@ def read_taskbar_payload():
     """
     print("parameters=none")
     try:
-        payload = json.loads((default_state_dir() / "model_status_bar.json").read_text(encoding="utf-8"))
+        payload = read_json_document(default_state_dir() / "model_status_bar.json")
     except (OSError, ValueError):
         print(None)
         return None

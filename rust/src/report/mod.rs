@@ -147,7 +147,7 @@ impl Request {
 ///
 /// Parameters: score - value from 0 to 1.
 /// Returns: the rounded value.
-fn rounded(score: f64) -> f64 {
+pub fn rounded(score: f64) -> f64 {
     trace!("report::rounded: score={score}");
     let result = format!("{score:.3}").parse().unwrap_or(score);
     trace!("report::rounded: result={result}");

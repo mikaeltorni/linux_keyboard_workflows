@@ -1,5 +1,8 @@
 """Match a confirmed ACC taskbar completion to its exact bound session."""
 
+from pathlib import Path
+
+from ..json_document_cache import file_signature
 from ..service_console import show_message
 
 
@@ -84,17 +87,78 @@ def merge_done_session_rows(payload, registry, done_ids):
         source_id = str(env.get("KBW_IN_PROGRESS_NOTE_ID") or "").strip() if isinstance(env, dict) else ""
         if session_id:
             owners.setdefault(session_id, []).append((source_id, entry))
+    replaced = set()
+    added = []
     for session_id, matches in owners.items():
         if len(matches) != 1 or not matches[0][0] or matches[0][0] not in done_ids:
             continue
         source_id, entry = matches[0]
-        rows = [row for row in rows if str(row.get("session_id") or "").strip() != session_id]
-        rows.append({"session_id": session_id, "tmux_name": str(entry.get("tmux_name") or ""),
+        replaced.add(session_id)
+        added.append({"session_id": session_id, "tmux_name": str(entry.get("tmux_name") or ""),
                      "phase": "DONE", "run_active": False,
                      "ready_completed_at": "notes-done:" + source_id,
                      "title": str(entry.get("summary") or ""), "_notes_done": True})
-    result = {"providers": [{"agents": rows}]}
+    rows = [row for row in rows if str(row.get("session_id") or "").strip() not in replaced]
+    result = {"providers": [{"agents": rows + added}]}
     print(object.__repr__(result))
+    return result
+
+
+_STORE_VALUES = {}
+
+
+def _read_store_once(store, name, read_value):
+    """Reuse a value derived from a notes store until its file changes.
+
+    Copying and sorting every note twice a second is the slow part of polling.
+
+    Parameters: store - notes store; name - label of the derived value;
+        read_value - callable deriving the value from the sorted entries.
+    Returns: the derived value, shared between polls and never modified.
+    """
+    # No trace here: the completion poller calls this ten times a second.
+    path = getattr(store, "path", None)
+    try:
+        signature = file_signature(Path(path)) if path is not None else None
+    except OSError:
+        signature = None
+    key = (str(path), getattr(store, "collection", None), name)
+    cached = _STORE_VALUES.get(key)
+    if signature is not None and cached is not None and cached[0] == signature:
+        return cached[1]
+    value = read_value(store.read_entries_sorted())
+    if signature is None:
+        _STORE_VALUES.pop(key, None)
+    else:
+        _STORE_VALUES[key] = (signature, value)
+    return value
+
+
+def _entry_ids(entries):
+    """Collect the note ids of one collection.
+
+    Parameters: entries - iterable of notes.
+    Returns: the set of ids.
+    """
+    print(f"entries={object.__repr__(entries)}")
+    result = frozenset(entry.id for entry in entries)
+    print(object.__repr__(result))
+    return result
+
+
+def _entry_bindings(entries):
+    """Collect the session-watch bindings of one collection.
+
+    Parameters: entries - iterable of notes.
+    Returns: note ids mapped to ACC session identity tuples.
+    """
+    print(f"entries={object.__repr__(entries)}")
+    result = {}
+    for entry in entries:
+        binding = (entry.watched_acc_session_id, entry.watched_acc_tmux_name, entry.watched_acc_key)
+        if any(binding):
+            result[entry.id] = binding
+    print(result)
     return result
 
 
@@ -109,15 +173,21 @@ def read_done_session_snapshot(done_store, registry_reader):
         result = ([], set())
         print(result)
         return result
-    from pathlib import Path
     path = Path(done_store.path).resolve()
     registry = []
+    # Many sessions name the same few files, so resolve each name once.
+    matches = {}
     for entry in registry_reader():
         env = entry.get("launch_env") if isinstance(entry, dict) else None
         source = env.get("KBW_NOTES_FILE") if isinstance(env, dict) else None
-        if source and Path(str(source)).expanduser().resolve() == path:
+        if not source:
+            continue
+        source = str(source)
+        if source not in matches:
+            matches[source] = Path(source).expanduser().resolve() == path
+        if matches[source]:
             registry.append(entry)
-    result = (registry, {entry.id for entry in done_store.read_entries_sorted()})
+    result = (registry, _read_store_once(done_store, "ids", _entry_ids))
     print(object.__repr__(result))
     return result
 
@@ -341,9 +411,6 @@ def read_note_bindings(stores):
     for store in stores:
         if store is None:
             continue
-        for entry in store.read_entries_sorted():
-            binding = (entry.watched_acc_session_id, entry.watched_acc_tmux_name, entry.watched_acc_key)
-            if any(binding):
-                result[entry.id] = binding
+        result.update(_read_store_once(store, "bindings", _entry_bindings))
     print(result)
     return result

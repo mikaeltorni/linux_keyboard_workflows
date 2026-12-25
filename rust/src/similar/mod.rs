@@ -38,7 +38,7 @@ pub fn run() -> serde_json::Result<()> {
 ///
 /// Parameters: corpus - prepared texts; minimum - lowest score to keep.
 /// Returns: matches in request order, numbered from the first candidate.
-fn rank(corpus: &Corpus, minimum: f64) -> Vec<Match> {
+pub fn rank(corpus: &Corpus, minimum: f64) -> Vec<Match> {
     trace!("rank: texts={} minimum={minimum}", corpus.len());
     let matches: Vec<Match> = (1..corpus.len())
         .map(|index| (index - 1, corpus.similarity(0, index, minimum)))
