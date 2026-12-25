@@ -14,6 +14,10 @@ path = "src/main.rs"
 name = "kitty-launcher"
 path = "src/bin/kitty-launcher.rs"
 
+[[bin]]
+name = "kitty-clipboard-clone"
+path = "src/bin/kitty-clipboard-clone.rs"
+
 [dependencies]
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }

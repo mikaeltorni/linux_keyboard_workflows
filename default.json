@@ -237,7 +237,7 @@
       "description": "Clone clipboard repository into ~/projects",
       "action": "launch_command",
       "feature": "kitty_overlays",
-      "command": "kitty --detach --session none --title 'Git clone' --directory \"$PWD\" bash -c 'python3 -m src.kitty_clipboard_clone; cd \"$HOME/projects\" 2>/dev/null || cd \"$HOME\"; exec bash'"
+      "command": "kitty --detach --session none --title 'Git clone' --directory \"$PWD\" bash -c 'dist/kitty-clipboard-clone; cd \"$HOME/projects\" 2>/dev/null || cd \"$HOME\"; exec bash'"
     },
     {
       "sequence": "ki",

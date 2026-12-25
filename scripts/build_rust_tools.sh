@@ -60,7 +60,7 @@ main() {
   command -v cargo >/dev/null 2>&1 || bootstrap_rust
   cargo build --release --locked --manifest-path "$MANIFEST" --target-dir "$REPO_ROOT/rust/target" >&2
   mkdir -p "$DIST_DIR"
-  for binary in pa kitty-launcher; do
+  for binary in pa kitty-launcher kitty-clipboard-clone; do
     install -m 0755 "$REPO_ROOT/rust/target/release/$binary" "$DIST_DIR/.$binary.new"
     mv -f "$DIST_DIR/.$binary.new" "$DIST_DIR/$binary"
   done
