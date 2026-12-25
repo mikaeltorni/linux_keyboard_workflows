@@ -179,6 +179,8 @@ fn answer(request: Request) -> Result<Value, String> {
             encode(project::changes::summary(&path, quick))
         }
         "parse_patch" => encode(review::patch::parse(&read::<Pane>(arguments)?.text)),
+        "review_commit" => encode(review::commit::all(&read(arguments)?)?),
+        "review_decline" => encode(review::decline::file(&read(arguments)?)?),
         "review_rows" => encode(review::rows::lay_out(&read(arguments)?)?),
         "review_files" => encode(review::changes::files(&read(arguments)?)?),
         "review_patch" => encode(review::changes::text(&read(arguments)?)?),

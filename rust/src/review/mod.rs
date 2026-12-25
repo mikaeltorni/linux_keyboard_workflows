@@ -1,6 +1,8 @@
 //! Reads the Git changes shown by the review overlay.
 pub mod cells;
 pub mod changes;
+pub mod commit;
+pub mod decline;
 pub mod git;
 pub mod patch;
 pub mod rows;

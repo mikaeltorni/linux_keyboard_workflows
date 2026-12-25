@@ -9,7 +9,6 @@ from __future__ import annotations
 from functools import lru_cache, partial
 import os
 from pathlib import Path
-import re
 import subprocess
 from typing import Any
 
@@ -18,12 +17,6 @@ from ..notes.release_imports import session_range
 from .models import DiffFile, DiffLine, ReviewWorkspace, WorktreeInfo
 from ..notes.default_review_queue import reviewed_task_base
 from ..notes.project_unpushed import session_branch_start
-
-_CONVENTIONAL_SUBJECT_RE = re.compile(
-    r"^(?:feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)"
-    r"(?:\([a-zA-Z0-9._/-]+\))?!?: .{1,100}$"
-)
-
 
 class GitReviewError(RuntimeError):
     """Raised when a bounded Git review operation cannot be completed."""
@@ -485,31 +478,26 @@ class GitReviewRepository:
         Returns: the created commit's full object ID.
         """
         print(f"self={self} path={path} subject={subject} expected_snapshot={expected_snapshot}")
-        normalized = " ".join((subject or "").split())
-        if normalized != subject.strip() or not _CONVENTIONAL_SUBJECT_RE.fullmatch(normalized):
-            raise GitReviewError("Qwen returned an invalid conventional commit subject")
-        root = Path(path).resolve()
-        self._require_snapshot(root, expected_snapshot)
-        if (root / ".git").is_file():
-            self._git(root, "add", "--update", "--", ":/")
-            self._git(root, "add", "--all", "--", ":/", ":(exclude,glob)tmp/**")
-        else:
-            self._git(root, "add", "--all", "--", ":/")
-        self._require_snapshot(root, expected_snapshot)
-        quiet = self._run_git(root, "diff", "--cached", "--quiet", check=False)
-        if quiet.returncode == 0:
-            raise GitReviewError("selected worktree has no changes to commit")
-        self._git(root, "commit", "-m", normalized, timeout=120.0)
-        result = self._git(root, "rev-parse", "HEAD").strip()
-        print(result)
-        return result
-
-    def _require_snapshot(self, root: Path, expected_snapshot: str | None) -> None:
-        """Fail closed when contents differ from the displayed review."""
-        if expected_snapshot and self.snapshot(root) != expected_snapshot:
+        reply = self._native("review_commit", root=_wire(Path(path).resolve()), subject=subject or "", expected=expected_snapshot)
+        if reply["commit"] is None:
             raise WorktreeChangedError(
-                "worktree changed during review; the diff must be refreshed before committing"
+                "Worktree changed during review; the diff must be refreshed before committing"
             )
+        print(reply["commit"])
+        return reply["commit"]
+
+    def decline(self, workspace: ReviewWorkspace, head: str, paths: tuple[str, ...]) -> None:
+        """Reverse one reviewed file with a new commit.
+        Parameters: self - review repository; workspace - displayed range; head - commit shown;
+            paths - the file, after its old name when renamed.
+        Returns: None.
+        """
+        print(f"{self=} root={workspace.root} {head=} {paths=}")
+        self._native(
+            "review_decline", root=_wire(workspace.root), branch=workspace.branch, head=head,
+            base=workspace.review_base, snapshot=workspace.snapshot, paths=[_wire(path) for path in paths],
+        )
+        print(None)
 
     def _git(self, path, *args: str, timeout: float | None = None) -> str:
         result = self._run_git(path, *args, timeout=timeout)
