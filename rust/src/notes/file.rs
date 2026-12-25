@@ -32,9 +32,21 @@ pub fn read(path: &Path) -> Outcome<Option<Value>> {
 /// Returns: unit once the data is on disk, or why the old file was kept.
 pub fn replace(path: &Path, suffix: &str, document: &Map<String, Value>) -> Outcome<()> {
     trace!("file::replace: path={} suffix={suffix} document=<private>", path.display());
-    let describe = |error: std::io::Error| format!("cannot save {}: {error}", path.display());
-    let mut payload = serde_json::to_vec_pretty(document).map_err(|error| describe(error.into()))?;
+    let mut payload = serde_json::to_vec_pretty(document)
+        .map_err(|error| format!("cannot save {}: {error}", path.display()))?;
     payload.push(b'\n');
+    replace_bytes(path, suffix, &payload)?;
+    trace!("file::replace: result=()");
+    Ok(())
+}
+
+/// Replace a file so readers see either the old or the new contents.
+///
+/// Parameters: path - the file; suffix - ending of the temporary name; payload - new contents.
+/// Returns: unit once the data is on disk, or why the old file was kept.
+pub fn replace_bytes(path: &Path, suffix: &str, payload: &[u8]) -> Outcome<()> {
+    trace!("file::replace_bytes: path={} suffix={suffix} payload=<private>", path.display());
+    let describe = |error: std::io::Error| format!("cannot save {}: {error}", path.display());
     let name = path.file_name().ok_or_else(|| format!("{} has no file name", path.display()))?;
     let parent = path.parent().filter(|parent| !parent.as_os_str().is_empty());
     let parent = parent.unwrap_or(Path::new("."));
@@ -44,9 +56,9 @@ pub fn replace(path: &Path, suffix: &str, document: &Map<String, Value>) -> Outc
         .suffix(suffix)
         .tempfile_in(parent)
         .map_err(describe)?;
-    temporary.write_all(&payload).map_err(describe)?;
+    temporary.write_all(payload).map_err(describe)?;
     temporary.as_file().sync_all().map_err(describe)?;
     temporary.persist(path).map_err(|error| describe(error.error))?;
-    trace!("file::replace: result=() bytes={}", payload.len());
+    trace!("file::replace_bytes: result=() bytes={}", payload.len());
     Ok(())
 }

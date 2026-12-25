@@ -2,7 +2,8 @@
 //!
 //! Usage: `notes_document COMMAND PATH [ARGUMENT]`, one JSON reply on stdout.
 
-use keyboard_workflows::notes::{instant, lock, merge, migrate, paths, registry::Registry, store::Store};
+use keyboard_workflows::notes::{instant, lock, merge, migrate, paths, registry::Registry, store::Store, title};
+use keyboard_workflows::similar::words;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -82,6 +83,26 @@ fn run(command: &str, path: &Path, argument: &str) -> Result<Value, String> {
             let mut target = load(path)?;
             let changed = merge::documents(&mut target, &load(Path::new(argument))?);
             Ok(json!([changed, target]))
+        }
+        // Normalize a JSON list of texts and list their words.
+        "words" => {
+            let raw = std::fs::read(path).map_err(|error| error.to_string())?;
+            let texts: Vec<String> = serde_json::from_slice(&raw).map_err(|error| error.to_string())?;
+            let reply = |text: &String| {
+                let normalized = words::normalize(text);
+                json!([normalized, words::tokens(&normalized)])
+            };
+            Ok(texts.iter().map(reply).collect())
+        }
+        // Split a JSON list of window titles.
+        "titles" => {
+            let raw = std::fs::read(path).map_err(|error| error.to_string())?;
+            let texts: Vec<String> = serde_json::from_slice(&raw).map_err(|error| error.to_string())?;
+            let reply = |text: &String| {
+                let parts = title::split(text).map(|title| json!([title.summary, title.worktree]));
+                json!([title::is_agent(text), parts])
+            };
+            Ok(texts.iter().map(reply).collect())
         }
         "resolve" => Ok(json!(paths::physical(path)?.to_string_lossy())),
         _ => Err(format!("unknown command {command}")),

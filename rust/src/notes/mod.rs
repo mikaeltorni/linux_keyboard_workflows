@@ -11,8 +11,11 @@ pub mod merge;
 pub mod migrate;
 pub mod paths;
 pub mod registry;
+pub mod storage;
 pub mod store;
+pub mod sync;
 pub mod text;
+pub mod title;
 pub mod validate;
 
 /// A failure described for the user.
@@ -31,3 +34,7 @@ pub const COLLECTIONS: [&str; 6] = [
 ];
 /// Browse filter dimensions in their stored order.
 pub const FILTER_CATEGORIES: [&str; 6] = ["projects", "groups", "tags", "harness", "model", "effort"];
+
+/// Collections holding tasks that are still open.
+pub const ACTIVE_COLLECTIONS: [&str; 4] =
+    ["current_notes", "in_progress_notes", "scheduled_notes", "blocked_notes"];

@@ -1,6 +1,6 @@
 //! `pa`: runs converted commands natively and hands every other one to Python.
 
-use keyboard_workflows::{archive, python_app, trace};
+use keyboard_workflows::{archive, python_app, report::Request, trace};
 use std::ffi::OsString;
 use std::process::ExitCode;
 
@@ -13,11 +13,15 @@ fn main() -> ExitCode {
     trace!("main: argument_count={}", arguments.len());
     // Options such as --help, and invalid extra arguments, belong to the Python
     // parser, which owns the usage text of the whole command.
-    let result = match arguments.as_slice() {
-        [only] => match only.to_str().and_then(archive::Command::parse) {
-            Some(command) => archive::run(command),
-            None => python_app::replace_process(&arguments),
-        },
+    let words: Vec<&str> = arguments.iter().map_while(|argument| argument.to_str()).collect();
+    let archive = match words[..] {
+        [name] if arguments.len() == 1 => archive::Command::parse(name),
+        _ => None,
+    };
+    let report = Request::parse(&words).filter(|_| words.len() == arguments.len());
+    let result = match (archive, report) {
+        (Some(command), _) => archive::run(command),
+        (_, Some(request)) => request.run(),
         _ => python_app::replace_process(&arguments),
     };
     let code = match result {

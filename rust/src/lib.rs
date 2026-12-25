@@ -6,6 +6,7 @@ pub mod indicator;
 pub mod launcher;
 pub mod notes;
 pub mod python_app;
+pub mod report;
 pub mod setup;
 pub mod similar;
 pub mod trace;

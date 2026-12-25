@@ -1,7 +1,8 @@
 //! Fuzzy note comparison: ranking against one text and grouping duplicates.
 
-mod score;
+pub mod score;
 mod sequence;
+pub mod words;
 
 use crate::trace;
 use score::Corpus;
@@ -9,7 +10,7 @@ use serde::Deserialize;
 use std::io;
 
 /// Position of a text in the request and its similarity.
-type Match = (usize, f64);
+pub type Match = (usize, f64);
 
 /// A scan the service asks for.
 #[derive(Deserialize)]
@@ -65,7 +66,7 @@ fn rank(corpus: &Corpus, minimum: f64) -> Vec<Match> {
 ///
 /// Parameters: corpus - prepared texts; minimum - lowest score that links two texts.
 /// Returns: groups of two or more, largest first, scored against their first member.
-fn cluster(corpus: &Corpus, minimum: f64) -> Vec<Vec<Match>> {
+pub fn cluster(corpus: &Corpus, minimum: f64) -> Vec<Vec<Match>> {
     trace!("cluster: texts={} minimum={minimum}", corpus.len());
     let count = corpus.len();
     let mut group: Vec<usize> = (0..count).collect();

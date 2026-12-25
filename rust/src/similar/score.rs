@@ -48,7 +48,7 @@ impl Corpus {
     ///
     /// Parameters: self - the corpus.
     /// Returns: the number of texts.
-    pub fn len(&self) -> usize {
+    pub(super) fn len(&self) -> usize {
         trace!("Corpus::len: self=corpus");
         let count = self.texts.len();
         trace!("Corpus::len: count={count}");
