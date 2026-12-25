@@ -156,13 +156,3 @@ def agent_run_is_alive(
         if guessed in tmux_sessions:
             return True
     return False
-
-def build_registry_tmux_by_note_id(registry: list[dict[str, Any]]) -> dict[str, str]:
-    """Map unambiguous handoff note ids to wrapped ``acc-*`` tmux sessions."""
-    selected, _ambiguous = _facade().select_direct_registry_entries_by_note_id(registry)
-    return {
-        note_id: tmux_name
-        for note_id, entry in selected.items()
-        if (tmux_name := str(entry.get("tmux_name") or "").strip())
-    }
-

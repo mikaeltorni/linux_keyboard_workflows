@@ -6,6 +6,7 @@ monkeypatching the facade module keeps affecting callers.
 """
 from __future__ import annotations
 
+import sys
 from datetime import datetime, timezone
 from typing import Any
 from .handoff_notes import (
@@ -38,12 +39,37 @@ from ..lazy_facade import facade_loader
 _facade = facade_loader(__package__, "mapper")
 
 
-def _best_agent_for_handoff(
+def _live_agents_by_project(
     agents: list[dict[str, Any]],
     *,
-    handoff: HandoffNote,
     tmux_sessions: set[str],
     registry_tmux_by_note: dict[str, str],
+) -> dict[str, list[dict[str, Any]]]:
+    """Group live agents by project, so notes do not resolve paths again.
+
+    Parameters: agents - tracker agent records; tmux_sessions - live tmux
+        session names; registry_tmux_by_note - direct registry links.
+
+    Returns: normalized project path to its live agents, in tracker order.
+    """
+    print(f"agents={len(agents)} tmux_sessions={len(tmux_sessions)} registry_tmux_by_note={len(registry_tmux_by_note)}", file=sys.stderr)
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for agent in agents:
+        if _facade().agent_run_is_alive(
+            agent,
+            tmux_sessions=tmux_sessions,
+            registry_tmux_by_note=registry_tmux_by_note,
+        ):
+            for path in _facade().agent_project_paths(agent):
+                grouped.setdefault(path, []).append(agent)
+    print(f"result=({len(grouped)} projects)", file=sys.stderr)
+    return grouped
+
+
+def _best_agent_for_handoff(
+    candidates: list[dict[str, Any]],
+    *,
+    handoff: HandoffNote,
 ) -> tuple[dict[str, Any], int] | None:
     """Return the exact active agent for one handoff whenever its prompt matches.
 
@@ -53,11 +79,8 @@ def _best_agent_for_handoff(
     ambiguous, return no agent rather than assigning another instance's recent
     pane output to this note.
 
-    Args:
-        agents: Tracker agent records.
-        handoff: The in-progress note looking for its live run.
-        tmux_sessions: Live ``acc-*`` tmux session names.
-        registry_tmux_by_note: Direct registry links retained when available.
+    Parameters: candidates - live agents in the note's project; handoff - the
+        in-progress note looking for its live run.
 
     Returns:
         ``(agent, strength)`` for the matched run — ``strength`` is
@@ -65,17 +88,7 @@ def _best_agent_for_handoff(
         the project-only fallback — or ``None`` when nothing matches
         unambiguously.
     """
-    project_key = _facade().normalize_project_path(handoff.project_path)
-    candidates = [
-        agent
-        for agent in agents
-        if project_key in _facade().agent_project_paths(agent)
-        and _facade().agent_run_is_alive(
-            agent,
-            tmux_sessions=tmux_sessions,
-            registry_tmux_by_note=registry_tmux_by_note,
-        )
-    ]
+    print(f"candidates={len(candidates)} handoff={handoff.note_id!r}", file=sys.stderr)
     text = (handoff.text or "").strip()
     if text:
         exact = [
@@ -88,42 +101,15 @@ def _best_agent_for_handoff(
             )
         ]
         if len(exact) == 1:
+            print("result=(exact match)", file=sys.stderr)
             return exact[0], _facade()._CLAIM_EXACT
     # A persisted title proves this note already had its own conversation.
     # A sole unrelated agent in the repository cannot replace that identity.
     if len(candidates) == 1 and not handoff.agent_task:
+        print("result=(project match)", file=sys.stderr)
         return candidates[0], _facade()._CLAIM_PROJECT
+    print(None, file=sys.stderr)
     return None
-
-def handoff_notes_files(handoff_notes: list[HandoffNote]) -> dict[str, str]:
-    """Map note id → notes file path for mark-done callbacks."""
-    mapping: dict[str, str] = {}
-    for handoff in handoff_notes:
-        note_id = (handoff.note_id or "").strip()
-        notes_file = (handoff.notes_file or "").strip()
-        if note_id and notes_file:
-            mapping[note_id] = notes_file
-    return mapping
-
-def active_project_handoff_tokens(
-    agents: list[dict[str, Any]],
-    handoff_notes: list[HandoffNote],
-    *,
-    tmux_sessions: set[str],
-    registry_tmux_by_note: dict[str, str],
-) -> dict[str, str]:
-    """Return note id → run token for project-correlated live handoff notes."""
-    active: dict[str, str] = {}
-    for note_id, agent in _facade().active_handoff_agents_by_note_id(
-        agents,
-        handoff_notes,
-        tmux_sessions=tmux_sessions,
-        registry_tmux_by_note=registry_tmux_by_note,
-    ).items():
-        token = str(agent.get("token") or agent.get("queue_id") or "").strip()
-        if token:
-            active[note_id] = token
-    return active
 
 def _resolve_handoff_claims(
     agents: list[dict[str, Any]],
@@ -151,17 +137,20 @@ def _resolve_handoff_claims(
         ``(matched, contested)`` — the unambiguous note id → agent mapping, and
         agent identity → contesting note ids for claims left unassigned.
     """
-    live_tmux = set(tmux_sessions)
+    live_agents = _live_agents_by_project(
+        agents,
+        tmux_sessions=set(tmux_sessions),
+        registry_tmux_by_note=registry_tmux_by_note,
+    )
     claims: dict[str, list[tuple[str, dict[str, _facade().Any], int]]] = {}
     for handoff in handoff_notes:
         note_id = (handoff.note_id or "").strip()
-        if not note_id or not _facade().normalize_project_path(handoff.project_path):
+        project_key = _facade().normalize_project_path(handoff.project_path)
+        if not note_id or not project_key:
             continue
         claim = _facade()._best_agent_for_handoff(
-            agents,
+            live_agents.get(project_key, []),
             handoff=handoff,
-            tmux_sessions=live_tmux,
-            registry_tmux_by_note=registry_tmux_by_note,
         )
         if claim is None:
             continue
@@ -252,4 +241,3 @@ def contested_handoff_note_ids(
         registry_tmux_by_note=registry_tmux_by_note,
     )
     return contested
-
