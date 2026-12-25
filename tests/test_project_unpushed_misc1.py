@@ -16,7 +16,7 @@ def test_scan_unpushed_repos_reports_details_without_mutating(tmp_path):
     rows = scan_unpushed_repos([
         ("Example", str(ahead)), ("Duplicate", str(ahead)),
         ("Missing", str(tmp_path / "missing")),
-    ], runner=runner)
+    ])
     assert len(rows) == 1
     assert rows[0].name == "Example"
     assert rows[0].ahead == 2

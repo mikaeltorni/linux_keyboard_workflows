@@ -3,7 +3,7 @@
 //! `src/notes/dupecheck_settings.py` reads the same file for the compose editor.
 
 use super::save;
-use crate::notes::{file, paths};
+use crate::notes::file;
 use crate::trace;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -48,16 +48,7 @@ pub fn run(seconds: Option<f64>) -> Result<u8, String> {
 /// Returns: its path.
 fn settings_path() -> PathBuf {
     trace!("interval::settings_path: parameters=none");
-    let folder = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
-    let result = folder("KBW_CONFIG_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            folder("XDG_CONFIG_HOME")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| paths::expand_user(Path::new("~/.config")))
-                .join("phrase-automation")
-        })
-        .join("dupecheck.json");
+    let result = super::folder().join("dupecheck.json");
     trace!("interval::settings_path: result={}", result.display());
     result
 }

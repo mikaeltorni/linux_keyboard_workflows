@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from tests import github_stub
+from tests.git_push_stub import RecordedPushes
 from tests.test_project_unpushed_support import *  # noqa: F401,F403
 from tests.test_project_unpushed_support import _candidate, _init_local_branch_repo, _init_repo_with_upstream, _visibility_only_runner  # noqa: F401
 
@@ -40,15 +41,9 @@ def test_current_branch_push_rejects_branch_switch_after_scan(tmp_path):
     subprocess.run(["git", "switch", "main"], cwd=repo, check=True, capture_output=True)
     before = subprocess.run(["git", "show-ref"], cwd=repo, check=True,
                             capture_output=True, text=True).stdout
-    push_calls = []
+    push_calls = RecordedPushes()
 
-    def runner(command, **kwargs):
-        if list(command)[:2] == ["git", "push"]:
-            push_calls.append(command)
-            return CompletedProcess(command, 0, stdout="", stderr="")
-        return subprocess.run(command, **kwargs)
-
-    result, = push_unpushed_repos([candidate], runner=runner)
+    result, = push_unpushed_repos([candidate])
     assert result[0] == candidate.push_key
     assert result[1] is False
     assert "current branch" in result[2].lower()

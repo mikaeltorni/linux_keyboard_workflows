@@ -35,19 +35,6 @@ def _is_primary_worktree(repo_path: str | Path) -> bool:
     return result
 
 
-def _linked_worktree_branches(repo_path: str | Path) -> set[str] | None:
-    """List branches checked out in a project's other worktrees.
-
-    Parameters: repo_path - project folder.
-    Returns: branch names, or None when Git cannot report them.
-    """
-    print(f"repo_path={repo_path}", file=sys.stderr)
-    names = native.call("linked_branches", path=str(repo_path))
-    result = None if names is None else set(names)
-    print(result, file=sys.stderr)
-    return result
-
-
 def _configured_push_remote(repo: str, branch: str, remotes: set[str]) -> str | None:
     """Choose the configured push remote, or the only remote.
 
@@ -139,34 +126,6 @@ def list_unpushed_commits(
         commits.append(_facade().UnpushedCommit(sha=sha.strip(), subject=subject.strip()))
     commits.reverse()
     return commits
-
-def format_public_push_preview(candidates: Sequence[UnpushedPushCandidate]) -> str:
-    """Format the centered public-push confirmation body.
-
-    Each listed repo carries a colored private/public/unknown visibility
-    indicator (via :func:`format_visibility_indicator`) so the user can see
-    which remotes are public before confirming.
-
-    Args:
-        candidates: Repos that would be pushed (public and/or private mixed).
-
-    Returns:
-        Multi-line text listing each repo identity, colored visibility tag,
-        and commit subjects, ending with enter-confirm / esc-cancel hints.
-    """
-    lines: list[str] = ["⚠ push unpushed commits to remote?"]
-    for item in candidates:
-        vis = _facade().format_visibility_indicator(item.visibility)
-        lines.append(
-            f"• {item.project_name} — {item.identity}{vis} ({item.count})"
-        )
-        if item.commits:
-            for commit in item.commits:
-                lines.append(f"    {commit.sha} {commit.subject}")
-        else:
-            lines.append(f"    ({item.count} commit(s); subjects unavailable)")
-    lines.append("enter-confirm  esc-cancel")
-    return "\n".join(lines)
 
 def format_push_result_body(
     candidates: Sequence[UnpushedPushCandidate],

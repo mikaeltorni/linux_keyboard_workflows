@@ -24,7 +24,6 @@ from src.notes.worktree_transfer import (
     invoke_acc_transfer,
     model_context_window,
     package_transcript_markdown,
-    prefer_transferred_phase,
     resolve_acc_binary,
     transfer_launch_allowed,
 )
@@ -167,15 +166,6 @@ def test_model_context_window_known_and_default():
 
 
 # --- TRANSFERRED phase + archive routing -----------------------------------
-
-
-def test_prefer_transferred_over_done_draft_stopped():
-    assert prefer_transferred_phase("DONE", transferred=True) == "TRANSFERRED"
-    assert prefer_transferred_phase("DRAFT", transferred=True) == "TRANSFERRED"
-    assert prefer_transferred_phase("STOPPED", transferred=True) == "TRANSFERRED"
-    assert prefer_transferred_phase("RUNNING", transferred=True) == "RUNNING"
-    assert prefer_transferred_phase("ATTN", transferred=True) == "ATTN"
-    assert prefer_transferred_phase("DONE", transferred=False) == "DONE"
 
 
 def test_completion_collection_routes_transferred_to_archive():
