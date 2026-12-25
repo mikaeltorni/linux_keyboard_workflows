@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
-from subprocess import CompletedProcess
+from subprocess import CompletedProcess, run
 
 import pytest
 from evdev import ecodes
@@ -95,40 +95,53 @@ def _workspace(tmp_path):
 
 
 def test_unpushed_repository_review_loads_the_upstream_to_head_diff(tmp_path):
-    """The shared repository loader exposes committed, not dirty-tree, code."""
+    """The shared repository loader exposes committed, not dirty-tree, code.
+
+    Parameters: tmp_path - test directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
     root = tmp_path / "repo"
     root.mkdir()
-    calls = []
 
-    class Repository(GitReviewRepository):
-        def __init__(self):
-            super().__init__()
+    def git(*args: str) -> str:
+        """Run Git in the test checkout.
 
-        def _git(self, path, *args, timeout=None):
-            calls.append((Path(path), args))
-            if args == ("rev-parse", "--show-toplevel"):
-                return f"{root}\n"
-            if args == ("branch", "--show-current"):
-                return "main\n"
-            if args == ("rev-parse", "@{upstream}"):
-                return "base-sha\n"
-            if args == ("rev-parse", "HEAD"):
-                return "head-sha\n"
-            if args[:1] == ("diff",):
-                return ""
-            if args[:2] == ("worktree", "list"):
-                return f"worktree {root}\nbranch refs/heads/main\n"
-            raise AssertionError(args)
+        Parameters: args - Git operands.
+        Returns: trimmed output.
+        """
+        print(f"args={args}")
+        result = run(
+            ["git", "-C", str(root), "-c", "user.name=Test", "-c", "user.email=t@example.com", *args],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        print(result)
+        return result
 
-    workspace = Repository().load_unpushed_workspace(root)
+    git("init", "-b", "main")
+    (root / "code.py").write_text("one\n")
+    git("add", "-A")
+    git("commit", "-m", "published")
+    base = git("rev-parse", "HEAD")
+    git("update-ref", "refs/remotes/origin/main", base)
+    git("config", "remote.origin.url", str(root))
+    git("config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+    git("config", "branch.main.remote", "origin")
+    git("config", "branch.main.merge", "refs/heads/main")
+    (root / "code.py").write_text("one\ntwo\n")
+    git("commit", "-am", "local")
+    head = git("rev-parse", "HEAD")
+    (root / "code.py").write_text("one\ntwo\ndirty\n")
+    (root / "untracked.py").write_text("new\n")
+
+    workspace = GitReviewRepository().load_unpushed_workspace(root)
 
     assert workspace.root == root.resolve()
     assert workspace.branch == "main"
-    assert workspace.snapshot == "base-sha:head-sha"
-    assert any(
-        "base-sha..HEAD" in args
-        for _path, args in calls if args[:1] == ("diff",)
-    )
+    assert workspace.snapshot == f"{base}:{head}"
+    assert [file.path for file in workspace.files] == ["code.py"]
+    assert [line.text for line in workspace.files[0].lines if line.kind == "added"] == ["two"]
+    print(None)
 
 
 def test_review_enter_requires_file_walk_before_pushing_current_project(tmp_path):

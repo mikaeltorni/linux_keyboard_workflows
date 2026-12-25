@@ -5,7 +5,7 @@
 
 use crate::phrase;
 use crate::shortcuts::{bind, listing, load::Source, sequence, Binding};
-use crate::{help, panes, similar, trace};
+use crate::{help, panes, review, similar, trace};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -86,6 +86,10 @@ fn answer(request: Request) -> Result<Value, String> {
         }
         "plain_pane" => encode(panes::styling::plain(&read::<Pane>(arguments)?.text)),
         "read_pane" => encode(panes::facts::read(&read::<Pane>(arguments)?.text)),
+        "parse_patch" => encode(review::patch::parse(&read::<Pane>(arguments)?.text)),
+        "review_files" => encode(review::changes::files(&read(arguments)?)?),
+        "review_patch" => encode(review::changes::text(&read(arguments)?)?),
+        "review_snapshot" => encode(review::snapshot::hash(&read(arguments)?)?),
         "observe_model" => {
             let Pane { kind, text } = read(arguments)?;
             encode(panes::model::observe(&kind, &text))

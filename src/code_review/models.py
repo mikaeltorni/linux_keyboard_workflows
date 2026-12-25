@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import NamedTuple, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ..notes.project_unpushed import UnpushedPushCandidate
@@ -14,14 +14,27 @@ if TYPE_CHECKING:
 PUSH_SNAPSHOT = ":push:"
 
 
-@dataclass(frozen=True)
-class DiffLine:
-    """One displayable unified-diff line and its old/new line numbers."""
+class DiffLine(NamedTuple):
+    """One displayable unified-diff line and its old/new line numbers.
+
+    A named tuple, because a large review builds a hundred thousand of them.
+    """
 
     kind: str
-    text: str = field(repr=False)
+    text: str
     old_line: int | None
     new_line: int | None
+
+    def __repr__(self) -> str:
+        """Describe the line without its source text.
+
+        Parameters: self - display line.
+        Returns: safe description.
+        """
+        print(f"kind={self.kind} old_line={self.old_line} new_line={self.new_line}")
+        result = f"DiffLine(kind={self.kind!r}, old_line={self.old_line!r}, new_line={self.new_line!r})"
+        print(result)
+        return result
 
 
 @dataclass(frozen=True)

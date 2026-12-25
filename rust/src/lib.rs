@@ -12,6 +12,7 @@ pub mod phrase;
 pub mod python_api;
 pub mod python_app;
 pub mod report;
+pub mod review;
 pub mod settings;
 pub mod setup;
 pub mod shortcuts;
