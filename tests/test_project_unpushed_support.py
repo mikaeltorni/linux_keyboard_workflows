@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 
-
 import subprocess
 
 
@@ -15,9 +14,7 @@ from pathlib import Path
 from subprocess import CompletedProcess
 
 
-
 import pytest
-
 
 
 from src.notes.project_unpushed import (
@@ -51,37 +48,6 @@ from src.overlay.notes_display import (
     format_visibility_indicator,
     notes_overlay_markup,
 )
-
-
-
-
-def _git_runner(
-    *, branch="main", counts="0\t0", local_count="0", rev_list_ok=True
-):
-    """Fake subprocess runner returning canned git rev-parse/rev-list output."""
-
-    def fake_run(
-        command,
-        *,
-        cwd=None,
-        text=None,
-        capture_output=None,
-        check=None,
-        timeout=None,
-    ):
-        if "rev-parse" in command and "--abbrev-ref" in command:
-            return CompletedProcess(command, 0, stdout=f"{branch}\n", stderr="")
-        if "rev-list" in command and "--left-right" in command:
-            if not rev_list_ok:
-                return CompletedProcess(command, 1, stdout="", stderr="no upstream")
-            return CompletedProcess(command, 0, stdout=f"{counts}\n", stderr="")
-        if "rev-list" in command and "--count" in command:
-            return CompletedProcess(command, 0, stdout=f"{local_count}\n", stderr="")
-        return CompletedProcess(command, 1, stdout="", stderr="unknown")
-
-    return fake_run
-
-
 
 
 def _init_repo_with_upstream(tmp_path: Path, *, ahead: int = 0) -> Path:
@@ -157,8 +123,6 @@ def _init_repo_with_upstream(tmp_path: Path, *, ahead: int = 0) -> Path:
     return local
 
 
-
-
 def _init_local_branch_repo(tmp_path: Path, *, branch: str = "side") -> Path:
     """Create local commits beside a stale-free remote-tracking default ref.
 
@@ -200,15 +164,11 @@ def _init_local_branch_repo(tmp_path: Path, *, branch: str = "side") -> Path:
     return repo
 
 
-
-
 def _visibility_only_runner(command, **kwargs):
     """Mark fixture remotes private while keeping Git local to the fixture."""
     if command[0] == "gh":
         return CompletedProcess(command, 0, stdout="PRIVATE\n", stderr="")
     return subprocess.run(command, **kwargs)
-
-
 
 
 def _candidate(

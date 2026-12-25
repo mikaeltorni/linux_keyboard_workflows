@@ -146,3 +146,19 @@ def test_failed_refresh_keeps_the_last_value(tmp_path: Path, error: Exception) -
     cache.prime([tmp_path])
     assert (cache.peek(tmp_path), len(calls)) == (7, 1)
     print(None)
+
+
+def test_reload_reads_now_and_replaces_a_fresh_value(tmp_path: Path) -> None:
+    """Load at once on the calling thread, also when the value is fresh.
+
+    Parameters: tmp_path - temporary folder.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    updates: list = []
+    cache = RefreshCache(lambda key: 3, ttl_seconds=60, on_update=lambda: updates.append(1))
+    cache.put(tmp_path, 1)
+    cache.reload(tmp_path)
+    cache.reload(None)
+    assert (cache.peek(tmp_path), updates) == (3, [1])
+    print(None)

@@ -101,7 +101,7 @@ def _install_caches(controller: NotesModeController, calls: list) -> None:
     runner = _raising_runner(calls)
     hold = _hold_threads(calls)
     controller._project_unpushed_cache = ProjectUnpushedCache(
-        runner=runner,
+        runner,
         thread_factory=hold,
         on_update=controller._on_browse_git_cache_update,
     )

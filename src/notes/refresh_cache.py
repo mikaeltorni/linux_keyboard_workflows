@@ -98,6 +98,18 @@ class RefreshCache:
         for key in due:
             self._thread_factory(lambda key=key: self._refresh(key))
 
+    def reload(self, repo_path: str | Path | None) -> None:
+        """Load a value now, for a caller that knows it changed.
+
+        Parameters: self - cache; repo_path - project path.
+        Returns: None.
+        """
+        print(f"repo_path={repo_path}", file=sys.stderr)
+        key = checkout_key(repo_path)
+        if key is not None:
+            self._refresh(key)
+        print(None, file=sys.stderr)
+
     def _refresh(self, key: str) -> None:
         """Reload one checkout and announce a changed value.
 

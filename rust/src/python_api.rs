@@ -72,6 +72,13 @@ struct Checkout {
     quick: bool,
 }
 
+/// A project's checkout, and which of its commits to count.
+#[derive(Deserialize)]
+struct Commits {
+    path: String,
+    scope: project::unpushed::Scope,
+}
+
 /// Run the operation a request names.
 ///
 /// Parameters: request - operation and its arguments.
@@ -113,6 +120,10 @@ fn answer(request: Request) -> Result<Value, String> {
             encode(project::commits::recent(&path, limit))
         }
         "newest_commit" => encode(project::commits::newest(&read::<Checkout>(arguments)?.path)),
+        "unpushed_count" => {
+            let Commits { path, scope } = read(arguments)?;
+            encode(project::unpushed::count(&path, scope))
+        }
         "project_changes" => {
             let Checkout { path, quick, .. } = read(arguments)?;
             encode(project::changes::summary(&path, quick))

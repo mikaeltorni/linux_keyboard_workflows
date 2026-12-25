@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from tests.test_project_unpushed_support import *  # noqa: F401,F403
-from tests.test_project_unpushed_support import _candidate, _git_runner, _init_local_branch_repo, _init_repo_with_upstream, _visibility_only_runner  # noqa: F401
+from tests.test_project_unpushed_support import _candidate, _init_local_branch_repo, _init_repo_with_upstream, _visibility_only_runner  # noqa: F401
 
 
 

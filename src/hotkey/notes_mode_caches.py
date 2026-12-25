@@ -401,8 +401,7 @@ def _init_caches(self, logger):
         self._project_off_main_cache = _facade().ProjectUnpushedCache(
             logger=logger,
             on_update=self._on_browse_git_cache_update,
-            count_function=_facade().compute_off_main_count,
-            metric_name="off_main",
+            load=_facade().compute_off_main_count,
         )
         # Per-project private/public classification for the projects menu and
         # push-message indicators. Never cold-fills with ``gh`` on the hotkey

@@ -63,7 +63,7 @@ def _install_silent_git_caches(controller: NotesModeController, calls: list) -> 
     hold = lambda target: calls.append(("scheduled", target))
     on_update = controller._on_browse_git_cache_update
     controller._project_unpushed_cache = ProjectUnpushedCache(
-        runner=runner,
+        runner,
         thread_factory=hold,
         on_update=on_update,
     )

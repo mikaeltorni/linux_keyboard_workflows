@@ -379,7 +379,7 @@ def _impl_NotesPushMixin__finish_unpushed_pushes(self, candidates: tuple[Unpushe
         if candidate.push_key in successful
     }
     for path in successful_paths:
-        self._project_unpushed_cache.invalidate(path, recompute=True)
+        self._project_unpushed_cache.reload(path)
     self.log_entry(
         "notes_mode.py__unpushed_push_results",
         ok=ok_count,
