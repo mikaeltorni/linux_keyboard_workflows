@@ -6,6 +6,7 @@ monkeypatching the facade module keeps affecting callers.
 """
 from __future__ import annotations
 
+import sys
 from datetime import datetime, timezone
 from typing import Any
 from .handoff_notes import (
@@ -170,6 +171,27 @@ def _linked_agents_by_note_id(
             selected[note_id] = rows[0]
     return selected
 
+def _unlinked_registry_commands(
+    registry: list[dict[str, Any]],
+) -> list[tuple[dict[str, Any], str]]:
+    """Read each unlinked row's launch command once for every note to search.
+
+    Parameters: registry - persisted Agent Command Center session rows.
+
+    Returns: rows with an id and no note link, each with its command text.
+    """
+    print(f"registry={len(registry)}", file=sys.stderr)
+    rows: list[tuple[dict[str, Any], str]] = []
+    for entry in registry:
+        note_id, _notes_file = _facade().phrase_automation_link_from_registry(entry)
+        command = entry.get("launch_command") or []
+        if note_id or not isinstance(command, list) or not str(entry.get("id") or "").strip():
+            continue
+        rows.append((entry, "\n".join(str(part) for part in command)))
+    print(f"result=({len(rows)} rows)", file=sys.stderr)
+    return rows
+
+
 def attachable_registry_entries_by_note_id(
     registry: list[dict[str, Any]],
     handoff_notes: list[HandoffNote],
@@ -189,6 +211,7 @@ def attachable_registry_entries_by_note_id(
         Note id to unambiguously matched registry row. Directly linked rows are
         excluded because their stable note ids take priority at the caller.
     """
+    unlinked = _unlinked_registry_commands(registry)
     candidates_by_note: dict[str, list[dict[str, _facade().Any]]] = {}
     for handoff in handoff_notes:
         note_id = (handoff.note_id or "").strip()
@@ -196,17 +219,12 @@ def attachable_registry_entries_by_note_id(
         text = (handoff.text or "").strip()
         if not note_id or not project_key or not text:
             continue
-        matches: list[dict[str, _facade().Any]] = []
-        for entry in registry:
-            direct_note_id, _notes_file = _facade().phrase_automation_link_from_registry(entry)
-            if direct_note_id or project_key not in _facade().registry_project_paths(entry):
-                continue
-            command = entry.get("launch_command") or []
-            if not isinstance(command, list):
-                continue
-            command_text = "\n".join(str(part) for part in command)
-            if text in command_text and str(entry.get("id") or "").strip():
-                matches.append(entry)
+        matches = [
+            entry
+            for entry, command_text in unlinked
+            if text in command_text
+            and project_key in _facade().registry_project_paths(entry)
+        ]
         if matches:
             candidates_by_note[note_id] = matches
 

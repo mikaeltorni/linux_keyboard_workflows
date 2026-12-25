@@ -445,31 +445,6 @@ def _resolve_phase(
         return _facade().AgentRunPhase.DONE
     return _facade().AgentRunPhase.RUNNING
 
-def _best_agent_for_project(
-    agents: list[dict[str, Any]],
-    *,
-    project_key: str,
-    tmux_sessions: set[str],
-    registry_tmux_by_note: dict[str, str],
-) -> dict[str, Any] | None:
-    """Return the newest alive tracker agent whose cwd matches ``project_key``."""
-    best: dict[str, _facade().Any] | None = None
-    best_activity: _facade().datetime | None = None
-    for agent in agents:
-        if project_key not in _facade().agent_project_paths(agent):
-            continue
-        if not _facade().agent_run_is_alive(
-            agent,
-            tmux_sessions=tmux_sessions,
-            registry_tmux_by_note=registry_tmux_by_note,
-        ):
-            continue
-        activity = _facade().resolve_last_activity_at(agent, now=_facade().datetime.now(_facade().timezone.utc))
-        if best is None or best_activity is None or activity > best_activity:
-            best = agent
-            best_activity = activity
-    return best
-
 def _agent_identity(agent: dict[str, Any]) -> str:
     """Return a stable key identifying one tracker agent row.
 
