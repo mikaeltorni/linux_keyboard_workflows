@@ -34,7 +34,7 @@ from ..notes.repo_clone_menu import (
     format_clone_fetch_progress_line,
     format_clone_row_label,
     format_git_progress_bar,
-    read_owner_repo_cache,
+    read_stored_repos,
 )
 from ..notes.worktree_transfer import (
     context_fill_bar,
@@ -135,35 +135,18 @@ def _impl_NotesRenderingMixin__paint_clone_rows_from_cache_if_any(self):
     """
     owners = self._clone_owners_query or [self._clone_owner or _facade().CLONE_DEFAULT_OWNER]
     projects = self.store.read_projects()
-    remotes = []
-    oldest_fetch: float | None = None
-    for owner in owners:
-        cached = _facade().read_owner_repo_cache(owner)
-        if cached is None:
-            continue
-        repos, fetched_at = cached
-        remotes.extend(repos)
-        if oldest_fetch is None or fetched_at < oldest_fetch:
-            oldest_fetch = fetched_at
-    if not remotes:
+    stored = _facade().read_stored_repos(owners)
+    if stored is None or not stored[0]:
         return False
-    # De-dupe by full_name keeping newest pushed_at.
-    by_name: dict[str, _facade().RemoteRepoInfo] = {}
-    for repo in remotes:
-        key = repo.full_name.lower()
-        prev = by_name.get(key)
-        if prev is None or (repo.pushed_at or 0) >= (prev.pushed_at or 0):
-            by_name[key] = repo
-    merged = list(by_name.values())
+    remotes, oldest_fetch = stored
     rows = _facade().build_clone_menu_rows(
-        merged,
+        remotes,
         projects_root=self.projects_root,
         projects=projects,
     )
     self._clone_rows = rows
     self._clone_from_cache = True
-    if oldest_fetch is not None:
-        self._clone_cache_age_seconds = max(_facade().time.time() - oldest_fetch, 0.0)
+    self._clone_cache_age_seconds = max(_facade().time.time() - oldest_fetch, 0.0)
     self._clamp_clone_cursor()
     self.log_entry(
         "notes_mode.py__clone_cache_paint",

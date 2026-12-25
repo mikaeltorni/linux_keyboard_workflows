@@ -33,7 +33,6 @@ from ..notes.project_unpushed import (
     UnpushedPushCandidate,
     build_local_branch_push_plan,
     build_session_review_candidates,
-    format_public_push_preview,
     format_push_result_body,
     primary_review_checkout,
     push_session_review_candidate,

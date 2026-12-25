@@ -15,7 +15,6 @@ Components:
     estimate_transfer_tokens / context_fill_fraction / context_fill_bar
     COMPACT_* prompts for OpenRouter transcript compaction
     build_acc_transfer_argv — notes → ACC CLI parameter list
-    prefer_transferred_phase — TRANSFERRED wins over DONE/DRAFT/STOPPED
     completion_collection_for_note — archive vs done list after mark-done
 """
 
@@ -33,7 +32,6 @@ from .chat_handoff import (
     GOAL_READ_INSTRUCTION,
     HANDOFF_TRANSCRIPT_FILENAME_PREFIX,
     HANDOFF_TRANSCRIPT_SUBDIR,
-    capture_chat_transcript,
     write_handoff_transcript_markdown,
 )
 from .copy_notifier import estimate_export_tokens
@@ -309,29 +307,6 @@ def _format_token_count(n: int) -> str:
     if n >= 1000:
         return f"{n / 1000:.1f}k".rstrip("0").rstrip(".")
     return str(max(0, int(n)))
-
-
-def prefer_transferred_phase(current_phase: str, *, transferred: bool) -> str:
-    """Return the display phase, preferring TRANSFERRED over idle labels.
-
-    When a source chat was successfully transferred, its badge shows
-    ``TRANSFERRED`` instead of ``DONE``, ``DRAFT``, or ``STOPPED``. Live
-    ``RUNNING`` / ``ATTN`` / ``INTERRUPTED`` still win so an unexpected
-    live pane remains visible.
-
-    Args:
-        current_phase: Phase string from the monitor (e.g. ``DONE``).
-        transferred: Whether the note was marked transferred.
-
-    Returns:
-        Phase label to render.
-    """
-    phase = (current_phase or "").strip().upper() or "DONE"
-    if not transferred:
-        return phase
-    if phase in {"RUNNING", "ATTN", "INTERRUPTED"}:
-        return phase
-    return "TRANSFERRED"
 
 
 def completion_collection_for_note(*, transferred: bool) -> str:
@@ -653,25 +628,6 @@ def compact_transcript_text(
     return body or None
 
 
-def capture_session_transcript(
-    session_id: str,
-    *,
-    capturer: Callable[[str], str | None] | None = None,
-) -> str | None:
-    """Capture full scrollback for an ACC tmux session.
-
-    Args:
-        session_id: tmux session name.
-        capturer: Injectable capturer (defaults to
-            :func:`capture_chat_transcript`).
-
-    Returns:
-        Transcript text or ``None``.
-    """
-    fn = capturer or capture_chat_transcript
-    return fn(session_id)
-
-
 __all__ = [
     "ACC_TRANSFER_COMMAND",
     "COMPACT_MAX_TOKENS",
@@ -687,7 +643,6 @@ __all__ = [
     "TransferInvokeResult",
     "build_acc_transfer_argv",
     "build_transfer_prompt",
-    "capture_session_transcript",
     "compact_transcript_text",
     "completion_collection_for_note",
     "context_fill_bar",
@@ -697,7 +652,6 @@ __all__ = [
     "invoke_acc_transfer",
     "model_context_window",
     "package_transcript_markdown",
-    "prefer_transferred_phase",
     "resolve_acc_binary",
     "transfer_launch_allowed",
 ]

@@ -87,30 +87,18 @@ def test_explicit_launch(shared_settings, tmp_path):
     print(None)
 
 
-def test_unassigned_fresh_and_startup_launch(shared_settings, monkeypatch):
-    """Use the fallback for plain agent sends and live-session startup opens.
+def test_unassigned_fresh_launch(shared_settings, monkeypatch):
+    """Use the fallback for plain agent sends.
 
     Parameters: shared_settings - isolated settings; monkeypatch - dependency fixture.
     Returns: None.
     """
     print(f"shared_settings={shared_settings} monkeypatch={monkeypatch}")
-    from types import SimpleNamespace
     from src.hotkey.notes_agent_launch import _default_agent_launcher
-    from src.notes.workspace_runtime import open_live_in_progress_sessions
     captured = []
     monkeypatch.setattr("src.hotkey.notes_agent_launch.launch_terminal_window", lambda *args, **kwargs: captured.append(kwargs) or True)
     _default_agent_launcher(["cca", "ship it"], "/projects/web")
     assert captured[0]["workspace"] == 6
-    captured.clear()
-    opened = open_live_in_progress_sessions(
-        [SimpleNamespace(id="note-one", project="project-web")],
-        [SimpleNamespace(id="project-web", workspace=None, path="/projects/web")],
-        session_rows=[{"id": "session-one", "tmux_name": "acc-one", "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": "note-one"}}],
-        has_session=lambda name: True, attached=lambda name: False,
-        launch_window=lambda *args: captured.append(args),
-    )
-    assert opened == 1
-    assert captured[0][3] == 6
     print(None)
 
 

@@ -253,24 +253,6 @@ def _parse_recurrence_rule(value: str) -> RecurrenceRule:
         weekdays.add(_facade().RECURRENCE_WEEKDAY_CODES.index(code))
     return _facade().RecurrenceRule(kind=kind, weekdays=tuple(sorted(weekdays)))
 
-def _parse_recurrence(value: str) -> tuple[int, ...]:
-    """Parse a ``"weekly:MO,WE,FR"`` rule into sorted weekday indexes.
-
-    Args:
-        value: A recurrence rule string.
-
-    Returns:
-        Deduplicated ``datetime.weekday()`` indexes in Monday-first order.
-
-    Raises:
-        ValueError: The rule is not ``weekly:`` prefixed, names no weekday, or
-            contains a code outside :data:`RECURRENCE_WEEKDAY_CODES`.
-    """
-    rule = _facade()._parse_recurrence_rule(value)
-    if rule.kind != _facade()._RECURRENCE_WEEKLY_PREFIX:
-        raise ValueError(f"not a weekly recurrence rule: {value!r}")
-    return rule.weekdays
-
 def _parse_recurrence_bound(value: str | None) -> date | None:
     """Parse a stored ``YYYY-MM-DD`` recurrence bound into a date.
 

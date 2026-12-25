@@ -321,6 +321,7 @@ def test_project_menu_rows_without_counts_render_exactly_as_before(tmp_path):
 
 def test_project_menu_commit_graph_never_overflows_the_row_budget(tmp_path):
     """The one graph only spends spare rows on the unscrolled overlay."""
+    from src.notes.project_unpushed import ProjectVisibilityCache
     from src.overlay.commit_graph import COMMIT_GRID_LINES
     from src.overlay.notes_display import (
         format_notes_overlay_text,
@@ -334,6 +335,8 @@ def test_project_menu_commit_graph_never_overflows_the_row_budget(tmp_path):
     controller._project_commit_days_cache = _StubCommitDaysCache(
         {path: _busy_day_counts() for path in paths.values()}
     )
+    # Hold the lookups, so that no answer arrives between two drawings.
+    controller._project_visibility_cache = ProjectVisibilityCache(thread_factory=[].append)
     # Baseline: a monitor with no spare rows at all draws the bare menu.
     controller._max_visible_rows = 0
     plain_menu = format_notes_overlay_text(

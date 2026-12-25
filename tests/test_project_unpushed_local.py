@@ -36,7 +36,7 @@ def test_local_only_count_includes_inactive_local_branch(tmp_path):
     def runner(command, **kwargs):
         return subprocess.run(command, **kwargs)
 
-    rows = scan_unpushed_repos([("Example", str(local))], runner=runner)
+    rows = scan_unpushed_repos([("Example", str(local))])
     assert len(rows) == 1
     assert rows[0].ahead == 2
     assert rows[0].branch == current_branch

@@ -55,7 +55,6 @@ from src.notes.workspace_runtime import (
     deactivate_session_by_note_id,
     monitor_label,
     move_window_to_workspace,
-    open_live_in_progress_sessions,
     place_window_in_workspace,
     resolve_tmux_kitty_platform_window_id,
     switch_to_workspace,
