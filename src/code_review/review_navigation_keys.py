@@ -36,6 +36,18 @@ def skip_completion_review(self, key):
     return UNHANDLED
 
 
+def is_worktree_skip(key):
+    """Recognize the exact review shortcut in both editable and historical diffs.
+    Parameters: key - review key press with resolved modifiers.
+    Returns: whether the key requests a worktree skip.
+    """
+    print(f"key={key._replace(ordered_candidate=None)}")
+    result = (key.ctrl_down and not key.alt_down and not key.shift_down
+              and key.code == _keymap().REVIEW_SKIP_WORKTREE_KEYCODE)
+    print(result)
+    return result
+
+
 def switch_worktree(self, key):
     """Switch to the adjacent worktree.
 
@@ -43,6 +55,12 @@ def switch_worktree(self, key):
     Returns: the key decision, or UNHANDLED.
     """
     print(f"self={object.__repr__(self)} key={key._replace(ordered_candidate=None)}")
+    if is_worktree_skip(key):
+        if self._multiple_cli_worktrees():
+            self._switch_worktree(1)
+        # Never let Ctrl+Right fall through to checking or submitting a file.
+        print(False, None, None)
+        return False, None, None
     if (key.ctrl_down and key.code in _keymap().REVIEW_WORKTREE_DIRECTIONS
             and (key.alt_down or (not key.shift_down and self._multiple_cli_worktrees()))):
         self._switch_worktree(_keymap().REVIEW_WORKTREE_DIRECTIONS[key.code])

@@ -138,10 +138,10 @@ def worktree_rows(paths: tuple[Path, ...], selected: int, width: int, height: in
     heading_rows = 2 if (features or {}).get(paths[selected]) else 1
     focus_row = group.start + (heading_rows + focus if active_rows else 0)
     offset = list_offset(requested, len(entries), visible, group, focus_row)
-    heading = f"WORKTREES {selected + 1}/{len(paths)}   Ctrl+↑/↓   "
+    heading = f"WORKTREES {selected + 1}/{len(paths)}  Ctrl+↑/↓  Ctrl+→ skip  "
     bar = scroll_bar(offset, len(entries), visible) if len(entries) > visible else []
     if bar:
-        heading += "Ctrl+wheel scroll   "
+        heading += "Ctrl+wheel  "
     result = [format_review_map_text(heading + "REVIEW MAP")]
     for row, entry in enumerate(entries[offset:offset + visible]):
         if isinstance(entry, tuple):

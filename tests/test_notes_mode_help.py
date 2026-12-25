@@ -79,6 +79,7 @@ def test_help_pages_horizontally_only(tmp_path):
     controller._max_visible_rows = 16
     controller.handle(_event(HELP_KEYCODE), shift_down=set())
     _wait_help_render(controller)
+    _assert_help_documents("Ctrl+→ (review)", "next worktree without checking")
     first = overlay.last_update()
     controller.handle(_event(ecodes.KEY_DOWN), shift_down=set())
     controller.handle(_event(ecodes.KEY_UP), shift_down=set())
