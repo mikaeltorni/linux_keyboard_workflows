@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterator
 
 from ..debug_logger import DebugLogger
-from .document_merge import merge_notes_documents
+from .. import native
 from .document_lock import document_lock
 from .session_recovery import pending_commit
 
@@ -437,11 +437,11 @@ class NotesGitSync:
             self.logger.warn("git_sync.py:notes_conflict_failed", reason="both_versions_unreadable")
             return False
         merged = local if local is not None else {}
-        if remote is not None:
-            merge_notes_documents(merged, remote)
         notes_path = self.config.repo_dir / "notes.json"
         temporary = notes_path.with_name(f".{notes_path.name}.autopull.tmp")
         try:
+            if remote is not None:
+                merged = native.call("merge_notes", target=merged, source=remote)["document"]
             temporary.write_text(json.dumps(merged, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             os.replace(temporary, notes_path)
         except (OSError, TypeError, ValueError) as error:

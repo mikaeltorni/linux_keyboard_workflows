@@ -2,7 +2,7 @@
 //!
 //! Usage: `notes_document COMMAND PATH [ARGUMENT]`, one JSON reply on stdout.
 
-use keyboard_workflows::notes::{instant, lock, merge, migrate, paths, registry::Registry, store::Store, title};
+use keyboard_workflows::notes::{instant, lock, migrate, paths, registry::Registry, store::Store, title};
 use keyboard_workflows::similar::words;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -73,16 +73,6 @@ fn run(command: &str, path: &Path, argument: &str) -> Result<Value, String> {
                 instant::parse(value).ok().map(|moment| [moment.utc, moment.offset])
             };
             Ok(json!(values.iter().map(parse).collect::<Vec<_>>()))
-        }
-        // Merge the second file into the first in memory and show the outcome.
-        "merge" => {
-            let load = |path: &Path| -> Result<serde_json::Map<String, Value>, String> {
-                let raw = std::fs::read(path).map_err(|error| error.to_string())?;
-                serde_json::from_slice(&raw).map_err(|error| error.to_string())
-            };
-            let mut target = load(path)?;
-            let changed = merge::documents(&mut target, &load(Path::new(argument))?);
-            Ok(json!([changed, target]))
         }
         // Normalize a JSON list of texts and list their words.
         "words" => {

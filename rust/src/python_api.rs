@@ -5,10 +5,10 @@
 
 use crate::phrase;
 use crate::shortcuts::{bind, listing, load::Source, sequence, Binding};
-use crate::{help, panes, review, similar, trace};
+use crate::{help, notes, panes, review, similar, trace};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -55,6 +55,13 @@ struct Pane {
     text: String,
 }
 
+/// Two note documents to combine.
+#[derive(Deserialize)]
+struct Merge {
+    target: Map<String, Value>,
+    source: Map<String, Value>,
+}
+
 /// Run the operation a request names.
 ///
 /// Parameters: request - operation and its arguments.
@@ -86,6 +93,11 @@ fn answer(request: Request) -> Result<Value, String> {
         }
         "plain_pane" => encode(panes::styling::plain(&read::<Pane>(arguments)?.text)),
         "read_pane" => encode(panes::facts::read(&read::<Pane>(arguments)?.text)),
+        "merge_notes" => {
+            let Merge { mut target, source } = read(arguments)?;
+            let changed = notes::merge::documents(&mut target, &source);
+            Ok(json!({"document": target, "changed": changed}))
+        }
         "parse_patch" => encode(review::patch::parse(&read::<Pane>(arguments)?.text)),
         "review_files" => encode(review::changes::files(&read(arguments)?)?),
         "review_patch" => encode(review::changes::text(&read(arguments)?)?),
