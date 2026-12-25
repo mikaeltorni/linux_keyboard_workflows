@@ -2,6 +2,7 @@
 
 mod color_editor;
 mod deadline;
+mod notes_storage;
 mod openrouter_key;
 
 use crate::trace;
@@ -9,7 +10,9 @@ use std::path::Path;
 
 const USAGE: &str = "usage: kbw-setup deadline-notifications --config FILE [--rgb R,G,B] \
 [--corner CORNER] [--non-interactive] [--status]
-       kbw-setup copy-openrouter-key SOURCE_ENV TARGET_ENV";
+       kbw-setup copy-openrouter-key SOURCE_ENV TARGET_ENV
+       kbw-setup notes-storage --mode local|git --repo-dir DIR --fallback FILE --config FILE \
+[--repo NAME] [--source-json FILE]";
 
 /// Why a command stopped, which selects its exit status.
 #[derive(Debug)]
@@ -27,6 +30,7 @@ pub fn run(arguments: &[String]) -> u8 {
     trace!("setup::run: arguments={arguments:?}");
     let result = match arguments {
         [command, options @ ..] if command == "deadline-notifications" => deadline::run(options),
+        [command, options @ ..] if command == "notes-storage" => notes_storage::run(options),
         [command, source, target] if command == "copy-openrouter-key" => {
             openrouter_key::copy(Path::new(source), Path::new(target)).map_err(Failure::Operation)
         }

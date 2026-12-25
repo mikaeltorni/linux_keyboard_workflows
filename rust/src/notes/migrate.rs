@@ -252,7 +252,7 @@ fn upgrade_from(document: &mut Document, version: i64) -> Outcome<()> {
 ///
 /// Parameters: value - any JSON value.
 /// Returns: its truth value.
-fn truthy(value: &Value) -> bool {
+pub(super) fn truthy(value: &Value) -> bool {
     trace!("migrate::truthy: value=<private>");
     let result = match value {
         Value::Null => false,

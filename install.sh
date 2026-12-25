@@ -412,12 +412,13 @@ configure_devbuild() {
   _isc_mark_installed "devbuild"
 }
 
-# Run the native settings helper, building it when this checkout has none.
+# Run the native settings helper, building it when missing or older than its source.
 # Parameters: helper arguments. Returns: the helper's status, or nonzero when it cannot be built.
 run_setup_tool() {
   printf 'arguments=%s\n' "$*" >&2
   local tool="$PROJECT_DIR/dist/kbw-setup" status=0
-  if [ ! -x "$tool" ]; then
+  # A program older than its source may lack the requested command.
+  if [ ! -x "$tool" ] || [ -n "$(find "$PROJECT_DIR/rust/src" "$PROJECT_DIR/rust/Cargo.lock" -type f -newer "$tool" -print -quit)" ]; then
     install_native_linker
     run_as_target bash "$PROJECT_DIR/scripts/build_rust_tools.sh" >/dev/null || return $?
   fi
@@ -490,7 +491,7 @@ configure_git_notes_settings() {
   # need to switch back to the local fallback.
   local mode="${KBW_NOTES_MODE:-git}" repo="${KBW_NOTES_REPO:-}"
   if [[ "$mode" == "local" ]]; then
-    run_as_target env PYTHONPATH="$PROJECT_DIR" python3 "$PROJECT_DIR/scripts/setup_notes_git.py" \
+    run_setup_tool notes-storage \
       --mode local --repo-dir "$PA_NOTES_GIT_DIR" \
       --fallback "$PROJECT_DIR/notes.txt" --config "$PA_NOTES_GIT_CONFIG" || return $?
     restart_phrase_automation_service "notes storage"
@@ -533,7 +534,7 @@ git_notes_status() {
 provision_git_notes() {
   local repo="$1" dir
   dir="$(cd "$PROJECT_DIR/.." && pwd)/${repo##*/}"
-  run_as_target env PYTHONPATH="$PROJECT_DIR" python3 "$PROJECT_DIR/scripts/setup_notes_git.py" \
+  run_setup_tool notes-storage \
     --mode git --repo "$repo" --repo-dir "$dir" \
     --fallback "$PROJECT_DIR/notes.txt" --source-json "$PROJECT_DIR/notes.json" \
     --config "$PA_NOTES_GIT_CONFIG" || return $?

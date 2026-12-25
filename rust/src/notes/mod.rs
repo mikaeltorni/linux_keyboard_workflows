@@ -7,6 +7,7 @@
 pub mod file;
 pub mod instant;
 pub mod lock;
+pub mod merge;
 pub mod migrate;
 pub mod paths;
 pub mod registry;
