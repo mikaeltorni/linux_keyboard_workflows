@@ -11,14 +11,23 @@ use std::io;
 /// Position of a text in the request and its similarity.
 type Match = (usize, f64);
 
-/// The scans the service can ask for. Each text is `[normalized, sorted words]`.
+/// A scan the service asks for.
 #[derive(Deserialize)]
-#[serde(tag = "scan", rename_all = "lowercase")]
-enum Request {
+struct Request {
+    scan: Scan,
+    minimum: f64,
+    /// Each text is `[normalized, sorted words]`.
+    texts: Vec<(String, String)>,
+}
+
+/// The kinds of scan.
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Scan {
     /// Compare the first text with every later one.
-    Rank { minimum: f64, texts: Vec<(String, String)> },
+    Rank,
     /// Group texts linked directly or through other texts.
-    Cluster { minimum: f64, texts: Vec<(String, String)> },
+    Cluster,
 }
 
 /// Answer the scan requested on stdin.
@@ -27,9 +36,11 @@ enum Request {
 /// Returns: unit, or an error for a malformed request.
 pub fn run() -> serde_json::Result<()> {
     trace!("similar::run: parameters=none");
-    let reply = match serde_json::from_reader(io::stdin().lock())? {
-        Request::Rank { minimum, texts } => serde_json::to_string(&rank(&Corpus::new(&texts), minimum)),
-        Request::Cluster { minimum, texts } => serde_json::to_string(&cluster(&Corpus::new(&texts), minimum)),
+    let request: Request = serde_json::from_reader(io::stdin().lock())?;
+    let corpus = Corpus::new(&request.texts);
+    let reply = match request.scan {
+        Scan::Rank => serde_json::to_string(&rank(&corpus, request.minimum)),
+        Scan::Cluster => serde_json::to_string(&cluster(&corpus, request.minimum)),
     }?;
     println!("{reply}");
     trace!("similar::run: result=()");

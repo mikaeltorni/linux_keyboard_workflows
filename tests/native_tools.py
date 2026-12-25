@@ -31,6 +31,26 @@ def tool(name):
 
 
 @functools.lru_cache(maxsize=None)
+def example(name):
+    """Return a freshly built test driver, which is never installed.
+
+    Parameters: name - program in rust/examples/.
+    Returns: the executable path.
+    """
+    print(f"name={name}")
+    target = PROJECT / "rust" / "target"
+    build = subprocess.run(
+        ["cargo", "build", "--release", "--locked", "--manifest-path",
+         str(PROJECT / "rust" / "Cargo.toml"), "--target-dir", str(target), "--example", name],
+        text=True, capture_output=True, timeout=900,
+    )
+    assert build.returncode == 0, build.stderr
+    result = target / "release" / "examples" / name
+    print(result)
+    return result
+
+
+@functools.lru_cache(maxsize=None)
 def python_command():
     """Write the pa-python command the installer normally provides.
 

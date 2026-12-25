@@ -4,6 +4,7 @@ pub mod archive;
 pub mod help;
 pub mod indicator;
 pub mod launcher;
+pub mod notes;
 pub mod python_app;
 pub mod setup;
 pub mod similar;
