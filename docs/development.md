@@ -27,7 +27,8 @@ src/
 ├── interceptor.py           # Main keyboard event interceptor
 ├── interceptor_builder.py   # Dependency wiring / factory
 ├── keystroke_emitter.py     # uinput keystroke emission
-├── shortcut_tool.py         # Calls the native kbw-shortcuts program
+├── native.py                # Calls the native library in this process
+├── shortcut_tool.py         # Shortcut questions for the native library
 ├── clipboard_name_transformer.py  # Transform clipboard text to identifiers
 ├── hotkey/                  # Hotkey interception domain
 │   ├── __init__.py          # Re-exports: all hotkey components

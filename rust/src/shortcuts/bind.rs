@@ -5,6 +5,7 @@ use super::load::{self, Source};
 use super::sequence;
 use crate::notes::{paths, storage};
 use crate::trace;
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -24,7 +25,7 @@ pub struct Failure {
 }
 
 /// Shortcut to add and what to do afterwards.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Deserialize)]
 pub struct Request {
     sequence: String,
     path: String,
@@ -47,33 +48,6 @@ fn failure(code: u8, message: impl Into<String>) -> Failure {
 }
 
 impl Request {
-    /// Read the options.
-    ///
-    /// Parameters: arguments - words after `bind`.
-    /// Returns: the request, or how the options are wrong.
-    pub fn parse(arguments: &[String]) -> Result<Self, Failure> {
-        trace!("bind::Request::parse: arguments={arguments:?}");
-        let mut result = Self::default();
-        let mut words = arguments.iter();
-        while let Some(word) = words.next() {
-            let mut value = || words.next().cloned().ok_or_else(|| failure(UNUSABLE, format!("{word} needs a value")));
-            match word.as_str() {
-                "--sequence" => result.sequence = value()?.trim().to_lowercase(),
-                "--path" => result.path = value()?,
-                "--config" => result.config = value()?.into(),
-                "--replace" => result.replace = true,
-                "--no-restart" => result.keep_service = true,
-                "--no-auto-commit" => result.keep_uncommitted = true,
-                _ => return Err(failure(UNUSABLE, format!("unknown option {word}"))),
-            }
-        }
-        if result.config.as_os_str().is_empty() {
-            return Err(failure(UNUSABLE, "--config is required"));
-        }
-        trace!("bind::Request::parse: result={result:?}");
-        Ok(result)
-    }
-
     /// Save the shortcut, commit the file and restart the service as requested.
     ///
     /// Parameters: self - the request.

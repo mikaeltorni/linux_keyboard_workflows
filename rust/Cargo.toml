@@ -6,6 +6,10 @@ description = "Native command-line tools for Linux Keyboard Workflows"
 license = "MIT"
 publish = false
 
+[lib]
+# The shared library is what the Python service loads.
+crate-type = ["rlib", "cdylib"]
+
 [[bin]]
 name = "pa"
 path = "src/main.rs"
@@ -26,22 +30,6 @@ path = "src/bin/kbw-setup.rs"
 name = "kbw-job-indicator"
 path = "src/bin/kbw-job-indicator.rs"
 
-[[bin]]
-name = "kbw-help"
-path = "src/bin/kbw-help.rs"
-
-[[bin]]
-name = "kbw-similar"
-path = "src/bin/kbw-similar.rs"
-
-[[bin]]
-name = "kbw-date-phrase"
-path = "src/bin/kbw-date-phrase.rs"
-
-[[bin]]
-name = "kbw-shortcuts"
-path = "src/bin/kbw-shortcuts.rs"
-
 [dependencies]
 caseless = "0.2.2"
 libc = "0.2"
@@ -59,4 +47,3 @@ zbus = { version = "4.4", default-features = false, features = ["async-io"] }
 lto = true
 codegen-units = 1
 strip = true
-panic = "abort"

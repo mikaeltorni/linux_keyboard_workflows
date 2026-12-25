@@ -33,12 +33,11 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
 import sys
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from pathlib import Path
 
+from .. import native
 from ..base_component import BaseComponent
 from ..openrouter_client import DEFAULT_MODEL, STATUS_OK
 
@@ -82,9 +81,6 @@ _THINK_RE = re.compile(r"<think>.*?</think>|<think>.*$", re.I | re.S)
 _FENCE_RE = re.compile(r"```(?:json)?\s*(?P<body>.*?)```", re.I | re.S)
 _OBJECT_RE = re.compile(r"\{.*\}", re.S)
 
-# The grammar itself is the native ``kbw-date-phrase`` program.
-_PROGRAM = Path(__file__).resolve().parents[2] / "dist" / "kbw-date-phrase"
-_TIMEOUT_SECONDS = 10
 
 
 @dataclass(frozen=True)
@@ -132,16 +128,11 @@ def parse_local(
         result = DatePhraseResult(STATUS_EMPTY, detail="empty phrase", source=SOURCE_LOCAL)
         print(result, file=sys.stderr)
         return result
-    request = {
-        "phrase": phrase,
-        "now": now.isoformat(),
-        "current": current.isoformat() if current else None,
-        "length": kind in DURATION_KINDS,
-    }
-    answer = json.loads(subprocess.run(
-        [str(_PROGRAM)], input=json.dumps(request), capture_output=True,
-        encoding="utf-8", timeout=_TIMEOUT_SECONDS, check=True,
-    ).stdout)
+    # The native library holds the grammar.
+    answer = native.call(
+        "read_phrase", phrase=phrase, now=now.isoformat(),
+        current=current.isoformat() if current else None, length=kind in DURATION_KINDS,
+    )
     if "error" in answer:
         result = DatePhraseResult(STATUS_UNPARSED, detail=answer["error"], source=SOURCE_LOCAL)
     elif "minutes" in answer:

@@ -10,8 +10,8 @@ Components:
 * ``HelpEntry`` / ``HelpSection`` — the catalog rows and their category.
 * ``notes_hotkeys.HOTKEYS`` — shortcut definitions grouped by task. The
   ``HELP_SECTIONS`` catalog is built from them automatically.
-* ``help_request`` / ``run_help_renderer`` — ask the native ``kbw-help``
-  program to search the catalog and lay it out in columns and pages. The
+* ``help_request`` / ``run_help_renderer`` — ask the native
+  library to search the catalog and lay it out in columns and pages. The
   notes overlay is fixed height and cannot scroll, so help is paged, never
   clipped.
 * ``render_help_page`` / ``render_terminal_help_page`` — one page as text.
@@ -26,12 +26,10 @@ Usage::
 
 from __future__ import annotations
 
-import json
-import subprocess
 from collections.abc import Sequence
-from pathlib import Path
 
 
+from .. import native
 from .notes_hotkeys import (
     HELP_KEY_LABEL,
     HELP_SEARCH_KEY_LABEL,
@@ -113,12 +111,9 @@ COMPACT_CELL_WIDTH = 21
 _TERMINAL_TITLE = "⌨  TERMINAL HOTKEYS"
 _TERMINAL_FOOTER = "←/→ page   ·   F1/Esc close"
 
-# Shown when the renderer is missing or fails.
+# Shown when the library is missing or fails.
 HELP_UNAVAILABLE = "Could not load hotkey help. Close and retry."
 
-# Built from rust/ by install.sh.
-_RENDERER = Path(__file__).resolve().parents[2] / "dist" / "kbw-help"
-_RENDER_TIMEOUT_SECONDS = 10
 
 
 def help_request(
@@ -175,18 +170,8 @@ def run_help_renderer(request: dict) -> dict:
     """
     print(f"page={request['page']} rows={request['rows']}")
     try:
-        child = subprocess.run(
-            [str(_RENDERER)], input=json.dumps(request), text=True,
-            capture_output=True, timeout=_RENDER_TIMEOUT_SECONDS, check=False,
-        )
-        if child.returncode:
-            result = {"error": f"help renderer exited {child.returncode}"}
-        else:
-            result = json.loads(child.stdout)
-            if (not isinstance(result, dict) or not isinstance(result.get("text"), str)
-                    or not isinstance(result.get("pages"), int) or result["pages"] < 1):
-                raise ValueError("invalid help renderer response")
-    except (OSError, subprocess.TimeoutExpired, ValueError) as error:
+        result = native.call("help_page", **request)
+    except (OSError, ValueError) as error:
         result = {"error": str(error)}
     print(f"pages={result.get('pages')} error={result.get('error')}")
     return result

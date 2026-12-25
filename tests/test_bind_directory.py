@@ -1,4 +1,4 @@
-"""Tests for ``kbw-shortcuts bind`` - config append and prefix validation."""
+"""Tests for binding a folder - config append and prefix validation."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from src.hotkey.config_loader import HotkeyConfigLoader
 
 
 def bind_directory(sequence, path, config_path, *, no_restart, replace=False, auto_commit=False):
-    """Run the native program; every test must leave the service alone.
+    """Bind a folder; every test must leave the service alone.
 
     Parameters: sequence - keys; path - folder; config_path - file to change; no_restart - must be True;
         replace - overwrite an existing shortcut; auto_commit - commit the file.
@@ -21,8 +21,9 @@ def bind_directory(sequence, path, config_path, *, no_restart, replace=False, au
     """
     print(f"sequence={sequence} path={path} replace={replace} auto_commit={auto_commit}")
     assert no_restart
-    options = ["--no-restart", *(["--replace"] if replace else []), *([] if auto_commit else ["--no-auto-commit"])]
-    result = shortcut_tool.bind_directory(sequence, path, config_path, *options)
+    result = shortcut_tool.bind_directory(
+        sequence, path, config_path, replace=replace, restart=False, commit=auto_commit,
+    )
     print(result)
     return result
 
@@ -372,7 +373,7 @@ def test_service_restarts_only_after_a_saved_shortcut(tmp_path, monkeypatch, seq
     systemctl.write_text('#!/bin/sh\necho "$@" > "$0.log"\n', encoding="utf-8")
     systemctl.chmod(0o755)
     monkeypatch.setenv("PATH", str(tmp_path))
-    assert (shortcut_tool.bind_directory(sequence, str(tmp_path), tmp_path / "c.json", "--no-auto-commit") == 0) is restarted
+    assert (shortcut_tool.bind_directory(sequence, str(tmp_path), tmp_path / "c.json", commit=False) == 0) is restarted
     log = tmp_path / "systemctl.log"
     assert log.exists() is restarted
     if restarted:
