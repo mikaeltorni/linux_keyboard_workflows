@@ -8,6 +8,10 @@ use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+/// Pause before trying again to take several locks.
+const RETRY_DELAY: Duration = Duration::from_millis(5);
 
 /// Holds a lock file; dropping it releases the lock.
 ///
@@ -24,13 +28,52 @@ pub struct Lock {
 /// Returns: the held lock, or why it could not be taken.
 pub fn document(document: &Path) -> Outcome<Lock> {
     trace!("lock::document: document={}", document.display());
+    let result = exclusive(&lock_file(document)?, 0o600);
+    trace!("lock::document: result={result:?}");
+    result
+}
+
+/// Wait for exclusive access to several documents without holding one while another is busy.
+///
+/// Programs that take the same locks in a different order therefore cannot block each other.
+///
+/// Parameters: documents - paths of the documents; the same one may be named twice.
+/// Returns: every held lock, or why one could not be taken.
+pub fn documents(documents: &[&Path]) -> Outcome<Vec<Lock>> {
+    trace!("lock::documents: documents={documents:?}");
+    let mut files = documents.iter().map(|path| lock_file(path)).collect::<Outcome<Vec<_>>>()?;
+    files.sort();
+    files.dedup();
+    let result = loop {
+        let mut held = Vec::new();
+        for file in &files {
+            let Some(lock) = take(file, 0o600, libc::LOCK_EX | libc::LOCK_NB)? else { break };
+            held.push(lock);
+        }
+        if held.len() == files.len() {
+            break held;
+        }
+        drop(held);
+        std::thread::sleep(RETRY_DELAY);
+    };
+    trace!("lock::documents: result={result:?}");
+    Ok(result)
+}
+
+/// Name the lock file of a document.
+///
+/// Parameters: document - path of the notes document.
+/// Returns: the file the Python application also locks, or why its folder is unavailable.
+fn lock_file(document: &Path) -> Outcome<PathBuf> {
+    trace!("lock::lock_file: document={}", document.display());
     let physical = paths::physical(document)?;
     let digest = Sha256::digest(physical.as_os_str().as_bytes());
     let name: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-    let root = directory().map_err(|error| format!("cannot create the notes lock folder: {error}"))?;
-    let result = exclusive(&root.join(format!("{name}.lock")), 0o600);
-    trace!("lock::document: result={result:?}");
-    result
+    let root =
+        directory().map_err(|error| format!("cannot create the notes lock folder: {error}"))?;
+    let result = root.join(format!("{name}.lock"));
+    trace!("lock::lock_file: result={}", result.display());
+    Ok(result)
 }
 
 /// Wait for exclusive access to a lock file, creating it when missing.
@@ -39,21 +82,34 @@ pub fn document(document: &Path) -> Outcome<Lock> {
 /// Returns: the held lock, or why it could not be taken.
 pub fn exclusive(path: &Path, mode: u32) -> Outcome<Lock> {
     trace!("lock::exclusive: path={} mode={mode:o}", path.display());
+    let result = take(path, mode, libc::LOCK_EX)?.ok_or("the lock is busy")?;
+    trace!("lock::exclusive: result=held");
+    Ok(result)
+}
+
+/// Take a lock file.
+///
+/// Parameters: path - the lock file; mode - permissions for a new file; operation - flock flags.
+/// Returns: the held lock, nothing when another program holds it, or why it could not be taken.
+fn take(path: &Path, mode: u32, operation: libc::c_int) -> Outcome<Option<Lock>> {
+    trace!("lock::take: path={} mode={mode:o} operation={operation}", path.display());
     let describe = |error| format!("cannot lock {}: {error}", path.display());
     let file =
         OpenOptions::new().append(true).create(true).mode(mode).open(path).map_err(describe)?;
-    loop {
+    let result = loop {
         // SAFETY: the descriptor belongs to `file`, which outlives the call.
-        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } == 0 {
-            break;
+        if unsafe { libc::flock(file.as_raw_fd(), operation) } == 0 {
+            break Some(Lock { _file: file });
         }
         let error = std::io::Error::last_os_error();
-        if error.kind() != std::io::ErrorKind::Interrupted {
-            return Err(describe(error));
+        match error.kind() {
+            std::io::ErrorKind::Interrupted => {}
+            std::io::ErrorKind::WouldBlock => break None,
+            _ => return Err(describe(error)),
         }
-    }
-    trace!("lock::exclusive: result=held");
-    Ok(Lock { _file: file })
+    };
+    trace!("lock::take: held={}", result.is_some());
+    Ok(result)
 }
 
 /// Create the private folder holding notes locks.

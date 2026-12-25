@@ -14,13 +14,10 @@ from pathlib import Path
 from typing import Any
 from .base_component import BaseComponent
 from .command_list_formatter import format_command_list
-from .notes.agent_task_audit import format_conflicts
-from .notes.agent_task_cli import audit_agent_tasks, conflicts_payload
 from .notes.duplicate_detection import DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD
 from .notes.in_progress_cli import (
     add_in_progress_note,
     mark_in_progress_done,
-    mark_in_progress_transferred,
     register_project_for_path,
 )
 from .notes.taskbar_completion import complete_registered_task, request_registered_task_review
@@ -303,25 +300,21 @@ def handle_mark_in_progress_done(args: argparse.Namespace, logger=None) -> None:
 def handle_mark_in_progress_transferred(
     args: argparse.Namespace, logger=None
 ) -> None:
-    """Mark one linked note as transferred and print a JSON result.
+    """Hand a parsed ``mark-in-progress-transferred`` command to the native ``pa``.
 
-    Args:
-        args: Parsed ``mark-in-progress-transferred`` arguments.
-        logger: Shared logger used for file-only bridge diagnostics.
+    Parameters: args - parsed command options; logger - existing diagnostics.
+    Returns: None; the process is replaced or exits.
     """
-    marked = _facade().mark_in_progress_transferred(
-        args.note_id,
-        notes_file=_facade().Path(args.notes_file),
-        harness=getattr(args, "harness", None),
-        model=getattr(args, "model", ""),
-        effort=getattr(args, "effort", ""),
-        codex_instance=(getattr(args, "codex_instance", 0) or None),
-        worktree=getattr(args, "worktree", ""),
-        logger=logger,
-    )
-    print(_facade().json.dumps({"marked": marked, "note_id": args.note_id}, ensure_ascii=False))
-    if not marked:
-        raise SystemExit(1)
+    print(f"args={args} logger={logger}", file=_facade().sys.stderr)
+    options = [
+        f"--id={args.note_id}", f"--notes-file={args.notes_file}",
+        f"--harness={args.harness or ''}", f"--model={args.model}",
+        f"--effort={args.effort}", f"--worktree={args.worktree}",
+        f"--codex-instance={args.codex_instance}",
+    ]
+    run_native_command(_facade().MARK_TRANSFERRED_COMMAND, *options)
+    print(None, file=_facade().sys.stderr)
+
 
 def handle_env(args: argparse.Namespace, logger=None) -> None:
     """Hand a parsed ``env`` command to the native ``pa``.
@@ -354,22 +347,17 @@ def handle_find_duplicates(args: argparse.Namespace, logger=None) -> None:
 
 
 def handle_audit_agent_tasks(args: argparse.Namespace, logger=None) -> None:
-    """Report — and with ``--fix`` repair — AI summaries shared by two notes.
+    """Hand a parsed ``audit-agent-tasks`` command to the native ``pa``.
 
-    Args:
-        args: Parsed ``audit-agent-tasks`` (or ``ata``) arguments (``fix``,
-            ``notes_file``, ``as_json``).
-        logger: Shared logger used for file-only diagnostics.
+    Parameters: args - parsed command options; logger - existing diagnostics.
+    Returns: None; the process is replaced or exits.
     """
-    conflicts = _facade().audit_agent_tasks(
-        fix=args.fix,
-        notes_file=_facade().Path(args.notes_file) if args.notes_file else None,
-        logger=logger,
-    )
-    if args.as_json:
-        print(_facade().json.dumps(_facade().conflicts_payload(conflicts, fixed=args.fix), ensure_ascii=False))
-    else:
-        print(_facade().format_conflicts(conflicts, fixed=args.fix))
+    print(f"args={args} logger={logger}", file=_facade().sys.stderr)
+    options = [f"--notes-file={args.notes_file}"] if args.notes_file else []
+    options += ["--fix"] * args.fix + ["--json"] * args.as_json
+    run_native_command(_facade().AUDIT_AGENT_TASKS_COMMAND, *options)
+    print(None, file=_facade().sys.stderr)
+
 
 def handle_dupecheck_interval(args: argparse.Namespace, logger=None) -> None:
     """Hand a parsed ``dupecheck_interval`` command to the native ``pa``.

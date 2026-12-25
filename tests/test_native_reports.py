@@ -10,7 +10,9 @@ import unicodedata
 
 import pytest
 
-from src.notes.agent_task_audit import find_agent_task_conflicts
+from src.cli import CLIArgumentsParser
+from src.cli_handlers import handle_audit_agent_tasks
+from src.notes.agent_task_audit import find_agent_task_conflicts, repair_agent_task_conflicts
 from src.notes.agent_title import is_agent_title, split_acc_title
 from src.notes.duplicate_detection import normalize_for_comparison, tokens
 from src.notes.git_sync import NotesGitConfig, NotesGitSync
@@ -164,6 +166,53 @@ def test_fix_clears_all_but_the_owner(tmp_path):
     assert owners == ["kitty filter"]
     after = report(tmp_path, "ata", "--notes-file", str(store.path))
     assert after.stdout == "No AI task summary is shared by two notes.\n"
+    print(None, file=sys.stderr)
+
+
+def test_fix_writes_what_the_application_would_write(tmp_path):
+    """The command and the application repair equal documents to the same bytes.
+
+    Parameters: tmp_path - isolated folder.
+    Returns: None
+    """
+    print(f"tmp_path={tmp_path}", file=sys.stderr)
+    source = random.Random(5)
+    titles = ["Kitty filter - wt-kitty", "Naive parser - app - app-wt-fix", None, "plain"]
+    notes = [
+        {"text": source.choice(["kitty filter", "naive parser", "other"]) + f" {index}",
+         "agent_task": source.choice(titles), "future": index}
+        for index in range(30)
+    ]
+    store = seed(tmp_path / "python.json", notes)
+    native = tmp_path / "native.json"
+    native.write_bytes(store.path.read_bytes())
+    result = report(tmp_path, "ata", "--fix", "--json", "--notes-file", str(native))
+    conflicts = repair_agent_task_conflicts(store)
+    payload = json.loads(result.stdout)
+    assert payload["fixed"] is True
+    assert [item["duplicate_ids"] for item in payload["conflicts"]] == [
+        list(conflict.duplicate_ids) for conflict in conflicts
+    ]
+    assert conflicts and native.read_bytes() == store.path.read_bytes()
+    print(None, file=sys.stderr)
+
+
+@pytest.mark.parametrize("spelling,expected", [
+    ([], []), (["--fi", "--js", "--notes", "n.json"], ["--notes-file=n.json", "--fix", "--json"]),
+])
+def test_python_hands_the_audit_to_the_native_command(monkeypatch, spelling, expected):
+    """Shortened options reach the native program in full, so it never hands them back.
+
+    Parameters: monkeypatch - program and argument override; spelling - typed options;
+    expected - forwarded options.
+    Returns: None
+    """
+    print(f"monkeypatch={monkeypatch} spelling={spelling} expected={expected}", file=sys.stderr)
+    calls = []
+    monkeypatch.setattr("src.cli_handlers.os.execv", lambda program, args: calls.append(args))
+    monkeypatch.setattr(sys, "argv", ["pa", "ata", *spelling])
+    handle_audit_agent_tasks(CLIArgumentsParser().parse())
+    assert calls == [["pa", "audit-agent-tasks", *expected]]
     print(None, file=sys.stderr)
 
 

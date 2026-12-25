@@ -1,9 +1,7 @@
 //! Choice of the notes document that a command works on.
 
-use super::{file, lock, paths, store::Store, sync, text::strip, Outcome};
+use super::{lock, paths, registry::Registry, session, store::Store, sync, text::strip, Outcome};
 use crate::trace;
-use sha2::{Digest, Sha256};
-use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -33,6 +31,55 @@ pub fn open(requested: Option<&Path>) -> Outcome<Store> {
     };
     trace!("storage::open: result={result:?}");
     Ok(result)
+}
+
+/// Open the notes for changes, including the shared project catalogue.
+///
+/// Parameters: requested - file named by the user, if any.
+/// Returns: its store, or why it could not be prepared.
+pub fn writable(requested: Option<&Path>) -> Outcome<Store> {
+    trace!("storage::writable: requested={requested:?}");
+    let result = Store { registry: Registry::discover(Some(built_from())), ..open(requested)? };
+    trace!("storage::writable: result={result:?}");
+    Ok(result)
+}
+
+/// Find the repository that receives changes to a document.
+///
+/// Parameters: document - path of the changed notes.
+/// Returns: its settings when the document is the application's copy of the repository's notes.
+pub fn repository(document: &Path) -> Outcome<Option<sync::Config>> {
+    trace!("storage::repository: document={}", document.display());
+    let folder = document.parent().unwrap_or(Path::new(""));
+    let project = if folder.ends_with(SESSION_FOLDER) { folder.join("..") } else { folder.into() };
+    let session = session_path(&project);
+    let shared = paths::physical(document)? == paths::physical(&session)?;
+    let result = sync::Config::load().filter(|_| shared);
+    trace!("storage::repository: result={result:?}");
+    Ok(result)
+}
+
+/// Name the running application's copy of the notes.
+///
+/// Parameters: project - application folder.
+/// Returns: the configured path or the standard one.
+fn session_path(project: &Path) -> PathBuf {
+    trace!("storage::session_path: project={}", project.display());
+    let result = variable("KBW_NOTES_SESSION_FILE")
+        .unwrap_or_else(|| project.join(SESSION_FOLDER).join("notes.json"));
+    trace!("storage::session_path: result={}", result.display());
+    result
+}
+
+/// Name the checkout this program was built from; the installed program is a copy.
+///
+/// Parameters: none.
+/// Returns: the checkout's folder.
+fn built_from() -> &'static Path {
+    trace!("storage::built_from: parameters=none");
+    let result = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap_or(Path::new("/"));
+    trace!("storage::built_from: result={}", result.display());
+    result
 }
 
 /// Describe a document with the text files it can be imported from.
@@ -76,8 +123,7 @@ fn shared(project: &Path) -> Outcome<Store> {
             return Ok(result);
         }
     }
-    let session = variable("KBW_NOTES_SESSION_FILE")
-        .unwrap_or_else(|| project.join(SESSION_FOLDER).join("notes.json"));
+    let session = session_path(project);
     let config = sync::Config::load();
     if let Some(Err(error)) = config.as_ref().map(sync::pull) {
         // The local notes are still usable.
@@ -125,23 +171,10 @@ fn belongs_elsewhere(path: &Path, project: &Path) -> Outcome<bool> {
 /// Returns: unit, or why it could not be created.
 fn seed(saved: &Path, session: &Path) -> Outcome<()> {
     trace!("storage::seed: saved={} session={}", saved.display(), session.display());
-    let mut documents = [paths::physical(saved)?, paths::physical(session)?];
-    documents.sort();
-    let distinct = if documents[0] == documents[1] { &documents[..1] } else { &documents[..] };
-    let _held = distinct.iter().map(|path| lock::document(path)).collect::<Outcome<Vec<_>>>()?;
+    let held = lock::documents(&[saved, session])?;
     // The application can create the copy while this command waits.
     if !session.exists() {
-        let owner = Sha256::digest(paths::physical(saved)?.as_os_str().as_bytes());
-        let mut marker: Vec<u8> =
-            owner.iter().flat_map(|byte| format!("{byte:02x}").into_bytes()).collect();
-        if saved.exists() {
-            let contents = std::fs::read(saved)
-                .map_err(|error| format!("cannot read {}: {error}", saved.display()))?;
-            file::replace_bytes(session, ".tmp", &contents)?;
-            marker.extend_from_slice(&Sha256::digest(&contents));
-        }
-        let name = session.file_name().unwrap_or_default().to_string_lossy();
-        file::replace_bytes(&session.with_file_name(format!(".{name}.baseline")), ".tmp", &marker)?;
+        session::copy(&held, session, saved, session::Copy::Load)?;
     }
     trace!("storage::seed: result=()");
     Ok(())
@@ -158,8 +191,7 @@ fn project_dir() -> Outcome<PathBuf> {
     let result = match active_worktree().or(configured) {
         Some(path) => paths::physical(&path)?,
         None => {
-            // The installed program is a copy, so it remembers the checkout that built it.
-            let built = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap_or(Path::new("/"));
+            let built = built_from();
             main_checkout(built).unwrap_or_else(|| built.to_owned())
         }
     };
@@ -179,7 +211,8 @@ fn active_worktree() -> Option<PathBuf> {
     tmux.args(["show-environment", "-t"]).arg(session).arg(name);
     let value = answer(tmux);
     let folder = value.as_deref().and_then(|value| value.strip_prefix(name)?.strip_prefix('='));
-    let result = folder.map(|path| paths::expand_user(Path::new(path))).filter(|path| path.is_dir());
+    let result =
+        folder.map(|path| paths::expand_user(Path::new(path))).filter(|path| path.is_dir());
     trace!("storage::active_worktree: result={result:?}");
     result
 }
@@ -193,7 +226,8 @@ fn main_checkout(checkout: &Path) -> Option<PathBuf> {
     let mut git = Command::new("git");
     git.arg("-C").arg(checkout).args(["rev-parse", "--git-common-dir"]);
     let shared = answer(git).and_then(|path| paths::resolve(&checkout.join(path)).ok());
-    let result = shared.and_then(|path| path.parent().map(PathBuf::from)).filter(|path| path.is_dir());
+    let result =
+        shared.and_then(|path| path.parent().map(PathBuf::from)).filter(|path| path.is_dir());
     trace!("storage::main_checkout: result={result:?}");
     result
 }

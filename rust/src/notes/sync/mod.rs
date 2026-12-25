@@ -1,10 +1,12 @@
-//! Update of the private notes repository from its remote.
+//! Exchange of notes with the private repository and its remote.
 
+mod commit;
 pub mod config;
 mod conflicts;
 mod git;
 mod health;
 
+pub use commit::commit;
 pub use config::Config;
 
 use super::{lock, Outcome};
@@ -31,7 +33,7 @@ pub fn pull(config: &Config) -> Outcome<()> {
             restore(git)?;
         }
         if merged? {
-            push(git)?;
+            upload(git)?;
         }
     }
     trace!("sync::pull: result=()");
@@ -124,14 +126,14 @@ fn complete_merge(git: Git, upstream: &str, error: String) -> Outcome<()> {
 ///
 /// Parameters: git - the repository.
 /// Returns: unit when pushed or disabled, or why nothing was pushed.
-fn push(git: Git) -> Outcome<()> {
-    trace!("sync::push: git={git:?}");
+fn upload(git: Git) -> Outcome<()> {
+    trace!("sync::upload: git={git:?}");
     if let Some(config) = Config::load().filter(|config| config.auto_push) {
         if !git::is_private(git, &config.repo_slug) {
-            return Err("merged, but not pushed: GitHub did not confirm a private repository".into());
+            return Err("not pushed: GitHub did not confirm a private repository".into());
         }
         git.run(&["push", "--set-upstream", "origin", "HEAD"])?;
     }
-    trace!("sync::push: result=()");
+    trace!("sync::upload: result=()");
     Ok(())
 }

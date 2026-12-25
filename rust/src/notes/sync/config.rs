@@ -11,6 +11,7 @@ pub struct Config {
     pub repo_dir: PathBuf,
     /// GitHub repository as OWNER/NAME.
     pub repo_slug: String,
+    pub auto_commit: bool,
     pub auto_pull: bool,
     pub auto_push: bool,
 }
@@ -33,6 +34,7 @@ impl Config {
         let result = usable.then(|| Self {
             repo_dir,
             repo_slug: text("repo_slug"),
+            auto_commit: enabled("auto_commit"),
             auto_pull: enabled("auto_pull"),
             auto_push: enabled("auto_commit") && enabled("auto_push"),
         });

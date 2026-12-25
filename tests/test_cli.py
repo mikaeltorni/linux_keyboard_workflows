@@ -15,7 +15,6 @@ from src.cli import (
     handle_help,
     handle_add_in_progress_note,
     handle_mark_in_progress_done,
-    handle_mark_in_progress_transferred,
     handle_note_update,
     handle_print_commands,
 )
@@ -378,71 +377,6 @@ class TestInProgressCLIHandlers:
         handle_mark_in_progress_done(args, logger=MagicMock())
 
         assert json.loads(capsys.readouterr().out) == {"moved": True, "note_id": "note-1"}
-
-    def test_transfer_handler_retargets_only_linked_note(
-        self, tmp_path, monkeypatch, capsys
-    ):
-        """The ACC bridge atomically moves note ownership to the receiver."""
-        notes_file = tmp_path / "notes.json"
-        store = NotesStore(path=notes_file, collection="in_progress_notes")
-        store.add(
-            "transferred",
-            note_id="note-1",
-            agent_harness="cca",
-            agent_model="opus",
-            agent_effort="medium",
-        )
-        store.set_agent_worktree_at(0, "/repo/.worktrees/repo/repo_old")
-        store.add(
-            "untouched",
-            note_id="note-2",
-            agent_harness="cca",
-            agent_model="sonnet",
-            agent_effort="high",
-        )
-        capsys.readouterr()
-        monkeypatch.setattr(
-            "sys.argv",
-            [
-                "pa",
-                "mark-in-progress-transferred",
-                "--id",
-                "note-1",
-                "--notes-file",
-                str(notes_file),
-                "--harness",
-                "ca",
-                "--model",
-                "gpt-6-astra",
-                "--effort",
-                "high",
-                "--codex-instance",
-                "1",
-                "--worktree",
-                "/repo/.worktrees/repo/repo_fix-forecast",
-            ],
-        )
-        args = CLIArgumentsParser(logger=MagicMock()).parse()
-
-        handle_mark_in_progress_transferred(args, logger=MagicMock())
-
-        assert json.loads(capsys.readouterr().out) == {
-            "marked": True,
-            "note_id": "note-1",
-        }
-        by_id = {entry.id: entry for entry in store.read_entries_sorted()}
-        assert by_id["note-1"].system_tags == ["context-transfer"]
-        assert by_id["note-1"].agent_transferred is True
-        assert by_id["note-1"].agent_harness == "ca"
-        assert by_id["note-1"].agent_model == "gpt-6-astra"
-        assert by_id["note-1"].agent_effort == "high"
-        assert by_id["note-1"].agent_codex_instance == 1
-        assert by_id["note-1"].agent_worktree == (
-            "/repo/.worktrees/repo/repo_fix-forecast"
-        )
-        assert by_id["note-2"].system_tags == []
-        assert by_id["note-2"].agent_harness == "cca"
-        assert by_id["note-2"].agent_model == "sonnet"
 
 
 class TestHelpCommand:

@@ -1,10 +1,10 @@
-//! Read-only reports about the notes: repeated notes and shared task summaries.
+//! Reports about the notes: repeated notes and shared task summaries.
 
 mod duplicates;
 pub mod json;
 mod owners;
 
-use crate::notes::storage;
+use crate::notes::{storage, sync, Outcome};
 use crate::trace;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -26,7 +26,10 @@ enum Kind {
     /// Notes with nearly the same text.
     Duplicates { threshold: f64 },
     /// Task summaries saved on several notes.
-    SharedSummaries,
+    SharedSummaries {
+        /// Whether every note but the owner loses the summary.
+        fix: bool,
+    },
 }
 
 impl Request {
@@ -39,15 +42,22 @@ impl Request {
         let (name, options) = arguments.split_first()?;
         let mut kind = match *name {
             "find-duplicates" | "fd" => Kind::Duplicates { threshold: DEFAULT_THRESHOLD },
-            "audit-agent-tasks" | "ata" => Kind::SharedSummaries,
+            "audit-agent-tasks" | "ata" => Kind::SharedSummaries { fix: false },
             _ => return None,
         };
         let (mut notes_file, mut json) = (None, false);
         let mut options = options.iter();
         while let Some(option) = options.next() {
-            if *option == "--json" {
-                json = true;
-                continue;
+            match (*option, &mut kind) {
+                ("--json", _) => {
+                    json = true;
+                    continue;
+                }
+                ("--fix", Kind::SharedSummaries { fix }) => {
+                    *fix = true;
+                    continue;
+                }
+                _ => {}
             }
             let (name, value) = match option.split_once('=') {
                 Some(pair) => pair,
@@ -58,7 +68,9 @@ impl Request {
                 ("--notes-file", _) => {
                     notes_file = Some(value).filter(|path| !path.is_empty()).map(PathBuf::from);
                 }
-                ("--threshold", Kind::Duplicates { threshold }) => *threshold = value.parse().ok()?,
+                ("--threshold", Kind::Duplicates { threshold }) => {
+                    *threshold = value.parse().ok()?
+                }
                 _ => return None,
             }
         }
@@ -82,7 +94,11 @@ impl Request {
                 let report = duplicates::find(&document, threshold);
                 self.print(&report, duplicates::describe(&report));
             }
-            Kind::SharedSummaries => {
+            Kind::SharedSummaries { fix: true } => {
+                let report = self.repair()?;
+                self.print(&report, owners::describe(&report));
+            }
+            Kind::SharedSummaries { fix: false } => {
                 let document = storage::open(self.notes_file.as_deref())?.read()?;
                 let report = owners::find(&document);
                 self.print(&report, owners::describe(&report));
@@ -90,6 +106,30 @@ impl Request {
         }
         trace!("report::run: result=0");
         Ok(0)
+    }
+
+    /// Leave every shared summary with its owner, and commit the change.
+    ///
+    /// Parameters: self - which notes to repair.
+    /// Returns: what was cleared, or why nothing was.
+    fn repair(&self) -> Outcome<owners::Report> {
+        trace!("report::repair: self={self:?}");
+        let store = storage::writable(self.notes_file.as_deref())?;
+        let mut result = owners::find(&store.read()?);
+        if !result.conflicts.is_empty() {
+            // The notes can change before the lock is taken, so look again.
+            result = store.update(|document| Ok(owners::repair(document)))?;
+            if let Some(config) = storage::repository(&store.path)? {
+                let message = "Clear duplicated agent task summary";
+                if let Err(error) = sync::commit(&config, &store.path, message) {
+                    // The notes are saved; the next change commits them too.
+                    eprintln!("pa: the notes were repaired, but not fully synchronized: {error}");
+                }
+            }
+        }
+        result.fixed = true;
+        trace!("report::repair: conflicts={}", result.conflicts.len());
+        Ok(result)
     }
 
     /// Print a report in the requested format.

@@ -246,36 +246,9 @@ def repair_agent_task_conflicts(
     return conflicts
 
 
-def format_conflicts(conflicts: Sequence[AgentTaskConflict], *, fixed: bool) -> str:
-    """Render a human-readable audit report.
-
-    Args:
-        conflicts: Conflicts from :func:`find_agent_task_conflicts`.
-        fixed: Whether the duplicates were cleared (past tense) or only found.
-
-    Returns:
-        Multi-line report; a single reassuring line when nothing is wrong.
-    """
-    if not conflicts:
-        return "No AI task summary is shared by two notes."
-    verb = "cleared from" if fixed else "also on"
-    lines = [
-        f"{len(conflicts)} AI task summary(s) shared by several notes:",
-    ]
-    for conflict in conflicts:
-        lines.append(f"\n  {conflict.title}")
-        owner_score = conflict.scores.get(conflict.owner_id, 0.0)
-        lines.append(f"    owner  {conflict.owner_id}  (evidence {owner_score:.2f})")
-        for note_id in conflict.duplicate_ids:
-            score = conflict.scores.get(note_id, 0.0)
-            lines.append(f"    {verb} {note_id}  (evidence {score:.2f})")
-    return "\n".join(lines)
-
-
 __all__ = [
     "AgentTaskConflict",
     "find_agent_task_conflicts",
-    "format_conflicts",
     "ownership_score",
     "repair_agent_task_conflicts",
     "title_keywords",

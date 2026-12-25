@@ -15,13 +15,10 @@ from typing import Any
 from .base_component import BaseComponent
 from .command_list_formatter import format_command_list
 from .notes.dupecheck_settings import MAX_DUPECHECK_INTERVAL_SECONDS, MIN_DUPECHECK_INTERVAL_SECONDS
-from .notes.agent_task_audit import format_conflicts
-from .notes.agent_task_cli import audit_agent_tasks, conflicts_payload
 from .notes.duplicate_detection import DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD
 from .notes.in_progress_cli import (
     add_in_progress_note,
     mark_in_progress_done,
-    mark_in_progress_transferred,
     register_project_for_path,
 )
 from .notes.taskbar_completion import complete_registered_task, request_registered_task_review
