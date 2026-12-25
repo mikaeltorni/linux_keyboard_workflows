@@ -185,3 +185,28 @@ def test_short_list_has_no_scroll_bar(tmp_path):
     _wheel(router, -1)
     assert overlay.last_text() == before
     print(None)
+
+
+@pytest.mark.parametrize("count", [1, 3])
+def test_ctrl_right_skips_only_the_current_worktree(tmp_path, count):
+    """Route Ctrl+Right without checking more files or losing partial progress.
+    Parameters: tmp_path - isolated reviews; count - number of checkouts in the overlay.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} count={count}")
+    router, review, overlay = _open_review(tmp_path, count)
+    review.handle_key(ecodes.KEY_RIGHT)
+    assert review.reviewed_files == {"src/a.py"}
+    router.route(_event(ecodes.KEY_LEFTCTRL, 1))
+    for index in range(1, count + 1):
+        assert router.route(_event(ecodes.KEY_RIGHT, 1)) == (False, None, None)
+        router.route(_event(ecodes.KEY_RIGHT, 2))
+        router.route(_event(ecodes.KEY_RIGHT, 0))
+        assert review.workspace.root == tmp_path / f"repo-{index % count:03}"
+        assert not review.confirm_accept and not review.pending_completion
+        if index < count:
+            assert not review.reviewed_files and review.file_index == 0
+            assert "Ctrl+→" in overlay.last_text()
+    router.route(_event(ecodes.KEY_LEFTCTRL, 0))
+    assert review.reviewed_files == {"src/a.py"} and review.file_index == 1
+    print(None)

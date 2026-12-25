@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from ..lazy_facade import facade_loader
 from ..key_routing import UNHANDLED
+from .review_navigation_keys import is_worktree_skip
 
 _facade = facade_loader(__package__, "controller")
 # hotkey.__init__ imports the review controller; resolve the keymap lazily.
@@ -48,13 +49,16 @@ def keep_history_read_only(self, key):
     Parameters: self - review controller; key - review key press.
     Returns: the key decision, or UNHANDLED.
     """
+    print(f"self={object.__repr__(self)} key={key._replace(ordered_candidate=None)}")
     if key.preview and not (
-        (key.code in (_facade().ecodes.KEY_UP, _facade().ecodes.KEY_DOWN) and not key.alt_down)
+        is_worktree_skip(key)
+        or (key.code in (_facade().ecodes.KEY_UP, _facade().ecodes.KEY_DOWN) and not key.alt_down)
         or key.code in (_facade().ecodes.KEY_PAGEUP, _facade().ecodes.KEY_PAGEDOWN)
         or (key.code in (_facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_RIGHT) and key.alt_down)
     ):
         print(False, None, None)
         return False, None, None
+    print(UNHANDLED)
     return UNHANDLED
 
 

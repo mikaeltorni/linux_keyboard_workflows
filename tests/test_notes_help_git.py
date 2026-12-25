@@ -64,4 +64,6 @@ def test_review_skip_describes_both_entry_points():
     git = next(section for section in HELP_SECTIONS if section.title == "GIT")
     entry = next(item for item in git.entries if item.keys.strip() == "Left Alt+Enter (review)")
     assert "confirm push" in entry.action
+    skip = next(item for item in git.entries if item.keys == "Ctrl+→ (review)")
+    assert "worktree" in skip.action and "without checking" in skip.action
     print(None)

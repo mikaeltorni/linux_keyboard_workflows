@@ -423,6 +423,8 @@ def test_cli_switch_and_approve_out_of_order(cli_review, tmp_path):
     router.route(_event(ecodes.KEY_LEFTCTRL, 1))
     for key, expected, absent in (
         (ecodes.KEY_DOWN, "orange", "violet"),
+        (ecodes.KEY_RIGHT, "violet", "orange"),
+        (ecodes.KEY_RIGHT, "orange", "violet"),
         (ecodes.KEY_UP, "violet", "orange"),
         (ecodes.KEY_UP, "orange", "violet"),
     ):
