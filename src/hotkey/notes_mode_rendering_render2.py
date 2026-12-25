@@ -376,7 +376,7 @@ def _impl_NotesRenderingMixin__render_project_menu(self):
             commit_age_tag = _facade().format_commit_age_suffix(
                 self._project_commit_age_cache.peek(entry.path)
             )
-            diff_summary = self._project_diff_stat_cache.peek_summary(entry.path)
+            diff_summary = self._project_diff_stat_cache.peek(entry.path)
             diff_stat = None if diff_summary is None else diff_summary.stat
             diff_stat_tag = _facade().format_diff_stat_suffix(
                 diff_stat.added if diff_stat else None,

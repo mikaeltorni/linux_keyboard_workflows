@@ -422,7 +422,7 @@ from ..notes.project_unpushed import (
     push_unpushed_repos,
 )
 from ..notes.project_commits import ProjectCommitAgeCache
-from ..notes.acc_activity import AccActivityCache as ProjectCommitDaysCache
+from ..notes.acc_activity import AccActivityCache
 from ..notes.token_usage import DailyTokenCache
 from ..notes.project_github_stats import ProjectGithubStatsCache
 from ..notes.repo_clone_menu import (

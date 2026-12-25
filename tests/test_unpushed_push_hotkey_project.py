@@ -119,7 +119,7 @@ def test_project_menu_shows_diff_stat_for_dirty_checkouts(tmp_path):
             )
             return ProjectDiffSummary(stat=stat, entries=entries)
 
-        def peek_summary(self, repo_path):
+        def peek(self, repo_path):
             """Browse footer reads summaries with peek; reuse canned values."""
             return self.get_summary(repo_path)
 

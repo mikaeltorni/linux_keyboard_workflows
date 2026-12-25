@@ -5,7 +5,7 @@
 
 use crate::phrase;
 use crate::shortcuts::{bind, listing, load::Source, sequence, Binding};
-use crate::{help, notes, panes, review, similar, trace};
+use crate::{help, notes, panes, project, review, similar, trace};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -62,6 +62,16 @@ struct Merge {
     source: Map<String, Value>,
 }
 
+/// A project's checkout, and how much to read from it.
+#[derive(Deserialize)]
+struct Checkout {
+    path: String,
+    #[serde(default)]
+    limit: usize,
+    #[serde(default)]
+    quick: bool,
+}
+
 /// Run the operation a request names.
 ///
 /// Parameters: request - operation and its arguments.
@@ -97,6 +107,15 @@ fn answer(request: Request) -> Result<Value, String> {
             let Merge { mut target, source } = read(arguments)?;
             let changed = notes::merge::documents(&mut target, &source);
             Ok(json!({"document": target, "changed": changed}))
+        }
+        "recent_commits" => {
+            let Checkout { path, limit, .. } = read(arguments)?;
+            encode(project::commits::recent(&path, limit))
+        }
+        "newest_commit" => encode(project::commits::newest(&read::<Checkout>(arguments)?.path)),
+        "project_changes" => {
+            let Checkout { path, quick, .. } = read(arguments)?;
+            encode(project::changes::summary(&path, quick))
         }
         "parse_patch" => encode(review::patch::parse(&read::<Pane>(arguments)?.text)),
         "review_files" => encode(review::changes::files(&read(arguments)?)?),

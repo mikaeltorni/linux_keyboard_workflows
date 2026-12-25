@@ -380,7 +380,7 @@ def _impl_NotesProjectsMixin__project_completion_rows(self):
             percent, done, total = stats.percent, stats.done, stats.total
         unpushed = primary_cache.peek(project.path)
         commit_age = self._project_commit_age_cache.peek(project.path)
-        diff_summary = self._project_diff_stat_cache.peek_summary(project.path)
+        diff_summary = self._project_diff_stat_cache.peek(project.path)
         diff_stat = None if diff_summary is None else diff_summary.stat
         rows.append(
             (

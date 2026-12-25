@@ -22,8 +22,9 @@ from evdev import ecodes
 
 from src.hotkey.notes_mode import NotesModeController
 from src.notes.notes_store import NotesStore
-from src.notes.project_commits import ProjectCommitAgeCache, ProjectCommitDaysCache
-from src.notes.project_diffstat import ProjectDiffStatCache
+from src.notes.acc_activity import AccActivityCache
+from src.notes.project_commits import ProjectCommitAgeCache
+from src.notes.project_diffstat import DiffStat, ProjectDiffStatCache, ProjectDiffSummary
 from src.notes.project_github_stats import ProjectGithubStats, ProjectGithubStatsCache
 from src.notes.project_unpushed import ProjectUnpushedCache, ProjectVisibilityCache
 from tests.test_notes_mode import RecordingOverlay, _controller, _event
@@ -105,17 +106,16 @@ def _install_caches(controller: NotesModeController, calls: list) -> None:
         on_update=controller._on_browse_git_cache_update,
     )
     controller._project_commit_age_cache = ProjectCommitAgeCache(
-        runner=runner,
+        runner,
         thread_factory=hold,
         on_update=controller._on_browse_git_cache_update,
     )
-    controller._project_commit_days_cache = ProjectCommitDaysCache(
-        runner=runner,
+    controller._project_commit_days_cache = AccActivityCache(
         thread_factory=hold,
         on_update=controller._on_browse_git_cache_update,
     )
     controller._project_diff_stat_cache = ProjectDiffStatCache(
-        runner=runner,
+        runner,
         thread_factory=hold,
         on_update=controller._on_browse_git_cache_update,
     )
@@ -258,45 +258,6 @@ def test_project_menu_p_open_paints_names_without_git(tmp_path, monkeypatch):
     print(None)
 
 
-def _seed_runner(age_seconds: float):
-    """Return a Git runner that reports one commit age and one diff.
-
-    Parameters: age_seconds - age the commit-age cache should observe.
-    Returns: the runner callable.
-    """
-    print(f"age_seconds={age_seconds}")
-
-    def runner(command, **kwargs):
-        """Answer the Git commands used by a cold age or diff fill.
-
-        Parameters: command - argv list; kwargs - unused runner keywords.
-        Returns: a completed process with canned stdout.
-        """
-        print(f"command={command} kwargs={kwargs}")
-        from subprocess import CompletedProcess
-
-        args = list(command)
-        if "log" in args:
-            stamp = str(int(time.time() - age_seconds))
-            result = CompletedProcess(args, 0, stdout=f"{stamp}\n", stderr="")
-            print(result)
-            return result
-        if "rev-parse" in args:
-            result = CompletedProcess(args, 0, stdout="abc\n", stderr="")
-            print(result)
-            return result
-        if "diff" in args:
-            result = CompletedProcess(args, 0, stdout="60\t24\tfile.py\n", stderr="")
-            print(result)
-            return result
-        result = CompletedProcess(args, 0, stdout="", stderr="")
-        print(result)
-        return result
-
-    print(runner)
-    return runner
-
-
 class _FakeTimer:
     """Record a deferred repaint without starting a real timer thread.
 
@@ -379,11 +340,8 @@ def test_project_menu_paints_cached_rows_and_refreshes_when_git_lands(
     controller.done_store.add("finished work", project=focus.id)
     git_calls: list = []
     _install_caches(controller, git_calls)
-    controller._project_commit_age_cache._runner = _seed_runner(7200)
-    controller._project_diff_stat_cache._runner = _seed_runner(7200)
-    seeded_age = controller._project_commit_age_cache.get(focus_path)
-    seeded_diff = controller._project_diff_stat_cache.get_summary(focus_path)
-    assert seeded_age is not None and seeded_diff is not None
+    controller._project_commit_age_cache.put(focus_path, int(time.time()) - 7200)
+    controller._project_diff_stat_cache.put(focus_path, ProjectDiffSummary(DiffStat(60, 24)))
     controller._project_visibility_cache.put(focus_path, "public")
     key = str(focus_path.expanduser().resolve(strict=False))
     controller._project_github_stats_cache._entries[key] = (
@@ -391,8 +349,6 @@ def test_project_menu_paints_cached_rows_and_refreshes_when_git_lands(
         time.monotonic(),
         False,
     )
-    controller._project_commit_age_cache._runner = _raising_runner(git_calls)
-    controller._project_diff_stat_cache._runner = _raising_runner(git_calls)
     assert controller.open_for_trigger(ecodes.KEY_DOWN) == (False, None, None)
     reads = _watch_document_reads(monkeypatch, store.path)
     text = _press_p(controller, overlay, reads, git_calls)
@@ -409,11 +365,7 @@ def test_project_menu_paints_cached_rows_and_refreshes_when_git_lands(
         if "LateApp" in line or "FocusApp" in line:
             assert "%" in line
 
-    controller._project_commit_age_cache._runner = _seed_runner(18000)
-    controller._project_commit_age_cache.invalidate(late_path)
-    late_age = controller._project_commit_age_cache.get(late_path)
-    assert late_age is not None
-    controller._project_commit_age_cache._runner = _raising_runner(git_calls)
+    controller._project_commit_age_cache.put(late_path, int(time.time()) - 18000)
     # Browse open and the menu prime can already hold a real coalescing
     # timer. Cancel it before the test timer is installed, or the burst
     # only increments the pending count and never arms a new timer.

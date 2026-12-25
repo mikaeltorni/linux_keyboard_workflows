@@ -129,7 +129,7 @@ from ..notes.project_unpushed import (
     push_unpushed_repos,
 )
 from ..notes.project_commits import ProjectCommitAgeCache
-from ..notes.acc_activity import AccActivityCache as ProjectCommitDaysCache
+from ..notes.acc_activity import AccActivityCache
 from ..notes.token_usage import DailyTokenCache
 from ..notes.project_github_stats import ProjectGithubStatsCache
 from ..notes.repo_clone_menu import (
@@ -426,10 +426,10 @@ def _init_caches(self, logger):
         )
         # Per-project commits-per-day histogram feeding the completion footer's
         # activity graph. Same TTL + background-refresh contract as the caches
-        # above (see :class:`ProjectCommitDaysCache`), with a longer TTL because
+        # above (see :class:`AccActivityCache`), with a longer TTL because
         # its ``git log`` walk is the heaviest of the set and a day's cell shade
         # barely moves minute to minute.
-        self._project_commit_days_cache = _facade().ProjectCommitDaysCache(
+        self._project_commit_days_cache = _facade().AccActivityCache(
             logger=logger,
             on_update=self._on_browse_git_cache_update,
         )

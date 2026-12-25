@@ -55,7 +55,7 @@ class _StubCache:
         """Return the canned per-checkout summary for ``repo_path``."""
         return self._summaries.get(str(repo_path))
 
-    def peek_summary(self, repo_path):
+    def peek(self, repo_path):
         """Browse footer reads summaries with peek; reuse the canned map."""
         return self.get_summary(repo_path)
 
