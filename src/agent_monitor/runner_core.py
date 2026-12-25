@@ -75,7 +75,7 @@ _facade = facade_loader(__package__, "runner")
 from .runner_config import DEFAULT_INACTIVE_DONE_SECONDS, DEFAULT_PANE_POLL_SECONDS, DEFAULT_POLL_SECONDS
 
 
-def _impl_AgentMonitorRunner___init__(self, *, on_change: Callable[[], None] | None=None, list_tmux_sessions: Callable[[], list[str]] | None=None, list_tmux_window_titles: Callable[[], dict[str, str] | None] | None=None, list_tmux_session_starts: Callable[[], dict[str, datetime]] | None=None, read_state: Callable[[], dict[str, Any]] | None=None, read_registry: Callable[[], list[dict[str, Any]]] | None=None, read_handoff_notes: Callable[[], list[HandoffNote]] | None=None, capture_pane_tail: Callable[[str], str | None] | None=None, history_size_for: Callable[[str], int | None] | None=None, record_observed_model: Callable[[str, str], bool] | None=None, sync_note_model: Callable[[str, str], None] | None=None, sync_note_task: Callable[[str, str], None] | None=None, outline_sync: Any | None=None, auto_shutdown: AutoShutdownController | None=None, state_dir: Path | None=None, poll_seconds: float=DEFAULT_POLL_SECONDS, pane_poll_seconds: float=DEFAULT_PANE_POLL_SECONDS, attention_ttl_seconds: float=120.0, inactive_done_seconds: float=DEFAULT_INACTIVE_DONE_SECONDS, idle_done_threshold_seconds: float=DEFAULT_IDLE_DONE_THRESHOLD_SECONDS, review_worktree_resolver: ReviewWorktreeResolver | None=None, phase_memory: PhaseMemory | None=None, logger=None):
+def _impl_AgentMonitorRunner___init__(self, *, on_change: Callable[[], None] | None=None, list_tmux_sessions: Callable[[], list[str]] | None=None, list_tmux_window_titles: Callable[[], dict[str, str] | None] | None=None, list_tmux_session_starts: Callable[[], dict[str, datetime]] | None=None, read_state: Callable[[], dict[str, Any]] | None=None, read_registry: Callable[[], list[dict[str, Any]]] | None=None, read_handoff_notes: Callable[[], list[HandoffNote]] | None=None, capture_pane_tail: Callable[[str], str | None] | None=None, history_size_for: Callable[[str], int | None] | None=None, record_observed_model: Callable[[str, str], bool] | None=None, sync_note_model: Callable[[str, str], None] | None=None, sync_note_task: Callable[[str, str], None] | None=None, auto_shutdown: AutoShutdownController | None=None, state_dir: Path | None=None, poll_seconds: float=DEFAULT_POLL_SECONDS, pane_poll_seconds: float=DEFAULT_PANE_POLL_SECONDS, attention_ttl_seconds: float=120.0, inactive_done_seconds: float=DEFAULT_INACTIVE_DONE_SECONDS, idle_done_threshold_seconds: float=DEFAULT_IDLE_DONE_THRESHOLD_SECONDS, review_worktree_resolver: ReviewWorktreeResolver | None=None, phase_memory: PhaseMemory | None=None, logger=None):
     super(_facade().AgentMonitorRunner, self).__init__(logger)
     self._on_change = on_change
     self._list_tmux = list_tmux_sessions or _facade().default_list_tmux_sessions
@@ -99,7 +99,6 @@ def _impl_AgentMonitorRunner___init__(self, *, on_change: Callable[[], None] | N
     self._recovered_session_aliases: dict[str, str] = {}
     # Intentionally unused: ACC owns outline lifecycle. Accepted for API
     # compatibility with older interceptor builders and tests.
-    self._outline_sync = outline_sync
     self._auto_shutdown = auto_shutdown
     self._state_dir = state_dir or _facade().default_state_dir()
     self._poll_seconds = max(float(poll_seconds), _facade().MIN_POLL_SECONDS)

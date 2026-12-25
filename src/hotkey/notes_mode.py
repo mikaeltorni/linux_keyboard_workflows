@@ -455,7 +455,7 @@ from ..notes.agent_worktree_sessions import AgentWorktreeSessionCache
 from ..notes.project_diffstat import ProjectDiffStatCache
 from ..notes.worktree_behind import WorktreeBehindCache
 from ..notes.agent_continue import continue_note_agent, note_has_registry_link
-from ..notes.kitty_outline import resolve_kitty_targets_for_tmux
+from ..notes.kitty_targets import resolve_kitty_targets_for_tmux
 from ..notes.workspace_runtime import (
     deactivate_session_by_id,
     launch_terminal_window,

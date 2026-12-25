@@ -13,7 +13,7 @@ from collections.abc import Callable, Mapping
 from ..base_component import BaseComponent
 from ..hotkey import focus_probe
 from ..hotkey.focus_probe import xprop_active_kitty_window, xprop_active_window_id
-from ..notes.kitty_outline import (
+from ..notes.kitty_targets import (
     KBW_IN_PROGRESS_NOTE_ID_ENV,
     environ_from_pid,
 )

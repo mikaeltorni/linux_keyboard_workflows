@@ -27,7 +27,7 @@ from typing import Any
 from evdev import InputEvent, ecodes
 
 from ..notes.codex_accounts import selectable_codex_instances
-from ..notes.kitty_outline import environ_from_pid
+from ..notes.kitty_targets import environ_from_pid
 from ..notes.reset_schedule import default_status_path
 from .focus_probe import FocusedKittyWindow, xprop_active_kitty_window
 from .notes_agent_launch import ACC_CODEX_INSTANCE_ENV

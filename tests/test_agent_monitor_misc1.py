@@ -24,10 +24,6 @@ def test_shipped_monitor_poll_and_idle_thresholds_are_responsive_and_bounded():
     assert fast._poll_seconds == MIN_POLL_SECONDS
     assert fast._pane_poll_seconds == DEFAULT_PANE_POLL_SECONDS
     assert AGENT_PHASE_BADGE_COLORS["DRAFT"] == "84c32f"
-    from src.notes.kitty_outline import resolve_outline_color
-
-    outline = resolve_outline_color(None, "DRAFT")
-    assert outline.hex_rgb == AGENT_PHASE_BADGE_COLORS["DRAFT"]
 
 
 
@@ -247,9 +243,6 @@ def test_draft_phase_color_is_between_running_yellow_and_done_green():
     assert done[0] < draft[0] < running[0]
     # Green channel stays in the bright band shared by both endpoints.
     assert min(running[1], done[1]) - 5 <= draft[1] <= max(running[1], done[1]) + 5
-    outline = resolve_outline_color(project_color=(10, 20, 30), phase="DRAFT")
-    assert outline.hex_rgb == AGENT_PHASE_BADGE_COLORS["DRAFT"]
-    assert outline.source == "phase"
 
 
 

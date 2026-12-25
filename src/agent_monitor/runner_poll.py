@@ -257,9 +257,6 @@ def _impl_AgentMonitorRunner_poll_once(self, now: datetime | None=None, *, refre
             now or _facade().datetime.now(_facade().timezone.utc),
         )
         changed = changed or bool(recovered)
-    # Kitty outlines are owned by ACC's tracker process — never apply here
-    # so a PA reload cannot clear or stop refreshing edge frames.
-    self._sync_kitty_outlines(mapped)
     # While a shutdown is armed the notes overlay shows a live countdown, so
     # force a repaint every poll even when no note status changed (a live
     # agent session need not be linked to an in-progress note).
@@ -367,16 +364,6 @@ def _impl_AgentMonitorRunner__apply_phase_memory(self, mapped: dict[str, AgentRu
             error=str(error),
         )
         return mapped
-
-
-def _impl_AgentMonitorRunner__sync_kitty_outlines(self, mapped: dict[str, AgentRunStatus]):
-    """No-op: ACC owns outline apply I/O (kept for call-site compatibility).
-
-    Args:
-        mapped: Latest note_id → status snapshot from this poll cycle
-            (unused; retained so signatures stay stable for tests/hooks).
-    """
-    del mapped  # ACC publishes status + applies outlines; PA only consumes.
 
 
 def _impl_AgentMonitorRunner__working_sessions(self, tmux_writes: Mapping[str, datetime], reference: datetime):

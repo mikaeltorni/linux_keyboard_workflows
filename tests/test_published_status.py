@@ -258,15 +258,6 @@ def test_agent_monitor_runner_consumes_published_status_without_outline_io(
         json.dumps(snapshot), encoding="utf-8"
     )
 
-    class _Outline:
-        def __init__(self) -> None:
-            self.calls: list[dict] = []
-
-        def sync(self, **kwargs):
-            self.calls.append(kwargs)
-            return {}
-
-    outline = _Outline()
     runner = AgentMonitorRunner(
         read_state=lambda: {"agents": {}},
         read_registry=lambda: [],
@@ -275,7 +266,6 @@ def test_agent_monitor_runner_consumes_published_status_without_outline_io(
         list_tmux_window_titles=lambda: {},
         capture_pane_tail=lambda _s: None,
         history_size_for=lambda _s: None,
-        outline_sync=outline,
         state_dir=tmp_path,
         poll_seconds=0.2,
     )
@@ -284,8 +274,6 @@ def test_agent_monitor_runner_consumes_published_status_without_outline_io(
     assert mapped[note_id].phase == AgentRunPhase.DONE
     prefix = runner.snapshot_prefixes()[note_id]
     assert prefix.startswith("[DONE — ")
-    # PA must not own outline apply I/O (ACC does).
-    assert outline.calls == []
 
 
 def test_runner_accepts_acc_snapshot_published_during_tmux_probe(tmp_path: Path):
