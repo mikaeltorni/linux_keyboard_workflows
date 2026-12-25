@@ -200,6 +200,8 @@ def _register_project_jump_binding(
                     "commit",
                     "-m",
                     f"chore(bind-directory): bind {normalized} -> {expanded}",
+                    "--",
+                    str(config_path),
                 ],
                 cwd=repo,
                 check=False,
