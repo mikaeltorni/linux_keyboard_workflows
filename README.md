@@ -74,6 +74,7 @@ The program runs in the background after installation. Press `§`, then a sequen
 | `§` then **←** | Write a new note |
 | `§` then **↓** / **↑** | Browse notes from the newest / oldest |
 | `§` then **→** | Review Git worktree changes |
+| **Ctrl+→** in a multi-worktree review | Jump to the next worktree and save your place in this one |
 | `§ki` / `§km` | Open one kitty terminal / one per subfolder, running a command |
 | `§scp` / `§scg` | Save a command for this project / for everywhere |
 | `§ac` | Generate a terminal command with AI |

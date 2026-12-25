@@ -105,12 +105,16 @@ box shows `Feature: app/export` under that worktree. A session with one worktree
 shows the same line under its name in the **REVIEW MAP**. Worktrees without a named
 feature look the same as before.
 
-- **Right** visits the next unseen page. One press per page is enough,
-  even when a long line wraps across pages; Down is never required. After you have
-  seen every page, **Right** checks the file and advances to the next file in that
-  checkout. When every file has a **✓**, the checkout name gets a **✓** too.
-  Press **Right** again to advance straight to the next worktree and keep
-  reviewing. On the final worktree, **Enter** finishes the review.
+- **Right** visits the next unseen page. Once you have seen every page,
+  **Right** checks the file and moves on. When all files have a **✓**, the
+  checkout gets a **✓** too. In **F4**, checking the last file of a clean
+  checkout takes you straight to the next pending worktree. If local changes
+  need a commit, press **Right** or **Enter** at the prompt to commit and
+  continue. On the final worktree, **Enter** finishes the review.
+- **Ctrl+Right** skips to the next worktree without checking the current file,
+  approving changes or submitting a patch. It saves your place and wraps from
+  the last worktree to the first. **F4** returns to skipped work after you
+  finish the later worktrees. With just one worktree, this shortcut does nothing.
 - **Ctrl+↑** selects the previous checkout and **Ctrl+↓** selects the next.
   Both wrap around. With only one checkout, Ctrl+↑/↓ still scrolls ten lines.
 - **Ctrl+mouse wheel** scrolls the **WORKTREES** list without changing the
@@ -123,10 +127,11 @@ feature look the same as before.
   Checking `README.md` in one checkout leaves the others untouched.
 - **F3** can show committed changes marked **review only** when Git can
   verify the branch starting point but the range is ineligible for a push.
-  Checkmarks on these ranges grant no approval.
-  For an eligible patch, press **Enter** after checking its files to request
-  a push, or keep pressing **Right** to request the current patch and move to
-  the next worktree. **Esc** exits without submitting the remaining patches.
+  Checking the last file of a **review only** range moves you to the next
+  worktree without granting approval. For an eligible patch, press **Enter**
+  after checking its files to request a push. If another worktree remains,
+  one more **Right** also requests the push and moves on. **Esc** exits
+  without submitting the remaining patches.
 - **F4** also shows checked filenames for previously completed worktrees when
   Git verifies that the review still covers the current changes.
   If consecutive merges from one task edit the same file, **F4** can reuse
@@ -220,8 +225,10 @@ to send three synthetic screens to GPT-6 Luna at low effort. It compares
 the selected worktree, filename and added text with fixed expectations.
 Run evidence stays under the ignored `tmp/cli-review-*/` directory.
 
-The right-side **Review map** shows line counts and page coverage for files
-in the selected checkout. Pending files stay neutral gray. Files marked reviewed
+The **Review map** and **WORKTREES** list show file numbers, lines added
+and removed (or `binary`), checkmarks and page coverage for every loaded
+checkout. Only the selected checkout and file have a **▶**.
+Pending files stay neutral gray. Files marked reviewed
 with **Right** stay lavender with a **✓**. These status colors never inherit
 green/red from adjacent added/removed lines when navigating. **● / ○** indicate
 seen/unseen pages; viewing every page is required before marking a file reviewed,
@@ -288,11 +295,9 @@ The cases use temporary notes and injected session/window operations.
   file, the review stays open. At final confirmation, Left returns to the diff.
   Use **Esc** or **Backspace** to exit push review.
 - **Right** — visit unseen pages, then check the current file and advance.
-  On the last file, another **Right** advances to the next worktree; on the
-  final worktree, **Enter** accepts when confirmation is available.
-  Right never commits or confirms
-  moving a task to Done in the side menu. Right in the In Progress notes list
-  keeps its existing behavior.
+  Checking a file alone never commits, pushes or moves a task to Done.
+  Follow the prompt when a commit or push needs confirmation.
+- **Ctrl+Right** — skip one worktree and keep its review progress.
 - **Ctrl+Enter (focused F4 task review)** — skip the review and immediately
   ask whether to move the linked task to Done. It does not generate a commit
   message, stage files, commit, or push; existing checkout changes stay in place.
@@ -467,8 +472,9 @@ approves them unread and requests their pushes. **Esc** at either screen returns
 to the open review. Reviews that could not be saved are listed and stay queued.
 The shortcut works only in the review opened by right-clicking the taskbar count.
 
-In the queue, use **Ctrl+↑** and **Ctrl+↓** to switch worktrees. **Right**
-visits pages and checks files. **P** or **Enter** submits the selected patch
+In the queue, use **Ctrl+↑** and **Ctrl+↓** to switch worktrees.
+**Ctrl+Right** leaves the current patch pending and moves to the next worktree.
+**Right** visits pages and checks files. **P** or **Enter** submits the selected patch
 for push and leaves the CLI open. The queue stays on that session until its
 patches are submitted, then opens the next session. **Esc** exits without
 submitting the current patch.
