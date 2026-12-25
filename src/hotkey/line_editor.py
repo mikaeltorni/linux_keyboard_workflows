@@ -1,170 +1,163 @@
-"""Reusable single-line text editor with terminal-style editing shortcuts.
+"""Text editors shared by every overlay that accepts typing.
 
-This isolates the buffer/cursor bookkeeping shared by overlay text-entry modes
-(the colored command overlay and the notes compose overlay) so the navigation
-and deletion shortcuts behave identically everywhere. It holds no UI or routing
-state: callers feed it key codes and read back ``buffer``/``cursor`` plus a
-rendered string with a caret glyph.
+The text and cursor live in native code (``rust/src/hotkey/editor.rs``), which
+also decides what each movement and deletion key does. Python keeps a handle, so
+a key press passes two numbers instead of the text.
 
-    Movement
-        Left / Right            move the cursor one character
-        Ctrl+Left / Ctrl+Right  move the cursor one word
-        Home / Ctrl+A           jump to the start of the line
-        End / Ctrl+E            jump to the end of the line
-        Ctrl+B / Ctrl+F         back / forward one character (readline style)
-
-    Deletion
-        Backspace               delete the character before the cursor
-        Delete / Ctrl+D         delete the character after the cursor
-        Ctrl+Backspace / Ctrl+W delete the word before the cursor
-        Ctrl+Delete             delete the word after the cursor
-        Ctrl+U                  delete from the cursor to the start of line
-        Ctrl+K                  delete from the cursor to the end of line
-        Ctrl+H                  same as Backspace (readline style)
+Keys: Left/Right, Home/End, Backspace and Delete work by character, or by word
+with Ctrl. Ctrl+A/E/B/F move, and Ctrl+W/U/K/D/H delete, as in a terminal.
 
 Components:
-    - LineEditor: Mutable buffer/cursor state plus editing-key application.
+    - LineEditor: one line of text and its cursor.
 """
 
 from __future__ import annotations
 
-from evdev import ecodes
+import ctypes
+from functools import lru_cache
 
-# Glyph rendered at the insertion point so the cursor position is visible. A
-# thin vertical block is used instead of "|" so it is not confused with a
+from ..native import LIBRARY
+
+# Glyph rendered at the insertion point so the cursor position is visible.
+# A thin vertical block is used instead of "|" so it is not confused with a
 # literal pipe character typed into a shell command.
-CARET = "█"  # █ full block (no blank on either side)
+CARET = "█"  # full block (no blank on either side)
+
+_CODEC = ("utf-32-le", "surrogatepass")
+
+
+@lru_cache(maxsize=1)
+def _library() -> ctypes.PyDLL:
+    """Load the native editor functions once.
+
+    ``PyDLL`` keeps the interpreter lock during a call, which both avoids the
+    cost of releasing it and keeps other threads away from the same editor.
+
+    Parameters: none.
+    Returns: the library with its functions declared.
+    """
+    library = ctypes.PyDLL(str(LIBRARY))
+    handle, size = ctypes.c_void_p, ctypes.c_size_t
+    for name, result, *arguments in (
+        ("new", handle, ctypes.c_bool),
+        ("free", None, handle),
+        ("set_text", None, handle, ctypes.c_char_p, size),
+        ("insert", None, handle, ctypes.c_char_p, size),
+        ("length", size, handle),
+        ("text", handle, handle),
+        ("cursor", size, handle),
+        ("set_cursor", None, handle, size),
+        ("key", ctypes.c_bool, handle, ctypes.c_uint16, ctypes.c_bool),
+    ):
+        function = getattr(library, f"kbw_editor_{name}")
+        function.restype = result
+        function.argtypes = arguments
+    return library
 
 
 class LineEditor:
     """A single editable line of text with an insertion cursor."""
 
-    def __init__(self, text: str = "") -> None:
-        """Initialize the editor with optional starting text.
+    MULTILINE = False
+    _handle = None
 
-        Args:
-            text: Initial buffer contents; the cursor starts at its end.
+    def __init__(self, text: str = "") -> None:
+        """Create an editor with the cursor after its text.
+
+        Parameters: self - the editor; text - initial content.
+        Returns: None.
         """
-        self.buffer = text
-        self.cursor = len(text)
+        self._native = _library()
+        self._handle = self._native.kbw_editor_new(self.MULTILINE)
+        self._text: str | None = ""
+        if text:
+            self.insert(text)
+
+    def __del__(self) -> None:
+        """Release the native editor.
+
+        Parameters: self - the editor.
+        Returns: None.
+        """
+        if self._handle is not None:
+            self._native.kbw_editor_free(self._handle)
+            self._handle = None
+
+    @property
+    def buffer(self) -> str:
+        """Read the text.
+
+        Parameters: self - the editor.
+        Returns: the text.
+        """
+        if self._text is None:
+            native, handle = self._native, self._handle
+            size = native.kbw_editor_length(handle) * 4
+            data = ctypes.string_at(native.kbw_editor_text(handle), size)
+            self._text = data.decode(*_CODEC)
+        return self._text
+
+    @buffer.setter
+    def buffer(self, text: str) -> None:
+        """Replace the text, keeping the cursor inside it.
+
+        Parameters: self - the editor; text - new content.
+        Returns: None.
+        """
+        self._native.kbw_editor_set_text(self._handle, text.encode(*_CODEC), len(text))
+        self._text = text
+
+    @property
+    def cursor(self) -> int:
+        """Read the cursor.
+
+        Parameters: self - the editor.
+        Returns: the number of characters before it.
+        """
+        return self._native.kbw_editor_cursor(self._handle)
+
+    @cursor.setter
+    def cursor(self, cursor: int) -> None:
+        """Move the cursor, keeping it inside the text.
+
+        Parameters: self - the editor; cursor - the wanted position.
+        Returns: None.
+        """
+        self._native.kbw_editor_set_cursor(self._handle, max(0, cursor))
 
     def reset(self, text: str = "") -> None:
-        """Replace the buffer and move the cursor to its end.
+        """Replace the text and move the cursor to its end.
 
-        Args:
-            text: New buffer contents.
+        Parameters: self - the editor; text - new content.
+        Returns: None.
         """
         self.buffer = text
         self.cursor = len(text)
 
     def insert(self, char: str) -> None:
-        """Insert ``char`` at the cursor and advance past it.
+        """Insert text at the cursor and step past it.
 
-        Args:
-            char: The text to insert (usually a single character).
+        Parameters: self - the editor; char - the text, usually one character.
+        Returns: None.
         """
-        self.buffer = self.buffer[: self.cursor] + char + self.buffer[self.cursor :]
-        self.cursor += len(char)
+        self._native.kbw_editor_insert(self._handle, char.encode(*_CODEC), len(char))
+        self._text = None
 
     def apply_editing_key(self, keycode: int, ctrl_down: bool) -> bool:
-        """Apply a cursor-movement or deletion key.
+        """Apply a movement or deletion key.
 
-        Args:
-            keycode: The pressed evdev key code.
-            ctrl_down: Whether a Ctrl key is held, selecting the word-wise and
-                line-editing variants of the navigation keys.
-
-        Returns:
-            True when the key was handled as an editing command (so no literal
-            character should be inserted), False otherwise.
+        Parameters: self - the editor; keycode - evdev code; ctrl_down - whether
+            Ctrl is held.
+        Returns: True when the key was used, so nothing is typed.
         """
-        end = len(self.buffer)
-
-        if keycode == ecodes.KEY_LEFT:
-            self.cursor = self._word_left() if ctrl_down else max(0, self.cursor - 1)
-            return True
-        if keycode == ecodes.KEY_RIGHT:
-            self.cursor = self._word_right() if ctrl_down else min(end, self.cursor + 1)
-            return True
-        if keycode == ecodes.KEY_HOME:
-            self.cursor = 0
-            return True
-        if keycode == ecodes.KEY_END:
-            self.cursor = end
-            return True
-        if keycode == ecodes.KEY_BACKSPACE:
-            self._delete_range(self._word_left() if ctrl_down else self.cursor - 1, self.cursor)
-            return True
-        if keycode == ecodes.KEY_DELETE:
-            self._delete_range(self.cursor, self._word_right() if ctrl_down else self.cursor + 1)
-            return True
-
-        if not ctrl_down:
-            return False
-
-        # Readline-style Ctrl shortcuts (only meaningful with Ctrl held).
-        if keycode == ecodes.KEY_A:
-            self.cursor = 0
-            return True
-        if keycode == ecodes.KEY_E:
-            self.cursor = end
-            return True
-        if keycode == ecodes.KEY_B:
-            self.cursor = max(0, self.cursor - 1)
-            return True
-        if keycode == ecodes.KEY_F:
-            self.cursor = min(end, self.cursor + 1)
-            return True
-        if keycode == ecodes.KEY_W:
-            self._delete_range(self._word_left(), self.cursor)
-            return True
-        if keycode == ecodes.KEY_U:
-            self._delete_range(0, self.cursor)
-            return True
-        if keycode == ecodes.KEY_K:
-            self._delete_range(self.cursor, end)
-            return True
-        if keycode == ecodes.KEY_D:
-            self._delete_range(self.cursor, self.cursor + 1)
-            return True
-        if keycode == ecodes.KEY_H:
-            self._delete_range(self.cursor - 1, self.cursor)
-            return True
-        return False
+        self._text = None
+        return self._native.kbw_editor_key(self._handle, keycode, bool(ctrl_down))
 
     def render(self) -> str:
-        """Return the buffer text with the caret glyph at the cursor position."""
-        return self.buffer[: self.cursor] + CARET + self.buffer[self.cursor :]
+        """Show the text with the caret at the cursor.
 
-    def _delete_range(self, start: int, stop: int) -> None:
-        """Delete ``buffer[start:stop]`` (clamped) and place the cursor at the cut.
-
-        Args:
-            start: Inclusive start index (clamped to the buffer bounds).
-            stop: Exclusive end index (clamped to the buffer bounds).
+        Parameters: self - the editor.
+        Returns: the text to draw.
         """
-        start = max(0, min(start, len(self.buffer)))
-        stop = max(0, min(stop, len(self.buffer)))
-        if start >= stop:
-            return
-        self.buffer = self.buffer[:start] + self.buffer[stop:]
-        self.cursor = start
-
-    def _word_left(self) -> int:
-        """Return the cursor index one word to the left of the current cursor."""
-        index = self.cursor
-        while index > 0 and self.buffer[index - 1].isspace():
-            index -= 1
-        while index > 0 and not self.buffer[index - 1].isspace():
-            index -= 1
-        return index
-
-    def _word_right(self) -> int:
-        """Return the cursor index one word to the right of the current cursor."""
-        index = self.cursor
-        end = len(self.buffer)
-        while index < end and self.buffer[index].isspace():
-            index += 1
-        while index < end and not self.buffer[index].isspace():
-            index += 1
-        return index
+        text, cursor = self.buffer, self.cursor
+        return text[:cursor] + CARET + text[cursor:]
