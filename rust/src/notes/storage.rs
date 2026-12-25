@@ -221,7 +221,7 @@ fn active_worktree() -> Option<PathBuf> {
 ///
 /// Parameters: checkout - any checkout of the repository.
 /// Returns: the main checkout, or nothing outside a repository.
-fn main_checkout(checkout: &Path) -> Option<PathBuf> {
+pub fn main_checkout(checkout: &Path) -> Option<PathBuf> {
     trace!("storage::main_checkout: checkout={}", checkout.display());
     let mut git = Command::new("git");
     git.arg("-C").arg(checkout).args(["rev-parse", "--git-common-dir"]);

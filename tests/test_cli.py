@@ -205,41 +205,21 @@ class TestCLIArgumentsParser:
 class TestHandleNoteUpdate:
     """CLI handler for the additive one-note update surface."""
 
-    def test_handle_note_update_enables_notify_on_tmp_notes(self, tmp_path, capsys, monkeypatch):
-        """The shipped handler can turn the bell on without moving the note."""
-        notes_file = tmp_path / "notes.json"
-        store = NotesStore(notes_file)
-        store.add(
-            "keep this wording",
-            deadline="2026-09-02T23:59:00+03:00",
-            notify=False,
-        )
-        note_id = store.read_entries_sorted()[0].id
-        monkeypatch.setattr(
-            "sys.argv",
-            [
-                "pa",
-                NOTE_UPDATE_COMMAND,
-                "--id",
-                note_id,
-                "--notify",
-                "--notes-file",
-                str(notes_file),
-            ],
-        )
+    def test_handle_note_update_enables_notify_on_tmp_notes(self, tmp_path, monkeypatch):
+        """The bell option reaches the native command with nothing else changed.
 
+        Parameters: tmp_path - isolated folder; monkeypatch - program and argument override.
+        Returns: None.
+        """
+        print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+        calls = []
+        monkeypatch.setattr("src.cli_handlers.os.execv", lambda program, args: calls.append(args))
+        path = tmp_path / "notes.json"
+        options = ["--id", "note-1", "--notify", "--notes-file", str(path)]
+        monkeypatch.setattr("sys.argv", ["pa", NOTE_UPDATE_COMMAND, *options])
         handle_note_update(CLIArgumentsParser(logger=MagicMock()).parse())
-
-        payload = json.loads(capsys.readouterr().out)
-        entry = NotesStore(notes_file).read_entries_sorted()[0]
-        assert payload["status"] == "updated"
-        assert payload["note"]["id"] == note_id
-        assert payload["note"]["notify"] is True
-        assert payload["note"]["text"] == "keep this wording"
-        assert entry.id == note_id
-        assert entry.notify is True
-        assert entry.text == "keep this wording"
-        assert NotesStore(notes_file).read_newest_first() == ["keep this wording"]
+        assert calls == [["pa", NOTE_UPDATE_COMMAND, "--id=note-1", f"--notes-file={path}", "--notify"]]
+        print(None)
 
     def test_mark_in_progress_done_parses_required_linkage(self, monkeypatch):
         """The completion bridge requires both the note id and exact file path."""

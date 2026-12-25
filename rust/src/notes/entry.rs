@@ -57,7 +57,7 @@ pub fn clear_task(note: &mut Map<String, Value>) {
 ///
 /// Parameters: note - the stored note.
 /// Returns: nothing.
-fn complete(note: &mut Map<String, Value>) {
+pub fn complete(note: &mut Map<String, Value>) {
     trace!("entry::complete: note=<private>");
     for (name, value) in defaults() {
         note.entry(name).or_insert(value);

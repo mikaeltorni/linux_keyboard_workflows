@@ -20,7 +20,6 @@ from .notes.in_progress_cli import (
     register_project_for_path,
 )
 from .notes.taskbar_completion import complete_registered_task, request_registered_task_review
-from .notes.tool_cli import add_note_for_agent, update_note_for_agent
 
 from .lazy_facade import facade_loader
 

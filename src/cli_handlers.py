@@ -20,7 +20,7 @@ from .notes.in_progress_cli import (
     register_project_for_path,
 )
 from .notes.taskbar_completion import complete_registered_task, request_registered_task_review
-from .notes.tool_cli import add_note_for_agent, update_note_for_agent
+from .notes.tool_cli import resolve_deadline
 
 from .lazy_facade import facade_loader
 
@@ -182,77 +182,6 @@ def handle_add_in_progress_note(args: argparse.Namespace, logger=None) -> None:
     print(_facade().json.dumps(result, ensure_ascii=False))
     _facade()._print_similar_notes(result.get("similar_notes") or [])
 
-def handle_note_add(args: argparse.Namespace, logger=None) -> None:
-    """Add one todo task through the machine-safe notes surface.
-
-    Args:
-        args: Parsed ``note-add`` arguments.
-        logger: Shared file-only logger.
-    """
-    try:
-        result = _facade().add_note_for_agent(
-            args.text,
-            notes_file=args.notes_file,
-            project=args.project,
-            deadline=args.deadline,
-            priority=args.priority,
-            skills=args.skills,
-            logger=logger,
-        )
-    except (OSError, ValueError) as exc:
-        print(_facade().json.dumps({"status": "error", "detail": str(exc)}), file=_facade().sys.stderr)
-        raise SystemExit(1) from None
-    print(_facade().json.dumps(result, ensure_ascii=False))
-    _facade()._print_similar_notes(result.get("similar_notes") or [])
-
-def handle_note_update(args: argparse.Namespace, logger=None) -> None:
-    """Modify one stable todo note through the machine-safe notes surface.
-
-    Args:
-        args: Parsed ``note-update`` arguments.
-        logger: Shared file-only logger.
-    """
-    changes: dict[str, _facade().Any] = {}
-    if args.text is not None:
-        changes["text"] = args.text
-    if args.project is not None or args.clear_project:
-        changes["project"] = None if args.clear_project else args.project
-    if args.deadline is not None or args.clear_deadline:
-        changes["deadline"] = None if args.clear_deadline else args.deadline
-    if args.notify or args.clear_notify:
-        changes["notify"] = not args.clear_notify
-    if args.priority is not None or args.clear_priority:
-        changes["priority"] = None if args.clear_priority else args.priority
-    if args.skills is not None or args.clear_skills:
-        changes["skills"] = [] if args.clear_skills else args.skills
-    try:
-        result = _facade().update_note_for_agent(
-            args.note_id,
-            notes_file=args.notes_file,
-            logger=logger,
-            **changes,
-        )
-    except (OSError, ValueError) as exc:
-        print(_facade().json.dumps({"status": "error", "detail": str(exc)}), file=_facade().sys.stderr)
-        raise SystemExit(1) from None
-    print(_facade().json.dumps(result, ensure_ascii=False))
-
-def _print_similar_notes(similar: list[dict[str, Any]]) -> None:
-    """Print the ranked closest existing notes with their similarity values.
-
-    Args:
-        similar: ``score``/``collection``/``text`` mappings, most similar
-            first; nothing is printed when the list is empty.
-    """
-    if not similar:
-        return
-    print("Closest existing notes:", file=_facade().sys.stderr)
-    for match in similar:
-        print(
-            f"  {match['score']:.3f}  [{match['collection']}] {match['text']}",
-            file=_facade().sys.stderr,
-        )
-
 def handle_mark_in_progress_done(args: argparse.Namespace, logger=None) -> None:
     """Move a linked note to Done, optionally backing up and closing its confirmed CLI.
 
@@ -381,6 +310,73 @@ def handle_ap(args: argparse.Namespace, logger=None) -> None:
     options = [] if args.mode is None else ["--", args.mode]
     run_native_command(_facade().AP_COMMAND, *options)
     print(None, file=_facade().sys.stderr)
+
+
+def _print_similar_notes(similar: list[dict[str, Any]]) -> None:
+    """Print the ranked closest existing notes with their similarity values.
+
+    Args:
+        similar: ``score``/``collection``/``text`` mappings, most similar
+            first; nothing is printed when the list is empty.
+    """
+    if not similar:
+        return
+    print("Closest existing notes:", file=_facade().sys.stderr)
+    for match in similar:
+        print(
+            f"  {match['score']:.3f}  [{match['collection']}] {match['text']}",
+            file=_facade().sys.stderr,
+        )
+
+def handle_note_add(args: argparse.Namespace, logger=None) -> None:
+    """Add one todo task with the native program.
+
+    Parameters: args - parsed ``note-add`` arguments; logger - unused shared logger.
+    Returns: None; the native program replaces this process.
+    """
+    print(f"args=<private> logger={logger}", file=_facade().sys.stderr)
+    run_native_command(_facade().NOTE_ADD_COMMAND, *_note_options(args))
+    print(None, file=_facade().sys.stderr)
+
+
+def handle_note_update(args: argparse.Namespace, logger=None) -> None:
+    """Change one open note with the native program.
+
+    Parameters: args - parsed ``note-update`` arguments; logger - unused shared logger.
+    Returns: None; the native program replaces this process.
+    """
+    print(f"args=<private> logger={logger}", file=_facade().sys.stderr)
+    options = [f"--id={args.note_id}", *_note_options(args)]
+    for name in ("project", "deadline", "priority", "skills", "notify"):
+        if getattr(args, f"clear_{name}"):
+            options.append(f"--clear-{name}")
+    if args.notify:
+        options.append("--notify")
+    run_native_command(_facade().NOTE_UPDATE_COMMAND, *options)
+    print(None, file=_facade().sys.stderr)
+
+
+def _note_options(args: argparse.Namespace) -> list[str]:
+    """Spell the options both note editing commands share for the native program.
+
+    Parameters: args - parsed arguments; a deadline may be a phrase such as "next monday".
+    Returns: the options; exits with a JSON error for an unreadable deadline.
+    """
+    print("args=<private>", file=_facade().sys.stderr)
+    values = {"text": args.text, "project": args.project, "priority": args.priority}
+    if args.deadline is not None:
+        try:
+            deadline = _facade().resolve_deadline(args.deadline)
+        except ValueError as error:
+            detail = _facade().json.dumps({"status": "error", "detail": str(error)}, ensure_ascii=False)
+            print(detail, file=_facade().sys.stderr)
+            raise SystemExit(1) from None
+        values["deadline"] = deadline.isoformat(timespec="minutes")
+    values["notes-file"] = args.notes_file
+    result = [f"--{name}={value}" for name, value in values.items() if value is not None]
+    result += [f"--skill={skill}" for skill in args.skills or ()]
+    print("result=<private>", file=_facade().sys.stderr)
+    return result
 
 
 def run_native_command(command: str, *options: str) -> None:
