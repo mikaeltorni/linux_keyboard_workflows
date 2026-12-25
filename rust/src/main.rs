@@ -24,6 +24,7 @@ fn main() -> ExitCode {
     let transfer = transfer::Request::parse(&words).filter(|_| complete);
     let done = done::Request::parse(&words).filter(|_| complete);
     let edit = edit::Request::parse(&words).filter(|_| complete);
+    let launch = edit::launch::Launch::parse(&words).filter(|_| complete);
     let result = if let Some(command) = archive {
         archive::run(command)
     } else if let Some(request) = report {
@@ -32,6 +33,8 @@ fn main() -> ExitCode {
         request.run()
     } else if let Some(request) = edit {
         request.run()
+    } else if let Some(launch) = launch {
+        launch.run()
     } else if let Some(request) = transfer {
         request.run()
     } else if let Some(request) = done {

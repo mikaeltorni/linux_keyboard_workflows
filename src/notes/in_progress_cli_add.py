@@ -11,16 +11,13 @@ import random
 import re
 import subprocess
 import sys
-import uuid
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 from ..debug_logger import DebugLogger
 from ..keyboard_passthrough import (
     disable_keyboard_passthrough,
     enable_keyboard_passthrough,
 )
-from .browse_filter import FILTER_NONE, BrowseFilterState
 from .git_sync import NotesGitConfig, NotesGitSync
 from .notes_store import NotesStore
 from .session_working_copy import (
@@ -301,70 +298,7 @@ def _build_store(
         sync=sync,
     )
 
-def _ensure_terminal_note_visible(
-    store: NotesStore,
-    *,
-    project_id: str | None,
-    harness: str | None = None,
-    model: str | None = None,
-    effort: str | None = None,
-    logger: DebugLogger | None = None,
-) -> bool:
-    """Expand active browse filters so a freshly registered terminal note shows.
-
-    Terminal ``ca``/``cca``/… launches write into ``in_progress_notes`` correctly,
-    but the browse overlay applies persisted ``browse_filters`` on every reload.
-    When the project (or harness/model/effort) whitelist is non-empty and omits
-    the new note's value, the row is stored yet invisible — which looks like
-    "terminal ca no longer adds notes." Empty dimensions mean "show all" and
-    are left unchanged. Missing metadata uses :data:`FILTER_NONE` so untagged
-    rows stay reachable when that sentinel is already part of a selection.
-
-    Args:
-        store: Notes store whose ``browse_filters`` section may be expanded.
-        project_id: Project tag on the new note, or ``None`` when untagged.
-        harness: Launcher front-end recorded on the note (``ca``, …).
-        model: Agent model id recorded on the note.
-        effort: Reasoning effort recorded on the note.
-        logger: Shared bridge logger for diagnostics.
-
-    Returns:
-        ``True`` when at least one filter dimension was expanded.
-    """
-    active_logger = logger or _facade().DebugLogger(console_output=False)
-    state = store.read_browse_filters()
-    sets = state.as_sets()
-    expanded: dict[str, str] = {}
-
-    def _ensure(dimension: str, value: str | None) -> None:
-        selected = sets[dimension]
-        if not selected:
-            return
-        token = value if value else _facade().FILTER_NONE
-        if token in selected:
-            return
-        selected.add(token)
-        expanded[dimension] = token
-
-    _ensure("projects", project_id)
-    _ensure("harness", harness)
-    _ensure("model", model)
-    _ensure("effort", effort)
-    if not expanded:
-        return False
-    store.write_browse_filters(_facade().BrowseFilterState.from_sets(sets))
-    active_logger.file_log(
-        "info",
-        "in_progress_cli.py:ensure_terminal_note_visible",
-        expanded=expanded,
-        project=project_id,
-        harness=harness,
-        model=model,
-        effort=effort,
-    )
-    return True
-
-def add_in_progress_note(
+def in_progress_options(
     text: str,
     *,
     project_dir: Path | None = None,
@@ -374,105 +308,31 @@ def add_in_progress_note(
     effort: str | None = None,
     logger: DebugLogger | None = None,
     prompt_project_identifier: PromptProjectIdentifier | None = None,
-    confirm_add_project: PromptProjectIdentifier | None = None,
     random_color: RandomColor | None = None,
-) -> dict[str, Any]:
-    """Add a terminal prompt to ``in_progress_notes`` with agent metadata.
+) -> list[str]:
+    """Settle the project of a launched prompt and spell the native command's options.
 
-    When ``project_path`` matches no configured project, a modal dialog asks
-    for a project identifier (Enter to confirm). The new project gets a random
-    color and the launch path is bound. Known paths never prompt. Cancel,
-    blank, or a missing display leave the note untagged without blocking.
+    An unknown project folder opens a dialog that may register it. The native program
+    stores the note, so the project is always named here once a folder was given.
 
-    After a successful write, active ``browse_filters`` whitelists are expanded
-    so the new note is not hidden by a project/harness/model/effort selection
-    that omits its tags (see :func:`_ensure_terminal_note_visible`).
-
-    Parameters: text: Original user prompt before ACC-specific enrichment.
-        project_dir: Phrase Automation root used for storage resolution.
-        harness: Terminal front-end such as ``ca``, ``oa``, or ``cca``.
-        project_path: Launch directory used to match a project tag.
-        model: Selected model identifier.
-        effort: Selected reasoning effort.
-        logger: Shared file logger for bridge diagnostics.
-        prompt_project_identifier: Optional ``(path, suggested) -> name|None``
-            callback for unknown paths; defaults to a modal Zenity entry.
-        confirm_add_project: Deprecated alias for ``prompt_project_identifier``.
-        random_color: Optional RGB factory for newly accepted projects.
-
-    Returns: A mapping containing the stable ``note_id``, the exact ``notes_file``,
-        and ``similar_notes``: the ranked closest existing notes as
-        ``score``/``collection``/``text`` mappings (most similar first, empty
-        when nothing comparable was stored).
+    Parameters: text - the prompt; project_dir - application folder; harness, model, effort - the agent;
+        project_path - its working folder; logger - diagnostics; prompt_project_identifier - replacement
+        for the dialog; random_color - color source for a new project.
+    Returns: the options for ``pa add-in-progress``.
     """
-    print(f"text=<private> {project_dir=} {harness=} {project_path=} {model=} {effort=} "
-          f"{logger=} {prompt_project_identifier=} {confirm_add_project=} {random_color=}", file=_facade().sys.stderr)
-    active_logger = logger or _facade().DebugLogger(console_output=False)
-    root = _facade().resolve_project_dir(project_dir)
-    notes_path, store = _facade()._resolve_notes_storage(root, logger=active_logger)
-    normalized = store._normalize(text)
-    note_id = str(_facade().uuid.uuid4()) if normalized else None
-    prompt = (
-        prompt_project_identifier
-        or confirm_add_project
-        or _facade()._default_prompt_project_identifier
-    )
-    project_id = _facade()._resolve_project_id_for_launch(
-        store,
-        project_path,
-        prompt_project_identifier=prompt,
-        random_color=random_color or _facade()._random_project_color,
-        logger=active_logger,
-    )
-    stored = bool(
-        note_id
-        and store.add(
-            normalized,
-            project=project_id,
-            agent_harness=harness,
-            agent_model=model,
-            agent_effort=effort,
-            note_id=note_id,
-            terminal_launch=True,
-            # Always-on similarity check on creation: logs the closest existing
-            # notes with their similarity values (and warns above the duplicate
-            # threshold) without ever dropping the note (AGENTS.md "Notes Data
-            # Is Sacred"). Left explicit so the intent survives a default change.
-            detect_duplicates=True,
-        )
-    )
-    if stored:
-        _facade()._ensure_terminal_note_visible(
+    print("text=<private>", f"{harness=} {project_path=} {model=} {effort=}", file=_facade().sys.stderr)
+    values = {"text": text, "harness": harness, "model": model, "effort": effort}
+    if project_path and text.strip():
+        active_logger = logger or _facade().DebugLogger(console_output=False)
+        root = _facade().resolve_project_dir(project_dir)
+        _, store = _facade()._resolve_notes_storage(root, logger=active_logger)
+        values["project-id"] = _facade()._resolve_project_id_for_launch(
             store,
-            project_id=project_id,
-            harness=harness,
-            model=model,
-            effort=effort,
+            project_path,
+            prompt_project_identifier=prompt_project_identifier or _facade()._default_prompt_project_identifier,
+            random_color=random_color or _facade()._random_project_color,
             logger=active_logger,
-        )
-    similar = [
-        {
-            "score": round(match.score, 3),
-            "collection": match.collection,
-            "text": match.note.text,
-        }
-        for match in (store.last_similar_notes if stored else [])
-    ]
-    active_logger.file_log(
-        "info",
-        "in_progress_cli.py:add_in_progress_note",
-        note_id=note_id if stored else None,
-        notes_file=str(notes_path),
-        harness=harness,
-        project=project_id,
-        similar_count=len(similar),
-        similar=similar,
-    )
-    result = {
-        "note_id": note_id if stored else None,
-        "notes_file": str(notes_path),
-        "similar_notes": similar,
-    }
-    print(f"note_id={result['note_id']} notes_file={notes_path} similar_notes=<private>", file=_facade().sys.stderr)
+        ) or ""
+    result = [f"--{name}={value}" for name, value in values.items() if value is not None]
+    print("result=<private>", file=_facade().sys.stderr)
     return result
-

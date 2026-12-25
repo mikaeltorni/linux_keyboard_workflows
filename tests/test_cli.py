@@ -317,23 +317,26 @@ class TestHandlePrintCommands:
 class TestInProgressCLIHandlers:
     """Bridge handlers keep stdout machine-readable for launcher subprocesses."""
 
-    def test_add_handler_emits_one_json_line(self, tmp_path, monkeypatch, capsys):
-        """A successful add returns linkage JSON and no logger diagnostics."""
-        notes_file = tmp_path / "notes.json"
-        monkeypatch.setenv("KBW_NOTES_FILE", str(notes_file))
+    def test_add_handler_starts_the_native_program(self, tmp_path, monkeypatch):
+        """Launch metadata reaches the native program, which never hands it back.
+
+        Parameters: tmp_path - isolated folder; monkeypatch - program and argument override.
+        Returns: None.
+        """
+        print(f"{tmp_path=} {monkeypatch=}")
+        calls = []
+        monkeypatch.setenv("KBW_NOTES_FILE", str(tmp_path / "notes.json"))
+        monkeypatch.setattr("src.cli_handlers.os.execv", lambda program, args: calls.append(args))
+        missing = str(tmp_path / "missing")
         monkeypatch.setattr(
             "sys.argv",
-            ["pa", "add-in-progress", "--text", "launch this idea", "--harness", "ca"],
+            ["pa", "add-in-progress", "--text=-launch this", "--harness", "ca", "--project-path", missing],
         )
-        args = CLIArgumentsParser(logger=MagicMock()).parse()
 
-        handle_add_in_progress_note(args, logger=MagicMock())
+        handle_add_in_progress_note(CLIArgumentsParser(logger=MagicMock()).parse(), logger=MagicMock())
 
-        lines = capsys.readouterr().out.splitlines()
-        assert len(lines) == 1
-        payload = json.loads(lines[0])
-        assert payload["note_id"]
-        assert payload["notes_file"] == str(notes_file)
+        assert calls == [["pa", "add-in-progress", "--text=-launch this", "--harness=ca", "--project-id="]]
+        print(None)
 
 
 class TestHelpCommand:

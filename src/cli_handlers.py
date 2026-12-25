@@ -16,7 +16,7 @@ from .base_component import BaseComponent
 from .command_list_formatter import format_command_list
 from .notes.duplicate_detection import DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD
 from .notes.in_progress_cli import (
-    add_in_progress_note,
+    in_progress_options,
     register_project_for_path,
 )
 from .notes.taskbar_completion import complete_registered_task, request_registered_task_review
@@ -160,18 +160,13 @@ def handle_add_project(args: argparse.Namespace, logger=None) -> None:
         raise SystemExit(1)
 
 def handle_add_in_progress_note(args: argparse.Namespace, logger=None) -> None:
-    """Create an in-progress note and print its linkage JSON.
+    """Ask about an unknown project folder, then record the prompt with the native program.
 
-    The always-on similarity check result travels in ``similar_notes``; it is
-    also echoed to stderr as a ranked ``score  text`` list so an interactive
-    user sees how close the new note came to an existing one without the
-    machine-readable stdout contract changing shape.
-
-    Args:
-        args: Parsed ``add-in-progress`` arguments.
-        logger: Shared logger used for file-only bridge diagnostics.
+    Parameters: args - parsed ``add-in-progress`` arguments; logger - file diagnostics.
+    Returns: None; the native program replaces this process.
     """
-    result = _facade().add_in_progress_note(
+    print("args=<private>", f"{logger=}", file=_facade().sys.stderr)
+    options = _facade().in_progress_options(
         args.text,
         harness=args.harness,
         project_path=args.project_path,
@@ -179,8 +174,9 @@ def handle_add_in_progress_note(args: argparse.Namespace, logger=None) -> None:
         effort=args.effort,
         logger=logger,
     )
-    print(_facade().json.dumps(result, ensure_ascii=False))
-    _facade()._print_similar_notes(result.get("similar_notes") or [])
+    run_native_command("add-in-progress", *options)
+    print(None, file=_facade().sys.stderr)
+
 
 def handle_mark_in_progress_done(args: argparse.Namespace, logger=None) -> None:
     """Move a linked note to Done, optionally backing up and closing its confirmed CLI.
@@ -311,22 +307,6 @@ def handle_ap(args: argparse.Namespace, logger=None) -> None:
     run_native_command(_facade().AP_COMMAND, *options)
     print(None, file=_facade().sys.stderr)
 
-
-def _print_similar_notes(similar: list[dict[str, Any]]) -> None:
-    """Print the ranked closest existing notes with their similarity values.
-
-    Args:
-        similar: ``score``/``collection``/``text`` mappings, most similar
-            first; nothing is printed when the list is empty.
-    """
-    if not similar:
-        return
-    print("Closest existing notes:", file=_facade().sys.stderr)
-    for match in similar:
-        print(
-            f"  {match['score']:.3f}  [{match['collection']}] {match['text']}",
-            file=_facade().sys.stderr,
-        )
 
 def handle_note_add(args: argparse.Namespace, logger=None) -> None:
     """Add one todo task with the native program.

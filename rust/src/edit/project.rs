@@ -36,7 +36,7 @@ pub fn resolve(document: &Map<String, Value>, selector: &str) -> Outcome<Option<
 ///
 /// Parameters: projects - stored projects; path - the checkout or one of its worktrees.
 /// Returns: the first match, if any, or why the path is unusable.
-fn at_path<'a>(projects: &'a [Value], path: &str) -> Outcome<Option<&'a Value>> {
+pub fn at_path<'a>(projects: &'a [Value], path: &str) -> Outcome<Option<&'a Value>> {
     trace!("project::at_path: projects={} path={path}", projects.len());
     let wanted = paths::physical(Path::new(path))?;
     let repository = storage::main_checkout(&wanted);

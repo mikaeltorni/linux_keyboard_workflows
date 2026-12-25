@@ -125,13 +125,9 @@ def test_add_in_progress_prefers_the_tmux_active_worktree_over_stale_env(
         "KBW_NOTES_GIT_CONFIG",
         str(tmp_path / "missing-notes-git.conf"),
     )
-    monkeypatch.setattr(
-        in_progress_cli,
-        "_tmux_active_project_dir",
-        lambda: active_root,
-    )
+    active_root.mkdir()
 
-    result = add_in_progress_note("active worktree prompt")
+    result = add_in_progress_note("active worktree prompt", active=active_root)
 
     assert result["notes_file"] == str(active_root / ".notes-session" / "notes.json")
     assert not (stale_root / ".notes-session" / "notes.json").exists()

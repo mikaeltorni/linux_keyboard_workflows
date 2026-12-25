@@ -3,6 +3,7 @@
 //! Python resolves spoken deadlines such as "next Monday" and then starts this program.
 
 mod closest;
+pub mod launch;
 mod options;
 mod project;
 
@@ -91,13 +92,10 @@ fn add(text: &str, options: &Options) -> Outcome<Value> {
         notes.ok_or("notes JSON field 'current_notes' must be a list")?.push(note.clone());
         Ok((copy, note, similar))
     })?;
-    record(&store, options, "Add note");
-    if !similar.is_empty() {
-        eprintln!("Closest existing notes:");
+    if options.notes_file.is_none() {
+        record(&store, "Add note");
     }
-    for match_ in &similar {
-        eprintln!("  {:.3} [{}] {}", match_.score, match_.collection, match_.text);
-    }
+    closest::show(&similar);
     let result = json!({
         "status": "added",
         "notes_file": store.path.to_string_lossy(),
@@ -143,7 +141,9 @@ fn update(id: &str, options: &Options) -> Outcome<Value> {
         document.fields[collection][at] = note.clone();
         Ok((copy, collection, note))
     })?;
-    record(&store, options, "Update note");
+    if options.notes_file.is_none() {
+        record(&store, "Update note");
+    }
     let result = json!({
         "status": "updated",
         "notes_file": store.path.to_string_lossy(),
@@ -172,16 +172,14 @@ fn open(options: &Options) -> Outcome<Store> {
 
 /// Commit a saved change when the notes belong to a repository.
 ///
-/// Parameters: store - the changed notes; options - the command's options; message - commit subject.
+/// Parameters: store - the changed notes; message - commit subject.
 /// Returns: nothing; a failure is reported, because the next change commits this one too.
-fn record(store: &Store, options: &Options, message: &str) {
-    trace!("edit::record: store={store:?} options={options:?} message={message}");
-    if options.notes_file.is_none() {
-        let committed = storage::repository(&store.path)
-            .and_then(|config| config.map_or(Ok(()), |config| sync::commit(&config, &store.path, message)));
-        if let Err(error) = committed {
-            eprintln!("pa: the note was saved, but not fully synchronized: {error}");
-        }
+fn record(store: &Store, message: &str) {
+    trace!("edit::record: store={store:?} message={message}");
+    let committed = storage::repository(&store.path)
+        .and_then(|config| config.map_or(Ok(()), |config| sync::commit(&config, &store.path, message)));
+    if let Err(error) = committed {
+        eprintln!("pa: the note was saved, but not fully synchronized: {error}");
     }
     trace!("edit::record: result=()");
 }

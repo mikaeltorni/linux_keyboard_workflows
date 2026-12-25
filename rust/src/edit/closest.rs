@@ -47,3 +47,18 @@ pub fn find(document: &Document, wanted: &str) -> Vec<Similar> {
     trace!("closest::find: result={}", notes.len());
     notes
 }
+
+/// Tell the user which notes resemble the new one.
+///
+/// Parameters: notes - ranked open notes.
+/// Returns: nothing; prints to the error stream, and only when there are any.
+pub fn show(notes: &[Similar]) {
+    trace!("closest::show: notes={}", notes.len());
+    if !notes.is_empty() {
+        eprintln!("Closest existing notes:");
+    }
+    for note in notes {
+        eprintln!("  {:.3} [{}] {}", note.score, note.collection, note.text);
+    }
+    trace!("closest::show: result=()");
+}

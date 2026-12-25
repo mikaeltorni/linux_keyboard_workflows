@@ -9,7 +9,7 @@ const MAX_PROJECTS: usize = 50;
 const MAX_TAGS: usize = 30;
 const PRIORITIES: [&str; 3] = ["high", "medium", "low"];
 const CHRONOTYPES: [&str; 3] = ["morning", "midday", "night"];
-const EFFORTS: [&str; 6] = ["low", "medium", "high", "xhigh", "max", "ultra"];
+pub const EFFORTS: [&str; 6] = ["low", "medium", "high", "xhigh", "max", "ultra"];
 const TILES: [&str; 4] = ["right", "left", "top", "bottom"];
 const IMAGE_SUFFIXES: [&str; 5] = ["png", "jpg", "gif", "webp", "bmp"];
 /// Fields every note must carry.
