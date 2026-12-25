@@ -10,11 +10,13 @@ import hashlib
 import json
 import re
 import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Literal, Sequence
+from .. import native
 from ..debug_logger import DebugLogger
 from ..overlay.notes_display import format_visibility_indicator
 
@@ -25,117 +27,31 @@ _facade = facade_loader(__package__, "project_unpushed")
 from .project_unpushed_UnpushedCommit import UnpushedCommit
 from .project_unpushed_UnpushedPushCandidate import UnpushedPushCandidate
 from .project_unpushed_UnpushedPushPlan import UnpushedPushPlan
-from .project_unpushed_constants import VisibilityKind, _GH_TIMEOUT_SECONDS, _GIT_TIMEOUT_SECONDS, _PREVIEW_COMMIT_LIMIT
+from .project_unpushed_constants import VisibilityKind, _GIT_TIMEOUT_SECONDS, _PREVIEW_COMMIT_LIMIT
 
 
 def classify_repo_visibility(
-    repo_path: str | Path | None,
-    *,
-    runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
-    timeout: float = _GH_TIMEOUT_SECONDS,
-    logger: DebugLogger | None = None,
+    repo_path: str | Path | None, *, logger: DebugLogger | None = None
 ) -> VisibilityKind:
-    """Classify a checkout as private, public, or unknown (fail-closed).
+    """Ask GitHub whether a checkout is private or public.
 
-    Uses ``gh repo view`` in the repository directory (same family of check as
-    notes git private verification). Non-GitHub remotes, auth failures, timeouts,
-    and unrecognized visibility values all return ``"unknown"`` so callers never
-    take the silent private-push path for uncertain repos.
-
-    Args:
-        repo_path: Local git checkout path.
-        runner: Subprocess runner (injectable for tests).
-        timeout: Seconds before abandoning ``gh``.
-        logger: Optional centralized logger for boundary failures.
-
-    Returns:
-        ``"private"``, ``"public"``, or ``"unknown"``.
+    Parameters: repo_path - project folder; logger - receives the reason of a failure.
+    Returns: "private", "public", or "unknown" for every failure and any other answer,
+        so that callers never take the silent private-push path by mistake.
     """
-    log = logger or _facade().DebugLogger()
+    print(f"repo_path={repo_path}", file=sys.stderr)
     resolved = _facade()._resolve_repo_dir(repo_path)
-    if resolved is None:
-        log.log_entry(
-            "project_unpushed.py:classify_visibility",
-            path=str(repo_path),
-            visibility="unknown",
-            reason="missing_path",
-        )
-        return "unknown"
-    try:
-        result = runner(
-            [
-                "gh",
-                "repo",
-                "view",
-                "--json",
-                "visibility",
-                "--jq",
-                ".visibility",
-            ],
-            cwd=resolved,
-            text=True,
-            capture_output=True,
-            check=False,
-            timeout=timeout,
-        )
-    except Exception as error:
-        log.log_entry(
-            "project_unpushed.py:classify_visibility",
-            path=resolved,
-            visibility="unknown",
-            reason="exception",
-            error=str(error),
-        )
-        return "unknown"
-    if result.returncode != 0:
-        log.log_entry(
-            "project_unpushed.py:classify_visibility",
-            path=resolved,
-            visibility="unknown",
-            reason="gh_failed",
-            returncode=result.returncode,
-        )
-        return "unknown"
-    raw = (result.stdout or "").strip().upper()
-    if raw == "PRIVATE":
-        visibility: _facade().VisibilityKind = "private"
-    elif raw == "PUBLIC":
-        visibility = "public"
-    else:
-        # INTERNAL or empty: fail closed.
-        visibility = "unknown"
-    log.log_entry(
-        "project_unpushed.py:classify_visibility",
-        path=resolved,
-        visibility=visibility,
-        raw=raw,
-    )
-    return visibility
+    result: VisibilityKind = "unknown"
+    if resolved is not None:
+        try:
+            result = native.call("github_visibility", path=str(resolved))
+        except (OSError, ValueError) as error:
+            (logger or _facade().DebugLogger()).log_entry(
+                "project_unpushed.py:classify_visibility", path=resolved, error=str(error)
+            )
+    print(result, file=sys.stderr)
+    return result
 
-def _branch_commits(
-    repo: str,
-    branch_ref: str,
-    base_ref: str | None,
-    *,
-    runner: Callable[..., subprocess.CompletedProcess[str]],
-    timeout: float,
-    limit: int,
-) -> tuple[UnpushedCommit, ...]:
-    """List the selected branch's outgoing commits oldest-first."""
-    args = ["log", f"--max-count={max(int(limit), 1)}", "--format=%h%x09%s"]
-    if base_ref:
-        args.append(f"{base_ref}..{branch_ref}")
-    else:
-        args.extend((branch_ref, "--not", "--remotes"))
-    output = _facade()._run_git(runner, repo, args, timeout=timeout)
-    commits: list[_facade().UnpushedCommit] = []
-    for line in output.splitlines():
-        if not line:
-            continue
-        sha, separator, subject = line.partition("\t")
-        commits.append(_facade().UnpushedCommit(sha.strip(), subject.strip() if separator else ""))
-    commits.reverse()
-    return tuple(commits)
 
 def build_unpushed_push_plan(
     project_rows: Sequence[tuple[str, str | None, int | None]],
@@ -143,7 +59,6 @@ def build_unpushed_push_plan(
     runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
     logger: DebugLogger | None = None,
     git_timeout: float = _GIT_TIMEOUT_SECONDS,
-    gh_timeout: float = _GH_TIMEOUT_SECONDS,
     commit_limit: int = _PREVIEW_COMMIT_LIMIT,
 ) -> UnpushedPushPlan:
     """Collect positive-ahead project repos and choose private vs preview gate.
@@ -154,7 +69,6 @@ def build_unpushed_push_plan(
         runner: Subprocess runner for git and ``gh`` (injectable).
         logger: Optional centralized logger.
         git_timeout: Timeout for local git queries.
-        gh_timeout: Timeout for visibility checks.
         commit_limit: Max commit lines listed per public preview.
 
     Returns:
@@ -173,12 +87,8 @@ def build_unpushed_push_plan(
         if resolved in seen_paths:
             continue
         seen_paths.add(resolved)
-        visibility = _facade().classify_repo_visibility(
-            resolved, runner=runner, timeout=gh_timeout, logger=log
-        )
-        identity = _facade().repo_display_identity(
-            resolved, runner=runner, timeout=git_timeout
-        )
+        visibility = _facade().classify_repo_visibility(resolved, logger=log)
+        identity = _facade().repo_display_identity(resolved)
         commits = tuple(
             _facade().list_unpushed_commits(
                 resolved,
@@ -218,7 +128,6 @@ def build_local_branch_push_plan(
     runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
     logger: DebugLogger | None = None,
     git_timeout: float = _GIT_TIMEOUT_SECONDS,
-    gh_timeout: float = _GH_TIMEOUT_SECONDS,
     commit_limit: int = _PREVIEW_COMMIT_LIMIT,
     current_branch_only: bool = False,
 ) -> UnpushedPushPlan:
@@ -240,21 +149,14 @@ def build_local_branch_push_plan(
         if resolved is None or resolved in seen_paths:
             continue
         seen_paths.add(resolved)
-        if not _facade()._is_primary_worktree(
-            resolved, runner=runner, timeout=git_timeout
-        ):
+        if not _facade()._is_primary_worktree(resolved):
             log.log_entry(
                 "project_unpushed.py:skip_linked_worktree",
                 project=str(project_name),
                 path=resolved,
             )
             continue
-        targets = _facade().list_local_branch_push_targets(
-            resolved,
-            runner=runner,
-            timeout=git_timeout,
-            commit_limit=commit_limit,
-        )
+        targets = _facade().list_local_branch_push_targets(resolved, commit_limit=commit_limit)
         if current_branch_only:
             current_branch = _facade()._run_git(
                 runner, resolved, ["branch", "--show-current"],
@@ -266,12 +168,8 @@ def build_local_branch_push_plan(
             )
         if not targets:
             continue
-        visibility = _facade().classify_repo_visibility(
-            resolved, runner=runner, timeout=gh_timeout, logger=log
-        )
-        identity = _facade().repo_display_identity(
-            resolved, runner=runner, timeout=git_timeout
-        )
+        visibility = _facade().classify_repo_visibility(resolved, logger=log)
+        identity = _facade().repo_display_identity(resolved)
         for target in targets:
             candidates.append(
                 _facade().UnpushedPushCandidate(
@@ -354,7 +252,7 @@ def build_session_review_candidates(paths, *, runner=subprocess.run, exact_check
         head = git("rev-parse", "--verify", "HEAD^{commit}")
         if not branch or not head or (path, branch) in results:
             continue
-        targets = _facade().list_local_branch_push_targets(path, runner=runner, session_branch=branch)
+        targets = _facade().list_local_branch_push_targets(path, session_branch=branch)
         if not targets:
             continue
         target = targets[0]
@@ -369,7 +267,7 @@ def build_session_review_candidates(paths, *, runner=subprocess.run, exact_check
             continue
         results[path, branch] = _facade().UnpushedPushCandidate(
             repo_path=path, project_name=_facade().Path(primary).name,
-            identity=_facade().repo_display_identity(path, runner=runner),
+            identity=_facade().repo_display_identity(path),
             count=target.ahead, visibility="unknown", commits=target.commits,
             branch_name=branch, push_remote=target.remote_name, push_ref=target.remote_ref,
             review_base=base, behind=target.behind, require_current_branch=True,

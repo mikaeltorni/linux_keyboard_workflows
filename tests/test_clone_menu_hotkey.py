@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -525,14 +526,11 @@ def test_clone_menu_renders_live_progress_bar(tmp_path):
 
 
 def test_clone_menu_shows_cached_rows_and_age_footer(tmp_path, monkeypatch):
-    from src.notes.repo_clone_menu import (
-        RemoteRepoInfo,
-        read_owner_repo_cache,
-        write_owner_repo_cache,
-    )
+    from dataclasses import asdict
+
+    from src.notes.repo_clone_menu import RemoteRepoInfo
 
     controller, overlay, store, root = _controller(tmp_path)
-    cache_path = tmp_path / "clone_repos_cache.json"
     cached_repo = RemoteRepoInfo(
         name="cached_repo",
         full_name=f"{DEFAULT_OWNER}/cached_repo",
@@ -542,20 +540,9 @@ def test_clone_menu_shows_cached_rows_and_age_footer(tmp_path, monkeypatch):
         pushed_at=1_800_000_000.0,
         primary_committed_at=1_799_000_000.0,
     )
-    write_owner_repo_cache(
-        DEFAULT_OWNER,
-        [cached_repo],
-        cache_path,
-        fetched_at=time.time() - 120,
-    )
-    # The cache paint lives in the extracted rendering mixin, so patch the
-    # module that actually resolves ``read_owner_repo_cache``.
-    monkeypatch.setattr(
-        "src.hotkey.notes_mode_rendering.read_owner_repo_cache",
-        lambda owner, path=None, **kw: read_owner_repo_cache(
-            owner, cache_path, **kw
-        ),
-    )
+    monkeypatch.setenv("KBW_CONFIG_DIR", str(tmp_path))
+    entry = {"fetched_at": time.time() - 120, "repos": [asdict(cached_repo)]}
+    (tmp_path / "clone_repos_cache.json").write_text(json.dumps({"owners": {DEFAULT_OWNER: entry}}))
     monkeypatch.setattr(
         "src.hotkey.notes_mode_clone.read_last_owner", lambda *a, **k: DEFAULT_OWNER
     )

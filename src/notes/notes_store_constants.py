@@ -25,14 +25,6 @@ from .agent_title import is_agent_title
 from .browse_filter import BrowseFilterState, FILTER_CATEGORIES, FILTER_NONE
 from .acc_projects import ProjectDocument, attach_projects, persist_projects
 from .document_lock import document_lock
-from .duplicate_detection import (
-    DEFAULT_MIN_REPORT_SCORE as DUPLICATE_MIN_REPORT_SCORE,
-    DEFAULT_RANK_LIMIT as DUPLICATE_RANK_LIMIT,
-    DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD,
-    find_near_duplicates as _find_near_duplicates,
-    rank_similar as _rank_similar,
-    similarity as _text_similarity,
-)
 from .workspace_monitor_placement import normalize_monitor, normalize_tile_mode
 from .workspace_runtime import WORKSPACE_COUNT, normalize_workspace
 
@@ -88,6 +80,13 @@ V3_SCHEMA_VERSION = 3
 V2_SCHEMA_VERSION = 2
 
 LEGACY_SCHEMA_VERSION = 1
+# Similarity from which two notes count as duplicates: rephrased notes match,
+# separate tasks that share a few words do not.
+DUPLICATE_THRESHOLD = 0.82
+# How many closest matches a similarity report shows by default.
+DUPLICATE_RANK_LIMIT = 5
+# Lowest similarity still listed in such a report.
+DUPLICATE_MIN_REPORT_SCORE = 0.30
 
 # Local wall-clock hour at which done daily tasks reset back to undone.
 DAILY_RESET_HOUR = 6

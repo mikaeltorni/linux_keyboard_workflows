@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from tests.git_push_stub import RecordedPushes
 from dataclasses import replace
 from pathlib import Path
 from subprocess import CompletedProcess, run
@@ -259,11 +260,9 @@ def _menu_controller(tmp_path, review):
     path = tmp_path / "notes.json"
     store = NotesStore(path, collection="current_notes")
     store.add("task")
-    push_calls = []
+    push_calls = RecordedPushes()
 
     def fake_push(command, **kwargs):
-        if list(command)[:2] == ["git", "push"]:
-            push_calls.append(kwargs.get("cwd"))
         return CompletedProcess(command, 0, stdout="", stderr="")
 
     controller = NotesModeController(
@@ -308,7 +307,7 @@ def test_push_menu_navigates_reviews_and_pushes_after_return(tmp_path):
     controller._handle_unpushed_push_menu(_event(ecodes.KEY_ENTER), False)
     assert controller.mode == "view"
     assert controller._pending_unpushed_push is None
-    assert controller.test_push_calls == [second.repo_path]
+    assert [call["cwd"] for call in controller.test_push_calls] == [second.repo_path]
 
 
 def test_push_menu_alt_enter_does_not_push_or_select_all(tmp_path):

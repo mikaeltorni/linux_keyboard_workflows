@@ -1,6 +1,8 @@
 """Shared helpers for tests/test_unpushed_push_hotkey_*.py (split from tests/test_unpushed_push_hotkey.py)."""
 from __future__ import annotations
 
+import subprocess
+
 
 
 from pathlib import Path
@@ -23,6 +25,7 @@ from evdev import ecodes
 
 
 
+from tests import github_stub
 from src.hotkey.notes_mode import (
     NotesModeController,
     PUSH_RESULT_OVERLAY_COLOR,
@@ -116,16 +119,41 @@ def _tag_project_with_path(store: NotesStore, repo: Path, name: str = "Demo"):
 
 
 
+def _outgoing_repo(repo: Path, branch: str = "main", subject: str = "feat one") -> None:
+    """Create a real checkout with one commit its GitHub remote does not have.
+
+    Nothing contacts the remote; its tracking refs are written locally.
+
+    Parameters: repo - new folder; branch - checked-out branch; subject - outgoing commit.
+    Returns: None.
+    """
+    print(f"repo={repo} branch={branch} subject={subject}")
+    identity = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"]
+    for command in (
+        ["init", "-q", "-b", "main"],
+        ["commit", "-q", "--allow-empty", "-m", "base"],
+        ["remote", "add", "origin", f"git@github.com:acme/{repo.name}.git"],
+        ["update-ref", "refs/remotes/origin/main", "HEAD"],
+        ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"],
+        ["switch", "-q", "-C", branch],
+        ["update-ref", f"refs/remotes/origin/{branch}", "HEAD"],
+        ["branch", "-q", f"--set-upstream-to=origin/{branch}"],
+        ["commit", "-q", "--allow-empty", "-m", subject],
+    ):
+        subprocess.run(["git", "-C", str(repo), *identity, *command], check=True, capture_output=True)
+    print(None)
+
+
 def _visibility_runner(
     *,
     visibility: str = "PRIVATE",
     gh_ok: bool = True,
     log_lines: str = "abc1234\tfeat one\n",
     upstream_counts: str = "0\t1",
-    push_ok: bool = True,
-    push_calls: list | None = None,
 ):
     """Injectable runner covering gh visibility, identity, log, and git push."""
+
+    github_stub.set_visibility(f"*={visibility}" if gh_ok else "")
 
     def fake(
         command,
@@ -137,14 +165,6 @@ def _visibility_runner(
         timeout=None,
     ):
         cmd = list(command)
-        if push_calls is not None and cmd[:2] == ["git", "push"]:
-            push_calls.append({"cwd": cwd, "command": cmd})
-            code = 0 if push_ok else 1
-            return CompletedProcess(cmd, code, stdout="", stderr="err" if not push_ok else "")
-        if cmd and cmd[0] == "gh":
-            if not gh_ok:
-                return CompletedProcess(cmd, 1, stdout="", stderr="nope")
-            return CompletedProcess(cmd, 0, stdout=f"{visibility}\n", stderr="")
         if "remote" in cmd and "get-url" in cmd:
             name = Path(cwd).name if cwd else "repo"
             return CompletedProcess(
@@ -154,26 +174,6 @@ def _visibility_runner(
             return CompletedProcess(cmd, 0, stdout="origin\n", stderr="")
         if cmd[:2] == ["git", "branch"] and "--show-current" in cmd:
             return CompletedProcess(cmd, 0, stdout="main\n", stderr="")
-        if cmd[:3] == ["git", "worktree", "list"]:
-            return CompletedProcess(
-                cmd,
-                0,
-                stdout=(
-                    f"worktree {Path(cwd).resolve()}\nHEAD abc1234\n"
-                    "branch refs/heads/main\n\n"
-                ),
-                stderr="",
-            )
-        if "for-each-ref" in cmd:
-            return CompletedProcess(
-                cmd, 0,
-                stdout="main\torigin/main\torigin\trefs/heads/main\n",
-                stderr="",
-            )
-        if "config" in cmd:
-            return CompletedProcess(cmd, 1, stdout="", stderr="missing")
-        if "symbolic-ref" in cmd:
-            return CompletedProcess(cmd, 0, stdout="origin/main\n", stderr="")
         if "log" in cmd:
             return CompletedProcess(cmd, 0, stdout=log_lines, stderr="")
         if "rev-parse" in cmd:
@@ -233,18 +233,14 @@ def _coordinator_controller(tmp_path, *, runner, coordinator, confirm=None):
 
 
 
-def _mixed_visibility_runner(push_calls: list):
+def _mixed_visibility_runner():
     """Runner where repo ``priv`` is PRIVATE and repo ``pub`` is PUBLIC."""
+
+    github_stub.set_visibility("pub*=PUBLIC mystery=NONE *=PRIVATE")
 
     def fake(command, *, cwd=None, **kwargs):
         cmd = list(command)
         name = Path(cwd).name if cwd else "repo"
-        if cmd[:2] == ["git", "push"]:
-            push_calls.append({"cwd": cwd, "command": cmd})
-            return CompletedProcess(cmd, 0, stdout="", stderr="")
-        if cmd and cmd[0] == "gh":
-            visibility = "PUBLIC" if name.startswith("pub") else "PRIVATE"
-            return CompletedProcess(cmd, 0, stdout=f"{visibility}\n", stderr="")
         if "remote" in cmd and "get-url" in cmd:
             return CompletedProcess(
                 cmd, 0, stdout=f"git@github.com:acme/{name}.git\n", stderr=""
@@ -253,26 +249,6 @@ def _mixed_visibility_runner(push_calls: list):
             return CompletedProcess(cmd, 0, stdout="origin\n", stderr="")
         if cmd[:2] == ["git", "branch"] and "--show-current" in cmd:
             return CompletedProcess(cmd, 0, stdout="main\n", stderr="")
-        if cmd[:3] == ["git", "worktree", "list"]:
-            return CompletedProcess(
-                cmd,
-                0,
-                stdout=(
-                    f"worktree {Path(cwd).resolve()}\nHEAD abc1234\n"
-                    "branch refs/heads/main\n\n"
-                ),
-                stderr="",
-            )
-        if "for-each-ref" in cmd:
-            return CompletedProcess(
-                cmd, 0,
-                stdout="main\torigin/main\torigin\trefs/heads/main\n",
-                stderr="",
-            )
-        if "config" in cmd:
-            return CompletedProcess(cmd, 1, stdout="", stderr="missing")
-        if "symbolic-ref" in cmd:
-            return CompletedProcess(cmd, 0, stdout="origin/main\n", stderr="")
         if "log" in cmd:
             return CompletedProcess(cmd, 0, stdout=f"abc1234\tfeat {name}\n", stderr="")
         if "rev-parse" in cmd:

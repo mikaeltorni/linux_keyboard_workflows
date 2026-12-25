@@ -54,6 +54,17 @@ class RefreshCache:
         # No trace: every indicator redraw calls this once per project.
         return self._known(repo_path)
 
+    def get(self, repo_path: str | Path | None) -> Any:
+        """Return the cached value and refresh it in the background when it is old.
+
+        Parameters: self - cache; repo_path - project path.
+        Returns: the last value, or None when nothing is known.
+        """
+        # No trace: the input thread calls this and must never wait for output.
+        result = self.peek(repo_path)
+        self.prime([repo_path])
+        return result
+
     def _known(self, repo_path: str | Path | None) -> Any:
         """Return the stored value.
 

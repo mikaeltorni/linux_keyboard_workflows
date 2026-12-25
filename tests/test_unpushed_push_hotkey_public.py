@@ -1,18 +1,19 @@
 """Tests for test_unpushed_push_hotkey: public scenarios (moved from tests/test_unpushed_push_hotkey.py)."""
 from __future__ import annotations
 
+from tests.git_push_stub import RecordedPushes
 from tests.test_unpushed_push_hotkey_support import *  # noqa: F401,F403
-from tests.test_unpushed_push_hotkey_support import _ConfirmOverlay, _FakeCoordinator, _GRID_CHARS, _StubCommitDaysCache, _TYPING_KEYS, _busy_day_counts, _controller, _coordinator_controller, _is_grid_row, _mixed_visibility_runner, _press, _project_menu_controller, _tag_project_with_path, _visibility_runner  # noqa: F401
+from tests.test_unpushed_push_hotkey_support import _ConfirmOverlay, _outgoing_repo, _FakeCoordinator, _GRID_CHARS, _StubCommitDaysCache, _TYPING_KEYS, _busy_day_counts, _controller, _coordinator_controller, _is_grid_row, _mixed_visibility_runner, _press, _project_menu_controller, _tag_project_with_path, _visibility_runner  # noqa: F401
 
 
 
 def test_public_reviewed_project_enter_schedules_push(tmp_path):
     repo = tmp_path / "pub2"
     repo.mkdir()
-    (repo / ".git").mkdir()
-    push_calls: list = []
+    _outgoing_repo(repo)
+    push_calls = RecordedPushes()
     runner = _visibility_runner(
-        visibility="PUBLIC", push_calls=push_calls, log_lines="a\tb\n"
+        visibility="PUBLIC", log_lines="a\tb\n"
     )
     controller, _overlay, store = _controller(
         tmp_path,
@@ -40,14 +41,14 @@ def test_public_reviewed_project_enter_schedules_push(tmp_path):
 def test_public_direct_push_also_off_thread(tmp_path):
     repo = tmp_path / "pub"
     repo.mkdir()
-    (repo / ".git").mkdir()
-    push_calls: list = []
+    _outgoing_repo(repo)
+    push_calls = RecordedPushes()
     deferred: list = []
 
     def queue_only(target):
         deferred.append(target)
 
-    runner = _visibility_runner(visibility="PUBLIC", push_calls=push_calls)
+    runner = _visibility_runner(visibility="PUBLIC")
     controller, _overlay, store = _controller(
         tmp_path,
         unpushed_push_runner=runner,

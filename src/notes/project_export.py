@@ -197,25 +197,6 @@ def format_project_export(
     return "\n".join(lines)
 
 
-def count_project_notes(
-    project_id: str,
-    stores: Mapping[str, NotesStore | None],
-) -> int:
-    """Return how many notes are tagged with ``project_id`` across ``stores``.
-
-    Used for the copy-confirmation toast so the feedback can state how many
-    notes were exported without re-formatting the whole document.
-
-    Args:
-        project_id: Stable id of the project.
-        stores: Same status-label to store mapping used for the export.
-
-    Returns:
-        The total tagged-note count.
-    """
-    return sum(len(entries) for _, entries in collect_project_entries(project_id, stores))
-
-
 def count_project_notes_by_status(
     project_id: str,
     stores: Mapping[str, NotesStore | None],
@@ -428,7 +409,6 @@ __all__ = [
     "ProjectExportCompressService",
     "clean_compressed_export_text",
     "collect_project_entries",
-    "count_project_notes",
     "count_project_notes_by_status",
     "format_project_export",
 ]

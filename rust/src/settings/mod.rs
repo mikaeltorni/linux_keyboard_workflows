@@ -6,7 +6,24 @@ mod interval;
 
 use crate::notes::{file, paths};
 use crate::trace;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+/// Locate the settings folder.
+///
+/// Parameters: none.
+/// Returns: its path; it may not exist yet.
+pub fn folder() -> PathBuf {
+    trace!("settings::folder: parameters=none");
+    let variable = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
+    let result = variable("KBW_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| {
+        variable("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| paths::expand_user(Path::new("~/.config")))
+            .join("phrase-automation")
+    });
+    trace!("settings::folder: result={}", result.display());
+    result
+}
 
 /// A settings command with its options.
 #[derive(Debug, PartialEq)]

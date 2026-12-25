@@ -1,14 +1,16 @@
 """Tests for test_project_unpushed: build scenarios (moved from tests/test_project_unpushed.py)."""
 from __future__ import annotations
 
+from tests import github_stub
 from tests.test_project_unpushed_support import *  # noqa: F401,F403
-from tests.test_project_unpushed_support import _candidate, _init_local_branch_repo, _init_repo_with_upstream, _visibility_only_runner  # noqa: F401
+from tests.test_project_unpushed_support import _candidate, _github_checkout, _init_local_branch_repo, _init_repo_with_upstream, _visibility_only_runner  # noqa: F401
 
 
 
 def test_build_plan_private_only_is_direct(tmp_path):
     private = tmp_path / "priv"
-    private.mkdir()
+    _github_checkout(private, "git@github.com:acme/priv.git")
+    github_stub.set_visibility("*=PRIVATE")
 
     def runner(
         command,
@@ -19,12 +21,6 @@ def test_build_plan_private_only_is_direct(tmp_path):
         check=None,
         timeout=None,
     ):
-        if command and command[0] == "gh":
-            return CompletedProcess(command, 0, stdout="PRIVATE\n", stderr="")
-        if "remote" in command:
-            return CompletedProcess(
-                command, 0, stdout="git@github.com:acme/priv.git\n", stderr=""
-            )
         if "log" in command:
             return CompletedProcess(
                 command, 0, stdout="abc1234\tfix private\n", stderr=""
@@ -45,7 +41,8 @@ def test_build_plan_private_only_is_direct(tmp_path):
 
 def test_build_plan_public_requires_preview_with_commits(tmp_path):
     public = tmp_path / "pub"
-    public.mkdir()
+    _github_checkout(public, "https://github.com/acme/pub.git")
+    github_stub.set_visibility("*=PUBLIC")
 
     def runner(
         command,
@@ -56,12 +53,6 @@ def test_build_plan_public_requires_preview_with_commits(tmp_path):
         check=None,
         timeout=None,
     ):
-        if command and command[0] == "gh":
-            return CompletedProcess(command, 0, stdout="PUBLIC\n", stderr="")
-        if "remote" in command:
-            return CompletedProcess(
-                command, 0, stdout="https://github.com/acme/pub.git\n", stderr=""
-            )
         if "log" in command:
             return CompletedProcess(
                 command,
@@ -84,18 +75,14 @@ def test_build_plan_public_requires_preview_with_commits(tmp_path):
         "feat public",
         "chore docs",
     ]
-    preview = format_public_push_preview(plan.candidates)
-    assert "acme/pub" in preview
-    assert "PubProj" in preview
-    assert "enter-confirm" in preview
-    assert "esc-cancel" in preview
 
 
 
 
 def test_build_plan_unknown_visibility_not_silent_private(tmp_path):
     mystery = tmp_path / "mystery"
-    mystery.mkdir()
+    _github_checkout(mystery, "git@gitlab.com:acme/x.git")
+    github_stub.set_visibility("")
 
     def runner(
         command,
@@ -106,12 +93,6 @@ def test_build_plan_unknown_visibility_not_silent_private(tmp_path):
         check=None,
         timeout=None,
     ):
-        if command and command[0] == "gh":
-            return CompletedProcess(command, 1, stdout="", stderr="not github")
-        if "remote" in command:
-            return CompletedProcess(
-                command, 0, stdout="git@gitlab.com:acme/x.git\n", stderr=""
-            )
         if "log" in command:
             return CompletedProcess(command, 0, stdout="a\tb\n", stderr="")
         return CompletedProcess(command, 1, stdout="", stderr="")
@@ -129,8 +110,9 @@ def test_build_plan_unknown_visibility_not_silent_private(tmp_path):
 def test_build_plan_mixed_public_and_private_uses_preview(tmp_path):
     priv = tmp_path / "p"
     pub = tmp_path / "u"
-    priv.mkdir()
-    pub.mkdir()
+    for repo in (priv, pub):
+        _github_checkout(repo, f"git@github.com:acme/{repo.name}.git")
+    github_stub.set_visibility("p=PRIVATE *=PUBLIC")
 
     def runner(
         command,
@@ -141,17 +123,6 @@ def test_build_plan_mixed_public_and_private_uses_preview(tmp_path):
         check=None,
         timeout=None,
     ):
-        if command and command[0] == "gh":
-            vis = "PRIVATE" if Path(cwd).name == "p" else "PUBLIC"
-            return CompletedProcess(command, 0, stdout=f"{vis}\n", stderr="")
-        if "remote" in command:
-            name = Path(cwd).name
-            return CompletedProcess(
-                command,
-                0,
-                stdout=f"git@github.com:acme/{name}.git\n",
-                stderr="",
-            )
         if "log" in command:
             return CompletedProcess(command, 0, stdout="a\tb\n", stderr="")
         return CompletedProcess(command, 1, stdout="", stderr="")

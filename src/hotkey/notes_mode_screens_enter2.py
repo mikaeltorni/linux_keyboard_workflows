@@ -327,7 +327,7 @@ def _impl_NotesScreensMixin__enter_project_menu(self, source: str):
     )
     # Warm private/public classification off-thread so menu rows can show
     # indicators without blocking the hotkey path on ``gh``.
-    self._project_visibility_cache.prefetch(
+    self._project_visibility_cache.prime(
         project.path for project in self._projects
     )
     self.overlay.update(self._render_project_menu())

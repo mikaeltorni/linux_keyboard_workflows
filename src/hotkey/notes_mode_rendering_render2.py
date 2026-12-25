@@ -34,7 +34,7 @@ from ..notes.repo_clone_menu import (
     format_clone_fetch_progress_line,
     format_clone_row_label,
     format_git_progress_bar,
-    read_owner_repo_cache,
+    read_stored_repos,
 )
 from ..notes.worktree_transfer import (
     context_fill_bar,
@@ -321,7 +321,7 @@ def _impl_NotesRenderingMixin__render_project_menu(self):
     menu_paths = [project.path for project in self._projects]
     self._project_commit_age_cache.prime(menu_paths)
     self._project_diff_stat_cache.prime(menu_paths)
-    self._project_visibility_cache.prefetch(menu_paths)
+    self._project_visibility_cache.prime(menu_paths)
     # Hidden rows stay on the menu but do not draw a graph, so they must
     # not schedule a commit-day walk.
     self._project_commit_days_cache.prime(

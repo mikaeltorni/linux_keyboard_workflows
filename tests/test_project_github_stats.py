@@ -1,117 +1,90 @@
-"""GitHub project metrics use the repository API without blocking the UI."""
+"""Stars and forks come from the GitHub API without blocking the menu."""
 
-import subprocess
+import json
+from pathlib import Path
+
+import pytest
 
 from src.notes.project_github_stats import (
     ProjectGithubStats,
     ProjectGithubStatsCache,
     fetch_github_stats,
 )
+from tests import github_stub
+from tests.test_project_unpushed_support import _github_checkout
 
 
-def test_fetch_github_stats_uses_origin_and_repository_api(tmp_path):
-    repo = tmp_path / "checkout"
-    repo.mkdir()
-    calls = []
+@pytest.fixture
+def answer(monkeypatch):
+    """Choose the answer of the repository API.
 
-    def runner(argv, **kwargs):
-        calls.append((argv, kwargs))
-        if argv[0] == "git":
-            return subprocess.CompletedProcess(argv, 0, "git@github.com:acme/widget.git\n", "")
-        return subprocess.CompletedProcess(argv, 0, '{"stargazers_count":12,"forks_count":3}', "")
+    Parameters: monkeypatch - sets the answer.
+    Returns: a function that takes the stars and forks.
+    """
+    print("monkeypatch=fixture")
 
-    assert fetch_github_stats(repo, runner=runner) == ProjectGithubStats(12, 3, "acme/widget")
-    assert calls[1][0] == ["gh", "api", "repos/acme/widget"]
-    assert all(call[1]["timeout"] > 0 for call in calls)
+    def choose(stars, forks) -> None:
+        """Set the answer.
+
+        Parameters: stars, forks - values to report.
+        Returns: None.
+        """
+        print(f"stars={stars} forks={forks}")
+        monkeypatch.setenv(github_stub.API, json.dumps({"stargazers_count": stars, "forks_count": forks}))
+        print(None)
+
+    print(choose)
+    return choose
 
 
-def test_cache_cold_lookup_schedules_worker_without_network_on_caller(tmp_path):
-    repo = tmp_path / "checkout"
-    repo.mkdir()
-    jobs = []
-    updates = []
+def test_counts_come_from_the_repository_api(tmp_path: Path, monkeypatch, answer) -> None:
+    """Ask for the repository behind origin, and refuse unusable answers.
 
-    def runner(argv, **kwargs):
-        if argv[0] == "git":
-            return subprocess.CompletedProcess(argv, 0, "https://github.com/acme/widget.git", "")
-        return subprocess.CompletedProcess(argv, 0, '{"stargazers_count":7,"forks_count":0}', "")
+    Parameters: tmp_path - test folder; monkeypatch - records calls; answer - API answer.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch=fixture answer={answer}")
+    log = tmp_path / "calls"
+    monkeypatch.setenv(github_stub.LOG, str(log))
+    repo = _github_checkout(tmp_path / "checkout", "https://github.com/acme/widget.git")
+    answer(12, 3)
+    assert fetch_github_stats(repo) == ProjectGithubStats(12, 3, "acme/widget")
+    assert log.read_text() == "checkout api repos/acme/widget\n"
+    for stars, forks in ((True, 3), (1, -1), (None, 1), (1.5, 1)):
+        answer(stars, forks)
+        with pytest.raises(ValueError, match="invalid"):
+            fetch_github_stats(repo)
+    monkeypatch.setenv(github_stub.API, "")
+    with pytest.raises(ValueError, match="offline"):
+        fetch_github_stats(repo)
+    log.unlink()
+    for path in (_github_checkout(tmp_path / "other", "https://gitlab.com/acme/widget.git"), tmp_path):
+        with pytest.raises(ValueError):
+            fetch_github_stats(path)
+    assert not log.exists()
+    print(None)
 
-    cache = ProjectGithubStatsCache(
-        runner=runner, thread_factory=jobs.append, on_update=lambda: updates.append(True)
-    )
-    assert cache.get(repo) is None
+
+def test_cache_keeps_the_last_counts_when_a_refresh_fails(tmp_path: Path, monkeypatch, answer) -> None:
+    """Refresh in the background, and repaint only for new counts.
+
+    Parameters: tmp_path - test folder; monkeypatch - makes GitHub fail; answer - API answer.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch=fixture answer={answer}")
+    repo = _github_checkout(tmp_path / "checkout", "git@github.com:acme/widget.git")
+    jobs, updates = [], []
+    cache = ProjectGithubStatsCache(ttl_seconds=0, thread_factory=jobs.append, on_update=lambda: updates.append(1))
+    answer(7, 0)
+    assert cache.get(repo) is cache.get(repo) is None
     assert len(jobs) == 1
     jobs.pop()()
+    answer(9, 1)
     assert cache.get(repo) == ProjectGithubStats(7, 0, "acme/widget")
-    assert updates == [True]
-    assert jobs == []
-
-
-def test_fetch_github_stats_rejects_invalid_counts(tmp_path):
-    repo = tmp_path / "checkout"
-    repo.mkdir()
-
-    def runner(argv, **kwargs):
-        if argv[0] == "git":
-            return subprocess.CompletedProcess(argv, 0, "git@github.com:acme/widget.git", "")
-        return subprocess.CompletedProcess(argv, 0, '{"stargazers_count":true,"forks_count":-1}', "")
-
-    assert fetch_github_stats(repo, runner=runner) is None
-
-
-def test_fetch_github_stats_rejects_non_object_response(tmp_path):
-    repo = tmp_path / "checkout"
-    repo.mkdir()
-
-    def runner(argv, **kwargs):
-        if argv[0] == "git":
-            return subprocess.CompletedProcess(argv, 0, "git@github.com:acme/widget.git", "")
-        return subprocess.CompletedProcess(argv, 0, "[]", "")
-
-    assert fetch_github_stats(repo, runner=runner) is None
-
-
-def test_cache_refreshes_stale_counts_without_blocking_or_losing_old_value(
-    tmp_path, monkeypatch
-):
-    """A redraw after TTL expiry schedules one worker and keeps prior counts."""
-    from src.notes import project_github_stats as stats_module
-
-    repo = tmp_path / "checkout"
-    repo.mkdir()
-    now = [1.0]
-    monkeypatch.setattr(stats_module.time, "monotonic", lambda: now[0])
-    jobs = []
-    updates = []
-    api_counts = iter([(7, 0), (9, 1), None])
-
-    def runner(argv, **kwargs):
-        if argv[0] == "git":
-            return subprocess.CompletedProcess(argv, 0, "git@github.com:acme/widget.git", "")
-        counts = next(api_counts)
-        if counts is None:
-            return subprocess.CompletedProcess(argv, 1, "", "offline")
-        stars, forks = counts
-        return subprocess.CompletedProcess(
-            argv, 0, f'{{"stargazers_count":{stars},"forks_count":{forks}}}', ""
-        )
-
-    cache = ProjectGithubStatsCache(
-        ttl_seconds=5, runner=runner, thread_factory=jobs.append,
-        on_update=lambda: updates.append(True),
-    )
-    assert cache.get(repo) is None
     jobs.pop()()
-    assert cache.get(repo) == ProjectGithubStats(7, 0, "acme/widget")
-    now[0] = 7.0
-    assert cache.get(repo) == ProjectGithubStats(7, 0, "acme/widget")
-    assert cache.get(repo) == ProjectGithubStats(7, 0, "acme/widget")
-    assert len(jobs) == 1
-    jobs.pop()()
-    assert cache.get(repo) == ProjectGithubStats(9, 1, "acme/widget")
-    assert updates == [True, True]
-    now[0] = 13.0
+    monkeypatch.setenv(github_stub.API, "")
     assert cache.get(repo) == ProjectGithubStats(9, 1, "acme/widget")
     jobs.pop()()
-    assert cache.get(repo) == ProjectGithubStats(9, 1, "acme/widget")
-    assert updates == [True, True]
+    assert cache.peek(repo) == ProjectGithubStats(9, 1, "acme/widget")
+    assert updates == [1, 1]
+    print(None)

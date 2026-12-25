@@ -32,7 +32,7 @@ Components:
     - build_local_branch_push_plan: Collect outgoing local branches.
     - build_unpushed_push_plan: Legacy checked-out-branch planning helper.
     - push_unpushed_repos: ``git push`` each candidate (worker-thread only).
-    - format_public_push_preview / format_push_result_body: Result
+    - format_push_result_body: Result
       user-facing bodies with colored private/public visibility indicators.
 """
 
@@ -56,10 +56,10 @@ from .project_unpushed_UnpushedCommit import UnpushedCommit
 from .project_unpushed_UnpushedPushCandidate import UnpushedPushCandidate
 from .project_unpushed_UnpushedPushPlan import UnpushedPushPlan
 from .project_unpushed_UnpushedRepoSummary import UnpushedRepoSummary
-from .project_unpushed_branch import _branch_commits, build_local_branch_push_plan, build_session_review_candidates, build_unpushed_push_plan, classify_repo_visibility
-from .project_unpushed_compute import _configured_push_remote, _is_primary_worktree, _linked_worktree_branches, format_public_push_preview, format_push_result_body, list_local_branch_push_targets, list_unpushed_commits
-from .project_unpushed_constants import PushGate, VisibilityKind, _GH_TIMEOUT_SECONDS, _GIT_TIMEOUT_SECONDS, _PREVIEW_COMMIT_LIMIT, _PUSH_TIMEOUT_SECONDS, _UNPUSHED_TTL_SECONDS, _VISIBILITY_TTL_SECONDS, __all__
+from .project_unpushed_branch import build_local_branch_push_plan, build_session_review_candidates, build_unpushed_push_plan, classify_repo_visibility
+from .project_unpushed_compute import _configured_push_remote, _is_primary_worktree, format_push_result_body, list_local_branch_push_targets, list_unpushed_commits
+from .project_unpushed_constants import PushGate, VisibilityKind, _GIT_TIMEOUT_SECONDS, _PREVIEW_COMMIT_LIMIT, _PUSH_TIMEOUT_SECONDS, _UNPUSHED_TTL_SECONDS, _VISIBILITY_TTL_SECONDS, __all__
 from .project_unpushed_counts import ProjectUnpushedCache, compute_local_only_count, compute_off_main_count, compute_primary_local_only_count, compute_unpushed_count
-from .project_unpushed_parse import _remote_default_ref, _resolve_repo_dir, _review_remote_fingerprint, _run_git, parse_github_slug, primary_review_checkout, push_session_review_candidate, push_unpushed_repos, repo_display_identity, scan_unpushed_repos, session_branch_start
+from .project_unpushed_parse import _resolve_repo_dir, _review_remote_fingerprint, _run_git, parse_github_slug, primary_review_checkout, push_session_review_candidate, push_unpushed_repos, repo_display_identity, scan_unpushed_repos, session_branch_start
 from .project_unpushed_session import _session_owns_outgoing_range, _session_push_rejection
 

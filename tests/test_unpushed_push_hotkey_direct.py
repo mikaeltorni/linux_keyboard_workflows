@@ -1,8 +1,12 @@
 """Tests for test_unpushed_push_hotkey: direct scenarios (moved from tests/test_unpushed_push_hotkey.py)."""
 from __future__ import annotations
 
+import subprocess
+
+from tests.git_push_stub import RecordedPushes
+from tests import github_stub
 from tests.test_unpushed_push_hotkey_support import *  # noqa: F401,F403
-from tests.test_unpushed_push_hotkey_support import _ConfirmOverlay, _FakeCoordinator, _GRID_CHARS, _StubCommitDaysCache, _TYPING_KEYS, _busy_day_counts, _controller, _coordinator_controller, _is_grid_row, _mixed_visibility_runner, _press, _project_menu_controller, _tag_project_with_path, _visibility_runner  # noqa: F401
+from tests.test_unpushed_push_hotkey_support import _ConfirmOverlay, _outgoing_repo, _FakeCoordinator, _GRID_CHARS, _StubCommitDaysCache, _TYPING_KEYS, _busy_day_counts, _controller, _coordinator_controller, _is_grid_row, _mixed_visibility_runner, _press, _project_menu_controller, _tag_project_with_path, _visibility_runner  # noqa: F401
 
 
 
@@ -11,39 +15,29 @@ def test_direct_hotkey_pushes_unique_current_branches_and_excludes_worktrees(
     tmp_path, private_only
 ):
     """One gesture pushes eligible current branches, without touching notes."""
-    push_calls = []
+    push_calls = RecordedPushes()
     repos = {}
     for name in ("priv", "pub", "mystery", "hidden", "linked"):
         repo = tmp_path / name
-        repo.mkdir()
         if name == "linked":
-            (repo / ".git").write_text("gitdir: ../priv/.git/worktrees/linked")
+            subprocess.run(
+                ["git", "worktree", "add", "-q", "-b", "worktree", str(repo)],
+                cwd=repos["priv"], check=True, capture_output=True,
+            )
         else:
-            (repo / ".git").mkdir()
+            repo.mkdir()
+            _outgoing_repo(repo, "topic")
+            subprocess.run(["git", "branch", "parked"], cwd=repo, check=True, capture_output=True)
         repos[name] = repo
     alias = tmp_path / "alias"
     alias.symlink_to(repos["priv"], target_is_directory=True)
-    base_runner = _mixed_visibility_runner(push_calls)
+    base_runner = _mixed_visibility_runner()
 
     def runner(command, *, cwd=None, **kwargs):
         cmd = list(command)
         name = Path(cwd).name if cwd else ""
         if cmd[:3] == ["git", "branch", "--show-current"]:
             return CompletedProcess(cmd, 0, stdout="topic\n", stderr="")
-        if "for-each-ref" in cmd:
-            return CompletedProcess(cmd, 0, stdout=(
-                "main\torigin/main\torigin\trefs/heads/main\n"
-                "topic\torigin/topic\torigin\trefs/heads/topic\n"
-                "parked\torigin/parked\torigin\trefs/heads/parked\n"
-            ), stderr="")
-        if cmd[:3] == ["git", "worktree", "list"]:
-            primary = repos["priv"] if name == "linked" else Path(cwd)
-            return CompletedProcess(cmd, 0, stdout=(
-                f"worktree {primary}\nHEAD abc1234\nbranch refs/heads/topic\n\n"
-                f"worktree {repos['linked']}\nHEAD abc1234\nbranch refs/heads/worktree\n\n"
-            ), stderr="")
-        if cmd[0] == "gh" and name == "mystery":
-            return CompletedProcess(cmd, 1, stdout="", stderr="offline")
         return base_runner(cmd, cwd=cwd, **kwargs)
 
     coordinator = _FakeCoordinator()

@@ -34,7 +34,6 @@ _VISIBILITY_TTL_SECONDS = 120.0
 
 
 # Visibility / push may need network; still capped so a hung gh cannot hang forever.
-_GH_TIMEOUT_SECONDS = 8.0
 
 _PUSH_TIMEOUT_SECONDS = 120.0
 
@@ -59,7 +58,6 @@ __all__ = [
     "compute_local_only_count",
     "compute_off_main_count",
     "compute_unpushed_count",
-    "format_public_push_preview",
     "format_push_result_body",
     "list_local_branch_push_targets",
     "list_unpushed_commits",

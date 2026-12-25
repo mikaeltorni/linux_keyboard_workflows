@@ -17,6 +17,7 @@ from subprocess import CompletedProcess
 import pytest
 
 
+from tests import github_stub
 from src.notes.project_unpushed import (
     ProjectUnpushedCache,
     ProjectVisibilityCache,
@@ -28,7 +29,6 @@ from src.notes.project_unpushed import (
     compute_local_only_count,
     compute_off_main_count,
     compute_unpushed_count,
-    format_public_push_preview,
     format_push_result_body,
     list_unpushed_commits,
     list_local_branch_push_targets,
@@ -165,10 +165,28 @@ def _init_local_branch_repo(tmp_path: Path, *, branch: str = "side") -> Path:
 
 
 def _visibility_only_runner(command, **kwargs):
-    """Mark fixture remotes private while keeping Git local to the fixture."""
-    if command[0] == "gh":
-        return CompletedProcess(command, 0, stdout="PRIVATE\n", stderr="")
-    return subprocess.run(command, **kwargs)
+    """Run real Git; the visibility comes from the gh stand-in.
+
+    Parameters: command - Git command; kwargs - subprocess options.
+    Returns: the finished command.
+    """
+    print(f"command={command}")
+    result = subprocess.run(command, **kwargs)
+    print(result)
+    return result
+
+
+def _github_checkout(path: Path, address: str) -> Path:
+    """Create an empty repository with an origin; nothing contacts it.
+
+    Parameters: path - new folder; address - address of origin.
+    Returns: the folder.
+    """
+    print(f"path={path} address={address}")
+    subprocess.run(["git", "init", "-q", str(path)], check=True)
+    subprocess.run(["git", "remote", "add", "origin", address], cwd=path, check=True)
+    print(path)
+    return path
 
 
 def _candidate(

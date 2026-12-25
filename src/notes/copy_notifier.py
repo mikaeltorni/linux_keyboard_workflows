@@ -44,7 +44,7 @@ DEFAULT_HIDE_SECONDS = 3.0
 COPY_NOTIFICATION_MAX_LINE_CHARS = 48
 # Similarity at or above which the live duplicate preview escalates its header
 # to a near-duplicate warning. Mirrors
-# :data:`src.notes.duplicate_detection.DEFAULT_THRESHOLD` but is kept local so
+# :data:`src.notes.notes_store_constants.DUPLICATE_THRESHOLD` but is kept local so
 # this presentation module stays free of a store-side import.
 SIMILAR_DUPLICATE_THRESHOLD = 0.82
 # Similarity rows carry a score prefix, so they wrap a little wider than the

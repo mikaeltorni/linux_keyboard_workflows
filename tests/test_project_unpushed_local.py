@@ -34,11 +34,9 @@ def test_local_only_count_includes_inactive_local_branch(tmp_path):
     assert cache.peek(local) == 2
 
     def runner(command, **kwargs):
-        if command[0] == "gh":
-            return CompletedProcess(command, 1, stdout="", stderr="offline")
         return subprocess.run(command, **kwargs)
 
-    rows = scan_unpushed_repos([("Example", str(local))], runner=runner)
+    rows = scan_unpushed_repos([("Example", str(local))])
     assert len(rows) == 1
     assert rows[0].ahead == 2
     assert rows[0].branch == current_branch

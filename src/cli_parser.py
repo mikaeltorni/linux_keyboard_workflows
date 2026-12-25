@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from .base_component import BaseComponent
 from .notes.dupecheck_settings import MAX_DUPECHECK_INTERVAL_SECONDS, MIN_DUPECHECK_INTERVAL_SECONDS
-from .notes.duplicate_detection import DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD
+from .notes.notes_store_constants import DUPLICATE_THRESHOLD
 from .notes.in_progress_cli import (
     in_progress_options,
     register_project_for_path,

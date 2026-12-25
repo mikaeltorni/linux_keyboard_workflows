@@ -63,7 +63,7 @@ def read_default_branch(primary: str, *, runner) -> DefaultBranch | None:
     branches = (declared,) if declared else ("master", "main")
     viable = []
     for branch in branches:
-        remote = _configured_push_remote(primary, branch, remotes, runner=runner, timeout=_GIT_TIMEOUT_SECONDS)
+        remote = _configured_push_remote(primary, branch, remotes)
         if not remote:
             continue
         ref = f"refs/heads/{branch}"
@@ -344,7 +344,7 @@ def build_delivery_candidate(
     if count.isdecimal() and int(count) > 0:
         result = UnpushedPushCandidate(
             repo_path=path, project_name=Path(default.path).name,
-            identity=repo_display_identity(default.path, runner=runner), count=int(count),
+            identity=repo_display_identity(default.path), count=int(count),
             visibility="unknown", commits=commits, branch_name=branch,
             push_remote=default.remote, push_ref=default.ref, review_base=base, review_head=head,
             review_remote_fingerprint=default.fingerprint, delivery_repo=default.path,

@@ -35,11 +35,12 @@ Usage:
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Sequence
 
+from src import native
 from src.notes.agent_title import is_agent_title, split_acc_title
-from src.notes.duplicate_detection import tokens
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from src.notes.notes_store import NoteEntry, NotesStore
@@ -94,6 +95,19 @@ class AgentTaskConflict:
     scores: dict[str, float] = field(default_factory=dict)
 
 
+def _words(text: str) -> list[str]:
+    """Split a text into lowercase words without accents.
+
+    Parameters: text - any text.
+    Returns: the words in order. Raises OSError when the native library is missing.
+    """
+    print("text=<private>", file=sys.stderr)
+    # A lone surrogate cannot be sent as UTF-8.
+    result = native.call("words", text=text.encode("utf-8", "replace").decode("utf-8"))
+    print(f"words={len(result)}", file=sys.stderr)
+    return result
+
+
 def title_keywords(title: str) -> set[str]:
     """Return the distinctive words an ACC title contributes as evidence.
 
@@ -122,7 +136,7 @@ def title_keywords(title: str) -> set[str]:
         )
     return {
         word
-        for word in tokens(f"{summary} {worktree}")
+        for word in _words(f"{summary} {worktree}")
         if len(word) >= _MIN_EVIDENCE_LENGTH and word not in _EVIDENCE_STOPWORDS
     }
 
@@ -141,7 +155,7 @@ def ownership_score(title: str, text: str) -> float:
     keywords = title_keywords(title)
     if not keywords:
         return 0.0
-    present = keywords & set(tokens(str(text or "")))
+    present = keywords & set(_words(str(text or "")))
     return len(present) / len(keywords)
 
 

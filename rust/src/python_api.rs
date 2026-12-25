@@ -5,12 +5,15 @@
 
 use crate::phrase;
 use crate::shortcuts::{bind, listing, load::Source, sequence, Binding};
-use crate::{help, notes, panes, project, review, similar, trace};
+use crate::{clones, help, jobs, notes, panes, project, review, similar, trace};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+use std::collections::BTreeSet;
+use crate::similar::words;
 use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::PathBuf;
 
 /// One request from Python.
 #[derive(Deserialize)]
@@ -79,6 +82,79 @@ struct Commits {
     scope: project::unpushed::Scope,
 }
 
+/// A project folder.
+#[derive(Deserialize)]
+struct Folder {
+    path: PathBuf,
+}
+
+/// A branch whose push destination is wanted.
+#[derive(Deserialize)]
+struct PushRemote {
+    path: PathBuf,
+    branch: String,
+    remotes: BTreeSet<String>,
+}
+
+/// A text to split into comparable words.
+#[derive(Deserialize)]
+struct Words {
+    text: String,
+}
+
+/// Projects of the notes.
+#[derive(Deserialize)]
+struct Projects {
+    projects: Vec<project::overview::Project>,
+}
+
+/// A project whose outgoing branches are wanted.
+#[derive(Deserialize)]
+struct PushTargets {
+    path: PathBuf,
+    limit: usize,
+    session_branch: Option<String>,
+}
+
+/// A running job.
+#[derive(Deserialize)]
+struct Job {
+    job: u64,
+}
+
+/// The saved owners of the clone menu and a change to them.
+#[derive(Deserialize)]
+struct Owners {
+    change: clones::owners::Change,
+    owner: String,
+}
+
+/// Owners whose repositories are wanted.
+#[derive(Deserialize)]
+struct CloneList {
+    owners: Vec<String>,
+    #[serde(default)]
+    refresh: bool,
+    #[serde(default)]
+    now: f64,
+}
+
+/// Repositories to match with local folders.
+#[derive(Deserialize)]
+struct CloneRows {
+    repos: Vec<clones::remote::Repo>,
+    root: PathBuf,
+    projects: Vec<clones::local::Project>,
+    now: f64,
+}
+
+/// Repositories chosen for cloning.
+#[derive(Deserialize)]
+struct ClonePlan {
+    choices: Vec<clones::local::Choice>,
+    root: PathBuf,
+}
+
 /// Run the operation a request names.
 ///
 /// Parameters: request - operation and its arguments.
@@ -103,6 +179,7 @@ fn answer(request: Request) -> Result<Value, String> {
         }),
         "read_phrase" => phrase::answer(&read(arguments)?),
         "rank_similar" => encode(similar::answer(&read(arguments)?)),
+        "words" => encode(words::tokens(&words::normalize(&read::<Words>(arguments)?.text))),
         "help_page" => encode(help::render(&read(arguments)?)),
         "capture_panes" => {
             let Capture { sessions, line_count } = read(arguments)?;
@@ -120,6 +197,52 @@ fn answer(request: Request) -> Result<Value, String> {
             encode(project::commits::recent(&path, limit))
         }
         "newest_commit" => encode(project::commits::newest(&read::<Checkout>(arguments)?.path)),
+        "job_next" => encode(jobs::next(read::<Job>(arguments)?.job)?),
+        "clone_owners" => {
+            let Owners { change, owner } = read(arguments)?;
+            encode(clones::owners::update(change, &owner)?)
+        }
+        "clone_owner" => encode(clones::owners::normalize(&read::<Words>(arguments)?.text)),
+        "clone_names" => encode(clones::names::suggest(&read::<Words>(arguments)?.text)),
+        "clone_stored" => encode(clones::remote::stored(&read::<CloneList>(arguments)?.owners)),
+        "clone_list" => {
+            let CloneList { owners, refresh, now } = read(arguments)?;
+            encode(jobs::start(move |progress| encode(clones::remote::list(&owners, refresh, now, progress))))
+        }
+        "clone_rows" => {
+            let CloneRows { repos, root, projects, now } = read(arguments)?;
+            encode(clones::local::rows(repos, &root, &projects, now))
+        }
+        "clone_plan" => {
+            let ClonePlan { choices, root } = read(arguments)?;
+            encode(clones::local::plan(choices, &root))
+        }
+        "clone_run" => {
+            let item: clones::local::Item = read(arguments)?;
+            encode(jobs::start(move |progress| encode(clones::run::clone(&item, progress))))
+        }
+        "github_slug" => encode(project::github::slug(&read::<Words>(arguments)?.text)),
+        "github_origin" => encode(project::github::origin(&read::<Folder>(arguments)?.path)),
+        "github_stats" => encode(project::github::stats(&read::<Folder>(arguments)?.path)?),
+        "github_visibility" => encode(project::github::visibility(&read::<Folder>(arguments)?.path)?),
+        "primary_worktree" => {
+            encode(project::worktrees::is_primary(&read::<Folder>(arguments)?.path))
+        }
+        "linked_branches" => {
+            encode(project::worktrees::linked_branches(&read::<Folder>(arguments)?.path))
+        }
+        "push_remote" => {
+            let PushRemote { path, branch, remotes } = read(arguments)?;
+            encode(project::targets::push_remote(&path, &branch, &remotes))
+        }
+        "push_overview" => {
+            encode(project::overview::list(&read::<Projects>(arguments)?.projects))
+        }
+        "push_run" => encode(project::push::run(&read(arguments)?)),
+        "push_targets" => {
+            let PushTargets { path, limit, session_branch } = read(arguments)?;
+            encode(project::targets::list(&path, limit, session_branch.as_deref()))
+        }
         "unpushed_count" => {
             let Commits { path, scope } = read(arguments)?;
             encode(project::unpushed::count(&path, scope))
@@ -241,9 +364,11 @@ mod tests {
         trace!("answers_each_operation: parameters=none");
         let conflict = json!({"op": "sequence_conflicts", "arguments": {"sequence": "ab", "reserved": ["a"]}});
         assert_eq!(ask(conflict), json!({"result": true}));
-        let texts = json!([["buy milk", "buy milk"], ["buy milk", "buy milk"], ["other", "other"]]);
+        let texts = json!(["buy milk", "Buy MILK!", "other"]);
         let similar = json!({"op": "rank_similar", "arguments": {"minimum": 0.8, "texts": texts}});
         assert_eq!(ask(similar), json!({"result": [[0, 1.0]]}));
+        let words = json!({"op": "words", "arguments": {"text": "Café, DÉJÀ_vu"}});
+        assert_eq!(ask(words), json!({"result": ["cafe", "deja_vu"]}));
         let phrase = json!({"phrase": "2h", "now": "2026-12-25T12:00:00", "current": null, "length": true});
         assert_eq!(ask(json!({"op": "read_phrase", "arguments": phrase})), json!({"result": {"minutes": 120}}));
         let bind = json!({"op": "bind_folder", "arguments": {
