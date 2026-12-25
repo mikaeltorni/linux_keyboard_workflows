@@ -53,7 +53,7 @@ def _binding():
         sequence="ki",
         action="command_overlay",
         description="Kitty instance",
-        script="scripts/kitty_single_launcher.py",
+        script="dist/kitty-single-launcher",
     )
 
 

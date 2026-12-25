@@ -241,7 +241,7 @@ Example hotkey configuration:
       "sequence": "ki",
       "description": "Open a kitty terminal running a command",
       "action": "command_overlay",
-      "script": "scripts/kitty_single_launcher.py",
+      "script": "dist/kitty-single-launcher",
       "overlay_color": "rgba(255, 111, 60, 0.88)",
       "sound": "sounds/kitten.mp3"
     },

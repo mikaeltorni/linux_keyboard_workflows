@@ -51,7 +51,7 @@ bootstrap_rust() {
 # is never overwritten.
 # Parameters: none. Returns: zero after printing the output directory.
 main() {
-  local binary
+  local binary mode
   if ! command -v cc >/dev/null 2>&1; then
     log "ERROR: a C linker is missing. Install it with: sudo apt install gcc libc6-dev"
     return 1
@@ -60,9 +60,13 @@ main() {
   command -v cargo >/dev/null 2>&1 || bootstrap_rust
   cargo build --release --locked --manifest-path "$MANIFEST" --target-dir "$REPO_ROOT/rust/target" >&2
   mkdir -p "$DIST_DIR"
-  for binary in pa; do
+  for binary in pa kitty-launcher; do
     install -m 0755 "$REPO_ROOT/rust/target/release/$binary" "$DIST_DIR/.$binary.new"
     mv -f "$DIST_DIR/.$binary.new" "$DIST_DIR/$binary"
+  done
+  # The launcher chooses its mode from the name it is started by.
+  for mode in single multi split; do
+    ln -sfn kitty-launcher "$DIST_DIR/kitty-$mode-launcher"
   done
   printf '%s\n' "$DIST_DIR"
 }

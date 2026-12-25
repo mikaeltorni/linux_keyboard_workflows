@@ -64,7 +64,7 @@ def _binding(sequence="ki", color="rgba(255, 111, 60, 0.9)", sound="sounds/kitte
         sequence=sequence,
         action="command_overlay",
         description="Kitty instance",
-        script="scripts/kitty_single_launcher.py",
+        script="dist/kitty-single-launcher",
         overlay_color=color,
         sound=sound,
     )

@@ -48,7 +48,7 @@ def test_command_overlay_skips_immediate_sound():
     executor = _executor(sound_player=sound_player, default_sound="sounds/command.mp3")
     binding = HotkeyBinding(
         sequence="ki", action="command_overlay", description="",
-        script="scripts/kitty_single_launcher.py", sound="sounds/kitten.mp3",
+        script="dist/kitty-single-launcher", sound="sounds/kitten.mp3",
     )
     with patch("src.command_overlay_launcher.subprocess.Popen"):
         executor.execute(binding, MagicMock(), command_text="ls")
@@ -59,12 +59,12 @@ def test_command_overlay_launches_configured_script():
     executor = _executor()
     binding = HotkeyBinding(
         sequence="ki", action="command_overlay", description="",
-        script="scripts/kitty_single_launcher.py",
+        script="dist/kitty-single-launcher",
     )
     with patch("src.command_overlay_launcher.subprocess.Popen") as popen:
         executor.execute(binding, MagicMock(), command_text="ls -la")
     argv = popen.call_args[0][0]
-    assert argv[1].endswith("scripts/kitty_single_launcher.py")
+    assert argv[0].endswith("dist/kitty-single-launcher")
     assert "--command" in argv
     assert argv[argv.index("--command") + 1] == "ls -la"
 
@@ -73,7 +73,7 @@ def test_command_overlay_without_command_text_is_skipped():
     executor = _executor()
     binding = HotkeyBinding(
         sequence="ki", action="command_overlay", description="",
-        script="scripts/kitty_single_launcher.py",
+        script="dist/kitty-single-launcher",
     )
     with patch("src.command_overlay_launcher.subprocess.Popen") as popen:
         executor.execute(binding, MagicMock(), command_text=None)
@@ -85,7 +85,7 @@ def test_command_overlay_passes_base_dir_as_cwd():
     executor = _executor()
     binding = HotkeyBinding(
         sequence="km", action="command_overlay", description="",
-        script="scripts/kitty_multi_launcher.py", base_dir="/home/mk/projects",
+        script="dist/kitty-multi-launcher", base_dir="/home/mk/projects",
     )
     with patch("src.command_overlay_launcher.subprocess.Popen") as popen:
         executor.execute(binding, MagicMock(), command_text="ls")
@@ -98,7 +98,7 @@ def test_command_overlay_without_base_dir_omits_cwd():
     executor = _executor()
     binding = HotkeyBinding(
         sequence="ki", action="command_overlay", description="",
-        script="scripts/kitty_single_launcher.py",
+        script="dist/kitty-single-launcher",
     )
     with patch("src.command_overlay_launcher.subprocess.Popen") as popen:
         executor.execute(binding, MagicMock(), command_text="ls")
@@ -118,7 +118,7 @@ def test_command_overlay_expands_section_variables_before_launch():
     )
     binding = HotkeyBinding(
         sequence="ki", action="command_overlay", description="",
-        script="scripts/kitty_single_launcher.py",
+        script="dist/kitty-single-launcher",
     )
     with patch("src.command_overlay_launcher.subprocess.Popen") as popen:
         executor.execute(binding, MagicMock(), command_text="§cat ls")

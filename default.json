@@ -243,7 +243,7 @@
       "sequence": "ki",
       "description": "Open a kitty terminal running a command",
       "action": "command_overlay",
-      "script": "scripts/kitty_single_launcher.py",
+      "script": "dist/kitty-single-launcher",
       "overlay_color": "rgba(255, 111, 60, 0.88)",
       "sound": "sounds/kitten.mp3",
       "base_dir": "$HOME/projects"
@@ -264,7 +264,7 @@
       "sequence": "km",
       "description": "Open kitty terminals per subfolder running a command",
       "action": "command_overlay",
-      "script": "scripts/kitty_multi_launcher.py",
+      "script": "dist/kitty-multi-launcher",
       "overlay_color": "rgba(0, 184, 169, 0.88)",
       "sound": "sounds/kitten.mp3",
       "base_dir": "$HOME/projects",
@@ -282,7 +282,7 @@
       "sequence": "ks",
       "description": "Open split kitty terminals per project with cca/ca",
       "action": "command_overlay",
-      "script": "scripts/kitty_split_launcher.py",
+      "script": "dist/kitty-split-launcher",
       "overlay_color": "rgba(138, 75, 255, 0.9)",
       "sound": "sounds/kitten.mp3",
       "base_dir": "$HOME/projects"

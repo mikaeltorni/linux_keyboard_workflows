@@ -1,9 +1,6 @@
 //! `pa`: runs converted commands natively and hands every other one to Python.
 
-mod archive;
-mod python_app;
-mod trace;
-
+use keyboard_workflows::{archive, python_app, trace};
 use std::ffi::OsString;
 use std::process::ExitCode;
 
