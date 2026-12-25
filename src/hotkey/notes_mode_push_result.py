@@ -76,18 +76,6 @@ def _impl_NotesPushMixin__unpushed_push_confirmation_line(self):
     return "⚠ push unpushed commits? enter-confirm  esc-cancel"
 
 
-def _impl_NotesPushMixin__show_unpushed_push_confirm_popup(self):
-    """Render the public unpushed-push preview in the centered popup.
-
-    Lists each repository identity and the commit subjects that would be
-    pushed. No-op when no popup overlay is wired (inline footer is used).
-    """
-    if self.confirm_overlay is None or self._pending_unpushed_push is None:
-        return
-    body = self._unpushed_push_confirmation_line()
-    self._show_confirmation_popup(body)
-
-
 def _impl_NotesPushMixin__notify_unpushed_push(self, message: str):
     """Best-effort user feedback for unpushed-push outcomes.
 
@@ -212,5 +200,3 @@ def _impl_NotesPushMixin__off_main_commit_total(self):
         if isinstance(count, int) and count > 0:
             total += count
     return total
-
-

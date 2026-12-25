@@ -186,33 +186,6 @@ def default_tmux_history_sizes() -> dict[str, int]:
     return sizes
 
 
-def default_tmux_history_size(session_name: str) -> int | None:
-    """Return tmux scrollback history size for one session.
-
-    Retained as a single-session compatibility surface for injected callers and
-    tests; the monitor's own polling path uses :func:`default_tmux_history_sizes`
-    so it issues one tmux call per poll instead of one per session.
-    """
-    if not session_name or not shutil.which("tmux"):
-        return None
-    try:
-        result = subprocess.run(
-            ["tmux", "display-message", "-p", "-t", session_name, "#{history_size}"],
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-    except OSError:
-        return None
-    if result.returncode != 0:
-        return None
-    text = (result.stdout or "").strip()
-    try:
-        return int(text)
-    except ValueError:
-        return None
-
-
 def update_tmux_pane_activity(
     session_names: set[str] | list[str],
     *,

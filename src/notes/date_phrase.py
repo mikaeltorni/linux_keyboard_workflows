@@ -309,12 +309,6 @@ def _leading_duration(tokens: list[str]) -> tuple[timedelta, int] | None:
     return timedelta(minutes=total), index
 
 
-def _parse_duration_tokens(tokens: list[str]) -> timedelta | None:
-    """Return the duration starting the token list, if any."""
-    found = _leading_duration(tokens)
-    return None if found is None else found[0]
-
-
 def _scan_duration(tokens: list[str]) -> timedelta | None:
     """Sum every duration found anywhere in the token list."""
     total = timedelta()

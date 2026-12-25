@@ -111,21 +111,6 @@ def phrase_automation_link_from_registry(entry: dict[str, Any]) -> tuple[str, st
     )
 
 
-def agents_with_phrase_automation_link(state: dict[str, Any]) -> list[dict[str, Any]]:
-    """Return tracker agents that carry a phrase_automation note id."""
-    agents = state.get("agents") or {}
-    if not isinstance(agents, dict):
-        return []
-    linked: list[dict[str, Any]] = []
-    for agent in agents.values():
-        if not isinstance(agent, dict):
-            continue
-        note_id, _notes_file = phrase_automation_link_from_agent(agent)
-        if note_id:
-            linked.append(agent)
-    return linked
-
-
 def registry_rows_with_phrase_automation_link(
     registry: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:

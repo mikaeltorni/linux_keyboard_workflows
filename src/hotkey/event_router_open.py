@@ -464,14 +464,6 @@ def _impl_EventRouter__queue_section_help_update(self):
                   "query": "", "active": False, "terminal": True})
 
 
-def _impl_EventRouter__render_section_help(self):
-    """Render the current page of terminal-only § help."""
-    return _facade().render_terminal_help_page(
-        self._section_help_page,
-        self._section_help_row_budget(),
-    )
-
-
 def _impl_EventRouter__open_compose_from_capture(self):
     """Abandon the in-progress sequence and open a fresh note compose editor.
 
@@ -573,5 +565,3 @@ def _impl_EventRouter__reset(self):
     elif self.show_sequence_overlay:
         self.overlay.hide()
     print(None)
-
-

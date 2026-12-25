@@ -449,32 +449,3 @@ def _impl_NotesAgentLaunchMixin__show_agent_untagged_confirm_popup(self):
     if self.confirm_overlay is None or self._pending_agent_untagged is None:
         return
     self._show_confirmation_popup(self._agent_untagged_confirmation_line())
-
-
-def _impl_NotesAgentLaunchMixin__unblock_to_todo_then_agent(self):
-    """Move the selected blocked note to todo, then open the agent menu.
-
-    The note leaves its row as it returns to the todo list, so the cursor
-    is restored to the list row it sat on before the move (clamped to the
-    new list length). The agent menu records the moved note by stable id
-    before the cursor snaps back, so launching the agent is unaffected.
-    """
-    old_cursor = min(self.cursor, max(len(self.notes) - 1, 0))
-    local = self._section_local_index()
-    note_id = (
-        self.blocked_entries[local].id if self.blocked_entries else None
-    )
-    self._unblock_to_todo_route()
-    # The route keeps the cursor in the Blocked block; point it at the
-    # moved note so the agent menu targets the right task.
-    if note_id is not None:
-        for index, entry in enumerate(self.entries):
-            if entry.id == note_id:
-                self.cursor = self._in_progress_count() + index
-                break
-    result = self._enter_agent_menu()
-    self.cursor = min(old_cursor, max(len(self.notes) - 1, 0))
-    self.revealed = max(self.revealed, min(len(self.notes), self.cursor + 1))
-    return result
-
-
