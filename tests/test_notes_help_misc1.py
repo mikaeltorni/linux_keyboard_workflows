@@ -157,41 +157,6 @@ def test_footer_names_the_closing_and_paging_keys():
 
 
 
-def test_columns_are_filled_before_a_new_page_starts():
-    # A short overlay forces several columns; every page but the last must use
-    # every column before content spills onto the next page.
-    budget = 16
-    columns = help_columns(budget)
-    assert len(columns) > _COLUMNS
-    pages = help_pages(budget)
-    assert len(pages) == help_page_count(budget)
-    used = [
-        sum(1 for start in range(_COLUMNS) if start < len(columns))
-        for _ in pages
-    ]
-    assert used[0] == _COLUMNS
-    # Column packing never exceeds the per-column body budget.
-    for column in columns:
-        assert len(column) <= budget - 3
-
-
-
-
-def test_page_body_renders_columns_side_by_side():
-    budget = 16
-    columns = help_columns(budget)
-    body = render_help_page(0, budget).splitlines()
-    first_cells = [column[0] for column in columns[:_COLUMNS]]
-    # The first row of every column of page 1 shares one rendered line.
-    top_row = next(line for line in body if first_cells[0].strip() in line)
-    for cell in first_cells:
-        assert cell.strip() in top_row
-    # Side-by-side rows are wider than any single column's content.
-    assert len(top_row) > max(len(cell) for cell in first_cells)
-
-
-
-
 def test_hint_pointer_mentions_f1():
     assert "F1" in HELP_HINT
 

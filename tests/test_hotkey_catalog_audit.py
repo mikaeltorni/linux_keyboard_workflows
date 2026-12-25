@@ -2,7 +2,8 @@
 
 import pytest
 
-from src.hotkey.notes_help import HELP_SECTIONS, render_help_page, help_page_count
+from src.hotkey.notes_help import HELP_SECTIONS, render_help_page
+from tests.help_layout import help_page_count
 
 
 @pytest.mark.parametrize(
@@ -331,29 +332,6 @@ def test_f1_pages_survive_overlay_width_formatting(width):
     print(None)
 
 
-@pytest.mark.parametrize("budget", [16, 40])
-def test_f1_keeps_each_key_with_its_description(budget):
-    """Keep wrapped key descriptions in the same column and in order.
-
-    Parameters: budget - available rows including help-page chrome.
-    Returns: None.
-    """
-    print(f"budget={budget}")
-    from contextlib import redirect_stdout
-    from io import StringIO
-
-    from src.hotkey.notes_help import HelpSection, _section_lines, help_columns
-
-    with redirect_stdout(StringIO()):
-        columns = ["\n".join(column) for column in help_columns(budget)]
-        for section in HELP_SECTIONS:
-            for entry in section.entries:
-                lines = _section_lines(HelpSection(section.title, (entry,)))[1:]
-                expected = "\n".join(lines)
-                assert any(expected in column for column in columns), entry.keys
-    print(None)
-
-
 @pytest.mark.parametrize("width", [160, 240, 320])
 def test_terminal_f1_pages_survive_overlay_width_formatting(width):
     """Preserve terminal help rows through the overlay width formatter.
@@ -365,7 +343,8 @@ def test_terminal_f1_pages_survive_overlay_width_formatting(width):
     from contextlib import redirect_stdout
     from io import StringIO
 
-    from src.hotkey.notes_help import render_terminal_help_page, terminal_help_page_count
+    from src.hotkey.notes_help import render_terminal_help_page
+    from tests.help_layout import terminal_help_page_count
     from src.overlay.notes_display import format_notes_overlay_text
 
     with redirect_stdout(StringIO()):
@@ -414,11 +393,12 @@ def test_compact_f1_pages_fit_narrow_overlays(width, terminal, monkeypatch):
     from io import StringIO
 
     import src.hotkey.notes_help as help_catalog
+    from tests import help_layout
     from src.overlay.notes_display import format_notes_overlay_text
 
     monkeypatch.setattr(help_catalog, "_HELP_CELL_WIDTH", 21, raising=False)
     with redirect_stdout(StringIO()):
-        count = help_catalog.terminal_help_page_count(40) if terminal else help_catalog.help_page_count(40)
+        count = help_layout.terminal_help_page_count(40) if terminal else help_layout.help_page_count(40)
         for page in range(count):
             raw = help_catalog.render_terminal_help_page(page, 40) if terminal else help_catalog.render_help_page(page, 40)
             displayed = format_notes_overlay_text(raw, width)
@@ -426,30 +406,6 @@ def test_compact_f1_pages_fit_narrow_overlays(width, terminal, monkeypatch):
             for row in raw.splitlines():
                 assert row in shown, f"width={width}, terminal={terminal}, page={page}, row={row!r}"
             assert len(displayed.splitlines()) <= 40
-    print(None)
-
-
-def test_compact_f1_keeps_keys_and_descriptions_together(monkeypatch):
-    """Keep each compact entry together at the minimum Notes row budget.
-
-    Parameters: monkeypatch - compact layout setting.
-    Returns: None.
-    """
-    print(f"monkeypatch={monkeypatch}")
-    from contextlib import redirect_stdout
-    from io import StringIO
-
-    import src.hotkey.notes_help as help_catalog
-
-    monkeypatch.setattr(help_catalog, "_HELP_CELL_WIDTH", 21)
-    with redirect_stdout(StringIO()):
-        columns = ["\n".join(column) for column in help_catalog.help_columns(12)]
-        for section in help_catalog.HELP_SECTIONS:
-            for entry in section.entries:
-                lines = help_catalog._section_lines(help_catalog.HelpSection(section.title, (entry,)))
-                title_rows = len(help_catalog.wrap(section.title, width=19))
-                expected = "\n".join(lines[title_rows:])
-                assert any(expected in column for column in columns), entry.keys
     print(None)
 
 
@@ -465,11 +421,12 @@ def test_compact_filtered_f1_preserves_search_and_rows(active, monkeypatch):
     from io import StringIO
 
     import src.hotkey.notes_help as help_catalog
+    from tests import help_layout
     from src.overlay.notes_display import format_notes_overlay_text
 
     monkeypatch.setattr(help_catalog, "_HELP_CELL_WIDTH", 21)
     with redirect_stdout(StringIO()):
-        count = help_catalog.help_page_count(12, query="ctrl shift", search_active=active)
+        count = help_layout.help_page_count(12, query="ctrl shift", search_active=active)
         assert count >= 1
         for page in range(count):
             raw = help_catalog.render_help_page(page, 12, query="ctrl shift", search_active=active)

@@ -26,6 +26,10 @@ path = "src/bin/kbw-setup.rs"
 name = "kbw-job-indicator"
 path = "src/bin/kbw-job-indicator.rs"
 
+[[bin]]
+name = "kbw-help"
+path = "src/bin/kbw-help.rs"
+
 [dependencies]
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }

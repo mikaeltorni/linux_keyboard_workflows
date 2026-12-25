@@ -286,3 +286,17 @@ def keep_review_preparer_idle(monkeypatch):
     print(f"monkeypatch={monkeypatch}")
     monkeypatch.setattr("src.notes.review_prepare.START_DELAY_SECONDS", 3600)
     print(None)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def native_help_renderer():
+    """Build the native tools once, because opening help from any controller runs one.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    from tests.native_tools import tool
+
+    tool("kbw-help")
+    print(None)

@@ -10,19 +10,15 @@ Components:
 * ``HelpEntry`` / ``HelpSection`` — the catalog rows and their category.
 * ``notes_hotkeys.HOTKEYS`` — shortcut definitions grouped by task. The
   ``HELP_SECTIONS`` catalog is built from them automatically.
-* ``help_columns`` — pack the catalog into newspaper columns of the overlay's
-  row budget.
-* ``help_pages`` / ``render_help_page`` / ``help_page_count`` — group those
-  columns four-per-page and render them side by side. The notes overlay is
-  fixed height and cannot scroll, so a fifth column's worth of content starts
-  a new page (walked with ←/→); help is paged, never clipped.
-* ``filter_help_sections`` / ``help_match_count`` — the Ctrl+F incremental
-  search over the catalog. Every layout/render entry point takes the same
-  optional ``query``, so a filtered sheet pages exactly like the full one.
+* ``help_request`` / ``run_help_renderer`` — ask the native ``kbw-help``
+  program to search the catalog and lay it out in columns and pages. The
+  notes overlay is fixed height and cannot scroll, so help is paged, never
+  clipped.
+* ``render_help_page`` / ``render_terminal_help_page`` — one page as text.
 
 Usage::
 
-    from .notes_help import help_page_count, render_help_page
+    from .notes_help import render_help_page
 
     text = render_help_page(page_index=0, row_budget=40)
     hits = render_help_page(0, 40, query="agent", search_active=True)
@@ -30,8 +26,10 @@ Usage::
 
 from __future__ import annotations
 
+import json
+import subprocess
 from collections.abc import Sequence
-from textwrap import wrap
+from pathlib import Path
 
 
 from .notes_hotkeys import (
@@ -93,10 +91,6 @@ _FOOTER = f"←/→ page   ·   Ctrl+{HELP_SEARCH_KEY_LABEL} search   ·   {HELP
 # Footer shown while the Ctrl+F search box owns the keyboard: typing filters,
 # Enter keeps the filter and closes the box, Esc clears it.
 _SEARCH_FOOTER = f"type to filter   ·   Enter keep   ·   Esc clear   ·   {HELP_KEY_LABEL} close"
-# Caret drawn at the end of the live search query.
-_SEARCH_CARET = "▌"
-# Shown instead of the catalog when a query matches no documented hotkey.
-_NO_MATCH_LINE = "   (no hotkey matches that search)"
 _INLINE_EDIT_HELP_TITLES: dict[str, str] = {
     "event": f"⌨  event edit keys  ·  {INLINE_HELP_KEY_LABEL} hide",
     "deadline": f"⌨  time edit keys  ·  {INLINE_HELP_KEY_LABEL} hide",
@@ -105,181 +99,124 @@ _INLINE_EDIT_HELP_TITLES: dict[str, str] = {
 }
 # Backward-compatible alias used by older call sites / tests.
 _EVENT_EDIT_HELP_TITLE = _INLINE_EDIT_HELP_TITLES["event"]
-# Header, blank spacer and footer lines the renderer always draws.
-_CHROME_LINES = 3
-
-
-def _chrome_lines(query: str = "", search_active: bool = False) -> int:
-    """Return the rows the help chrome eats before the catalog body.
-
-    Args:
-        query: The active Ctrl+F query, if any.
-        search_active: True while the search box owns the keyboard.
-
-    Returns:
-        ``_CHROME_LINES``, plus one row for the search line when it is shown.
-    """
-    return _CHROME_LINES + (1 if search_active or query else 0)
-
 # The overlay is far wider than one key column, so the catalog is laid out in
 # newspaper columns: categories fill column 1 top-down, then column 2, and so
 # on; only a *fifth* column's worth of content starts a new page.
 _COLUMNS = 4
 # Blank spaces between two rendered columns.
 _COLUMN_GUTTER = 3
-# The isolated renderer selects a narrower width so four columns fit small displays.
+# Characters per column in a direct render. The background worker uses the
+# narrower width so four columns fit small displays.
 _HELP_CELL_WIDTH = 37
+COMPACT_CELL_WIDTH = 21
+
+_TERMINAL_TITLE = "⌨  TERMINAL HOTKEYS"
+_TERMINAL_FOOTER = "←/→ page   ·   F1/Esc close"
+
+# Shown when the renderer is missing or fails.
+HELP_UNAVAILABLE = "Could not load hotkey help. Close and retry."
+
+# Built from rust/ by install.sh.
+_RENDERER = Path(__file__).resolve().parents[2] / "dist" / "kbw-help"
+_RENDER_TIMEOUT_SECONDS = 10
 
 
-def _section_lines(section: HelpSection) -> list[str]:
-    """Format a category in compact, automatically wrapped columns.
-
-    Parameters: section - category and its hotkey entries.
-    Returns: category header followed by compact key and description lines.
-    """
-    print(f"section={section}")
-    width = _HELP_CELL_WIDTH
-    title = wrap(section.title, width=width - 2) or [""]
-    lines = [f"▌ {title[0]}"]
-    lines.extend(f"  {part}" for part in title[1:])
-    for entry in section.entries:
-        key = entry.keys.strip()
-        keys = [key] if len(key) <= width else wrap(key, width=width - 1)
-        combined = f" {key}  {entry.action}"
-        if len(combined) <= width:
-            lines.append(combined)
-            continue
-        lines.append(f" {keys[0]}")
-        lines.extend(f"  {part}" for part in keys[1:])
-        lines.extend(f"  {part}" for part in wrap(entry.action, width=width - 3))
-    print(lines)
-    return lines
-
-
-def filter_help_sections(
-    query: str, sections: Sequence[HelpSection] = HELP_SECTIONS
-) -> tuple[HelpSection, ...]:
-    """Return ``sections`` narrowed to the entries matching ``query``.
-
-    The query is split on whitespace and every term must match (AND), so
-    ``"ctrl agent"`` finds the agent chords only. A term matches when it is a
-    case-insensitive substring of the entry's keys, its action text, or the
-    category title — the last one keeps a whole category discoverable by name
-    (e.g. ``"archive"``). Categories left without entries are dropped.
-
-    Args:
-        query: Raw text the user typed into the Ctrl+F box; may be empty.
-        sections: Catalog to filter; defaults to the shipped ``HELP_SECTIONS``.
-
-    Returns:
-        The matching sections, in catalog order. An empty query returns the
-        catalog unchanged.
-    """
-    terms = query.lower().split()
-    if not terms:
-        return tuple(sections)
-    matched: list[HelpSection] = []
-    for section in sections:
-        title = section.title.lower()
-        entries = tuple(
-            entry
-            for entry in section.entries
-            if all(
-                term in title
-                or term in entry.keys.lower()
-                or term in entry.action.lower()
-                for term in terms
-            )
-        )
-        if entries:
-            matched.append(HelpSection(section.title, entries))
-    return tuple(matched)
-
-
-def help_match_count(
-    query: str, sections: Sequence[HelpSection] = HELP_SECTIONS
-) -> int:
-    """Return how many documented hotkeys match ``query``.
-
-    Args:
-        query: Raw Ctrl+F query text; empty counts the whole catalog.
-        sections: Catalog to count; defaults to the notes catalog.
-
-    Returns:
-        The number of matching ``HelpEntry`` rows.
-    """
-    return sum(
-        len(section.entries) for section in filter_help_sections(query, sections)
-    )
-
-
-def _pack_columns(blocks: list[list[str]], height: int) -> list[list[str]]:
-    """Pack categories into columns without separating keys from descriptions.
-
-    Parameters: blocks - formatted category lines; height - maximum column rows.
-    Returns: ordered columns bounded by the requested height.
-    """
-    print(f"blocks={blocks} height={height}")
-    columns: list[list[str]] = []
-    current: list[str] = []
-    for block in blocks:
-        rest = list(block)
-        if current and len(current) + 1 + len(rest) > height:
-            columns.append(current)
-            current = []
-        if current:
-            current.append("")
-        while len(rest) > height:
-            cut = height
-            while cut > 1 and rest[cut].startswith("  "):
-                cut -= 1
-            head, rest = rest[:cut], rest[cut:]
-            columns.append(current + head if current else head)
-            current = []
-        current = current + rest if current else rest
-    if current:
-        columns.append(current)
-    print(columns)
-    return columns
-
-
-def help_columns(
+def help_request(
+    page_index: int,
     row_budget: int,
     query: str = "",
     search_active: bool = False,
     sections: Sequence[HelpSection] = HELP_SECTIONS,
-) -> list[list[str]]:
-    """Pack the catalog into balanced columns of at most ``row_budget``.
+    title: str = _TITLE,
+    footer: str = _FOOTER,
+    width: int | None = None,
+) -> dict:
+    """Describe one help page for the native renderer.
 
-    The column height is the *shortest* height that still fits the catalog in
-    ``_COLUMNS`` columns, so the hotkeys spread across the full overlay width
-    instead of piling into one tall column. When even full-height columns need
-    more than ``_COLUMNS`` of them, the extra columns spill onto further pages.
-
-    Args:
-        row_budget: Total rows the overlay can show, chrome included.
-        query: Ctrl+F search text; only matching hotkeys are packed.
-        search_active: True while the search box occupies one chrome row.
-        sections: Catalog to pack; defaults to the notes catalog.
-
-    Returns:
-        A list of columns, each a list of body lines (no header or footer).
+    Parameters: page_index - zero-based page, clamped by the renderer; row_budget - overlay rows
+        including title and footer; query - Ctrl+F text; search_active - whether the search box owns
+        the keyboard; sections - catalog; title - heading; footer - closing key hint;
+        width - characters per column, None for the direct-render width.
+    Returns: the renderer's JSON request.
     """
-    body_budget = max(row_budget - _chrome_lines(query, search_active), 1)
-    blocks = [
-        _section_lines(section)
-        for section in filter_help_sections(query, sections)
-    ]
-    if not blocks:
-        return [[_NO_MATCH_LINE]]
-    total = sum(len(block) for block in blocks) + max(len(blocks) - 1, 0)
-    tallest = max((len(block) for block in blocks), default=1)
-    ideal = max(-(-total // _COLUMNS), tallest, 1)
-    for height in range(min(ideal, body_budget), body_budget + 1):
-        columns = _pack_columns(blocks, height)
-        if len(columns) <= _COLUMNS:
-            return columns or [[]]
-    return _pack_columns(blocks, body_budget) or [[]]
+    print(f"page_index={page_index} row_budget={row_budget} query={query!r} search_active={search_active}")
+    result = {
+        "page": page_index,
+        "rows": max(row_budget, 0),
+        "query": query,
+        "active": search_active,
+        "width": _HELP_CELL_WIDTH if width is None else width,
+        "title": title,
+        "footer": _SEARCH_FOOTER if search_active else footer,
+        "sections": sections,
+    }
+    print(f"sections={len(sections)}")
+    return result
+
+
+def terminal_help_request(page_index: int, row_budget: int, width: int | None = None) -> dict:
+    """Describe one page of the terminal-only sheet behind the desktop ``§ then F1``.
+
+    Parameters: page_index - zero-based page; row_budget - overlay rows; width - characters per column.
+    Returns: the renderer's JSON request.
+    """
+    print(f"page_index={page_index} row_budget={row_budget} width={width}")
+    return help_request(
+        page_index, row_budget, sections=TERMINAL_HELP_SECTIONS,
+        title=_TERMINAL_TITLE, footer=_TERMINAL_FOOTER, width=width,
+    )
+
+
+def run_help_renderer(request: dict) -> dict:
+    """Lay out one help page with the native renderer.
+
+    Parameters: request - a request from ``help_request``.
+    Returns: ``text`` and the ``pages`` count, or ``error`` when rendering failed.
+    """
+    print(f"page={request['page']} rows={request['rows']}")
+    try:
+        child = subprocess.run(
+            [str(_RENDERER)], input=json.dumps(request), text=True,
+            capture_output=True, timeout=_RENDER_TIMEOUT_SECONDS, check=False,
+        )
+        if child.returncode:
+            result = {"error": f"help renderer exited {child.returncode}"}
+        else:
+            result = json.loads(child.stdout)
+            if (not isinstance(result, dict) or not isinstance(result.get("text"), str)
+                    or not isinstance(result.get("pages"), int) or result["pages"] < 1):
+                raise ValueError("invalid help renderer response")
+    except (OSError, subprocess.TimeoutExpired, ValueError) as error:
+        result = {"error": str(error)}
+    print(f"pages={result.get('pages')} error={result.get('error')}")
+    return result
+
+
+def render_help_page(page_index: int, row_budget: int, query: str = "", search_active: bool = False) -> str:
+    """Render one page of the notes help as overlay text.
+
+    Parameters: page_index - zero-based page, clamped; row_budget - overlay rows;
+        query - Ctrl+F text; search_active - whether the search box owns the keyboard.
+    Returns: the page, or a short message when it cannot be rendered.
+    """
+    print(f"page_index={page_index} row_budget={row_budget}")
+    result = run_help_renderer(help_request(page_index, row_budget, query, search_active))
+    text = result.get("text", HELP_UNAVAILABLE)
+    print(f"length={len(text)}")
+    return text
+
+
+def render_terminal_help_page(page_index: int, row_budget: int) -> str:
+    """Render one page of the terminal-only help as overlay text.
+
+    Parameters: page_index - zero-based page, clamped; row_budget - overlay rows.
+    Returns: the page, or a short message when it cannot be rendered.
+    """
+    print(f"page_index={page_index} row_budget={row_budget}")
+    result = run_help_renderer(terminal_help_request(page_index, row_budget))
+    text = result.get("text", HELP_UNAVAILABLE)
+    print(f"length={len(text)}")
+    return text
 
 
 def _side_by_side(columns: list[list[str]]) -> list[str]:
@@ -307,131 +244,6 @@ def _side_by_side(columns: list[list[str]]) -> list[str]:
             cells.append(cell.ljust(width + _COLUMN_GUTTER))
         lines.append("".join(cells).rstrip())
     return lines
-
-
-def help_pages(
-    row_budget: int,
-    query: str = "",
-    search_active: bool = False,
-    sections: Sequence[HelpSection] = HELP_SECTIONS,
-) -> list[list[str]]:
-    """Split the hotkey catalog into pages that fit ``row_budget`` rows.
-
-    A page is ``_COLUMNS`` columns wide; the catalog only spills onto a second
-    page once every column of the current one is full. Left/right paging
-    in the notes controller walks these pages.
-
-    Args:
-        row_budget: Total rows the overlay can show, chrome included.
-        query: Ctrl+F search text; only matching hotkeys are paged.
-        search_active: True while the search box occupies one chrome row.
-        sections: Catalog to page; defaults to the notes catalog.
-
-    Returns:
-        A list of pages, each a list of body lines (no header or footer).
-    """
-    columns = help_columns(row_budget, query, search_active, sections)
-    pages = [
-        _side_by_side(columns[start:start + _COLUMNS])
-        for start in range(0, len(columns), _COLUMNS)
-    ]
-    return pages or [[]]
-
-
-def help_page_count(
-    row_budget: int,
-    query: str = "",
-    search_active: bool = False,
-    sections: Sequence[HelpSection] = HELP_SECTIONS,
-) -> int:
-    """Return how many help pages the catalog needs at ``row_budget`` rows.
-
-    Args:
-        row_budget: Total rows the overlay can show, chrome included.
-        query: Ctrl+F search text; only matching hotkeys are counted.
-        search_active: True while the search box occupies one chrome row.
-        sections: Catalog to count; defaults to the notes catalog.
-
-    Returns:
-        The page count, always at least ``1``.
-    """
-    return len(help_pages(row_budget, query, search_active, sections))
-
-
-def render_help_page(
-    page_index: int,
-    row_budget: int,
-    query: str = "",
-    search_active: bool = False,
-    sections: Sequence[HelpSection] = HELP_SECTIONS,
-    title: str = _TITLE,
-    footer: str = _FOOTER,
-) -> str:
-    """Render one help page as overlay text.
-
-    Args:
-        page_index: Zero-based page to show; clamped into range.
-        row_budget: Total rows the overlay can show, chrome included.
-        query: Ctrl+F search text; the sheet shows only matching hotkeys and
-            gains a search line reporting the hit count.
-        search_active: True while the search box owns the keyboard, which draws
-            a caret after the query and swaps in the search key hints.
-        sections: Catalog to render; defaults to the notes catalog.
-        title: Header text for the catalog.
-        footer: Closing key hint for the catalog.
-
-    Returns:
-        The page text: title with the page counter, the optional search line,
-        the categorized hotkeys, and the closing key hint.
-    """
-    pages = help_pages(row_budget, query, search_active, sections)
-    index = min(max(page_index, 0), len(pages) - 1)
-    counter = f" — page {index + 1}/{len(pages)}" if len(pages) > 1 else ""
-    header = [f"{title}{counter}"]
-    if search_active or query:
-        header.append(_search_line(query, search_active, sections))
-    rendered_footer = _SEARCH_FOOTER if search_active else footer
-    return "\n".join([*header, *pages[index], rendered_footer])
-
-
-_TERMINAL_TITLE = "⌨  TERMINAL HOTKEYS"
-_TERMINAL_FOOTER = "←/→ page   ·   F1/Esc close"
-
-
-def terminal_help_page_count(row_budget: int) -> int:
-    """Return the number of pages in the direct terminal hotkey sheet."""
-    return help_page_count(row_budget, sections=TERMINAL_HELP_SECTIONS)
-
-
-def render_terminal_help_page(page_index: int, row_budget: int) -> str:
-    """Render the terminal-only sheet used by the desktop §+F1 entry point."""
-    return render_help_page(
-        page_index,
-        row_budget,
-        sections=TERMINAL_HELP_SECTIONS,
-        title=_TERMINAL_TITLE,
-        footer=_TERMINAL_FOOTER,
-    )
-
-
-def _search_line(
-    query: str,
-    search_active: bool,
-    sections: Sequence[HelpSection] = HELP_SECTIONS,
-) -> str:
-    """Return the Ctrl+F status row drawn under the help title.
-
-    Args:
-        query: The current query text.
-        search_active: True while the box owns the keyboard (draws a caret).
-
-    Returns:
-        A line naming the query and how many hotkeys it matches.
-    """
-    caret = _SEARCH_CARET if search_active else ""
-    hits = help_match_count(query, sections)
-    tail = "" if not query else f"   ({hits} match{'' if hits == 1 else 'es'})"
-    return f"   Search: {query}{caret}{tail}"
 
 
 def render_inline_edit_help_lines(mode: str) -> list[str]:

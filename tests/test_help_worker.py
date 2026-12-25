@@ -30,7 +30,7 @@ def test_help_worker_returns_immediately_and_publishes_render(monkeypatch):
         print(f"argv={argv}, kwargs={kwargs}")
         started.set()
         release.wait(3)
-        result = SimpleNamespace(returncode=0, stdout='trace\n' + json.dumps({'text': 'page text', 'pages': 3}) + '\n', stderr='')
+        result = SimpleNamespace(returncode=0, stdout=json.dumps({'text': 'page text', 'pages': 3}) + '\n', stderr='')
         print(result)
         return result
 
@@ -148,6 +148,21 @@ def test_help_view_coalesces_requests_and_rejects_stale_results(monkeypatch):
     pending[2][1].put({"text": "late", "pages": 2})
     pending[2][2]()
     overlay.update.assert_called_once_with("new")
+    print(None)
+
+
+def test_missing_renderer_shows_a_message(monkeypatch, tmp_path):
+    """Keep the overlay usable when the native renderer is not installed.
+
+    Parameters: monkeypatch - renderer path replacement; tmp_path - folder without the renderer.
+    Returns: None.
+    """
+    print(f"monkeypatch={monkeypatch} tmp_path={tmp_path}")
+    from src.hotkey import notes_help
+
+    monkeypatch.setattr(notes_help, "_RENDERER", tmp_path / "kbw-help")
+    assert notes_help.render_help_page(0, 40) == notes_help.HELP_UNAVAILABLE
+    assert notes_help.render_terminal_help_page(0, 40) == notes_help.HELP_UNAVAILABLE
     print(None)
 
 
