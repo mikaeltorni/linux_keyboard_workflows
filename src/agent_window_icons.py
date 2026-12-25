@@ -37,6 +37,7 @@ import shlex
 from pathlib import Path
 
 from .debug_logger import get_logger
+from .overlay.notes_display_selected_part0 import AGENT_BRAND_CATALOG
 from .overlay.notes_display import (
     AGENT_BRAND_NAMES,
     AGENT_BRANDS,
@@ -58,15 +59,7 @@ ICON_SIZE = 64
 # Launcher keys whose scalable artwork already exists in the overlay assets.
 # Those marks are real logos and look better than the text-safe Pango glyph the
 # overlay has to use, so the icon prefers them and falls back to the glyph.
-ASSET_MARKS = {
-    "ca": "openai-knot.svg",
-    "na": "nvidia-eye.svg",
-    "cca": "anthropic-burst.svg",
-    "ga": "grok-x.svg",
-    "cla": "cline-brackets.svg",
-    "oa": "openrouter-compass.svg",
-    "qa": "qwen-facet.svg",
-}
+ASSET_MARKS = {key: brand["artwork"] for key, brand in AGENT_BRAND_CATALOG.items()}
 _ASSETS_DIR = Path(__file__).resolve().parent / "overlay" / "assets"
 
 # Executables an agent launcher wrapper ultimately runs, mapped to the launcher
@@ -74,28 +67,14 @@ _ASSETS_DIR = Path(__file__).resolve().parent / "overlay" / "assets"
 # provider "kind") rather than the ``cca``-style wrapper, so resuming a session
 # has to be translated back to a brand before an icon can be chosen.
 BINARY_AGENT_KEYS = {
-    "codex": "ca",
-    "nvidia": "na",
-    "claude": "cca",
-    "grok": "ga",
-    "cline": "cla",
-    "openrouter": "oa",
-    "openr": "oa",
-    "qwen": "qa",
-    "qwen-local": "qa",
+    name: key for key, brand in AGENT_BRAND_CATALOG.items() for name in brand["binaries"]
 }
 
 # Agent Command Center session ``kind`` values mapped to launcher keys. Kinds
 # without a brand of their own (e.g. ``opencode``) are intentionally absent so
 # their windows keep the plain kitty icon instead of borrowing a wrong logo.
 SESSION_KIND_AGENT_KEYS = {
-    "codex": "ca",
-    "nvidia": "na",
-    "claude": "cca",
-    "grok": "ga",
-    "cline": "cla",
-    "openrouter": "oa",
-    "qwen": "qa",
+    kind: key for key, brand in AGENT_BRAND_CATALOG.items() for kind in brand["kinds"]
 }
 
 # Executable names of the Agent Command Center CLI, plus the subcommand shapes

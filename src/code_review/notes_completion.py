@@ -80,7 +80,7 @@ class NotesCompletionService:
         """
         if self.history_store is None:
             if self.logger is not None:
-                self.logger.warning(
+                self.logger.warn(
                     "code_review/notes_completion.py:archive_unavailable",
                     note_id=(note_id or "").strip(),
                 )
@@ -108,7 +108,7 @@ class NotesCompletionService:
         """
         if self.todo_store is None:
             if self.logger is not None:
-                self.logger.warning(
+                self.logger.warn(
                     "code_review/notes_completion.py:todo_unavailable",
                     note_id=(note_id or "").strip(),
                 )
@@ -224,7 +224,7 @@ class NotesCompletionService:
                 self.deactivate_linked_session(normalized)
             except Exception as error:  # pragma: no cover - cleanup boundary
                 if self.logger is not None:
-                    self.logger.warning(
+                    self.logger.warn(
                         "code_review/notes_completion.py:session_cleanup_failed",
                         note_id=normalized,
                         error=str(error),

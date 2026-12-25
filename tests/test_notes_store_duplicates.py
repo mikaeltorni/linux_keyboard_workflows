@@ -77,30 +77,6 @@ def test_add_detect_duplicates_is_non_destructive(tmp_path):
     assert len(texts) == 2
 
 
-def test_find_duplicate_clusters_groups_redundant_notes(tmp_path):
-    store = _store(tmp_path)
-    store.add("Renew my passport before the trip")
-    store.add("renew passport before trip")
-    store.add("buy groceries for the week")
-
-    clusters = store.find_duplicate_clusters()
-
-    assert len(clusters) == 1
-    cluster_texts = {member.note.text for member in clusters[0]}
-    assert cluster_texts == {
-        "Renew my passport before the trip",
-        "renew passport before trip",
-    }
-
-
-def test_find_duplicate_clusters_empty_when_all_distinct(tmp_path):
-    store = _store(tmp_path)
-    store.add("water the plants")
-    store.add("file the tax return")
-
-    assert store.find_duplicate_clusters() == []
-
-
 def test_scans_never_mutate_the_document(tmp_path):
     store = _store(tmp_path)
     store.add("Renew my passport before the trip")
@@ -108,7 +84,6 @@ def test_scans_never_mutate_the_document(tmp_path):
     before = json.loads(store.path.read_text(encoding="utf-8"))
 
     store.find_near_duplicates("renew passport before trip")
-    store.find_duplicate_clusters()
 
     after = json.loads(store.path.read_text(encoding="utf-8"))
     assert before == after
@@ -118,3 +93,19 @@ def test_unknown_collection_rejected(tmp_path):
     store = _store(tmp_path)
     with pytest.raises(ValueError):
         store.find_near_duplicates("x", collections=["not_a_collection"])
+
+
+def test_add_succeeds_without_the_scorer(tmp_path, monkeypatch):
+    """A saved note is returned even when its duplicate check cannot run.
+
+    Parameters: tmp_path - notes folder; monkeypatch - program path override.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    monkeypatch.setattr("src.notes.duplicate_detection._SCORER", tmp_path / "kbw-similar")
+    store = _store(tmp_path)
+    store.add("Renew my passport", detect_duplicates=True)
+    store.add("Renew my passport!", detect_duplicates=True)
+    assert len(store.read_newest_first()) == 2
+    assert store.last_similar_notes == []
+    print(None)

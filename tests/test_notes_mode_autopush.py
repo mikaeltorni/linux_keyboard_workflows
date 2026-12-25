@@ -1,5 +1,6 @@
 """Tests for test_notes_mode: autopush scenarios (moved from tests/test_notes_mode.py)."""
 
+from tests.native_tools import run_pa
 from tests.test_notes_mode_support_base import *  # noqa: F401,F403
 from tests.test_notes_mode_support_base import _ARCHIVE_HINT_TOKENS, _COMPOSE_HINT_TOKENS, _DONE_HINT_TOKENS, _FAKE_WORKTREES, _FILTER_CATEGORY_INDEX, _FILTER_PICKER_HINT_TOKENS, _MAIN_BROWSE_HINT_TOKENS, _PIXELS_PER_CHAR, _REASONING_EFFORT_LEVELS, _SHIFT, _SHIPPED_BASE_WIDTH, _SHIPPED_MONITOR, _SHIPPED_WRAP, _TYPING_KEYS, _agent_launch_env, _default_agent_launcher, _make_reusable_overlay  # noqa: F401
 from tests.test_notes_mode_support_1 import *  # noqa: F401,F403
@@ -19,13 +20,12 @@ def test_autopush_toggle_repaints_open_browse_without_moving_rows(tmp_path, monk
     """
     print(f"tmp_path={tmp_path}, monkeypatch={monkeypatch}")
     import time
-    from src.notes.git_sync import write_notes_auto_push
     controller, overlay, config = _autopush_footer_controller(tmp_path, monkeypatch, True)
     original_notes = controller.store.path.read_bytes()
     controller.open_for_trigger(ecodes.KEY_DOWN)
     before = notes_overlay_markup(format_notes_overlay_text(overlay.last_update(), wrap_char_count=240))[0].splitlines()
     for enabled in (False, True, False, True):
-        write_notes_auto_push(enabled, config)
+        run_pa(tmp_path, tmp_path / "cache", "ap", "on" if enabled else "off", KBW_NOTES_GIT_CONFIG=str(config))
         deadline = time.monotonic() + 3
         while ("AUTO-PUSH OFF" in format_notes_overlay_text(overlay.last_update(), wrap_char_count=240)) is enabled and time.monotonic() < deadline:
             time.sleep(0.01)

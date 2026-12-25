@@ -19,7 +19,8 @@ def test_f1_transfer_shortcuts_match_public_input(tmp_path: Path):
     Returns: None.
     """
     print(f"tmp_path={tmp_path}")
-    from src.hotkey.notes_help import help_page_count, render_help_page
+    from src.hotkey.notes_help import render_help_page
+    from tests.help_layout import help_page_count
 
     pages = "\n".join(
         render_help_page(page, 40, query="transfer")

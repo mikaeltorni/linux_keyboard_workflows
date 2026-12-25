@@ -10,7 +10,7 @@ throttled to a user-configurable interval that lives in one small JSON file:
 * :func:`read_dupecheck_interval` — the interval used by the compose preview;
   falls back to :data:`DEFAULT_DUPECHECK_INTERVAL_SECONDS` for a missing or
   malformed file so a bad edit never breaks note taking.
-* :func:`write_dupecheck_interval` — the setter behind ``pa dupecheck_interval``.
+* ``pa dupecheck_interval`` (``rust/src/settings/interval.rs``) saves the value.
 
 :data:`INITIAL_DUPECHECK_DELAY_SECONDS` additionally delays the very first scan
 of a draft, counted from the moment the user starts writing the sentence.
@@ -124,36 +124,3 @@ def read_dupecheck_interval(
             )
         return DEFAULT_DUPECHECK_INTERVAL_SECONDS
     return clamp_dupecheck_interval(value)
-
-
-def write_dupecheck_interval(
-    seconds: float, path: str | Path | None = None, *, logger: Any = None
-) -> float:
-    """Persist the live duplicate-check interval and return the stored value.
-
-    Args:
-        seconds: Requested interval in seconds; clamped before writing.
-        path: Optional explicit settings file path.
-        logger: Optional debug logger for a best-effort write diagnostic.
-
-    Returns:
-        The clamped interval actually written to disk.
-
-    Raises:
-        OSError: When the settings file cannot be created or written; the CLI
-            surfaces that to the user rather than silently dropping the setting.
-    """
-    stored = clamp_dupecheck_interval(seconds)
-    settings_path = dupecheck_settings_path(path)
-    settings_path.parent.mkdir(parents=True, exist_ok=True)
-    settings_path.write_text(
-        json.dumps({_INTERVAL_KEY: stored}, indent=2) + "\n", encoding="utf-8"
-    )
-    if logger is not None:
-        logger.file_log(
-            "info",
-            "dupecheck_settings.py:interval_written",
-            path=str(settings_path),
-            interval=stored,
-        )
-    return stored

@@ -379,7 +379,7 @@ configure_notes_overlay() {
   # Recording the flag activates the §+arrow triggers in the running service.
   install_overlay_packages "notes overlay"
   install_apt_packages "notes taskbar jobs indicator" \
-    gir1.2-ayatanaappindicator3-0.1 gnome-shell-extension-appindicator
+    gnome-shell-extension-appindicator
   configure_notes_workspaces
   install_apt_packages "notes workspace placement" xdotool
   # The card-image manager opens Zenity's native file chooser at the user's
@@ -412,6 +412,21 @@ configure_devbuild() {
   _isc_mark_installed "devbuild"
 }
 
+# Run the native settings helper, building it when missing or older than its source.
+# Parameters: helper arguments. Returns: the helper's status, or nonzero when it cannot be built.
+run_setup_tool() {
+  printf 'arguments=%s\n' "$*" >&2
+  local tool="$PROJECT_DIR/dist/kbw-setup" status=0
+  # A program older than its source may lack the requested command.
+  if [ ! -x "$tool" ] || [ -n "$(find "$PROJECT_DIR/rust/src" "$PROJECT_DIR/rust/Cargo.lock" -type f -newer "$tool" -print -quit)" ]; then
+    install_native_linker
+    run_as_target bash "$PROJECT_DIR/scripts/build_rust_tools.sh" >/dev/null || return $?
+  fi
+  run_as_target "$tool" "$@" || status=$?
+  printf '%s\n' "$status" >&2
+  return "$status"
+}
+
 ###############################################################################
 # Optional feature: deadline notification overlay
 ###############################################################################
@@ -419,8 +434,8 @@ configure_deadline_notifications() {
   msg "Enabling deadline notification overlay..."
   install_overlay_packages "deadline notifications"
   install_apt_packages "deadline notification sound" ffmpeg yaru-theme-sound
-  run_as_target python3 "$PROJECT_DIR/scripts/configure_deadline_notifications.py" \
-    --config "$PA_DEADLINE_CONFIG" --non-interactive
+  run_setup_tool deadline-notifications --config "$PA_DEADLINE_CONFIG" --non-interactive ||
+    msg "WARN: the deadline overlay settings were not saved; its defaults apply"
   record_feature "deadline_notifications"
   _isc_mark_installed "deadline_notifications"
 }
@@ -430,15 +445,16 @@ configure_deadline_notification_settings() {
   [ -n "${KBW_NOTIFICATION_RGB:-}" ] && args+=(--rgb "$KBW_NOTIFICATION_RGB")
   [ -n "${KBW_NOTIFICATION_CORNER:-}" ] && args+=(--corner "$KBW_NOTIFICATION_CORNER")
   if [ -z "${KBW_NOTIFICATION_RGB:-}${KBW_NOTIFICATION_CORNER:-}" ] && [ -r /dev/tty ]; then
-    run_as_target python3 "$PROJECT_DIR/scripts/configure_deadline_notifications.py" "${args[@]}" </dev/tty
+    run_setup_tool deadline-notifications "${args[@]}" </dev/tty
   else
     args+=(--non-interactive)
-    run_as_target python3 "$PROJECT_DIR/scripts/configure_deadline_notifications.py" "${args[@]}"
+    run_setup_tool deadline-notifications "${args[@]}"
   fi
 }
 
 deadline_notification_status() {
-  run_as_target python3 "$PROJECT_DIR/scripts/configure_deadline_notifications.py" \
+  # Reading the status never starts a build, so the component menu stays quick.
+  run_as_target "$PROJECT_DIR/dist/kbw-setup" deadline-notifications \
     --config "$PA_DEADLINE_CONFIG" --status 2>/dev/null || printf 'defaults'
 }
 
@@ -475,7 +491,7 @@ configure_git_notes_settings() {
   # need to switch back to the local fallback.
   local mode="${KBW_NOTES_MODE:-git}" repo="${KBW_NOTES_REPO:-}"
   if [[ "$mode" == "local" ]]; then
-    run_as_target env PYTHONPATH="$PROJECT_DIR" python3 "$PROJECT_DIR/scripts/setup_notes_git.py" \
+    run_setup_tool notes-storage \
       --mode local --repo-dir "$PA_NOTES_GIT_DIR" \
       --fallback "$PROJECT_DIR/notes.txt" --config "$PA_NOTES_GIT_CONFIG" || return $?
     restart_phrase_automation_service "notes storage"
@@ -518,7 +534,7 @@ git_notes_status() {
 provision_git_notes() {
   local repo="$1" dir
   dir="$(cd "$PROJECT_DIR/.." && pwd)/${repo##*/}"
-  run_as_target env PYTHONPATH="$PROJECT_DIR" python3 "$PROJECT_DIR/scripts/setup_notes_git.py" \
+  run_setup_tool notes-storage \
     --mode git --repo "$repo" --repo-dir "$dir" \
     --fallback "$PROJECT_DIR/notes.txt" --source-json "$PROJECT_DIR/notes.json" \
     --config "$PA_NOTES_GIT_CONFIG" || return $?
@@ -582,7 +598,7 @@ configure_name_transformer() {
 # Copy only OPENROUTER_API_KEY into the repository-root .env that the local
 # openrouter_client reads for §ac generation. Project-system-prompt generation
 # uses the separately installed kitty-terminal-description CLI and its key file.
-# Mirrors the kitty repo's openrouter_env.py copy pattern so a source .env (e.g.
+# Mirrors the kitty repo's key copy pattern so a source .env (e.g.
 # agent_command_center) can hand over its key without leaking unrelated secrets.
 # Idempotent: re-running never blanks an existing key, and a missing source
 # leaves any already-present key untouched.
@@ -599,10 +615,10 @@ configure_api_commands() {
   # §ac reads OPENROUTER_API_KEY from the environment or $PROJECT_DIR/.env
   # (see src/openrouter_client.py), while project prompts use the shared Kitty
   # CLI credential boundary. This copy remains intentionally scoped to §ac, and
-  # copy_openrouter_key only writes that one variable, preserving any other
+  # copy-openrouter-key only writes that one variable, preserving any other
   # content already in the target .env.
   if [ -f "$KBW_OPENROUTER_SOURCE_ENV" ]; then
-    if run_as_target python3 "$PROJECT_DIR/scripts/openrouter_env.py" copy-key \
+    if run_setup_tool copy-openrouter-key \
         "$KBW_OPENROUTER_SOURCE_ENV" "$PROJECT_DIR/.env" 2>/dev/null; then
       msg "Copied OPENROUTER_API_KEY from $KBW_OPENROUTER_SOURCE_ENV"
     else
@@ -650,6 +666,35 @@ configure_review_monitor_setting() {
   printf '0\n'
 }
 
+# Install the C linker needed by the native build when none exists.
+# Parameters: none. Returns: zero; a missing package is reported by the installer.
+install_native_linker() {
+  printf 'parameters=none\n' >&2
+  if ! command -v cc >/dev/null 2>&1; then
+    install_apt_packages "native tools" gcc libc6-dev
+  fi
+  printf '0\n' >&2
+}
+
+# Build the native pa command and place it beside pa-python. Without a C linker or
+# network the installation continues with the Python command alone.
+# Parameters: none. Returns: zero, or the failed file operation's status.
+install_pa_command() {
+  printf 'parameters=none\n' >&2
+  local bin_dir="$TARGET_HOME/.local/bin" dist
+  install_native_linker
+  if dist="$(run_as_target bash "$PROJECT_DIR/scripts/build_rust_tools.sh")"; then
+    dist="${dist##*$'\n'}"
+    # The rename replaces the link left by releases whose pa was a Python script.
+    run_as_target install -m 0755 "$dist/pa" "$bin_dir/.pa.new" || return $?
+    run_as_target mv -fT "$bin_dir/.pa.new" "$bin_dir/pa" || return $?
+  else
+    msg "WARN: the native pa command was not built; pa fast-archive, gcl, hotkey help, the duplicate-note check, pa env, pa ap, pa dupecheck_interval, the background-jobs icon and the ki, km and ks terminals are unavailable until install.sh succeeds"
+    run_as_target ln -sfnT pa-python "$bin_dir/pa" || return $?
+  fi
+  printf '0\n' >&2
+}
+
 configure_user_setup() {
   msg "Setting up Linux Keyboard Workflows for user $TARGET_USER..."
   configure_review_monitor_setting
@@ -666,6 +711,7 @@ configure_user_setup() {
     run_as_target python3 -m pip install --user --editable "$PROJECT_DIR"
   fi
 
+  install_pa_command || return $?
   run_as_target env PATH="$TARGET_HOME/.local/bin:$PATH" bash -c \
     'command -v pa >/dev/null 2>&1' || {
       echo "Error: pa command was not installed into $TARGET_HOME/.local/bin"

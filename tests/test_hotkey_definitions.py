@@ -26,7 +26,7 @@ def test_new_definition_appears_in_rendered_help():
     """
     print("parameters=none")
     from src.hotkey.notes_hotkeys import Hotkey, build_help_sections
-    from src.hotkey.notes_help import help_pages
+    from tests.help_layout import help_pages
 
     definitions = (Hotkey("EXAMPLE", "Ctrl+Shift+J", "perform an example action"),)
     sections = build_help_sections(definitions)
@@ -69,7 +69,7 @@ def test_rebinding_model_and_effort_keys_updates_f1_labels():
 import importlib
 from evdev import ecodes
 from src.hotkey import notes_keymap, notes_hotkeys
-from src.hotkey.notes_help import help_pages
+from tests.help_layout import help_pages
 notes_keymap.MODEL_CYCLE_BACK_KEYCODE = ecodes.KEY_A
 notes_keymap.MODEL_CYCLE_FWD_KEYCODE = ecodes.KEY_B
 notes_keymap.REASONING_EFFORT_DOWN_KEYCODE = ecodes.KEY_C
@@ -103,7 +103,7 @@ def test_rebinding_provider_and_clear_keys_updates_f1_labels():
 import importlib
 from evdev import ecodes
 from src.hotkey import notes_keymap, notes_hotkeys
-from src.hotkey.notes_help import help_pages
+from tests.help_layout import help_pages
 notes_keymap.MODEL_PROVIDER_BACK_KEYCODE = ecodes.KEY_A
 notes_keymap.MODEL_PROVIDER_FWD_KEYCODE = ecodes.KEY_B
 notes_keymap.MODEL_CLEAR_KEYCODE = ecodes.KEY_C
@@ -135,7 +135,7 @@ def test_rebinding_function_keys_updates_f1_labels():
 import importlib
 from evdev import ecodes
 from src.hotkey import notes_keymap, notes_hotkeys
-from src.hotkey.notes_help import help_pages
+from tests.help_layout import help_pages
 names = ("CHRONOTYPE_KEYCODE", "BENCH_TOGGLE_KEYCODE", "BENCH_REVEAL_KEYCODE",
          "GOAL_REFINEMENT_KEYCODE", "ORIGINAL_RESTORE_KEYCODE", "LAST_EDITED_KEYCODE",
          "CHRONOTYPE_SORT_KEYCODE", "TASK_SPLIT_KEYCODE", "BACKLOG_REVIEW_KEYCODE")
@@ -792,7 +792,7 @@ def test_transfer_compact_has_its_own_searchable_hotkey():
     """
     print("parameters=none")
     from src.hotkey import notes_keymap
-    from src.hotkey.notes_help import filter_help_sections
+    from tests.help_layout import filter_help_sections
     from src.hotkey.notes_hotkeys import HOTKEYS
 
     matches = [item for item in HOTKEYS if item.keys == "Tab (transfer)"]

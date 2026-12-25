@@ -58,7 +58,7 @@ class NotesDuplicatesMixin:
             # A failing preview must never block typing; surface it in the
             # status line and keep the last good result on screen.
             error = str(exc) or exc.__class__.__name__
-            self.logger.warning("notes_mode.py live duplicate scan failed: %s", exc)
+            self.logger.warn("notes_mode.py:live_duplicate_scan_failed", error=str(exc))
         with self._live_dupe_lock:
             self._live_dupe_pending = (text, matches, error)
         self.log_entry(
@@ -74,9 +74,7 @@ class NotesDuplicatesMixin:
             try:
                 self.overlay.update(self._render_compose())
             except Exception as exc:  # pragma: no cover - overlay guard
-                self.logger.warning(
-                    "notes_mode.py live duplicate repaint failed: %s", exc
-                )
+                self.logger.warn("notes_mode.py:live_duplicate_repaint_failed", error=str(exc))
 
     def _drain_live_duplicate_result(self, now: float) -> None:
         """Adopt a finished worker scan into the rendered preview state.
@@ -121,9 +119,7 @@ class NotesDuplicatesMixin:
                 try:
                     self.overlay.update(self._render_compose())
                 except Exception as exc:  # pragma: no cover - overlay guard
-                    self.logger.warning(
-                        "notes_mode.py live duplicate ticker repaint failed: %s", exc
-                    )
+                    self.logger.warn("notes_mode.py:live_duplicate_ticker_repaint_failed", error=str(exc))
                     break
 
         self._live_dupe_ticker = threading.Thread(

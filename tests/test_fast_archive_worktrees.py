@@ -4,11 +4,10 @@ import json
 import shutil
 import subprocess
 from pathlib import Path
-from unittest.mock import Mock
 
 import pytest
 
-from src import app
+from tests.native_tools import run_pa
 
 # Coverage inventory:
 # | Path or rejection | Saved case | Expected public observation |
@@ -20,14 +19,14 @@ from src import app
 
 
 @pytest.mark.skipif(shutil.which("7z") is None, reason="7z not installed on PATH")
-def test_zw_excludes_worktrees_when_cwd_is_projects(tmp_path, monkeypatch):
+def test_zw_excludes_worktrees_when_cwd_is_projects(tmp_path):
     """Verify the configured zw command omits .worktrees in a real archive.
 
-    Parameters: tmp_path - isolated filesystem root; monkeypatch - scoped cwd, environment, and app-entrypoint overrides.
+    Parameters: tmp_path - isolated filesystem root.
 
     Returns: None.
     """
-    print(f"tmp_path={tmp_path} monkeypatch={object.__repr__(monkeypatch)}")
+    print(f"tmp_path={tmp_path}")
     config_path = Path(__file__).resolve().parents[1] / "default.json"
     bindings = json.loads(config_path.read_text(encoding="utf-8"))["bindings"]
     binding = next(item for item in bindings if item.get("sequence") == "zw")
@@ -43,22 +42,13 @@ def test_zw_excludes_worktrees_when_cwd_is_projects(tmp_path, monkeypatch):
     excluded_file.write_text("worktree payload", encoding="utf-8")
     included_file.write_text("project payload", encoding="utf-8")
 
-    monkeypatch.chdir(projects)
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    logger = Mock()
-    monkeypatch.setattr(app, "resolve_project_dir", lambda: tmp_path)
-    monkeypatch.setattr(app, "build_debug_logger", lambda *_args, **_kwargs: logger)
-
-    monkeypatch.setattr(app.sys, "argv", ["pa", "fast-archive-noworktrees", "unexpected"])
-    with pytest.raises(SystemExit) as extra_argument_error:
-        app.main()
-    assert extra_argument_error.value.code == 2
+    cache = tmp_path / "cache"
+    rejected = run_pa(projects, cache, "fast-archive-noworktrees", "unexpected")
+    assert rejected.returncode == 2
     assert list(tmp_path.glob("*-projects.7z")) == []
 
-    monkeypatch.setattr(app.sys, "argv", ["pa", "fast-archive-noworktrees"])
-    with pytest.raises(SystemExit) as command_result:
-        app.main()
-    assert command_result.value.code == 0
+    created = run_pa(projects, cache, "fast-archive-noworktrees")
+    assert created.returncode == 0, created.stderr
     archives = list(tmp_path.glob("*-projects.7z"))
     assert len(archives) == 1
 

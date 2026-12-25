@@ -8,13 +8,10 @@ from subprocess import CompletedProcess
 
 import pytest
 
-from scripts import setup_notes_git
 from src.notes.document_merge import merge_notes_documents
 from src.notes.git_sync import (
     NotesGitConfig,
     NotesGitSync,
-    read_notes_auto_pull,
-    write_notes_auto_pull,
 )
 from src.notes.notes_store import NotesStore
 
@@ -152,89 +149,6 @@ def test_autopull_resolves_a_real_diverged_notes_checkout(tmp_path):
     assert git(local, "log", "-1", "--pretty=%s").stdout.strip() == "Merge remote notes updates"
 
 
-def _fake_setup_runner(calls, *, visibility="PRIVATE", repo_exists=True):
-    """Simulate git/gh for setup_private_repo while recording every command."""
-
-    def fake_run(command, *, cwd=None, text=None, capture_output=None, check=None):
-        calls.append(list(command))
-        if command[:3] == ["gh", "repo", "view"]:
-            if "visibility" in command:
-                if not repo_exists and not any(c[:3] == ["gh", "repo", "create"] for c in calls):
-                    return CompletedProcess(command, 1, stdout="", stderr="not found")
-                return CompletedProcess(command, 0, stdout=f"{visibility}\n", stderr="")
-            if "sshUrl" in command:
-                return CompletedProcess(command, 0, stdout="git@github.com:owner/notes.git\n", stderr="")
-            return CompletedProcess(command, 0, stdout="owner/notes\n", stderr="")
-        if command[:4] == ["git", "diff", "--cached", "--quiet"]:
-            return CompletedProcess(command, 1, stdout="", stderr="")
-        if command[:2] == ["git", "remote"] and len(command) == 2:
-            return CompletedProcess(command, 0, stdout="", stderr="")
-        return CompletedProcess(command, 0, stdout="", stderr="")
-
-    return fake_run
-
-
-def test_setup_clones_existing_repo_and_never_pushes(tmp_path, monkeypatch):
-    """An already-existing private repository is pulled to the machine and
-    used as-is instead of being re-initialized from scratch."""
-    calls: list[list[str]] = []
-    monkeypatch.setattr(setup_notes_git.subprocess, "run", _fake_setup_runner(calls))
-    repo_dir = tmp_path / "notes-repo"
-
-    slug = setup_notes_git.setup_private_repo(
-        "owner/notes", repo_dir, tmp_path / "notes.txt"
-    )
-
-    assert slug == "owner/notes"
-    assert not any(command[:2] == ["git", "push"] for command in calls)
-    assert ["gh", "repo", "clone", "owner/notes", str(repo_dir)] in calls
-    assert ["git", "remote", "add", "origin", "git@github.com:owner/notes.git"] in calls
-    assert ["git", "commit", "-m", "Merge local notes into private storage"] in calls
-    assert (repo_dir / "notes.json").exists()
-
-
-def test_setup_creates_missing_repo_as_private(tmp_path, monkeypatch):
-    calls: list[list[str]] = []
-    monkeypatch.setattr(
-        setup_notes_git.subprocess, "run", _fake_setup_runner(calls, repo_exists=False)
-    )
-
-    setup_notes_git.setup_private_repo("my-notes", tmp_path / "repo", tmp_path / "notes.txt")
-
-    assert ["gh", "repo", "create", "my-notes", "--private", "--disable-issues", "--disable-wiki"] in calls
-    assert not any(command[:2] == ["gh", "repo", "clone"] for command in calls)
-    assert not any(command[:2] == ["git", "push"] for command in calls)
-
-
-def test_setup_refuses_non_private_repository(tmp_path, monkeypatch):
-    calls: list[list[str]] = []
-    monkeypatch.setattr(
-        setup_notes_git.subprocess, "run", _fake_setup_runner(calls, visibility="PUBLIC")
-    )
-
-    with pytest.raises(RuntimeError, match="not PRIVATE"):
-        setup_notes_git.setup_private_repo("owner/notes", tmp_path / "repo", tmp_path / "notes.txt")
-
-    assert not any(command[0] == "git" for command in calls)
-
-
-def test_setup_rejects_unsafe_repository_names(tmp_path):
-    with pytest.raises(ValueError):
-        setup_notes_git.setup_private_repo("bad name!", tmp_path / "repo", tmp_path / "notes.txt")
-
-
-def test_setup_skips_clone_when_local_checkout_exists(tmp_path, monkeypatch):
-    calls: list[list[str]] = []
-    monkeypatch.setattr(setup_notes_git.subprocess, "run", _fake_setup_runner(calls))
-    repo_dir = tmp_path / "repo"
-    (repo_dir / ".git").mkdir(parents=True)
-
-    setup_notes_git.setup_private_repo("owner/notes", repo_dir, tmp_path / "notes.txt")
-
-    assert not any(command[:3] == ["gh", "repo", "clone"] for command in calls)
-    assert not any(command[:2] == ["git", "init"] for command in calls)
-
-
 def _note(text, **overrides):
     entry = {
         "id": f"id-{text}",
@@ -266,7 +180,7 @@ def test_merge_adds_missing_notes_and_projects_without_duplicates():
         "projects": [{"id": "p1", "name": "Alpha"}, {"id": "p2", "name": "Beta"}],
     }
 
-    assert setup_notes_git.merge_notes_documents(target, source) is True
+    assert merge_notes_documents(target, source) is True
     texts = [note["text"] for note in target["current_notes"]]
     assert texts == ["shared", "repo only", "source only"]
     assert [note["text"] for note in target["used_notes"]] == ["old used"]
@@ -285,7 +199,7 @@ def test_merge_restores_lost_metadata_on_matching_text():
         "projects": [],
     }
 
-    assert setup_notes_git.merge_notes_documents(target, source) is True
+    assert merge_notes_documents(target, source) is True
     merged = target["current_notes"][0]
     assert merged["priority"] == "high"
     assert merged["project"] == "p2"
@@ -297,58 +211,15 @@ def test_merge_does_not_resurrect_notes_moved_to_done():
     target = {"version": 5, "current_notes": [], "used_notes": [], "done_notes": [_note("finished")], "projects": []}
     source = {"version": 5, "current_notes": [_note("finished")], "used_notes": [], "done_notes": [], "projects": []}
 
-    assert setup_notes_git.merge_notes_documents(target, source) is False
+    assert merge_notes_documents(target, source) is False
     assert target["current_notes"] == []
     assert [note["text"] for note in target["done_notes"]] == ["finished"]
-
-
-def test_setup_merges_source_json_and_commits(tmp_path, monkeypatch):
-    import json
-
-    calls: list[list[str]] = []
-    monkeypatch.setattr(setup_notes_git.subprocess, "run", _fake_setup_runner(calls))
-    repo_dir = tmp_path / "repo"
-    (repo_dir / ".git").mkdir(parents=True)
-    (repo_dir / "notes.json").write_text(json.dumps({
-        "version": 5, "current_notes": [_note("imported line")],
-        "used_notes": [], "done_notes": [], "projects": [],
-    }), encoding="utf-8")
-    source = tmp_path / "notes.json"
-    source.write_text(json.dumps({
-        "version": 5,
-        "current_notes": [_note("imported line", priority="high"), _note("brand new")],
-        "used_notes": [], "done_notes": [],
-        "projects": [{"id": "p1", "name": "Alpha"}],
-    }), encoding="utf-8")
-
-    setup_notes_git.setup_private_repo("owner/notes", repo_dir, tmp_path / "notes.txt", source)
-
-    document = json.loads((repo_dir / "notes.json").read_text(encoding="utf-8"))
-    assert [note["text"] for note in document["current_notes"]] == ["imported line", "brand new"]
-    assert document["current_notes"][0]["priority"] == "high"
-    assert [project["name"] for project in document["projects"]] == ["Alpha"]
-    assert ["git", "commit", "-m", "Merge local notes into private storage"] in calls
-    assert not any(command[:2] == ["git", "push"] for command in calls)
 
 
 def test_missing_config_uses_local_fallback(tmp_path):
     config = NotesGitConfig.load(tmp_path / "missing.conf")
 
     assert config.notes_path(tmp_path / "notes.json") == tmp_path / "notes.json"
-
-
-def test_auto_pull_setting_roundtrips_without_dropping_unknown_config(tmp_path):
-    config_file = tmp_path / "notes-git.conf"
-    config_file.write_text(
-        "mode=git\nrepo_dir=/tmp/notes\nrepo_slug=owner/notes\n"
-        "auto_commit=true\nauto_push=false\nfuture_setting=keep\n",
-        encoding="utf-8",
-    )
-
-    assert read_notes_auto_pull(config_file) is False
-    assert write_notes_auto_pull(True, config_file) is True
-    assert read_notes_auto_pull(config_file) is True
-    assert "future_setting=keep" in config_file.read_text(encoding="utf-8")
 
 
 def test_configured_git_repo_owns_notes_file(tmp_path):

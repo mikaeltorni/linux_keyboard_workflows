@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from src.agent_monitor.focused_note import FocusedNoteTracker
-from src.notes.kitty_outline import KBW_IN_PROGRESS_NOTE_ID_ENV
+from src.notes.kitty_targets import KBW_IN_PROGRESS_NOTE_ID_ENV
 
 
 def test_tracker_caches_the_focused_note_and_clears_it_for_non_kitty_windows():

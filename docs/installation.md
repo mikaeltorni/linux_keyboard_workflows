@@ -7,6 +7,7 @@ Requirements in detail, component choices, and every installer option.
 ## System packages and prerequisites
 
 - **Agent Command Center:** the installer checks for its worktree lag API before it changes anything. It looks in `~/.local/bin` first, then in `ACC_DIR/scripts`. Both repositories can be cloned without signing in to GitHub.
+- **Native commands:** the installer builds the `pa` command from `rust/`. It uses `cargo` when you have it, and otherwise downloads a checksum-pinned `rustup` and adds a minimal Rust toolchain under `~/.cargo` and `~/.rustup`, without `sudo`. The build needs a C linker (`gcc`). The `ki`, `km` and `ks` terminal launchers, the `gcl` clipboard clone, the F1 hotkey help pages, the duplicate-note check and the background-jobs taskbar icon are built the same way. If the build fails, only those, the `pa fast-archive` commands, the deadline color settings and the OpenRouter key copy are unavailable; run the installer again after fixing the reported problem.
 - **Overlays:** `python3-gi`, `python3-gi-cairo`, `gir1.2-gtk-3.0`, `x11-utils`, and `x11-xserver-utils`.
 - **Sound effects:** `ffmpeg`.
 - **Kitty overlays:** `kitty`.
@@ -141,7 +142,7 @@ step simply clears that receipt on uninstall.
 
 Every install run sets up the core, whichever optional components you choose:
 
-- the `pa` command in `~/.local/bin`, linked to this checkout. Keep the checkout where it is; run the installer again if you move it.
+- the `pa` command in `~/.local/bin`, with its helper `pa-python`, which is linked to this checkout. Keep the checkout where it is; run the installer again if you move it.
 - the background service `~/.config/systemd/user/phrase-automation-tmux.service`, which starts at login. The installer also asks the system to keep your user services running without a login (lingering), when it is allowed to.
 - the shared helper `~/.local/bin/tmux-background-output`, which saves terminal output from the service.
 - the folder `~/.config/phrase-automation`, for [settings files](configuration.md#settings-files).
@@ -175,7 +176,7 @@ The installer adds only the packages that are missing.
 | `sequence_overlay`, `devbuild`, `api_commands` | GTK overlay packages: `python3-gi`, `python3-gi-cairo`, `gir1.2-gtk-3.0`, `x11-utils`, `x11-xserver-utils` |
 | `sound_effects` | `ffmpeg` |
 | `kitty_overlays` | GTK overlay packages, `kitty`, `git`, `wl-clipboard`, `xclip` |
-| `notes_overlay` | GTK overlay packages, `gir1.2-ayatanaappindicator3-0.1`, `gnome-shell-extension-appindicator`, `xdotool`, `zenity`, `wl-clipboard`, `xclip`, `git`; also VS Code (`code`) for `Ctrl+E` when your package sources offer it |
+| `notes_overlay` | GTK overlay packages, `gnome-shell-extension-appindicator`, `xdotool`, `zenity`, `wl-clipboard`, `xclip`, `git`; also VS Code (`code`) for `Ctrl+E` when your package sources offer it |
 | `deadline_notifications` | GTK overlay packages, `ffmpeg`, `yaru-theme-sound` |
 | `git_notes` | `git`, `gh` |
 | `name_transformer` | `wl-clipboard`, `xclip` |
@@ -210,9 +211,10 @@ The service also tries to update the checkout each time it starts. It skips the 
    rm ~/.config/systemd/user/phrase-automation-tmux.service
    systemctl --user daemon-reload
    uv tool uninstall phrase-automation
+   rm ~/.local/bin/pa
    ```
 
-   If `uv` was not installed when you ran the installer, use `python3 -m pip uninstall phrase-automation` instead of the last line.
+   If `uv` was not installed when you ran the installer, use `python3 -m pip uninstall phrase-automation` instead of the `uv` line.
 4. Remove the keyboard permission rule:
 
    ```bash

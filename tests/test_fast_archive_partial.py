@@ -4,44 +4,13 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import pytest
 
+from tests.native_tools import PROJECT, run_pa
+
 pytestmark = pytest.mark.skipif(shutil.which("7z") is None, reason="7z not installed")
-PROJECT = Path(__file__).resolve().parents[1]
-
-
-def run_pa(source, cache, *args, path=None):
-    """Invoke the pa entrypoint from a temporary source directory.
-
-    Parameters: source - working directory; cache - isolated cache; args - CLI tokens;
-        path - optional executable search path for the 7z failure case.
-    Returns: completed CLI process with its captured output.
-    """
-    print(f"source={source}, cache={cache}, args={args}, path={path}")
-    env = {
-        **os.environ,
-        "PYTHONPATH": str(PROJECT),
-        "XDG_CACHE_HOME": str(cache),
-        "KBW_PROJECT_DIR": str(PROJECT),
-        "KBW_CONFIG_DIR": str(cache.parent / "config"),
-        "KBW_DEBUG": "",
-    }
-    if path is not None:
-        env["PATH"] = str(path)
-    result = subprocess.run(
-        [sys.executable, "-c", "from src.app import main; main()", *args],
-        cwd=source,
-        env=env,
-        text=True,
-        capture_output=True,
-        timeout=30,
-    )
-    print(result)
-    return result
 
 
 def write_files(source, files):

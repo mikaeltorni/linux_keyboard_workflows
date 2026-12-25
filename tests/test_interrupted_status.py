@@ -4,7 +4,6 @@ import pytest
 from src.agent_monitor.stale_pane import interrupted_pane_message, resolve_blocked_run_phase
 from src.agent_monitor.status import AgentRunPhase
 from src.overlay.notes_display import build_agent_badge
-from src.notes.kitty_outline import resolve_outline_color
 
 NOW = datetime(2026, 10, 11, tzinfo=timezone.utc)
 BANNER = '■ Conversation interrupted - use /feedback if something went wrong.'
@@ -23,7 +22,6 @@ def test_notes_detects_interrupt_with_quota_notices_and_draft():
     assert interrupted_pane_message(PANE) == BANNER
     assert resolve_blocked_run_phase({}, pane_text=PANE) == AgentRunPhase.INTERRUPTED
     assert 'ef4444' in build_agent_badge('INTERRUPTED', 'INTERRUPTED')
-    assert resolve_outline_color(None, 'INTERRUPTED').hex_rgb == 'ef4444'
     print(None)
 
 
