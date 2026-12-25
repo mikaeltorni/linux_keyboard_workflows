@@ -4,12 +4,14 @@ from __future__ import annotations
 import os
 import shutil
 
+from tests import github_stub
 from tests.test_project_unpushed_support import *  # noqa: F401,F403
 from tests.test_project_unpushed_support import _candidate, _init_local_branch_repo, _init_repo_with_upstream, _visibility_only_runner  # noqa: F401
 
 
 
 def test_branch_plan_offers_all_outgoing_local_branches(tmp_path):
+    github_stub.set_visibility("*=PRIVATE")
     repo = _init_local_branch_repo(tmp_path)
     for subject in ("side one", "side two"):
         subprocess.run(
@@ -87,6 +89,7 @@ def test_branch_plan_fails_closed_when_worktree_state_is_unavailable(tmp_path, m
 
 def test_branch_push_plan_ignores_linked_worktree_checkouts(tmp_path):
     """Branches checked out in linked worktrees are never push candidates."""
+    github_stub.set_visibility("*=PRIVATE")
     repo = _init_local_branch_repo(tmp_path)
     subprocess.run(
         ["git", "commit", "--allow-empty", "-m", "worktree-only"],
@@ -174,6 +177,7 @@ def test_branch_with_different_upstream_name_targets_same_named_remote_branch(tm
 
 
 def test_branch_plan_skips_ambiguous_remote_but_honors_push_remote(tmp_path):
+    github_stub.set_visibility("*=PRIVATE")
     repo = _init_local_branch_repo(tmp_path)
     subprocess.run(
         ["git", "commit", "--allow-empty", "-m", "side change"],
@@ -216,6 +220,7 @@ def test_branch_plan_skips_ambiguous_remote_but_honors_push_remote(tmp_path):
 
 
 def test_branch_behind_existing_target_is_blocked_before_runner(tmp_path):
+    github_stub.set_visibility("*=PRIVATE")
     repo = _init_local_branch_repo(tmp_path)
     subprocess.run(
         ["git", "switch", "main"], cwd=repo, check=True, capture_output=True

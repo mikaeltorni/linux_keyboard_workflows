@@ -1,8 +1,9 @@
 """Tests for test_project_unpushed: misc1 scenarios (moved from tests/test_project_unpushed.py)."""
 from __future__ import annotations
 
+from tests import github_stub
 from tests.test_project_unpushed_support import *  # noqa: F401,F403
-from tests.test_project_unpushed_support import _candidate, _init_local_branch_repo, _init_repo_with_upstream, _visibility_only_runner  # noqa: F401
+from tests.test_project_unpushed_support import _candidate, _github_checkout, _init_local_branch_repo, _init_repo_with_upstream, _visibility_only_runner  # noqa: F401
 
 
 
@@ -10,8 +11,6 @@ def test_scan_unpushed_repos_reports_details_without_mutating(tmp_path):
     """Positive local-only paths appear; unknown visibility stays explicit."""
     ahead = _init_repo_with_upstream(tmp_path, ahead=2)
     def runner(command, **kwargs):
-        if command[0] == "gh":
-            return CompletedProcess(command, 1, stdout="", stderr="offline")
         return subprocess.run(command, **kwargs)
 
     rows = scan_unpushed_repos([
@@ -47,41 +46,25 @@ def test_parse_github_slug_ssh_and_https():
 
 
 def test_classify_repo_visibility_private_public_unknown(tmp_path):
-    repo = tmp_path / "repo"
-    repo.mkdir()
+    """Trust only a clear answer from GitHub; a failure is never private.
 
-    def vis_runner(visibility: str, *, ok: bool = True):
-        def fake(
-            command,
-            *,
-            cwd=None,
-            text=None,
-            capture_output=None,
-            check=None,
-            timeout=None,
-        ):
-            assert "gh" in command and "repo" in command and "view" in command
-            if not ok:
-                return CompletedProcess(command, 1, stdout="", stderr="fail")
-            return CompletedProcess(command, 0, stdout=f"{visibility}\n", stderr="")
-
-        return fake
-
-    assert (
-        classify_repo_visibility(repo, runner=vis_runner("PRIVATE")) == "private"
-    )
-    assert (
-        classify_repo_visibility(repo, runner=vis_runner("PUBLIC")) == "public"
-    )
-    assert (
-        classify_repo_visibility(repo, runner=vis_runner("INTERNAL")) == "unknown"
-    )
-    assert (
-        classify_repo_visibility(repo, runner=vis_runner("", ok=False)) == "unknown"
-    )
+    Parameters: tmp_path - test folder.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    for rules, expected in (
+        ("*=PRIVATE", "private"),
+        ("*=PUBLIC", "public"),
+        ("*=INTERNAL", "unknown"),
+        ("*=", "unknown"),
+        ("", "unknown"),
+    ):
+        github_stub.set_visibility(rules)
+        assert classify_repo_visibility(tmp_path) == expected, rules
+    github_stub.set_visibility("*=PRIVATE")
     assert classify_repo_visibility(None) == "unknown"
-
-
+    assert classify_repo_visibility(tmp_path / "missing") == "unknown"
+    print(None)
 
 
 def test_list_unpushed_commits_real_repo(tmp_path):
@@ -103,27 +86,18 @@ def test_list_unpushed_commits_empty_when_synced(tmp_path):
 
 
 def test_repo_display_identity_prefers_github_slug(tmp_path):
-    repo = tmp_path / "checkout"
-    repo.mkdir()
+    """Name a project after GitHub when possible, otherwise after its folder.
 
-    def runner(
-        command,
-        *,
-        cwd=None,
-        text=None,
-        capture_output=None,
-        check=None,
-        timeout=None,
-    ):
-        if "remote" in command and "get-url" in command:
-            return CompletedProcess(
-                command, 0, stdout="git@github.com:acme/demo.git\n", stderr=""
-            )
-        return CompletedProcess(command, 1, stdout="", stderr="")
-
-    assert repo_display_identity(repo, runner=runner) == "acme/demo"
-
-
+    Parameters: tmp_path - test folder.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    repo = _github_checkout(tmp_path / "checkout", "git@github.com:acme/demo.git")
+    assert repo_display_identity(repo) == "acme/demo"
+    other = _github_checkout(tmp_path / "other", "https://gitlab.com/acme/demo.git")
+    assert repo_display_identity(other) == "other"
+    assert repo_display_identity(tmp_path / "missing") == str(tmp_path / "missing")
+    print(None)
 
 
 @pytest.mark.parametrize("primary", ["main", "master"])

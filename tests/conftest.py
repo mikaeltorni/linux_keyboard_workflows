@@ -9,6 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests import github_stub
+
 from src.notes.primary_monitor import (
     PRIMARY_MONITOR_ENV,
     reset_primary_monitor_cache,
@@ -323,3 +325,15 @@ def _forbid_process_replacement(monkeypatch):
 
     monkeypatch.setattr(os, "execv", refuse)
     print(None, file=sys.stderr)
+
+
+@pytest.fixture(autouse=True)
+def _offline_github(monkeypatch, tmp_path_factory):
+    """Put a stand-in for gh first on PATH; it fails until a test chooses an answer.
+
+    Parameters: monkeypatch - restores the environment; tmp_path_factory - holds the program.
+    Returns: None.
+    """
+    monkeypatch.setenv("PATH", github_stub.install(tmp_path_factory.getbasetemp() / "gh-stub"))
+    for name in (github_stub.VISIBILITY, github_stub.API, github_stub.LOG):
+        monkeypatch.setenv(name, "")

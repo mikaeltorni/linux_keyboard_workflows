@@ -10,11 +10,13 @@ import hashlib
 import json
 import re
 import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Literal, Sequence
+from .. import native
 from ..debug_logger import DebugLogger
 from ..overlay.notes_display import format_visibility_indicator
 from .git_query import run_git as _run_git
@@ -76,10 +78,8 @@ def scan_unpushed_repos(
             _facade().UnpushedRepoSummary(
                 name=str(name),
                 path=resolved,
-                identity=_facade().repo_display_identity(resolved, runner=runner),
-                visibility=_facade().classify_repo_visibility(
-                    resolved, runner=runner, logger=log
-                ),
+                identity=_facade().repo_display_identity(resolved),
+                visibility=_facade().classify_repo_visibility(resolved, logger=log),
                 branch=branch or "HEAD",
                 upstream=upstream or "(none)",
                 ahead=ahead,
@@ -111,58 +111,33 @@ def _resolve_repo_dir(repo_path: str | Path | None) -> str | None:
     return resolved
 
 def parse_github_slug(remote_url: str) -> str | None:
-    """Extract ``owner/repo`` from a GitHub remote URL when possible.
+    """Read ``owner/repo`` from the address of a GitHub remote.
 
-    Args:
-        remote_url: ``origin`` URL (SSH or HTTPS).
-
-    Returns:
-        ``owner/repo`` without a trailing ``.git``, or ``None`` when the URL
-        is not a recognizable GitHub remote.
+    Parameters: remote_url - web or SSH address.
+    Returns: owner/repo without ``.git``, or None when it is not on GitHub.
     """
-    text = (remote_url or "").strip()
-    if not text:
-        return None
-    patterns = (
-        r"(?:https?://|git://|ssh://git@)github\.com[:/]+([^/\s]+)/([^/\s]+?)(?:\.git)?/?$",
-        r"git@github\.com:([^/\s]+)/([^/\s]+?)(?:\.git)?/?$",
-    )
-    for pattern in patterns:
-        match = _facade().re.match(pattern, text, flags=_facade().re.IGNORECASE)
-        if match:
-            owner, name = match.group(1), match.group(2)
-            if name.endswith(".git"):
-                name = name[: -len(".git")]
-            if owner and name:
-                return f"{owner}/{name}"
-    return None
+    # The address can hold credentials.
+    print("remote_url=<private>", file=sys.stderr)
+    result = native.call("github_slug", text=str(remote_url or ""))
+    print(result, file=sys.stderr)
+    return result
 
-def repo_display_identity(
-    repo_path: str | Path,
-    *,
-    runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
-    timeout: float = _GIT_TIMEOUT_SECONDS,
-) -> str:
-    """Return a short identity for previews (GitHub slug or directory name).
 
-    Args:
-        repo_path: Local checkout path.
-        runner: Subprocess runner (injectable for tests).
-        timeout: Git timeout in seconds.
+def repo_display_identity(repo_path: str | Path) -> str:
+    """Name a project in previews.
 
-    Returns:
-        ``owner/repo`` when origin is GitHub, otherwise the path basename.
+    Parameters: repo_path - project folder.
+    Returns: owner/repo when origin is on GitHub, otherwise the folder name.
     """
+    print(f"repo_path={repo_path}", file=sys.stderr)
     resolved = _facade()._resolve_repo_dir(repo_path)
     if resolved is None:
-        return str(repo_path)
-    remote = _facade()._run_git(
-        runner, resolved, ["remote", "get-url", "origin"], timeout=timeout
-    )
-    slug = _facade().parse_github_slug(remote) if remote else None
-    if slug:
-        return slug
-    return _facade().Path(resolved).name
+        result = str(repo_path)
+    else:
+        result = native.call("github_origin", path=str(resolved)) or Path(resolved).name
+    print(result, file=sys.stderr)
+    return result
+
 
 def primary_review_checkout(path: str, *, runner=subprocess.run) -> str:
     """Resolve the primary checkout of a tracked session path.

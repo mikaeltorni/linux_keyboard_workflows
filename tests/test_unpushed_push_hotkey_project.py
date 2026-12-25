@@ -1,6 +1,7 @@
 """Tests for test_unpushed_push_hotkey: project scenarios (moved from tests/test_unpushed_push_hotkey.py)."""
 from __future__ import annotations
 
+from tests import github_stub
 from tests.test_unpushed_push_hotkey_support import *  # noqa: F401,F403
 from tests.test_unpushed_push_hotkey_support import _ConfirmOverlay, _FakeCoordinator, _GRID_CHARS, _StubCommitDaysCache, _TYPING_KEYS, _busy_day_counts, _controller, _coordinator_controller, _is_grid_row, _mixed_visibility_runner, _press, _project_menu_controller, _tag_project_with_path, _visibility_runner  # noqa: F401
 
@@ -151,10 +152,11 @@ def test_project_menu_shows_diff_stat_for_dirty_checkouts(tmp_path):
 
 
 
-def test_project_menu_render_does_not_call_gh_synchronously(tmp_path):
+def test_project_menu_render_does_not_call_gh_synchronously(tmp_path, monkeypatch):
     """The projects menu must not invoke the visibility runner inline.
 
-    Parameters: tmp_path - temporary directory for the notes store and repo.
+    Parameters: tmp_path - temporary directory for the notes store and repo;
+        monkeypatch - records gh calls.
     Returns: None.
     """
     print(f"tmp_path={tmp_path}")
@@ -168,28 +170,16 @@ def test_project_menu_render_does_not_call_gh_synchronously(tmp_path):
     controller._projects = store.read_projects()
     controller.mode = "project"
 
-    calls: list[list[str]] = []
-
-    def runner(
-        command,
-        *,
-        cwd=None,
-        text=None,
-        capture_output=None,
-        check=None,
-        timeout=None,
-    ):
-        calls.append(list(command))
-        return CompletedProcess(command, 0, stdout="PRIVATE\n", stderr="")
-
-    controller._project_visibility_cache._runner = runner
+    calls = tmp_path / "calls"
+    monkeypatch.setenv(github_stub.LOG, str(calls))
+    github_stub.set_visibility("*=PRIVATE")
     # Hold the worker. Prefetch schedules before the row is drawn, so a live
     # thread can classify the repo before peek and paint a real "[private]".
     scheduled: list = []
     controller._project_visibility_cache._thread_factory = scheduled.append
     menu = controller._render_project_menu()
     assert "AsyncVis" in menu
-    assert calls == []
+    assert not calls.exists()
     assert scheduled
     async_line = next(line for line in menu.splitlines() if "AsyncVis" in line)
     assert "[private]" not in async_line

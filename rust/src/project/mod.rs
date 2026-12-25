@@ -2,6 +2,7 @@
 
 pub mod changes;
 pub mod commits;
+pub mod github;
 pub mod targets;
 pub mod unpushed;
 pub mod worktrees;

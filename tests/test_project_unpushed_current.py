@@ -1,6 +1,7 @@
 """Tests for test_project_unpushed: current scenarios (moved from tests/test_project_unpushed.py)."""
 from __future__ import annotations
 
+from tests import github_stub
 from tests.test_project_unpushed_support import *  # noqa: F401,F403
 from tests.test_project_unpushed_support import _candidate, _init_local_branch_repo, _init_repo_with_upstream, _visibility_only_runner  # noqa: F401
 
@@ -9,6 +10,7 @@ from tests.test_project_unpushed_support import _candidate, _init_local_branch_r
 @pytest.mark.parametrize("detached", [False, True])
 def test_current_branch_plan_omits_inactive_branches_and_detached_head(tmp_path, detached):
     """Hotkey plans keep only the selected branch and deduplicate aliases."""
+    github_stub.set_visibility("*=PRIVATE")
     repo = _init_local_branch_repo(tmp_path)
     subprocess.run(["git", "commit", "--allow-empty", "-m", "side change"],
                    cwd=repo, check=True, capture_output=True)
@@ -27,6 +29,7 @@ def test_current_branch_plan_omits_inactive_branches_and_detached_head(tmp_path,
 
 def test_current_branch_push_rejects_branch_switch_after_scan(tmp_path):
     """A queued hotkey job cannot push a branch the user has switched away from."""
+    github_stub.set_visibility("*=PRIVATE")
     repo = _init_local_branch_repo(tmp_path)
     subprocess.run(["git", "commit", "--allow-empty", "-m", "side change"],
                    cwd=repo, check=True, capture_output=True)

@@ -152,6 +152,10 @@ fn answer(request: Request) -> Result<Value, String> {
             encode(project::commits::recent(&path, limit))
         }
         "newest_commit" => encode(project::commits::newest(&read::<Checkout>(arguments)?.path)),
+        "github_slug" => encode(project::github::slug(&read::<Words>(arguments)?.text)),
+        "github_origin" => encode(project::github::origin(&read::<Folder>(arguments)?.path)),
+        "github_stats" => encode(project::github::stats(&read::<Folder>(arguments)?.path)?),
+        "github_visibility" => encode(project::github::visibility(&read::<Folder>(arguments)?.path)?),
         "primary_worktree" => {
             encode(project::worktrees::is_primary(&read::<Folder>(arguments)?.path))
         }

@@ -34,7 +34,6 @@ _VISIBILITY_TTL_SECONDS = 120.0
 
 
 # Visibility / push may need network; still capped so a hung gh cannot hang forever.
-_GH_TIMEOUT_SECONDS = 8.0
 
 _PUSH_TIMEOUT_SECONDS = 120.0
 

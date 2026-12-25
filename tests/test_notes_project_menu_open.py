@@ -120,12 +120,10 @@ def _install_caches(controller: NotesModeController, calls: list) -> None:
         on_update=controller._on_browse_git_cache_update,
     )
     controller._project_visibility_cache = ProjectVisibilityCache(
-        runner=runner,
         thread_factory=hold,
         on_update=controller._on_visibility_cache_update,
     )
     controller._project_github_stats_cache = ProjectGithubStatsCache(
-        runner=runner,
         thread_factory=hold,
         on_update=controller._on_visibility_cache_update,
     )
@@ -343,12 +341,7 @@ def test_project_menu_paints_cached_rows_and_refreshes_when_git_lands(
     controller._project_commit_age_cache.put(focus_path, int(time.time()) - 7200)
     controller._project_diff_stat_cache.put(focus_path, ProjectDiffSummary(DiffStat(60, 24)))
     controller._project_visibility_cache.put(focus_path, "public")
-    key = str(focus_path.expanduser().resolve(strict=False))
-    controller._project_github_stats_cache._entries[key] = (
-        ProjectGithubStats(7, 2, "acme/focus"),
-        time.monotonic(),
-        False,
-    )
+    controller._project_github_stats_cache.put(focus_path, ProjectGithubStats(7, 2, "acme/focus"))
     assert controller.open_for_trigger(ecodes.KEY_DOWN) == (False, None, None)
     reads = _watch_document_reads(monkeypatch, store.path)
     text = _press_p(controller, overlay, reads, git_calls)

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import subprocess
 
+from tests import github_stub
 from tests.test_unpushed_push_hotkey_support import *  # noqa: F401,F403
 from tests.test_unpushed_push_hotkey_support import _ConfirmOverlay, _outgoing_repo, _FakeCoordinator, _GRID_CHARS, _StubCommitDaysCache, _TYPING_KEYS, _busy_day_counts, _controller, _coordinator_controller, _is_grid_row, _mixed_visibility_runner, _press, _project_menu_controller, _tag_project_with_path, _visibility_runner  # noqa: F401
 
@@ -36,8 +37,6 @@ def test_direct_hotkey_pushes_unique_current_branches_and_excludes_worktrees(
         name = Path(cwd).name if cwd else ""
         if cmd[:3] == ["git", "branch", "--show-current"]:
             return CompletedProcess(cmd, 0, stdout="topic\n", stderr="")
-        if cmd[0] == "gh" and name == "mystery":
-            return CompletedProcess(cmd, 1, stdout="", stderr="offline")
         return base_runner(cmd, cwd=cwd, **kwargs)
 
     coordinator = _FakeCoordinator()
