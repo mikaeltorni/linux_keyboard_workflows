@@ -49,6 +49,7 @@ from .completion_scope import CompletionScope, SummaryAction, advance_summary, c
 from .dismissed_merge import apply_close_dismissal
 from .inline_delivery import delivery_diff, is_push_copy
 from .target_resolver import target_resolver
+from .review_map import sibling_rows
 from .worktree_scroll import requested_offset
 from .worktree_sidebar import (
     close_prompt, empty_review_frame, presentation_style, session_worktree_features, worktree_rows,
@@ -497,18 +498,17 @@ def _impl_CodeReviewController__cli_sidebar(self, active_rows: list[str] | None=
     rows = []
     if self._multiple_cli_worktrees():
         published = set()
+        first = {}
         if self._push_review:
             plan = self._session_plan
             paths = plan.sidebar_paths()
             selected = plan.index
             inventory = {path: patch.paths for path, patch in zip(paths, plan.patches)}
+            details = {path: patch.changes for path, patch in zip(paths, plan.patches)}
+            positions = {path: patch.position for path, patch in zip(paths, plan.patches) if patch.position}
             named = session_worktree_features(self)
             features = {path: named.get(str(patch.candidate.repo_path), "")
                         for path, patch in zip(paths, plan.patches)}
-            checked = {
-                path: set(patch.position.reviewed_files)
-                for path, patch in zip(paths, plan.patches) if patch.position
-            }
         else:
             session = self.sessions[self.session_index]
             paths = tuple(map(_facade().Path, session.review_worktrees))
@@ -518,8 +518,11 @@ def _impl_CodeReviewController__cli_sidebar(self, active_rows: list[str] | None=
             scope = self._scope or _facade().CompletionScope()
             inventory = scope.files
             published = scope.published
-            checked = {path: set(saved.reviewed_files)
-                       for path, saved in (self._scope_progress or {}).items()}
+            first, _ = scope.file_numbers(paths)
+            details = scope.changes
+            positions = self._scope_progress or {}
+        checked = {path: set(saved.reviewed_files) for path, saved in positions.items()}
+        if not self._push_review:
             for path in scope.reviewed:
                 checked[path] = set(inventory[path])
         if active_rows and self.workspace:
@@ -531,6 +534,7 @@ def _impl_CodeReviewController__cli_sidebar(self, active_rows: list[str] | None=
             # Notices may precede the files, which always end the active rows.
             focus=len(active_rows) - len(self.workspace.files) + self.file_index if active_rows else 0,
             requested=requested_offset(self), features=features,
+            siblings=partial(sibling_rows, self, details, positions, first, self._visible_diff_rows()),
         )
     print(rows)
     return rows

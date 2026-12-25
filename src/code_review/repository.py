@@ -177,10 +177,10 @@ class GitReviewRepository:
             root, branch, worktrees, head, base_ref,
         )
         files = self._changed_files(root, base, untracked=True)
-        reviewed_paths = ()
+        approved = ()
         if reviewed_head and not files:
-            names = self._git(root, "diff", "--name-only", "-z", "--find-renames", task_base, head, "--")
-            reviewed_paths = tuple(filter(None, names.split("\0")))
+            approved = self._changed_files(root, task_base, head)
+        reviewed_paths = tuple(f.path for f in approved)
         published = (
             self._published_task_review(root, branch, head, published_ref)
             if published_ref and not files else None
@@ -197,7 +197,7 @@ class GitReviewRepository:
             review_base=base,
             approved_bases=self._approved_bases(root, task_base, base),
             reviewed_head=reviewed_head,
-            reviewed_paths=reviewed_paths,
+            reviewed_paths=reviewed_paths, approved_files=approved,
         )
         print(f"root={root} snapshot={result.snapshot} files={len(files)} reviewed_paths={reviewed_paths}")
         return result

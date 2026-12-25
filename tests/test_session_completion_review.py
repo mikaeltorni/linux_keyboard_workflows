@@ -53,15 +53,18 @@ def finish_checklist(review, linked, later, route):
             assert record_default_review(target)
         reopen()
         assert "WORKTREES" in review.overlay.last_text() and "✓ linked" in review.overlay.last_text()
+        row = next(line for line in review.overlay.last_text().splitlines() if "01 other.txt" in line)
+        assert "✓" in row and "+1 -0" in row and "1/1 ●" in row
     else:
         assert review.workspace.root == linked
         review.handle_key(ecodes.KEY_RIGHT)
         assert "2/3 files left" in review.overlay.last_text()
         assert "Enter = push or queue" not in review.overlay.last_text()
+        assert review.workspace.root == later and not review.reviewed_files
         if route == "switch":
+            review.handle_key(ecodes.KEY_UP, ctrl_down=True)
+            assert review.workspace.root == linked
             review.handle_key(ecodes.KEY_DOWN, ctrl_down=True)
-        else:
-            review.handle_key(ecodes.KEY_RIGHT)
         assert review.workspace.root == later
         review.handle_key(ecodes.KEY_RIGHT)
         review.handle_key(ecodes.KEY_RIGHT)

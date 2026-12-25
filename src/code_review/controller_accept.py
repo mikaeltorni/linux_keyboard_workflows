@@ -49,6 +49,8 @@ from .completion_scope import CompletionScope, SummaryAction, advance_summary, c
 from .dismissed_merge import apply_close_dismissal
 from .inline_delivery import reload_task, review_changed, reviewed_changes, submit_delivery
 from .target_resolver import target_resolver
+from .review_map import file_deltas
+from .session_completion import confirm_local_commit
 from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
@@ -166,16 +168,16 @@ def _impl_CodeReviewController__apply_workspace(self, generation: int, requested
             if session.review_worktrees and str(requested) in session.review_worktrees:
                 self.sessions[session_index] = _facade().replace(session, project_path=str(requested))
         if self._completion_review:
-            if self._scope is not None:
-                if requested in self._scope.published and workspace.files:
-                    self._accepted_worktrees.discard(str(requested))
-                self._scope.index(requested, workspace)
             workspace = _facade().replace(
                 workspace,
                 worktrees=self._task_review_worktrees(workspace),
             )
         self.workspace = workspace
         self._warm_visual_cache()
+        if self._completion_review and self._scope is not None:
+            if requested in self._scope.published and workspace.files:
+                self._accepted_worktrees.discard(str(requested))
+            self._scope.index(requested, workspace, file_deltas(workspace, self._visual_diff_rows))
         self.loading = False
         self.message = ""
         self.worktree_index = next(
@@ -191,6 +193,7 @@ def _impl_CodeReviewController__apply_workspace(self, generation: int, requested
         if self._push_review and self._session_plan:
             patch = self._session_plan.patches[self._session_plan.index]
             if patch.candidate == self._push_candidate:
+                patch.changes = file_deltas(workspace, self._visual_diff_rows)
                 if patch.position:
                     restore = _facade().matching_position((patch.position,), workspace)
                 self.confirm_accept = patch.ready and restore is not None
@@ -290,30 +293,27 @@ def _impl_CodeReviewController__apply_load_error(self, generation: int, error: E
     print(None)
 
 
-def _impl_CodeReviewController__advance_completed_worktree(self):
-    """Leave a fully checked worktree when another remains to review.
+def _impl_CodeReviewController__advance_completed_worktree(self, *, automatic=False):
+    """Continue a checked worktree without implicitly authorizing a push or commit.
 
-    Parameters: self - review controller with the current worktree confirmed.
-    Returns: whether a transition to the next worktree was started.
+    Parameters: self - review controller; automatic - triggered by checking the final file.
+    Returns: whether a transition or its verification started.
     """
-    print(f"self={object.__repr__(self)}")
-    if self._edits or not self._multiple_cli_worktrees():
-        print(False)
-        return False
-    if self._push_review:
-        if isinstance(self._push_candidate, _facade().LocalRange):
-            self._switch_worktree(1)
-            print(True)
-            return True
-        self._check_push_approval(push=True)
-        print(True)
-        return True
-    if self._session_delivery() or not self._remaining_worktrees():
-        print(False)
-        return False
-    self._accept()
-    print(True)
-    return True
+    print(f"self={object.__repr__(self)} automatic={automatic}")
+    started = False
+    if self._multiple_cli_worktrees():
+        if self._push_review:
+            if isinstance(self._push_candidate, _facade().LocalRange):
+                self._switch_worktree(1)
+                started = True
+            elif not automatic:
+                self._check_push_approval(push=True)
+                started = True
+        elif self._remaining_worktrees() and not self._session_delivery():
+            self._accept(advance_only=automatic)
+            started = True
+    print(started)
+    return started
 
 
 def _impl_CodeReviewController__advance_or_accept(self):
@@ -343,6 +343,9 @@ def _impl_CodeReviewController__advance_or_accept(self):
     next_file = next((index for index in indices if files[index].path not in self.reviewed_files), None)
     if next_file is None:
         self.confirm_accept = True
+        if self._advance_completed_worktree(automatic=True):
+            print(None)
+            return
         if self._push_review and not self._edits:
             self._check_push_approval(push=False)
     else:
@@ -353,13 +356,14 @@ def _impl_CodeReviewController__advance_or_accept(self):
     print(None)
 
 
-def _impl_CodeReviewController__accept(self, action=None):
+def _impl_CodeReviewController__accept(self, action=None, *, advance_only=False):
     """Verify and accept the current review on a background worker.
 
-    Parameters: self - review controller with the selected workspace; action - final delivery choice.
+    Parameters: self - review controller with the selected workspace; action - final delivery choice;
+        advance_only - verify an intermediate checkout without authorizing a commit.
     Returns: None.
     """
-    print(f"self={object.__repr__(self)} action={action}")
+    print(f"self={object.__repr__(self)} action={action} advance_only={advance_only}")
     pinned = self.workspace.close_delivery if action else None
     session = self.sessions[self.session_index]
     root = self._worktree_path()
@@ -407,6 +411,9 @@ def _impl_CodeReviewController__accept(self, action=None):
                 print(None)
                 return
             dirty = self.repository.load_workspace(root)
+            if advance_only and confirm_local_commit(self, generation, dirty):
+                print(None)
+                return
             if pinned and dirty.files:
                 raise _facade().WorktreeChangedError("Checkout changed. Review it again.")
             if (completion_review or full_base) and not dirty.files:

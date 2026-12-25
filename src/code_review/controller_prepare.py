@@ -62,7 +62,7 @@ from .models import (
 )
 from .repository import CompletionReviewUnavailableError, GitReviewRepository, WorktreeChangedError
 from .sessions import match_note_ids_for_agent_title, match_sessions_for_title
-from .progress import walkthrough_range
+from .checkout_loader import load_patch, scan_patch_rows
 from .state import ReviewStateStore
 from .resume import initial_target, matching_position, saved_positions
 
@@ -276,17 +276,7 @@ def _impl_CodeReviewController__queue_unpushed_load(self, candidate: UnpushedPus
         """
         print("parameters=none")
         try:
-            requested = _facade().Path(candidate.repo_path).resolve()
-            base, head, count = walkthrough_range(candidate)
-            ref = {"head_ref": head} if head else {}
-            workspace = self.repository.load_unpushed_workspace(
-                requested,
-                branch=candidate.branch_name,
-                base_ref=base,
-                **ref,
-            )
-            if getattr(candidate, "walkthrough", None):
-                workspace = replace(workspace, local_commits=count)
+            requested, workspace = load_patch(self.repository, candidate)
         except Exception as error:
             self._apply_load_error(generation, error)
             print(None)
@@ -295,6 +285,7 @@ def _impl_CodeReviewController__queue_unpushed_load(self, candidate: UnpushedPus
         self._apply_workspace(
             generation, requested, workspace, restore=_facade().matching_position(positions, workspace),
         )
+        scan_patch_rows(self, generation)
         print(None)
 
     self._submit(work, name="phrase-automation-push-review-load")

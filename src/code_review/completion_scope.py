@@ -72,21 +72,20 @@ class CompletionScope:
     published: set[Path] = field(default_factory=set)
     dismissed: set[Path] = field(default_factory=set)
 
-    def index(self, path: Path, workspace: ReviewWorkspace | None) -> None:
+    def index(self, path: Path, workspace: ReviewWorkspace | None, changes: tuple[FileDelta, ...]) -> None:
         """Replace one checkout's status on each scan, including failed reads.
 
-        Parameters: self - open scope; path - requested checkout; workspace - loaded diff or None on failure.
+        Parameters: self - open scope; path - requested checkout; workspace - loaded diff or None on failure;
+            changes - measured file details.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} path={path} workspace={workspace.root if workspace else None}")
+        print(f"self={object.__repr__(self)} path={path} workspace={workspace.root if workspace else None} changes={changes}")
         self.deliveries.pop(path, None)
         self.changes.pop(path, None)
         if workspace:
             if workspace.close_delivery:
                 self.deliveries[path] = workspace.close_delivery
-            self.changes[path] = tuple(
-                FileDelta((path, f.path), f.additions, f.deletions) for f in workspace.files
-            )
+            self.changes[path] = changes
         self.reviewed.discard(path)
         self.published.discard(path)
         self.dismissed.discard(path)
@@ -103,7 +102,6 @@ class CompletionScope:
         else:
             self.reviewed.add(path)
             self.files[path] = workspace.reviewed_paths
-            self.changes[path] = tuple(FileDelta((path, name), 0, 0) for name in workspace.reviewed_paths)
         print(None)
 
     def offer_history(self, path: Path, paths: tuple[str, ...], accepted: set[str]) -> bool:
@@ -122,23 +120,20 @@ class CompletionScope:
         print(result)
         return result
 
-    def file_number(self, paths, workspace, index):
-        """Count each file once per checkout in ACC order, including restored approvals.
-        Parameters: self - open scope; paths - session roots; workspace - active checkout;
-            index - selected zero-based file in that checkout.
-        Returns: one-based file number and total across the reviewed session.
+    def file_numbers(self, paths):
+        """Count each task file once in ACC order, excluding published history.
+        Parameters: self - open scope; paths - session checkout roots in display order.
+        Returns: first number per checkout and total file count.
         """
-        print(f"self={object.__repr__(self)} paths={paths} workspace={workspace.root} index={index}")
-        number = index + 1
+        print(f"self={object.__repr__(self)} paths={paths}")
+        first = {}
         total = 0
-        for path in map(Path, paths):
-            if path == workspace.root:
-                number += total
-                total += len(workspace.files)
-            elif path not in self.published:
+        for path in paths:
+            if path not in self.published:
+                first[path] = total + 1
                 total += len(self.files.get(path) or ())
-        print(number, total)
-        return number, total
+        print(first, total)
+        return first, total
 
 
 def file_number(self, index):
@@ -149,6 +144,8 @@ def file_number(self, index):
     print(f"self={object.__repr__(self)} index={index}")
     result = index + 1, len(self.workspace.files)
     if self._scope and self._multiple_cli_worktrees() and not (self._push_review or self.workspace.viewing_published):
-        result = self._scope.file_number(self.sessions[self.session_index].review_worktrees, self.workspace, index)
+        paths = tuple(map(Path, self.sessions[self.session_index].review_worktrees))
+        first, total = self._scope.file_numbers(paths)
+        result = first.get(self.workspace.root, 1) + index, total
     print(result)
     return result

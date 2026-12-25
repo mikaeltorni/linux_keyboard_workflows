@@ -207,7 +207,7 @@ def test_legacy_position_survives_sibling_save(tmp_path):
 
 
 def test_scoped_advance_keeps_completed_sibling_without_auto_accepting(tmp_path):
-    """Keep checks after Enter advances, while requiring a fresh acceptance on resume.
+    """Keep checks after automatic advancement and require fresh acceptance on resume.
 
     Parameters: tmp_path - isolated task checkout paths.
     Returns: None.
@@ -226,7 +226,6 @@ def test_scoped_advance_keeps_completed_sibling_without_auto_accepting(tmp_path)
         if turn == 0:
             review.handle_key(ecodes.KEY_RIGHT)
             review.handle_key(ecodes.KEY_RIGHT)
-            review.handle_key(ecodes.KEY_ENTER)
         assert review.workspace.root == right
         assert all("✓" in cell for cell in _group_cells(review.overlay, "left"))
         assert not review.confirm_accept and not review.pending_completion
@@ -287,4 +286,25 @@ def test_editor_handoff_isolated_from_other_diff_modes(tmp_path):
     review = _review(tmp_path)
     review.open_for_note("note-1")
     assert review.line_index == 1
+    print(None)
+
+
+def test_sibling_keeps_partial_coverage(tmp_path):
+    """Keep distinct page dots for the same path in two worktrees.
+    Parameters: tmp_path - isolated session and review state.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    review = _review(tmp_path)
+    session = replace(review.session_provider()[0], tmux_name="acc-pages",
+                      review_worktrees=(str(tmp_path), str(tmp_path / "other")))
+    review.session_provider = lambda: [session]
+    review.open_for_title("acc-pages", tmux_name="acc-pages")
+    review.handle_key(ecodes.KEY_RIGHT)
+    review.handle_key(ecodes.KEY_DOWN, ctrl_down=True)
+    left = _group_cells(review.overlay, tmp_path.name)
+    right = _group_cells(review.overlay, "other")
+    assert "01 src/long_a.py" in left[1] and "2/3 ●●○" in left[1] and "▶" not in left[1]
+    assert "03 src/long_a.py" in right[1] and "1/3 ●○○" in right[1] and "▶" in right[1]
+    assert "0/3 ○○○" in left[2] and "0/3 ○○○" in right[2]
     print(None)

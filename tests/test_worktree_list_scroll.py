@@ -185,3 +185,50 @@ def test_short_list_has_no_scroll_bar(tmp_path):
     _wheel(router, -1)
     assert overlay.last_text() == before
     print(None)
+
+
+@pytest.mark.parametrize("count", [1, 3])
+def test_ctrl_right_skips_only_the_current_worktree(tmp_path, count):
+    """Route Ctrl+Right without checking more files or losing partial progress.
+    Parameters: tmp_path - isolated reviews; count - number of checkouts in the overlay.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} count={count}")
+    router, review, overlay = _open_review(tmp_path, count)
+    review.handle_key(ecodes.KEY_RIGHT)
+    assert review.reviewed_files == {"src/a.py"}
+    router.route(_event(ecodes.KEY_LEFTCTRL, 1))
+    for index in range(1, count + 1):
+        assert router.route(_event(ecodes.KEY_RIGHT, 1)) == (False, None, None)
+        router.route(_event(ecodes.KEY_RIGHT, 2))
+        router.route(_event(ecodes.KEY_RIGHT, 0))
+        assert review.workspace.root == tmp_path / f"repo-{index % count:03}"
+        assert not review.confirm_accept and not review.pending_completion
+        if index < count:
+            assert not review.reviewed_files and review.file_index == 0
+            assert "Ctrl+→" in overlay.last_text()
+    router.route(_event(ecodes.KEY_LEFTCTRL, 0))
+    assert review.reviewed_files == {"src/a.py"} and review.file_index == 1
+    print(None)
+
+
+def test_right_continues_forward_before_returning_to_skipped_work(tmp_path):
+    """Check each remaining file once, including a partially skipped checkout.
+    Parameters: tmp_path - isolated review session.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    _, review, _ = _open_review(tmp_path, 3)
+    review.repository.load_workspace = lambda path: replace(_workspace(path), files=())
+    review.handle_key(ecodes.KEY_RIGHT)
+    review.handle_key(ecodes.KEY_RIGHT, ctrl_down=True)
+    for index in (1, 2):
+        assert review.workspace.root == tmp_path / f"repo-{index:03}"
+        for _ in range(2):
+            review.handle_key(ecodes.KEY_RIGHT)
+    assert review.workspace.root == tmp_path / "repo-000"
+    assert review.file_index == 1 and review.reviewed_files == {"src/a.py"}
+    review.handle_key(ecodes.KEY_RIGHT)
+    assert review.confirm_accept and not review.pending_completion
+    assert not review.repository.commits
+    print(None)

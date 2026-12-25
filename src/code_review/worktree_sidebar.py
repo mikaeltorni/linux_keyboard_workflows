@@ -88,19 +88,20 @@ def worktree_rows(paths: tuple[Path, ...], selected: int, width: int, height: in
                   inventories, active_rows: list[str | Callable[[], str]], checked: dict[Path, set[str]],
                   published: set[Path], *, focus: int = 0,
                   requested: int | None = None,
-                  features: dict[Path, str] | None = None) -> tuple[list[str], int]:
+                  features: dict[Path, str] | None = None, siblings=None) -> tuple[list[str], int]:
     """Show one window of the full checklist, in session order.
     Parameters: paths - checkout roots; selected - active index; width - column cells;
         height - total row budget; inventories - paths by checkout; active_rows - current file cells,
         or functions that build them when visible;
         checked - explicitly reviewed file paths by checkout; published - clean published checkouts;
         focus - selected file's index in active_rows; requested - scrolled offset, or None to follow
-        the selection; features - feature name by checkout, shown under its label.
+        the selection; features - feature name by checkout, shown under its label;
+        siblings - deferred file cells for other loaded checkouts.
     Returns: the heading with the visible review map cells, and the first visible row's offset.
     """
     print(f"paths={paths} selected={selected} width={width} height={height} "
           f"inventories={inventories} active_rows={active_rows} checked={checked} published={published} "
-          f"focus={focus} requested={requested} features={features}")
+          f"focus={focus} requested={requested} features={features} siblings={object.__repr__(siblings)}")
     labels = [path.name for path in paths]
     depth = 1
     while len(set(labels)) < len(paths) and depth < max(len(path.parts) for path in paths):
@@ -128,7 +129,8 @@ def worktree_rows(paths: tuple[Path, ...], selected: int, width: int, height: in
         if index == selected and active_rows:
             entries.extend(active_rows)
         else:
-            entries.extend(_file_rows(files, path in inventories, reviewed))
+            rows = siblings(path, reviewed, text_width) if siblings else []
+            entries.extend(rows or _file_rows(files, path in inventories, reviewed))
         entries.append(("", "─" * text_width, False))
         if index == selected:
             group = range(start, len(entries))
@@ -136,10 +138,10 @@ def worktree_rows(paths: tuple[Path, ...], selected: int, width: int, height: in
     heading_rows = 2 if (features or {}).get(paths[selected]) else 1
     focus_row = group.start + (heading_rows + focus if active_rows else 0)
     offset = list_offset(requested, len(entries), visible, group, focus_row)
-    heading = f"WORKTREES {selected + 1}/{len(paths)}   Ctrl+↑/↓   "
+    heading = f"WORKTREES {selected + 1}/{len(paths)}  Ctrl+↑/↓  Ctrl+→ skip  "
     bar = scroll_bar(offset, len(entries), visible) if len(entries) > visible else []
     if bar:
-        heading += "Ctrl+wheel scroll   "
+        heading += "Ctrl+wheel  "
     result = [format_review_map_text(heading + "REVIEW MAP")]
     for row, entry in enumerate(entries[offset:offset + visible]):
         if isinstance(entry, tuple):

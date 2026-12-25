@@ -51,7 +51,6 @@ def test_mixed_completion_keeps_published_worktree_reachable(deliveries, route):
     if route == "right":
         assert "different change" in overlay.last_text()
         review.handle_key(ecodes.KEY_RIGHT)
-        review.handle_key(ecodes.KEY_RIGHT)
     elif route == "ctrl":
         review.handle_key(ecodes.KEY_DOWN, ctrl_down=True)
     if route != "ctrl":
@@ -68,6 +67,11 @@ def test_mixed_completion_keeps_published_worktree_reachable(deliveries, route):
     for key in (ecodes.KEY_ENTER, ecodes.KEY_RIGHT, ecodes.KEY_P, ecodes.KEY_D):
         review.handle_key(key)
     assert not review.reviewed_files and not completed and not editor
+    if route == "ctrl":
+        review.handle_key(ecodes.KEY_RIGHT, ctrl_down=True)
+        assert review.workspace.root == last and not review.reviewed_files and not completed
+        review.handle_key(ecodes.KEY_UP, ctrl_down=True)
+        review.handle_key(ecodes.KEY_H)
     review.handle_key(ecodes.KEY_ESC)
     assert "Already published on origin/master" in overlay.last_text()
     if route == "changed":

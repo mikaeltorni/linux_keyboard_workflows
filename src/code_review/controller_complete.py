@@ -197,7 +197,7 @@ def _impl_CodeReviewController__continue_scoped_worktree_review(self, session: R
         print(False)
         return False
     self._accepted_worktrees.add(str(self.workspace.root))
-    next_path = next((path for path in session.review_worktrees if path not in self._accepted_worktrees), "")
+    next_path = next(iter(self._remaining_worktrees()), "")
     if not next_path:
         print(False)
         return False

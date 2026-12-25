@@ -50,6 +50,7 @@ from .completion_scope import CompletionScope, SummaryAction, advance_summary, c
 from .dismissed_merge import apply_close_dismissal
 from .inline_delivery import reload_task
 from .target_resolver import target_resolver
+from .review_map import file_deltas, file_row, visual_rows
 from .worktree_scroll import SCROLL_BAR_CELLS
 from .worktree_sidebar import (
     close_prompt, empty_review_frame, format_worktree_row, presentation_style, session_worktree_features,
@@ -253,9 +254,10 @@ def _impl_CodeReviewController__scan_scope_files(self, scope: CompletionScope, p
         pending, lambda path: self._load_selected_review(path, True, required),
         lambda: scope is self._scope and self.active,
     ):
+        changes = file_deltas(workspace, partial(visual_rows, fit=self._fit_diff_rows))
         with self._lock:
             if scope is self._scope and self.active and path not in scope.files:
-                scope.index(path, workspace)
+                scope.index(path, workspace, changes)
                 if workspace and workspace.files:
                     saved = _facade().matching_position(positions, workspace)
                     if saved and saved.mode and self._scope_progress is not None:
@@ -429,20 +431,9 @@ def _review_map_row(self, index: int, number: int, grouped: bool) -> str:
     file = self.workspace.files[index]
     visited = self.visited_pages.get(file.path, set())
     page_count = self._page_count(file)
-    pointer = "▶" if index == self.file_index else " "
-    reviewed = "✓" if file.path in self.reviewed_files else " "
-    coverage = self._visited_page_summary(visited, page_count)
-    delta = "binary" if file.binary else f"+{file.additions} -{file.deletions}"
-    row = (
-        f"    {pointer}{reviewed} {number:02} {self._short_review_path(file.path, width=24):<24} "
-        f"{delta:>11}  {len(visited)}/{page_count} {coverage}"
-    )
     width = _facade().REVIEW_MAP_COLUMN_CHARS - (SCROLL_BAR_CELLS if grouped else 0)
-    if text_display_width(row) > width:
-        while text_display_width(row) >= width:
-            row = row[:-1]
-        row += "…"
-    result = _facade().format_review_map_text(row, reviewed=file.path in self.reviewed_files)
+    result = file_row(self, file, file.path, number, page_count, visited,
+                      file.path in self.reviewed_files, index == self.file_index, width)
     print(result)
     return result
 

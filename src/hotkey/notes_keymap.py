@@ -336,6 +336,8 @@ REVIEW_DECLINE_KEYCODE = ecodes.KEY_D
 REVIEW_RETURN_KEYCODE = ecodes.KEY_J
 # Ctrl arrows follow the vertical order of the terminal's review worktrees.
 REVIEW_WORKTREE_DIRECTIONS = {ecodes.KEY_UP: -1, ecodes.KEY_DOWN: 1}
+# Ctrl+Right moves to the next checkout without checking the current file.
+REVIEW_SKIP_WORKTREE_KEYCODE = ecodes.KEY_RIGHT
 
 # Plain P in the review side menu pushes this session’s checkout.
 REVIEW_PUSH_KEYCODE = ecodes.KEY_P
