@@ -446,6 +446,7 @@ NAMED_KEYMAP_EXPECTATIONS = [
     ("REVIEW_DECLINE_KEYCODE", "KEY_D", "D (review)"),
     ("REVIEW_RETURN_KEYCODE", "KEY_J", "Ctrl+Super+J"),
     ("REVIEW_SUBJECT_KEYCODE", "KEY_TAB", "Tab (review)"),
+    ("REVIEW_SKIP_WORKTREE_KEYCODE", "KEY_RIGHT", "Ctrl+→ (review)"),
     ("REVIEW_CLOSE_KEYCODE", "KEY_C", "C (final stack review)"),
     ("REVIEW_PUBLISHED_KEYCODE", "KEY_H", "H (F4 review)"),
     ("QUEUED_REVIEW_OPEN_KEYCODE", "KEY_F5", "F5 (queued review hint)"),
