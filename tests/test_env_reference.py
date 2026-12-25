@@ -8,20 +8,21 @@ silently leaving ``pa env`` incomplete.
 import argparse
 import ast
 import json
+import os
 import re
 from pathlib import Path
 
 import pytest
 
-from src.cli import ENV_COMMAND, CLIArgumentsParser, handle_env
-from src.env_reference import (
-    ENVIRONMENT_SECTIONS,
-    ENVIRONMENT_VARIABLES,
-    environment_reference_payload,
-    render_environment_reference,
-)
+from src.cli import handle_env
+from tests.native_tools import run_pa
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+ENVIRONMENT_SECTIONS = {
+    section["title"]: {entry["name"]: entry["description"] for entry in section["variables"]}
+    for section in json.loads((REPO_ROOT / "rust/src/settings/environment.json").read_text(encoding="utf-8"))
+}
+ENVIRONMENT_VARIABLES = {name: text for section in ENVIRONMENT_SECTIONS.values() for name, text in section.items()}
 
 # Prefixes phrase automation owns. Every occurrence of these names anywhere in
 # the shipped source must be documented; names owned by other tools are only
@@ -164,7 +165,7 @@ def test_documented_owned_variables_still_exist_in_the_source():
 def test_descriptions_are_non_empty_and_unique_names():
     """Every entry carries a real description and appears in exactly one section."""
     seen: set[str] = set()
-    for _title, section in ENVIRONMENT_SECTIONS:
+    for _title, section in ENVIRONMENT_SECTIONS.items():
         for name, description in section.items():
             assert description.strip(), f"{name} has an empty description"
             assert name not in seen, f"{name} is listed in more than one section"
@@ -172,64 +173,75 @@ def test_descriptions_are_non_empty_and_unique_names():
     assert seen == set(ENVIRONMENT_VARIABLES)
 
 
-def test_render_groups_variables_under_section_titles():
-    """The text report shows section titles with their variables and descriptions."""
-    text = render_environment_reference()
-    assert "PHRASE AUTOMATION ENVIRONMENT VARIABLES" in text
-    for title, section in ENVIRONMENT_SECTIONS:
-        assert title in text
-        for name in section:
-            assert f"  {name}\n" in text
+def test_native_reference_lists_every_section(tmp_path):
+    """The text report shows section titles with their variables and descriptions.
+
+    Parameters: tmp_path - isolated cache.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    result = run_pa(tmp_path, tmp_path / "cache", "env")
+    assert (result.returncode, result.stderr) == (0, "")
+    assert result.stdout.startswith("PHRASE AUTOMATION ENVIRONMENT VARIABLES\n\n")
+    for title, section in ENVIRONMENT_SECTIONS.items():
+        assert f"\n{title}\n" in result.stdout
+        for name, description in section.items():
+            assert f"  {name}\n      {description}\n" in result.stdout
+    print(None)
 
 
-def test_filter_narrows_the_report_case_insensitively():
-    """A substring filter keeps only matching names."""
-    text = render_environment_reference("tmux")
-    assert "KBW_TMUX_SESSION" in text
-    assert "KBW_DEBUG" not in text
+@pytest.mark.parametrize("arguments", [("tmux", "--json"), ("--json", "TMUX"), ("--json", "--", "tmux"), ("--js", "tmux")])
+def test_native_reference_filters_names_as_json(tmp_path, arguments):
+    """A filter keeps matching names in any spelling and option order.
 
-
-def test_filter_without_matches_explains_itself():
-    """An unmatched filter reports the miss instead of printing an empty list."""
-    text = render_environment_reference("no-such-variable")
-    assert "No environment variable matches" in text
-    assert str(len(ENVIRONMENT_VARIABLES)) in text
-
-
-def test_payload_counts_only_matching_variables():
-    """The JSON payload mirrors the filtered text report."""
-    payload = environment_reference_payload("openrouter")
-    names = [
-        variable["name"]
-        for section in payload["sections"]
-        for variable in section["variables"]
-    ]
+    Parameters: tmp_path - isolated cache; arguments - words after `env`.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}, arguments={arguments}")
+    if "--js" in arguments:  # Only the Python parser accepts shortened options.
+        result = run_pa(tmp_path, tmp_path / "cache", "env", *arguments,
+                        ACC_DIR=str(os.environ.get("ACC_DIR", "")))
+        text = result.stdout.splitlines()[-1]
+    else:
+        result = run_pa(tmp_path, tmp_path / "cache", "env", *arguments)
+        text = result.stdout
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(text)
+    names = [entry["name"] for section in payload["sections"] for entry in section["variables"]]
+    assert names == [name for name in ENVIRONMENT_VARIABLES if "TMUX" in name]
     assert payload["count"] == len(names)
-    assert names
-    assert all(name.startswith("OPENROUTER_") for name in names)
+    print(None)
 
 
-def test_parser_accepts_env_with_filter_and_json():
-    """``pa env`` parses its optional filter and --json flag."""
-    parser = CLIArgumentsParser(bindings=[])
-    args = parser._parser.parse_args([ENV_COMMAND, "tmux", "--json"])
-    assert args.command == ENV_COMMAND
-    assert args.filter == "tmux"
-    assert args.as_json is True
+def test_native_reference_explains_an_empty_match(tmp_path):
+    """An unmatched filter reports the miss and the size of the full list.
+
+    Parameters: tmp_path - isolated cache.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    result = run_pa(tmp_path, tmp_path / "cache", "env", "nope")
+    expected = f"No environment variable matches 'nope'. Run `pa env` to list all {len(ENVIRONMENT_VARIABLES)}.\n\n"
+    assert (result.returncode, result.stdout) == (0, expected)
+    print(None)
 
 
-def test_handle_env_prints_text_report(capsys):
-    """The text handler writes the grouped report to stdout."""
-    handle_env(argparse.Namespace(filter=None, as_json=False))
-    out = capsys.readouterr().out
-    assert "KBW_DEBUG" in out
+@pytest.mark.parametrize(("name", "as_json", "expected"), [
+    (None, False, ["pa", "env"]), ("-x", True, ["pa", "env", "--json", "--", "-x"]),
+])
+def test_python_hands_the_request_to_the_native_command(monkeypatch, name, as_json, expected):
+    """Requests only the Python parser understands reach the native command.
 
-
-def test_handle_env_json_stays_machine_readable(capsys):
-    """The --json handler prints one parsable JSON document and nothing else."""
-    handle_env(argparse.Namespace(filter="tmux", as_json=True))
-    payload = json.loads(capsys.readouterr().out)
-    assert payload["count"] >= 1
+    Parameters: monkeypatch - argument override; name - filter; as_json - output form;
+        expected - forwarded words.
+    Returns: None.
+    """
+    print(f"monkeypatch={monkeypatch} name={name} as_json={as_json} expected={expected}")
+    calls = []
+    monkeypatch.setattr("src.cli_handlers.os.execv", lambda program, arguments: calls.append(arguments))
+    handle_env(argparse.Namespace(filter=name, as_json=as_json))
+    assert calls == [expected]
+    print(None)
 
 
 @pytest.mark.parametrize("name", ["KBW_DEBUG", "OPENROUTER_API_KEY"])

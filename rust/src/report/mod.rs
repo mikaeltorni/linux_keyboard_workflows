@@ -1,7 +1,7 @@
 //! Read-only reports about the notes: repeated notes and shared task summaries.
 
 mod duplicates;
-mod json;
+pub mod json;
 mod owners;
 
 use crate::notes::storage;

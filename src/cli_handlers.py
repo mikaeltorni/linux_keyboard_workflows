@@ -14,26 +14,9 @@ from pathlib import Path
 from typing import Any
 from .base_component import BaseComponent
 from .command_list_formatter import format_command_list
-from .env_reference import (
-    ENVIRONMENT_VARIABLES,
-    environment_reference_payload,
-    render_environment_reference,
-)
-from .notes.dupecheck_settings import (
-    MAX_DUPECHECK_INTERVAL_SECONDS,
-    MIN_DUPECHECK_INTERVAL_SECONDS,
-    dupecheck_settings_path,
-    read_dupecheck_interval,
-    write_dupecheck_interval,
-)
 from .notes.agent_task_audit import format_conflicts
 from .notes.agent_task_cli import audit_agent_tasks, conflicts_payload
 from .notes.duplicate_detection import DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD
-from .notes.git_sync import (
-    notes_git_config_path,
-    read_notes_auto_push,
-    write_notes_auto_push,
-)
 from .notes.in_progress_cli import (
     add_in_progress_note,
     mark_in_progress_done,
@@ -341,19 +324,18 @@ def handle_mark_in_progress_transferred(
         raise SystemExit(1)
 
 def handle_env(args: argparse.Namespace, logger=None) -> None:
-    """Print the documented environment-variable reference.
+    """Hand a parsed ``env`` command to the native ``pa``.
 
-    Args:
-        args: Parsed ``env`` arguments (``filter``, ``as_json``).
-        logger: Shared logger used for file-only diagnostics.
+    Parameters: args - parsed ``filter`` and ``as_json``; logger - existing diagnostics.
+    Returns: None; the process is replaced or exits.
     """
-    name_filter = getattr(args, "filter", None)
-    if logger is not None:
-        logger.log_entry("cli.py_handle_env", name_filter=name_filter, as_json=args.as_json)
-    if args.as_json:
-        print(_facade().json.dumps(_facade().environment_reference_payload(name_filter), ensure_ascii=False))
-    else:
-        print(_facade().render_environment_reference(name_filter))
+    print(f"args={args} logger={logger}", file=_facade().sys.stderr)
+    options = ["--json"] if args.as_json else []
+    if args.filter is not None:
+        options += ["--", args.filter]
+    run_native_command(_facade().ENV_COMMAND, *options)
+    print(None, file=_facade().sys.stderr)
+
 
 def handle_find_duplicates(args: argparse.Namespace, logger=None) -> None:
     """Hand a parsed ``find-duplicates`` command to the native ``pa``.
@@ -364,9 +346,6 @@ def handle_find_duplicates(args: argparse.Namespace, logger=None) -> None:
     print(f"args={args} logger={logger}", file=_facade().sys.stderr)
     options = [f"--threshold={args.threshold}"]
     if args.notes_file:
-        # The native program returns names it cannot read here, which would never end.
-        if any("\ud800" <= character <= "\udfff" for character in args.notes_file):
-            raise SystemExit("pa: --notes-file must be valid UTF-8")
         options.append(f"--notes-file={args.notes_file}")
     if args.as_json:
         options.append("--json")
@@ -393,68 +372,28 @@ def handle_audit_agent_tasks(args: argparse.Namespace, logger=None) -> None:
         print(_facade().format_conflicts(conflicts, fixed=args.fix))
 
 def handle_dupecheck_interval(args: argparse.Namespace, logger=None) -> None:
-    """Show or persist the live duplicate-check refresh interval.
+    """Hand a parsed ``dupecheck_interval`` command to the native ``pa``.
 
-    With no ``seconds`` argument the currently configured interval is printed;
-    otherwise the value is clamped to the supported range, written to the
-    settings file, and the stored result is echoed back.
-
-    Args:
-        args: Parsed ``dupecheck_interval`` arguments (optional ``seconds``).
-        logger: Shared logger used for file-only diagnostics.
+    Parameters: args - parsed optional ``seconds``; logger - existing diagnostics.
+    Returns: None; the process is replaced or exits.
     """
-    if args.seconds is None:
-        current = _facade().read_dupecheck_interval(logger=logger)
-        print(f"{current:g}")
-        return
-    stored = _facade().write_dupecheck_interval(args.seconds, logger=logger)
-    print(f"{stored:g}")
-    if stored != args.seconds:
-        print(
-            "clamped to "
-            f"{_facade().MIN_DUPECHECK_INTERVAL_SECONDS:g}-{_facade().MAX_DUPECHECK_INTERVAL_SECONDS:g}s",
-            file=_facade().sys.stderr,
-        )
-    print(f"saved to {_facade().dupecheck_settings_path()}", file=_facade().sys.stderr)
+    print(f"args={args} logger={logger}", file=_facade().sys.stderr)
+    options = [] if args.seconds is None else [str(args.seconds)]
+    run_native_command(_facade().DUPECHECK_INTERVAL_COMMAND, *options)
+    print(None, file=_facade().sys.stderr)
 
-def _format_ap_status(enabled: bool) -> str:
-    """Return the human-readable notes-commit autopush status line.
-
-    Args:
-        enabled: Whether autopush is currently configured on.
-    """
-    state = "enabled" if enabled else "disabled"
-    return f"Notes commit autopush is {state}"
 
 def handle_ap(args: argparse.Namespace, logger=None) -> None:
-    """Show or set notes-commit autopush (``auto_push`` in notes-git.conf).
+    """Hand a parsed ``ap`` command to the native ``pa``.
 
-    With no ``mode`` argument the current enabled/disabled status is printed.
-    With a recognized on/off token the conf is updated and the new status is
-    printed. Unknown tokens exit non-zero.
-
-    Args:
-        args: Parsed ``ap`` arguments (optional ``mode``).
-        logger: Shared logger used for file-only diagnostics.
+    Parameters: args - parsed optional ``mode``; logger - existing diagnostics.
+    Returns: None; the process is replaced or exits.
     """
-    if args.mode is None:
-        enabled = _facade().read_notes_auto_push(logger=logger)
-        print(_facade()._format_ap_status(enabled))
-        return
-    token = str(args.mode).strip().lower()
-    if token in _facade()._AP_ENABLE_TOKENS:
-        enabled = True
-    elif token in _facade()._AP_DISABLE_TOKENS:
-        enabled = False
-    else:
-        print(
-            "usage: pa ap [on|off|enable|disable|true|false|1|0]",
-            file=_facade().sys.stderr,
-        )
-        raise SystemExit(2)
-    _facade().write_notes_auto_push(enabled, logger=logger)
-    print(_facade()._format_ap_status(enabled))
-    print(f"saved to {_facade().notes_git_config_path()}", file=_facade().sys.stderr)
+    print(f"args={args} logger={logger}", file=_facade().sys.stderr)
+    options = [] if args.mode is None else ["--", args.mode]
+    run_native_command(_facade().AP_COMMAND, *options)
+    print(None, file=_facade().sys.stderr)
+
 
 def run_native_command(command: str, *options: str) -> None:
     """Replace this process with the native ``pa`` for a converted command.
@@ -463,6 +402,9 @@ def run_native_command(command: str, *options: str) -> None:
     Returns: None; exits with an explanation when the program is not built.
     """
     print(f"command={command} options={options}", file=sys.stderr)
+    # The native program returns text it cannot read here, which would never end.
+    if any("\ud800" <= character <= "\udfff" for option in options for character in option):
+        raise SystemExit("pa: arguments must be valid UTF-8")
     program = Path(__file__).resolve().parents[1] / "dist" / "pa"
     sys.stdout.flush()
     try:

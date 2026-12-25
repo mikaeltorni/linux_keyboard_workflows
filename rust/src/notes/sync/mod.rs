@@ -1,6 +1,6 @@
 //! Update of the private notes repository from its remote.
 
-mod config;
+pub mod config;
 mod conflicts;
 mod git;
 mod health;

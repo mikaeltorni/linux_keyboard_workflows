@@ -12,9 +12,8 @@ from src.notes.git_sync import (
     NotesGitConfig,
     NotesGitSync,
     notes_git_config_path,
-    read_notes_auto_push,
-    write_notes_auto_push,
 )
+from tests.native_tools import run_pa
 
 
 def _write_conf(path, *, auto_commit: bool = True, auto_push: bool = False, mode: str = "git"):
@@ -36,123 +35,90 @@ def test_notes_git_config_path_honors_env(tmp_path, monkeypatch):
     assert notes_git_config_path() == conf
 
 
-def test_read_write_auto_push_roundtrip(tmp_path):
-    """Enable and disable persist in the conf and survive a re-read."""
+def _pa(tmp_path, conf, *arguments):
+    """Run the native command against one settings file.
+
+    Parameters: tmp_path - isolated cache; conf - settings file; arguments - command words.
+    Returns: the finished command.
+    """
+    print(f"tmp_path={tmp_path} conf={conf} arguments={arguments}")
+    result = run_pa(tmp_path, tmp_path / "cache", *arguments, KBW_NOTES_GIT_CONFIG=str(conf))
+    print(result)
+    return result
+
+
+@pytest.mark.parametrize(("token", "enabled"), [
+    ("on", True), ("off", False), ("enable", True), ("disable", False), ("true", True),
+    ("false", False), ("1", True), ("0", False), ("ON", True), ("OFF", False), ("yes", True), ("no", False),
+])
+def test_setting_is_saved_and_reported(tmp_path, token, enabled):
+    """Every spelling flips the setting, keeps the other lines and shows in the status.
+
+    Parameters: tmp_path - scratch root; token - typed word; enabled - expected setting.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} token={token} enabled={enabled}")
     conf = tmp_path / "notes-git.conf"
-    _write_conf(conf, auto_push=False)
+    _write_conf(conf, auto_push=not enabled)
+    before = conf.read_text(encoding="utf-8")
+    status = f"Notes commit autopush is {'enabled' if enabled else 'disabled'}\n"
+    opposite = f"Notes commit autopush is {'disabled' if enabled else 'enabled'}\n"
+    assert _pa(tmp_path, conf, "ap").stdout == opposite
+    result = _pa(tmp_path, conf, "ap", token)
+    assert (result.returncode, result.stdout, result.stderr) == (0, status, f"saved to {conf}\n")
+    old, new = (f"auto_push={str(value).lower()}" for value in (not enabled, enabled))
+    assert conf.read_text(encoding="utf-8") == before.replace(old, new)
+    assert _pa(tmp_path, conf, "ap").stdout == status
+    print(None)
 
-    assert read_notes_auto_push(conf) is False
-    assert write_notes_auto_push(True, conf) is True
-    assert read_notes_auto_push(conf) is True
-    text = conf.read_text(encoding="utf-8")
-    assert "auto_push=true" in text
-    assert "auto_commit=true" in text  # other keys preserved
 
-    assert write_notes_auto_push(False, conf) is False
-    assert read_notes_auto_push(conf) is False
-    assert "auto_push=false" in conf.read_text(encoding="utf-8")
+def test_missing_settings_file_is_created(tmp_path):
+    """The status of a missing file is disabled, and enabling creates it.
 
-
-def test_write_auto_push_creates_conf_when_missing(tmp_path):
-    """A missing conf still accepts an auto_push write (creates the file)."""
+    Parameters: tmp_path - scratch root.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
     conf = tmp_path / "nested" / "notes-git.conf"
-    assert write_notes_auto_push(True, conf) is True
-    assert conf.is_file()
-    assert read_notes_auto_push(conf) is True
+    assert _pa(tmp_path, conf, "ap").stdout == "Notes commit autopush is disabled\n"
+    assert not conf.exists()
+    assert _pa(tmp_path, conf, "ap", "on").returncode == 0
+    assert conf.read_text(encoding="utf-8") == "auto_push=true\n"
+    print(None)
 
 
-def test_handle_ap_status_prints_disabled(tmp_path, monkeypatch, capsys):
-    """Bare ``pa ap`` reports disabled when conf has auto_push=false."""
-    conf = tmp_path / "notes-git.conf"
-    _write_conf(conf, auto_push=False)
-    monkeypatch.setenv("KBW_NOTES_GIT_CONFIG", str(conf))
-    monkeypatch.setattr("sys.argv", ["pa", "ap"])
+@pytest.mark.parametrize("words", [("maybe",), ("",), ("--", "-x")])
+def test_unknown_mode_changes_nothing(tmp_path, words):
+    """Unknown words exit with the usage line and leave the file alone.
 
-    args = CLIArgumentsParser(logger=MagicMock()).parse()
-    assert args.command == AP_COMMAND
-    assert args.mode is None
-
-    handle_ap(args)
-    out = capsys.readouterr().out.lower()
-    assert "disabled" in out
-    assert "autopush" in out or "auto-push" in out or "auto push" in out
-
-
-def test_handle_ap_status_prints_enabled(tmp_path, monkeypatch, capsys):
-    """Bare ``pa ap`` reports enabled when conf has auto_push=true."""
+    Parameters: tmp_path - scratch root; words - rejected arguments.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} words={words}")
     conf = tmp_path / "notes-git.conf"
     _write_conf(conf, auto_push=True)
-    monkeypatch.setenv("KBW_NOTES_GIT_CONFIG", str(conf))
-    monkeypatch.setattr("sys.argv", ["pa", "ap"])
-
-    handle_ap(CLIArgumentsParser(logger=MagicMock()).parse())
-    out = capsys.readouterr().out.lower()
-    assert "enabled" in out
-
-
-def test_handle_ap_enable_then_status(tmp_path, monkeypatch, capsys):
-    """``pa ap on`` flips the conf and a later status query shows enabled."""
-    conf = tmp_path / "notes-git.conf"
-    _write_conf(conf, auto_push=False)
-    monkeypatch.setenv("KBW_NOTES_GIT_CONFIG", str(conf))
-
-    monkeypatch.setattr("sys.argv", ["pa", "ap", "on"])
-    handle_ap(CLIArgumentsParser(logger=MagicMock()).parse())
-    first = capsys.readouterr().out.lower()
-    assert "enabled" in first
-    assert read_notes_auto_push(conf) is True
-
-    monkeypatch.setattr("sys.argv", ["pa", "ap"])
-    handle_ap(CLIArgumentsParser(logger=MagicMock()).parse())
-    assert "enabled" in capsys.readouterr().out.lower()
+    before = conf.read_bytes()
+    result = _pa(tmp_path, conf, "ap", *words)
+    assert (result.returncode, result.stdout) == (2, "")
+    assert result.stderr.startswith("usage: pa ap [on|off")
+    assert conf.read_bytes() == before
+    print(None)
 
 
-def test_handle_ap_disable_then_status(tmp_path, monkeypatch, capsys):
-    """``pa ap off`` flips the conf and a later status query shows disabled."""
-    conf = tmp_path / "notes-git.conf"
-    _write_conf(conf, auto_push=True)
-    monkeypatch.setenv("KBW_NOTES_GIT_CONFIG", str(conf))
+def test_python_hands_the_mode_to_the_native_command(monkeypatch):
+    """The Python parser forwards a parsed mode, even one that looks like an option.
 
-    monkeypatch.setattr("sys.argv", ["pa", "ap", "off"])
-    handle_ap(CLIArgumentsParser(logger=MagicMock()).parse())
-    assert "disabled" in capsys.readouterr().out.lower()
-    assert read_notes_auto_push(conf) is False
-
-    monkeypatch.setattr("sys.argv", ["pa", "ap"])
-    handle_ap(CLIArgumentsParser(logger=MagicMock()).parse())
-    assert "disabled" in capsys.readouterr().out.lower()
-
-
-@pytest.mark.parametrize(
-    "token",
-    ["on", "off", "enable", "disable", "true", "false", "1", "0", "ON", "OFF"],
-)
-def test_handle_ap_accepts_common_mode_tokens(tmp_path, monkeypatch, capsys, token):
-    """Enable/disable accept the usual on/off synonyms (case-insensitive)."""
-    conf = tmp_path / "notes-git.conf"
-    _write_conf(conf, auto_push=False)
-    monkeypatch.setenv("KBW_NOTES_GIT_CONFIG", str(conf))
-    monkeypatch.setattr("sys.argv", ["pa", "ap", token])
-
-    handle_ap(CLIArgumentsParser(logger=MagicMock()).parse())
-    out = capsys.readouterr().out.lower()
-    want_enabled = token.lower() in {"on", "enable", "true", "1"}
-    assert ("enabled" in out) is want_enabled
-    assert ("disabled" in out) is (not want_enabled)
-    assert read_notes_auto_push(conf) is want_enabled
-
-
-def test_handle_ap_rejects_unknown_mode(tmp_path, monkeypatch):
-    """Unknown mode tokens exit non-zero with a clear error."""
-    conf = tmp_path / "notes-git.conf"
-    _write_conf(conf, auto_push=False)
-    monkeypatch.setenv("KBW_NOTES_GIT_CONFIG", str(conf))
-    monkeypatch.setattr("sys.argv", ["pa", "ap", "maybe"])
-
-    args = CLIArgumentsParser(logger=MagicMock()).parse()
-    with pytest.raises(SystemExit) as exc:
-        handle_ap(args)
-    assert exc.value.code != 0
+    Parameters: monkeypatch - argument override.
+    Returns: None.
+    """
+    print(f"monkeypatch={monkeypatch}")
+    calls = []
+    monkeypatch.setattr("src.cli_handlers.os.execv", lambda program, arguments: calls.append(arguments))
+    for words in ([], ["on"], ["--", "-x"]):
+        monkeypatch.setattr("sys.argv", ["pa", "ap", *words])
+        handle_ap(CLIArgumentsParser(logger=MagicMock()).parse())
+    assert calls == [["pa", "ap"], ["pa", "ap", "--", "on"], ["pa", "ap", "--", "-x"]]
+    print(None)
 
 
 def test_pa_help_lists_ap_subcommand(monkeypatch, capsys):
@@ -226,12 +192,12 @@ def test_sync_re_reads_auto_push_from_conf(tmp_path, monkeypatch):
     assert not any(c[:2] == ["git", "push"] for c in calls)
 
     # Live flip without rebuilding NotesGitSync
-    write_notes_auto_push(True, conf)
+    _pa(tmp_path, conf, "ap", "on")
     calls.clear()
     assert sync.record_change("second") is True
     assert any(c[:2] == ["git", "push"] for c in calls)
 
-    write_notes_auto_push(False, conf)
+    _pa(tmp_path, conf, "ap", "off")
     calls.clear()
     assert sync.record_change("third") is True
     assert not any(c[:2] == ["git", "push"] for c in calls)

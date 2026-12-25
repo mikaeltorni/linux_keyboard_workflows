@@ -14,26 +14,10 @@ from pathlib import Path
 from typing import Any
 from .base_component import BaseComponent
 from .command_list_formatter import format_command_list
-from .env_reference import (
-    ENVIRONMENT_VARIABLES,
-    environment_reference_payload,
-    render_environment_reference,
-)
-from .notes.dupecheck_settings import (
-    MAX_DUPECHECK_INTERVAL_SECONDS,
-    MIN_DUPECHECK_INTERVAL_SECONDS,
-    dupecheck_settings_path,
-    read_dupecheck_interval,
-    write_dupecheck_interval,
-)
+from .notes.dupecheck_settings import MAX_DUPECHECK_INTERVAL_SECONDS, MIN_DUPECHECK_INTERVAL_SECONDS
 from .notes.agent_task_audit import format_conflicts
 from .notes.agent_task_cli import audit_agent_tasks, conflicts_payload
 from .notes.duplicate_detection import DEFAULT_THRESHOLD as DUPLICATE_THRESHOLD
-from .notes.git_sync import (
-    notes_git_config_path,
-    read_notes_auto_push,
-    write_notes_auto_push,
-)
 from .notes.in_progress_cli import (
     add_in_progress_note,
     mark_in_progress_done,
@@ -140,7 +124,7 @@ def _build_parser_0(self, subparsers):
         _facade().ENV_COMMAND,
         help=(
             "List every environment variable phrase automation reads, "
-            f"grouped by purpose ({len(_facade().ENVIRONMENT_VARIABLES)} documented)"
+            "grouped by purpose"
         ),
     )
     env_reference.add_argument(

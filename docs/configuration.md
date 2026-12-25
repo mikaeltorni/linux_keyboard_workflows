@@ -8,7 +8,7 @@ Environment variables, `default.json`, and the background service.
 
 All environment variables owned by this repository use the `KBW_` prefix
 . `pa env` prints the same reference
-from `src/env_reference.py`. Variables the installer persists into the user's
+from `rust/src/settings/environment.json`. Variables the installer persists into the user's
 system — the `Environment=` lines of `~/.config/systemd/user/phrase-automation-tmux.service`
 and the `~/.config/phrase-automation/env` file, both written by
 `src/install_tmux_autostart.sh` — are first checked against the current
@@ -46,70 +46,70 @@ These files are in `~/.config/phrase-automation` unless a variable below moves t
 
 | Variable | Meaning (default) | Read / written where |
 | --- | --- | --- |
-| `KBW_PROJECT_DIR` | repository checkout the running process treats as its project root (debug log directory, notes/command files; default: current directory) | `install.sh`, `src/app.py`, `src/env_reference.py` |
-| `KBW_CONFIG_DIR` | configuration directory holding key-logging.conf and friends (default: $XDG_CONFIG_HOME/phrase-automation, i.e. ~/.config/phrase-automation) | `src/app.py`, `src/env_reference.py`, `src/notes/dupecheck_settings.py` |
-| `KBW_STATE_DIR` | state/cache root for the OpenRouter response cache (default: the repository's .cache directory) | `src/env_reference.py`, `src/openrouter_client.py` |
-| `KBW_COMPONENTS_FILE` | installer-managed feature-flag document listing enabled components (default: `~/.config/phrase-automation/enabled_features`) | `src/env_reference.py`, `src/feature_flags.py` |
-| `KBW_NOTES_FILE` | notes JSON document used by the compose editor and the notes CLI (default: notes.json in the project root) | `src/agent_monitor/tracker_state.py`, `src/env_reference.py`, `src/hotkey/notes_mode_constants.py` |
-| `KBW_NOTES_HISTORY_FILE` | plain-text log of already-used notes (default: used_notes.txt in the project root) | `src/env_reference.py`, `src/interceptor_builder_build2.py` |
-| `KBW_NOTES_SESSION_FILE` | per-session working copy of the notes document; set by the launcher so a session edits its own snapshot instead of the shared store | `src/env_reference.py`, `src/notes/session_working_copy.py` |
-| `KBW_NOTES_GIT_CONFIG` | notes-git.conf path controlling notes commit/auto-pull/auto-push behavior (default: ~/.config/phrase-automation/notes-git.conf; see `pa ap`) | `src/env_reference.py`, `src/notes/git_sync.py` |
-| `KBW_SAVED_COMMANDS_FILE` | saved-command store for the command palette (default: saved_commands.json in the project root) | `src/env_reference.py`, `src/interceptor_builder_build.py` |
-| `KBW_COMMAND_USAGE_FILE` | usage counters that order the command list (default: command_usage.json in the project root) | `src/env_reference.py`, `src/interceptor_builder_build.py` |
-| `KBW_MODEL_CATALOG` | model catalog JSON backing the model picker (default: the packaged catalog) | `src/env_reference.py`, `src/hotkey/model_catalog.py` |
-| `KBW_DISPATCH_SKILLS_DIR` | directory scanned for dispatch skills offered when launching an agent (default: the packaged dispatch-skills directory) | `src/env_reference.py`, `src/notes/dispatch_skills.py` |
-| `KBW_DEADLINE_CONFIG` | deadline-notification config path (default: `~/.config/phrase-automation/deadline-notifications.json`) | `src/env_reference.py`, `src/interceptor_builder_build.py` |
-| `KBW_AUTOSHUTDOWN_CONFIG` | auto-shutdown config path (default: ~/.config/phrase-automation/auto-shutdown.json) | `src/agent_monitor/auto_shutdown.py`, `src/env_reference.py` |
+| `KBW_PROJECT_DIR` | repository checkout the running process treats as its project root (debug log directory, notes/command files; default: current directory) | `install.sh`, `src/app.py`, `rust/src/settings/environment.json` |
+| `KBW_CONFIG_DIR` | configuration directory holding key-logging.conf and friends (default: $XDG_CONFIG_HOME/phrase-automation, i.e. ~/.config/phrase-automation) | `src/app.py`, `rust/src/settings/environment.json`, `src/notes/dupecheck_settings.py` |
+| `KBW_STATE_DIR` | state/cache root for the OpenRouter response cache (default: the repository's .cache directory) | `rust/src/settings/environment.json`, `src/openrouter_client.py` |
+| `KBW_COMPONENTS_FILE` | installer-managed feature-flag document listing enabled components (default: `~/.config/phrase-automation/enabled_features`) | `rust/src/settings/environment.json`, `src/feature_flags.py` |
+| `KBW_NOTES_FILE` | notes JSON document used by the compose editor and the notes CLI (default: notes.json in the project root) | `src/agent_monitor/tracker_state.py`, `rust/src/settings/environment.json`, `src/hotkey/notes_mode_constants.py` |
+| `KBW_NOTES_HISTORY_FILE` | plain-text log of already-used notes (default: used_notes.txt in the project root) | `rust/src/settings/environment.json`, `src/interceptor_builder_build2.py` |
+| `KBW_NOTES_SESSION_FILE` | per-session working copy of the notes document; set by the launcher so a session edits its own snapshot instead of the shared store | `rust/src/settings/environment.json`, `src/notes/session_working_copy.py` |
+| `KBW_NOTES_GIT_CONFIG` | notes-git.conf path controlling notes commit/auto-pull/auto-push behavior (default: ~/.config/phrase-automation/notes-git.conf; see `pa ap`) | `rust/src/settings/environment.json`, `src/notes/git_sync.py` |
+| `KBW_SAVED_COMMANDS_FILE` | saved-command store for the command palette (default: saved_commands.json in the project root) | `rust/src/settings/environment.json`, `src/interceptor_builder_build.py` |
+| `KBW_COMMAND_USAGE_FILE` | usage counters that order the command list (default: command_usage.json in the project root) | `rust/src/settings/environment.json`, `src/interceptor_builder_build.py` |
+| `KBW_MODEL_CATALOG` | model catalog JSON backing the model picker (default: the packaged catalog) | `rust/src/settings/environment.json`, `src/hotkey/model_catalog.py` |
+| `KBW_DISPATCH_SKILLS_DIR` | directory scanned for dispatch skills offered when launching an agent (default: the packaged dispatch-skills directory) | `rust/src/settings/environment.json`, `src/notes/dispatch_skills.py` |
+| `KBW_DEADLINE_CONFIG` | deadline-notification config path (default: `~/.config/phrase-automation/deadline-notifications.json`) | `rust/src/settings/environment.json`, `src/interceptor_builder_build.py` |
+| `KBW_AUTOSHUTDOWN_CONFIG` | auto-shutdown config path (default: ~/.config/phrase-automation/auto-shutdown.json) | `src/agent_monitor/auto_shutdown.py`, `rust/src/settings/environment.json` |
 
 ### Runtime Behavior
 
 | Variable | Meaning (default) | Read / written where |
 | --- | --- | --- |
-| `KBW_DEBUG` | set to 1 to enable debug logging to .log/phrase_automation.log and the console, including routine function traces | `src/app.py`, `src/env_reference.py` |
-| `KBW_KEYSTROKE_LOGGING` | developer override for sensitive key-event logging (1/true/yes/on); unset falls back to the installer-managed key-logging.conf and fails closed | `src/app.py`, `src/env_reference.py` |
-| `KBW_PRIMARY_MONITOR` | monitor number (1-6) treated as the main monitor when a project has no monitor of its own; unset auto-detects the desktop's primary monitor | `src/env_reference.py`, `src/notes/primary_monitor.py` |
-| `KBW_REVIEW_MONITOR` | code-review overlay monitor: 'vertical' (default) uses the tallest portrait display when available and otherwise primary. Set 'primary' to force primary. Choose at install time or in ~/.config/phrase-automation/env. An explicit process variable overrides the saved value. | `install.sh`, `src/code_review/review_monitor.py`, `src/env_reference.py` |
-| `KBW_LIST_ROWS` | number of visible rows in the notes/command list (minimum 1; default: auto-sized) | `src/env_reference.py`, `src/hotkey/notes_mode_constants.py` |
-| `KBW_COMPLETION_MAX_CHARS` | character budget for a single completion hint line (minimum 40) | `src/env_reference.py`, `src/hotkey/notes_mode_hints.py` |
-| `KBW_CLIPBOARD` | clipboard contents injected instead of reading the real clipboard (test and headless override) | `src/env_reference.py`, `src/output/read_strategies/env.py` |
+| `KBW_DEBUG` | set to 1 to enable debug logging to .log/phrase_automation.log and the console, including routine function traces | `src/app.py`, `rust/src/settings/environment.json` |
+| `KBW_KEYSTROKE_LOGGING` | developer override for sensitive key-event logging (1/true/yes/on); unset falls back to the installer-managed key-logging.conf and fails closed | `src/app.py`, `rust/src/settings/environment.json` |
+| `KBW_PRIMARY_MONITOR` | monitor number (1-6) treated as the main monitor when a project has no monitor of its own; unset auto-detects the desktop's primary monitor | `rust/src/settings/environment.json`, `src/notes/primary_monitor.py` |
+| `KBW_REVIEW_MONITOR` | code-review overlay monitor: 'vertical' (default) uses the tallest portrait display when available and otherwise primary. Set 'primary' to force primary. Choose at install time or in ~/.config/phrase-automation/env. An explicit process variable overrides the saved value. | `install.sh`, `src/code_review/review_monitor.py`, `rust/src/settings/environment.json` |
+| `KBW_LIST_ROWS` | number of visible rows in the notes/command list (minimum 1; default: auto-sized) | `rust/src/settings/environment.json`, `src/hotkey/notes_mode_constants.py` |
+| `KBW_COMPLETION_MAX_CHARS` | character budget for a single completion hint line (minimum 40) | `rust/src/settings/environment.json`, `src/hotkey/notes_mode_hints.py` |
+| `KBW_CLIPBOARD` | clipboard contents injected instead of reading the real clipboard (test and headless override) | `rust/src/settings/environment.json`, `src/output/read_strategies/env.py` |
 | `KBW_KITTY_CWD` | folder in which `ski`, `skm` and `sks` open (default: the folder of the active window, then your home folder); a `--cwd` in the binding wins | `scripts/launcher_common.py` |
-| `KBW_DISABLE_OVERLAY` | set to disable the GTK overlay window (headless, tests, or bare X sessions) | `src/env_reference.py`, `src/overlay/overlay_controller.py`, `src/phrase_automation_tmux_runner.sh` |
-| `KBW_OVERLAY_DEBUG` | set to 1 before runner startup to log overlay subprocess diagnostics to a private file bounded at 5 MiB | `src/env_reference.py`, `src/overlay/overlay_controller.py`, `src/overlay/overlay_helper.py` |
-| `KBW_OVERLAY_PYTHON` | interpreter used to run the overlay subprocess (default: /usr/bin/python3, then python3 from PATH) | `src/env_reference.py`, `src/overlay/overlay_controller.py` |
+| `KBW_DISABLE_OVERLAY` | set to disable the GTK overlay window (headless, tests, or bare X sessions) | `rust/src/settings/environment.json`, `src/overlay/overlay_controller.py`, `src/phrase_automation_tmux_runner.sh` |
+| `KBW_OVERLAY_DEBUG` | set to 1 before runner startup to log overlay subprocess diagnostics to a private file bounded at 5 MiB | `rust/src/settings/environment.json`, `src/overlay/overlay_controller.py`, `src/overlay/overlay_helper.py` |
+| `KBW_OVERLAY_PYTHON` | interpreter used to run the overlay subprocess (default: /usr/bin/python3, then python3 from PATH) | `rust/src/settings/environment.json`, `src/overlay/overlay_controller.py` |
 
 ### Launch Environment (Set On Launched Terminals/Agents)
 
 | Variable | Meaning (default) | Read / written where |
 | --- | --- | --- |
-| `KBW_WORKSPACE` | workspace number a launched terminal is placed on (1-10) | `src/env_reference.py`, `src/notes/workspace_runtime_constants.py` |
-| `KBW_MONITOR` | monitor index a launched terminal is placed on | `src/env_reference.py`, `src/notes/workspace_runtime_constants.py` |
-| `KBW_TILE` | tile mode applied to a launched terminal window | `src/env_reference.py`, `src/notes/workspace_runtime_constants.py` |
-| `KBW_WINDOW_TITLE` | window title stamped on a launched terminal so it can be found again | `src/env_reference.py`, `src/notes/workspace_runtime_constants.py` |
-| `KBW_IN_PROGRESS_NOTE_ID` | stable id of the in-progress note a launched agent belongs to; read back from the agent's launch environment to link notes to running sessions; sessions saved under the older `PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID` and `PHRASE_AUTOMATION_NOTES_FILE` names still link | `src/agent_monitor/tracker_state.py`, `src/code_review/sessions.py`, `src/env_reference.py` |
-| `KBW_ACTIVE_WORKTREE` | worktree path recorded in the tmux session environment and reused as the launch directory for terminal-launched prompts | `src/env_reference.py`, `src/notes/in_progress_cli_resolve.py`, `src/phrase_automation_tmux_supervisor.sh` |
+| `KBW_WORKSPACE` | workspace number a launched terminal is placed on (1-10) | `rust/src/settings/environment.json`, `src/notes/workspace_runtime_constants.py` |
+| `KBW_MONITOR` | monitor index a launched terminal is placed on | `rust/src/settings/environment.json`, `src/notes/workspace_runtime_constants.py` |
+| `KBW_TILE` | tile mode applied to a launched terminal window | `rust/src/settings/environment.json`, `src/notes/workspace_runtime_constants.py` |
+| `KBW_WINDOW_TITLE` | window title stamped on a launched terminal so it can be found again | `rust/src/settings/environment.json`, `src/notes/workspace_runtime_constants.py` |
+| `KBW_IN_PROGRESS_NOTE_ID` | stable id of the in-progress note a launched agent belongs to; read back from the agent's launch environment to link notes to running sessions; sessions saved under the older `PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID` and `PHRASE_AUTOMATION_NOTES_FILE` names still link | `src/agent_monitor/tracker_state.py`, `src/code_review/sessions.py`, `rust/src/settings/environment.json` |
+| `KBW_ACTIVE_WORKTREE` | worktree path recorded in the tmux session environment and reused as the launch directory for terminal-launched prompts | `rust/src/settings/environment.json`, `src/notes/in_progress_cli_resolve.py`, `src/phrase_automation_tmux_supervisor.sh` |
 | `ACC_FEATURE_KEY` | shared feature key read from an agent's launch environment to group its session with the tracked feature (set by the agent command center) | `src/agent_monitor/mapper_registry.py`, `src/agent_monitor/runner_sessions.py`, `src/agent_monitor/tmux_activity.py` |
 
 ### Tmux Service
 
 | Variable | Meaning (default) | Read / written where |
 | --- | --- | --- |
-| `KBW_TMUX_SESSION` | tmux session hosting the interceptor (default phrase_automation) | `src/env_reference.py`, `src/install_tmux_autostart.sh`, `src/notes/in_progress_cli_resolve.py` |
-| `KBW_TMUX_APP_WINDOW` | tmux window running the interceptor process (default app) | `src/env_reference.py`, `src/phrase_automation_tmux_supervisor.sh` |
-| `KBW_TMUX_SHELL_WINDOW` | tmux window kept as a free shell (default shell) | `src/env_reference.py`, `src/phrase_automation_tmux_supervisor.sh` |
-| `KBW_TMUX_CHECK_SECONDS` | supervisor poll interval in seconds (default 5) | `src/env_reference.py`, `src/phrase_automation_tmux_supervisor.sh` |
-| `KBW_RESTART_SECONDS` | delay before the runner restarts a crashed interceptor (default 15) | `src/env_reference.py`, `src/phrase_automation_tmux_runner.sh` |
-| `KBW_INPUT_SETTLE_SECONDS` | delay letting input devices settle before the interceptor starts (default 10) | `src/env_reference.py`, `src/phrase_automation_tmux_runner.sh` |
+| `KBW_TMUX_SESSION` | tmux session hosting the interceptor (default phrase_automation) | `rust/src/settings/environment.json`, `src/install_tmux_autostart.sh`, `src/notes/in_progress_cli_resolve.py` |
+| `KBW_TMUX_APP_WINDOW` | tmux window running the interceptor process (default app) | `rust/src/settings/environment.json`, `src/phrase_automation_tmux_supervisor.sh` |
+| `KBW_TMUX_SHELL_WINDOW` | tmux window kept as a free shell (default shell) | `rust/src/settings/environment.json`, `src/phrase_automation_tmux_supervisor.sh` |
+| `KBW_TMUX_CHECK_SECONDS` | supervisor poll interval in seconds (default 5) | `rust/src/settings/environment.json`, `src/phrase_automation_tmux_supervisor.sh` |
+| `KBW_RESTART_SECONDS` | delay before the runner restarts a crashed interceptor (default 15) | `rust/src/settings/environment.json`, `src/phrase_automation_tmux_runner.sh` |
+| `KBW_INPUT_SETTLE_SECONDS` | delay letting input devices settle before the interceptor starts (default 10) | `rust/src/settings/environment.json`, `src/phrase_automation_tmux_runner.sh` |
 
 ### Installer (`install.sh`)
 
 | Variable | Meaning (default) | Read / written where |
 | --- | --- | --- |
 | `INPUT_PERMISSIONS` | `off` skips the keyboard permission step of a `sudo` install (default `on`) | `src/configure_input_permissions.sh` |
-| `KBW_NOTES_MODE` | notes storage mode chosen non-interactively: git or local (default git) | `install.sh`, `src/env_reference.py` |
-| `KBW_NOTES_REPO` | remote notes repository used when the notes mode is git | `install.sh`, `src/env_reference.py` |
-| `KBW_CONFIRM_KEY_LOGGING` | set to 1 to accept the keystroke-logging component in an unattended install | `install.sh`, `src/env_reference.py` |
-| `KBW_NOTIFICATION_RGB` | notification color passed to the installer as --rgb | `install.sh`, `src/env_reference.py` |
-| `KBW_NOTIFICATION_CORNER` | notification corner passed to the installer as --corner | `install.sh`, `src/env_reference.py` |
+| `KBW_NOTES_MODE` | notes storage mode chosen non-interactively: git or local (default git) | `install.sh`, `rust/src/settings/environment.json` |
+| `KBW_NOTES_REPO` | remote notes repository used when the notes mode is git | `install.sh`, `rust/src/settings/environment.json` |
+| `KBW_CONFIRM_KEY_LOGGING` | set to 1 to accept the keystroke-logging component in an unattended install | `install.sh`, `rust/src/settings/environment.json` |
+| `KBW_NOTIFICATION_RGB` | notification color passed to the installer as --rgb | `install.sh`, `rust/src/settings/environment.json` |
+| `KBW_NOTIFICATION_CORNER` | notification corner passed to the installer as --corner | `install.sh`, `rust/src/settings/environment.json` |
 
 ### Additional owned variables
 
@@ -201,7 +201,7 @@ full list.
 Environment variables: `pa env` prints every `KBW_*` variable
 the interceptor reads (82 documented), grouped by purpose, with an optional
 substring filter and `--json`; the machine-readable source is
-`src/env_reference.py`. The main groups:
+`rust/src/settings/environment.json`. The main groups:
 
 | Group | Examples (defaults) |
 | --- | --- |

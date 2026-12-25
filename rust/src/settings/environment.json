@@ -1,0 +1,375 @@
+[
+  {
+    "title": "PATHS AND STATE",
+    "variables": [
+      {
+        "name": "KBW_PROJECT_DIR",
+        "description": "repository checkout the running process treats as its project root (debug log directory, notes/command files; default: current directory)"
+      },
+      {
+        "name": "KBW_CONFIG_DIR",
+        "description": "configuration directory holding key-logging.conf and friends (default: $XDG_CONFIG_HOME/phrase-automation, i.e. ~/.config/phrase-automation)"
+      },
+      {
+        "name": "KBW_STATE_DIR",
+        "description": "state/cache root for the OpenRouter response cache (default: the repository's .cache directory)"
+      },
+      {
+        "name": "KBW_COMPONENTS_FILE",
+        "description": "installer-managed feature-flag document listing enabled components (default: the packaged enabled_features path)"
+      },
+      {
+        "name": "KBW_NOTES_FILE",
+        "description": "notes JSON document used by the compose editor and the notes CLI (default: notes.json in the project root)"
+      },
+      {
+        "name": "KBW_NOTES_HISTORY_FILE",
+        "description": "plain-text log of already-used notes (default: used_notes.txt in the project root)"
+      },
+      {
+        "name": "KBW_NOTES_SESSION_FILE",
+        "description": "per-session working copy of the notes document; set by the launcher so a session edits its own snapshot instead of the shared store"
+      },
+      {
+        "name": "KBW_NOTES_GIT_CONFIG",
+        "description": "notes-git.conf path controlling notes commit/auto-pull/auto-push behavior (default: ~/.config/phrase-automation/notes-git.conf; see `pa ap`)"
+      },
+      {
+        "name": "KBW_SAVED_COMMANDS_FILE",
+        "description": "saved-command store for the command palette (default: saved_commands.json in the project root)"
+      },
+      {
+        "name": "KBW_COMMAND_USAGE_FILE",
+        "description": "usage counters that order the command list (default: command_usage.json in the project root)"
+      },
+      {
+        "name": "KBW_MODEL_CATALOG",
+        "description": "model catalog JSON backing the model picker (default: the packaged catalog)"
+      },
+      {
+        "name": "KBW_DISPATCH_SKILLS_DIR",
+        "description": "directory scanned for dispatch skills offered when launching an agent (default: the packaged dispatch-skills directory)"
+      },
+      {
+        "name": "KBW_DEADLINE_CONFIG",
+        "description": "deadline-notification config path; unset uses the built-in defaults"
+      },
+      {
+        "name": "KBW_AUTOSHUTDOWN_CONFIG",
+        "description": "auto-shutdown config path (default: ~/.config/phrase-automation/auto-shutdown.json)"
+      }
+    ]
+  },
+  {
+    "title": "RUNTIME BEHAVIOR",
+    "variables": [
+      {
+        "name": "KBW_DEBUG",
+        "description": "set to 1 to enable debug logging to .log/phrase_automation.log and the console, including routine function traces"
+      },
+      {
+        "name": "KBW_KEYSTROKE_LOGGING",
+        "description": "developer override for sensitive key-event logging (1/true/yes/on); unset falls back to the installer-managed key-logging.conf and fails closed"
+      },
+      {
+        "name": "KBW_PRIMARY_MONITOR",
+        "description": "monitor number (1-6) treated as the main monitor when a project has no monitor of its own; unset auto-detects the desktop's primary monitor"
+      },
+      {
+        "name": "KBW_REVIEW_MONITOR",
+        "description": "code-review overlay monitor: 'vertical' (default) uses the tallest portrait display when available and otherwise primary. Set 'primary' to force primary. Choose at install time or in ~/.config/phrase-automation/env. An explicit process variable overrides the saved value."
+      },
+      {
+        "name": "KBW_LIST_ROWS",
+        "description": "number of visible rows in the notes/command list (minimum 1; default: auto-sized)"
+      },
+      {
+        "name": "KBW_COMPLETION_MAX_CHARS",
+        "description": "character budget for a single completion hint line (minimum 40)"
+      },
+      {
+        "name": "KBW_CLIPBOARD",
+        "description": "clipboard contents injected instead of reading the real clipboard (test and headless override)"
+      },
+      {
+        "name": "KBW_DISABLE_OVERLAY",
+        "description": "set to disable the GTK overlay window (headless, tests, or bare X sessions)"
+      },
+      {
+        "name": "KBW_OVERLAY_DEBUG",
+        "description": "set to 1 before runner startup to log overlay subprocess diagnostics to a private file bounded at 5 MiB"
+      },
+      {
+        "name": "KBW_OVERLAY_PYTHON",
+        "description": "interpreter used to run the overlay subprocess (default: /usr/bin/python3, then python3 from PATH)"
+      }
+    ]
+  },
+  {
+    "title": "LAUNCH ENVIRONMENT (set on launched terminals/agents)",
+    "variables": [
+      {
+        "name": "KBW_WORKSPACE",
+        "description": "workspace number a launched terminal is placed on (1-10)"
+      },
+      {
+        "name": "KBW_MONITOR",
+        "description": "monitor index a launched terminal is placed on"
+      },
+      {
+        "name": "KBW_TILE",
+        "description": "tile mode applied to a launched terminal window"
+      },
+      {
+        "name": "KBW_WINDOW_TITLE",
+        "description": "window title stamped on a launched terminal so it can be found again"
+      },
+      {
+        "name": "KBW_IN_PROGRESS_NOTE_ID",
+        "description": "stable id of the in-progress note a launched agent belongs to; read back from the agent's launch environment to link notes to running sessions; sessions saved under the older PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID and PHRASE_AUTOMATION_NOTES_FILE names still link"
+      },
+      {
+        "name": "KBW_ACTIVE_WORKTREE",
+        "description": "worktree path recorded in the tmux session environment and reused as the launch directory for terminal-launched prompts"
+      },
+      {
+        "name": "ACC_FEATURE_KEY",
+        "description": "shared feature key read from an agent's launch environment to group its session with the tracked feature (set by the agent command center)"
+      }
+    ]
+  },
+  {
+    "title": "TMUX SERVICE",
+    "variables": [
+      {
+        "name": "KBW_TMUX_SESSION",
+        "description": "tmux session hosting the interceptor (default phrase_automation)"
+      },
+      {
+        "name": "KBW_TMUX_APP_WINDOW",
+        "description": "tmux window running the interceptor process (default app)"
+      },
+      {
+        "name": "KBW_TMUX_SHELL_WINDOW",
+        "description": "tmux window kept as a free shell (default shell)"
+      },
+      {
+        "name": "KBW_TMUX_CHECK_SECONDS",
+        "description": "supervisor poll interval in seconds (default 5)"
+      },
+      {
+        "name": "KBW_RESTART_SECONDS",
+        "description": "delay before the runner restarts a crashed interceptor (default 15)"
+      },
+      {
+        "name": "KBW_INPUT_SETTLE_SECONDS",
+        "description": "delay letting input devices settle before the interceptor starts (default 10)"
+      }
+    ]
+  },
+  {
+    "title": "INSTALLER (install.sh)",
+    "variables": [
+      {
+        "name": "KBW_NOTES_MODE",
+        "description": "notes storage mode chosen non-interactively: git or local (default git)"
+      },
+      {
+        "name": "KBW_NOTES_REPO",
+        "description": "remote notes repository used when the notes mode is git"
+      },
+      {
+        "name": "KBW_CONFIRM_KEY_LOGGING",
+        "description": "set to 1 to accept the keystroke-logging component in an unattended install"
+      },
+      {
+        "name": "KBW_NOTIFICATION_RGB",
+        "description": "notification color passed to the installer as --rgb"
+      },
+      {
+        "name": "KBW_NOTIFICATION_CORNER",
+        "description": "notification corner passed to the installer as --corner"
+      },
+      {
+        "name": "KBW_KEY_LOGGING_EXPLICIT_SELECTION",
+        "description": "set to 1 when the key-logging component was explicitly selected, so an unattended run does not prompt again (default 0)"
+      }
+    ]
+  },
+  {
+    "title": "OPENROUTER",
+    "variables": [
+      {
+        "name": "OPENROUTER_CODEX_MODEL",
+        "description": "F1 code search model override (defaults to the ACC OpenRouter profile)"
+      },
+      {
+        "name": "OPENROUTER_API_KEY",
+        "description": "OpenRouter API key used for every model-backed feature"
+      },
+      {
+        "name": "OPENROUTER_ENV_FILE",
+        "description": "explicit env file searched for the API key before the default locations"
+      },
+      {
+        "name": "OPENROUTER_API_COMMAND_MODEL",
+        "description": "model for the generic API command (default qwen/qwen3.7-flash)"
+      },
+      {
+        "name": "OPENROUTER_API_COMMAND_TIMEOUT",
+        "description": "request timeout in seconds (default 20.0)"
+      },
+      {
+        "name": "OPENROUTER_API_COMMAND_CACHE_TTL",
+        "description": "response cache lifetime in seconds (default 21600, i.e. 6 hours)"
+      },
+      {
+        "name": "OPENROUTER_BRAIN_DUMP_MODEL",
+        "description": "model for brain-dump note expansion"
+      },
+      {
+        "name": "OPENROUTER_DATE_PHRASE_MODEL",
+        "description": "model that parses typed date phrases in the notes date editor"
+      },
+      {
+        "name": "OPENROUTER_GOAL_REFINEMENT_MODEL",
+        "description": "model for goal refinement"
+      },
+      {
+        "name": "OPENROUTER_PROJECT_EXPORT_MODEL",
+        "description": "model for project export summaries"
+      },
+      {
+        "name": "OPENROUTER_PROJECT_PROMPT_MODEL",
+        "description": "model for generated project system prompts"
+      },
+      {
+        "name": "OPENROUTER_TASK_SPLIT_MODEL",
+        "description": "model for splitting a compound task into independent child tasks"
+      }
+    ]
+  },
+  {
+    "title": "TRELLO",
+    "variables": [
+      {
+        "name": "TRELLO_API_KEY",
+        "description": "public Trello Power-Up API key (see docs/trello-setup.md)"
+      },
+      {
+        "name": "TRELLO_API_TOKEN",
+        "description": "private Trello token paired with the API key; grants read/write over the whole account, so keep it in .env and never commit it"
+      },
+      {
+        "name": "TRELLO_API_TIMEOUT",
+        "description": "per-request timeout in seconds (default 15.0)"
+      }
+    ]
+  },
+  {
+    "title": "TESTING",
+    "variables": [
+      {
+        "name": "PYTEST_CURRENT_TEST",
+        "description": "pytest-owned marker that makes the keyboard interceptor stub real uinput"
+      }
+    ]
+  },
+  {
+    "title": "EXTERNAL TOOLS AND DESKTOP",
+    "variables": [
+      {
+        "name": "ACC_DEFAULT_WORKSPACE",
+        "description": "fallback workspace for unassigned projects (1–10, default 6)"
+      },
+      {
+        "name": "ACC_PROJECTS_BACKEND",
+        "description": "path to the shared ACC project registry Python module"
+      },
+      {
+        "name": "ACC_DIR",
+        "description": "ACC checkout used for project and worktree helpers"
+      },
+      {
+        "name": "ACC_STATE_DIR",
+        "description": "fallback ACC state directory for Codex account snapshots"
+      },
+      {
+        "name": "MT_STACK_PROJECTS_DIR",
+        "description": "projects root used by stack review and automatic publishing"
+      },
+      {
+        "name": "ACC_TRACKER_STATE_DIR",
+        "description": "agent command center state root read when pairing notes with tracked sessions"
+      },
+      {
+        "name": "ACC_LOG_DIR",
+        "description": "agent command center log directory watched for attention events (checked after ATTS_LOG_DIR)"
+      },
+      {
+        "name": "ATTS_LOG_DIR",
+        "description": "attention-log directory watched for agent attention events"
+      },
+      {
+        "name": "KITTY_LISTEN_ON",
+        "description": "kitty remote-control socket used to drive the terminal"
+      },
+      {
+        "name": "KITTY_WINDOW_ID",
+        "description": "kitty window id of the current terminal"
+      },
+      {
+        "name": "KITTY_PID",
+        "description": "kitty process id read from a launched terminal's environment"
+      },
+      {
+        "name": "KITTY_TERMINAL_DESCRIPTION_CLI",
+        "description": "override for the kitty CLI binary used to describe terminal windows"
+      },
+      {
+        "name": "TERM",
+        "description": "terminal type used to detect terminal capabilities"
+      },
+      {
+        "name": "DISPLAY",
+        "description": "X display used for key remapping and window placement"
+      },
+      {
+        "name": "WAYLAND_DISPLAY",
+        "description": "Wayland display detected when choosing an overlay backend"
+      },
+      {
+        "name": "XAUTHORITY",
+        "description": "X authority file passed to overlay and window tooling"
+      },
+      {
+        "name": "GDK_BACKEND",
+        "description": "GTK backend forced for the overlay subprocess"
+      },
+      {
+        "name": "XDG_CONFIG_HOME",
+        "description": "base config directory (default ~/.config)"
+      },
+      {
+        "name": "XDG_STATE_HOME",
+        "description": "base state directory (default ~/.local/state)"
+      },
+      {
+        "name": "XDG_DATA_HOME",
+        "description": "base data directory (default ~/.local/share)"
+      },
+      {
+        "name": "XDG_CACHE_HOME",
+        "description": "base cache directory (default ~/.cache)"
+      },
+      {
+        "name": "XDG_RUNTIME_DIR",
+        "description": "runtime directory used for document lock files"
+      },
+      {
+        "name": "XDG_PICTURES_DIR",
+        "description": "pictures directory used when saving note card images"
+      }
+    ]
+  }
+]

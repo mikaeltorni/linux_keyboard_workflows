@@ -177,7 +177,7 @@ pa env tmux          # only variables whose name contains "tmux"
 pa env --json        # machine-readable output for scripts
 ```
 
-The reference lives in `src/env_reference.py` and is drift-guarded by
+The reference lives in `rust/src/settings/environment.json` and is drift-guarded by
 `tests/test_env_reference.py`: a new `KBW_*` variable, or any
 variable read from `os.environ`, fails the test suite until it is documented.
 

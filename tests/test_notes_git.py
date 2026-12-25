@@ -12,8 +12,6 @@ from src.notes.document_merge import merge_notes_documents
 from src.notes.git_sync import (
     NotesGitConfig,
     NotesGitSync,
-    read_notes_auto_pull,
-    write_notes_auto_pull,
 )
 from src.notes.notes_store import NotesStore
 
@@ -222,20 +220,6 @@ def test_missing_config_uses_local_fallback(tmp_path):
     config = NotesGitConfig.load(tmp_path / "missing.conf")
 
     assert config.notes_path(tmp_path / "notes.json") == tmp_path / "notes.json"
-
-
-def test_auto_pull_setting_roundtrips_without_dropping_unknown_config(tmp_path):
-    config_file = tmp_path / "notes-git.conf"
-    config_file.write_text(
-        "mode=git\nrepo_dir=/tmp/notes\nrepo_slug=owner/notes\n"
-        "auto_commit=true\nauto_push=false\nfuture_setting=keep\n",
-        encoding="utf-8",
-    )
-
-    assert read_notes_auto_pull(config_file) is False
-    assert write_notes_auto_pull(True, config_file) is True
-    assert read_notes_auto_pull(config_file) is True
-    assert "future_setting=keep" in config_file.read_text(encoding="utf-8")
 
 
 def test_configured_git_repo_owns_notes_file(tmp_path):

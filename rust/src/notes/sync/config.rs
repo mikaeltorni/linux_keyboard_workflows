@@ -45,7 +45,7 @@ impl Config {
 ///
 /// Parameters: none.
 /// Returns: the configured path or the standard one.
-fn path() -> PathBuf {
+pub fn path() -> PathBuf {
     trace!("config::path: parameters=none");
     let configured = std::env::var_os("KBW_NOTES_GIT_CONFIG").filter(|value| !value.is_empty());
     let result = configured.map(PathBuf::from).unwrap_or_else(|| {
@@ -59,7 +59,7 @@ fn path() -> PathBuf {
 ///
 /// Parameters: path - settings file.
 /// Returns: the values by key; nothing for an unreadable file.
-fn values(path: &Path) -> HashMap<String, String> {
+pub fn values(path: &Path) -> HashMap<String, String> {
     trace!("config::values: path={}", path.display());
     let contents = std::fs::read(path).unwrap_or_default();
     let result: HashMap<String, String> = String::from_utf8_lossy(&contents)
