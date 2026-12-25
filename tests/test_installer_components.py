@@ -563,3 +563,81 @@ main --select ""
     assert "EFFECT" not in result.stdout
     assert "Setup Complete" not in result.stdout
     print(None)
+
+
+def remove_replaced(tmp_path, programs, restart):
+    """Run the core setup with stand-ins and report the programs left in dist.
+
+    Parameters: tmp_path - isolated project; programs - file names in dist; restart - restart exit code.
+    Returns: completed installer process and the remaining file names.
+    """
+    print(f"tmp_path={tmp_path} programs={programs} restart={restart}")
+    (tmp_path / "dist").mkdir()
+    for name in programs:
+        (tmp_path / "dist" / name).write_text("program", encoding="utf-8")
+    script = f"""source ./install.sh
+PROJECT_DIR="$1" build="$2"
+prepare_native_tools() {{ [ -z "$build" ] || return 1; }}
+remove_legacy_speech_to_text_state() {{ :; }}
+configure_input_permissions() {{ :; }}
+configure_user_setup() {{ :; }}
+run_as_target() {{
+  case "$1" in
+    systemctl) echo "RESTART with $(ls "$PROJECT_DIR/dist" | wc -l)"; return {restart};;
+    rm) "$@";;
+  esac
+}}
+configure_core_setup"""
+    result = subprocess.run(
+        ["bash", "-c", script, "_", str(tmp_path), "" if restart is not None else "broken"],
+        cwd=Path(__file__).resolve().parents[1], text=True, capture_output=True,
+    )
+    left = sorted(item.name for item in (tmp_path / "dist").iterdir())
+    print((result, left))
+    return result, left
+
+
+REPLACED = ["kbw-date-phrase", "kbw-help", "kbw-shortcuts", "kbw-similar"]
+
+
+def test_install_removes_replaced_programs_after_restarting_the_service(tmp_path):
+    """The old service may start the programs until it restarts, so they go last.
+
+    Parameters: tmp_path - isolated project.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    result, left = remove_replaced(tmp_path, [*REPLACED, "pa"], 0)
+    assert result.returncode == 0, result.stderr
+    assert "RESTART with 5" in result.stdout
+    assert left == ["pa"]
+    print(None)
+
+
+def test_install_keeps_replaced_programs_when_build_or_restart_fails(tmp_path):
+    """A service still on the old code must keep every program it starts.
+
+    Parameters: tmp_path - isolated projects.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    for name, restart, code in (("restart", 1, 0), ("build", None, 1)):
+        (tmp_path / name).mkdir()
+        result, left = remove_replaced(tmp_path / name, REPLACED, restart)
+        assert (result.returncode, left) == (code, REPLACED), name
+        assert ("RESTART" in result.stdout) == (name == "restart")
+    print(None)
+
+
+def test_install_without_replaced_programs_leaves_the_service_running(tmp_path):
+    """An up-to-date checkout needs no restart.
+
+    Parameters: tmp_path - isolated project.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    result, left = remove_replaced(tmp_path, ["pa"], 0)
+    assert result.returncode == 0, result.stderr
+    assert "RESTART" not in result.stdout
+    assert left == ["pa"]
+    print(None)

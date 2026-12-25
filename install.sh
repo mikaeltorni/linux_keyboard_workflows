@@ -739,6 +739,25 @@ configure_user_setup() {
   fi
 }
 
+# Remove native programs that the shared library replaced. An older running service still
+# starts them, so they go only after that service has restarted on the current code.
+# Parameters: none. Returns: 0; a failed restart keeps the programs and prints a warning.
+remove_replaced_programs() {
+  printf 'parameters=none\n' >&2
+  local program stale=()
+  for program in kbw-help kbw-shortcuts kbw-similar kbw-date-phrase; do
+    [ ! -e "$PROJECT_DIR/dist/$program" ] || stale+=("$PROJECT_DIR/dist/$program")
+  done
+  if [ "${#stale[@]}" -gt 0 ]; then
+    if run_as_target systemctl --user restart phrase-automation-tmux.service; then
+      run_as_target rm -f -- "${stale[@]}" || msg "WARN: could not remove replaced programs: ${stale[*]}"
+    else
+      msg "WARN: the service could not be restarted; replaced programs stay until the next install"
+    fi
+  fi
+  printf '0\n' >&2
+}
+
 ###############################################################################
 # Core setup
 ###############################################################################
@@ -760,6 +779,7 @@ configure_core_setup() {
   msg "Installing Linux Keyboard Workflows core..."
   configure_input_permissions
   configure_user_setup
+  remove_replaced_programs
   printf '0\n' >&2
   return 0
 }
