@@ -650,6 +650,27 @@ configure_review_monitor_setting() {
   printf '0\n'
 }
 
+# Build the native pa command and place it beside pa-python. Without a C linker or
+# network the installation continues with the Python command alone.
+# Parameters: none. Returns: zero, or the failed file operation's status.
+install_pa_command() {
+  printf 'parameters=none\n' >&2
+  local bin_dir="$TARGET_HOME/.local/bin" dist
+  if ! command -v cc >/dev/null 2>&1; then
+    install_apt_packages "native pa command" gcc libc6-dev
+  fi
+  if dist="$(run_as_target bash "$PROJECT_DIR/scripts/build_rust_tools.sh")"; then
+    dist="${dist##*$'\n'}"
+    # The rename replaces the link left by releases whose pa was a Python script.
+    run_as_target install -m 0755 "$dist/pa" "$bin_dir/.pa.new" || return $?
+    run_as_target mv -fT "$bin_dir/.pa.new" "$bin_dir/pa" || return $?
+  else
+    msg "WARN: the native pa command was not built; pa fast-archive commands are unavailable until install.sh succeeds"
+    run_as_target ln -sfnT pa-python "$bin_dir/pa" || return $?
+  fi
+  printf '0\n' >&2
+}
+
 configure_user_setup() {
   msg "Setting up Linux Keyboard Workflows for user $TARGET_USER..."
   configure_review_monitor_setting
@@ -666,6 +687,7 @@ configure_user_setup() {
     run_as_target python3 -m pip install --user --editable "$PROJECT_DIR"
   fi
 
+  install_pa_command || return $?
   run_as_target env PATH="$TARGET_HOME/.local/bin:$PATH" bash -c \
     'command -v pa >/dev/null 2>&1' || {
       echo "Error: pa command was not installed into $TARGET_HOME/.local/bin"

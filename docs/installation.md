@@ -7,6 +7,7 @@ Requirements in detail, component choices, and every installer option.
 ## System packages and prerequisites
 
 - **Agent Command Center:** the installer checks for its worktree lag API before it changes anything. It looks in `~/.local/bin` first, then in `ACC_DIR/scripts`. Both repositories can be cloned without signing in to GitHub.
+- **Native commands:** the installer builds the `pa` command from `rust/`. It uses `cargo` when you have it, and otherwise downloads a checksum-pinned `rustup` and adds a minimal Rust toolchain under `~/.cargo` and `~/.rustup`, without `sudo`. The build needs a C linker (`gcc`). If the build fails, everything except the `pa fast-archive` commands still works; run the installer again after fixing the reported problem.
 - **Overlays:** `python3-gi`, `python3-gi-cairo`, `gir1.2-gtk-3.0`, `x11-utils`, and `x11-xserver-utils`.
 - **Sound effects:** `ffmpeg`.
 - **Kitty overlays:** `kitty`.
@@ -141,7 +142,7 @@ step simply clears that receipt on uninstall.
 
 Every install run sets up the core, whichever optional components you choose:
 
-- the `pa` command in `~/.local/bin`, linked to this checkout. Keep the checkout where it is; run the installer again if you move it.
+- the `pa` command in `~/.local/bin`, with its helper `pa-python`, which is linked to this checkout. Keep the checkout where it is; run the installer again if you move it.
 - the background service `~/.config/systemd/user/phrase-automation-tmux.service`, which starts at login. The installer also asks the system to keep your user services running without a login (lingering), when it is allowed to.
 - the shared helper `~/.local/bin/tmux-background-output`, which saves terminal output from the service.
 - the folder `~/.config/phrase-automation`, for [settings files](configuration.md#settings-files).
@@ -210,9 +211,10 @@ The service also tries to update the checkout each time it starts. It skips the 
    rm ~/.config/systemd/user/phrase-automation-tmux.service
    systemctl --user daemon-reload
    uv tool uninstall phrase-automation
+   rm ~/.local/bin/pa
    ```
 
-   If `uv` was not installed when you ran the installer, use `python3 -m pip uninstall phrase-automation` instead of the last line.
+   If `uv` was not installed when you ran the installer, use `python3 -m pip uninstall phrase-automation` instead of the `uv` line.
 4. Remove the keyboard permission rule:
 
    ```bash

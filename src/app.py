@@ -13,7 +13,7 @@ from .cli import (
     ENV_COMMAND,
     AUDIT_AGENT_TASKS_NAMES,
     FIND_DUPLICATES_NAMES,
-    FAST_ARCHIVE_PARTIAL_COMMAND,
+    NATIVE_COMMANDS,
     HELP_COMMAND,
     MARK_TRANSFERRED_COMMAND,
     NOTE_ADD_COMMAND,
@@ -24,8 +24,7 @@ from .cli import (
     handle_add_in_progress_note,
     handle_add_project,
     handle_ap,
-    handle_fast_archive,
-    handle_fast_archive_test,
+    run_native_command,
     handle_dupecheck_interval,
     handle_env,
     handle_audit_agent_tasks,
@@ -44,7 +43,6 @@ from .hotkey.settings import HotkeySettings
 from .interceptor import HotkeyInterceptor
 from .interceptor_builder import HotkeyInterceptorBuilder
 from .notes.in_progress_cli import resolve_project_dir
-from .partial_archive import run_partial_archive
 from .service_console import drop_routine_traces
 
 
@@ -152,10 +150,7 @@ def main() -> None:
         "mark-in-progress-done",
         MARK_TRANSFERRED_COMMAND,
         ADD_PROJECT_COMMAND,
-        "fast-archive",
-        "fast-archive-noworktrees",
-        "fast-archive-test",
-        FAST_ARCHIVE_PARTIAL_COMMAND,
+        *NATIVE_COMMANDS,
         *FIND_DUPLICATES_NAMES,
         *AUDIT_AGENT_TASKS_NAMES,
         DUPECHECK_INTERVAL_COMMAND,
@@ -254,21 +249,8 @@ def main() -> None:
         handle_audit_agent_tasks(args, logger=logger)
         sys.exit(0)
 
-    if args.command == "fast-archive":
-        handle_fast_archive(logger=logger)
-        sys.exit(0)
-
-    if args.command == "fast-archive-noworktrees":
-        handle_fast_archive(logger=logger, exclude_worktrees=True)
-        sys.exit(0)
-
-    if args.command == FAST_ARCHIVE_PARTIAL_COMMAND:
-        run_partial_archive(logger=logger)
-        sys.exit(0)
-
-    if args.command == "fast-archive-test":
-        handle_fast_archive_test(logger=logger)
-        sys.exit(0)
+    if args.command in NATIVE_COMMANDS:
+        run_native_command(args.command)
 
     _run_interceptor(build_interceptor(logger))
     print(None, file=sys.stderr)

@@ -1,0 +1,22 @@
+[package]
+name = "keyboard-workflows"
+version = "0.1.0"
+edition = "2021"
+description = "Native command-line tools for Linux Keyboard Workflows"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "pa"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"
+serde_json = { version = "1.0", features = ["preserve_order"] }
+sha2 = "0.10"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

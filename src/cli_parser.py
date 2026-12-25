@@ -19,7 +19,6 @@ from .env_reference import (
     environment_reference_payload,
     render_environment_reference,
 )
-from .fast_archive import run_fast_archive, run_fast_archive_test
 from .notes.dupecheck_settings import (
     MAX_DUPECHECK_INTERVAL_SECONDS,
     MIN_DUPECHECK_INTERVAL_SECONDS,

@@ -152,7 +152,7 @@ pa ls
 ```
 
 The repository installer installs `pa` into the target user's command path.
-For development without installation, use `uv run pa ls`.
+For development without installation, use `uv run pa-python ls`.
 
 Use `pa sc` (Linux Keyboard Workflows shortcut) from a project directory to print its
 configured change-directory shortcut. It selects the deepest matching directory

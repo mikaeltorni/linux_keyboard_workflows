@@ -468,3 +468,60 @@ configure_notes_overlay
     for package in ("gir1.2-ayatanaappindicator3-0.1", "gnome-shell-extension-appindicator"):
         assert result.stdout.splitlines().count(package) == 2, package
     print(None)
+
+
+def install_pa(tmp_path, build):
+    """Run the installer's native command step with a stand-in builder.
+
+    Parameters: tmp_path - isolated home and project; build - builder script body.
+    Returns: completed installer process.
+    """
+    print(f"tmp_path={tmp_path}, build={build}")
+    root = Path(__file__).resolve().parents[1]
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "build_rust_tools.sh").write_text(build, encoding="utf-8")
+    bin_dir = tmp_path / ".local" / "bin"
+    bin_dir.mkdir(parents=True)
+    (tmp_path / "old-pa").write_text("old release", encoding="utf-8")
+    (bin_dir / "pa").symlink_to(tmp_path / "old-pa")
+    script = """source ./install.sh
+TARGET_HOME="$1"
+PROJECT_DIR="$1"
+run_as_target() { "$@"; }
+install_pa_command
+"""
+    result = subprocess.run(
+        ["bash", "-c", script, "_", str(tmp_path)], cwd=root, text=True, capture_output=True
+    )
+    print(result)
+    return result
+
+
+def test_native_pa_replaces_the_old_link_without_changing_its_target(tmp_path):
+    """Install the built program over the link of an earlier release.
+
+    Parameters: tmp_path - isolated home and project.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    result = install_pa(tmp_path, f"mkdir -p '{tmp_path}/dist'; echo native > '{tmp_path}/dist/pa'; echo '{tmp_path}/dist'\n")
+    assert result.returncode == 0, result.stderr
+    installed = tmp_path / ".local" / "bin" / "pa"
+    assert not installed.is_symlink() and installed.stat().st_mode & 0o111
+    assert installed.read_text() == "native\n"
+    assert (tmp_path / "old-pa").read_text() == "old release"
+    print(None)
+
+
+def test_failed_native_build_keeps_the_python_command(tmp_path):
+    """Continue installation with pa pointing at the Python command.
+
+    Parameters: tmp_path - isolated home and project.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    result = install_pa(tmp_path, "exit 1\n")
+    assert result.returncode == 0, result.stderr
+    assert "native pa command was not built" in result.stdout
+    assert (tmp_path / ".local" / "bin" / "pa").readlink() == Path("pa-python")
+    print(None)

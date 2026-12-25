@@ -19,7 +19,6 @@ from .env_reference import (
     environment_reference_payload,
     render_environment_reference,
 )
-from .fast_archive import run_fast_archive, run_fast_archive_test
 from .notes.dupecheck_settings import (
     MAX_DUPECHECK_INTERVAL_SECONDS,
     MIN_DUPECHECK_INTERVAL_SECONDS,
@@ -80,6 +79,10 @@ ENV_COMMAND = "env"
 PROJECT_SHORTCUT_COMMAND = "sc"
 
 FAST_ARCHIVE_PARTIAL_COMMAND = "fast-archive-partial"
+# Commands implemented by the Rust ``pa`` in ``rust/``.
+NATIVE_COMMANDS = (
+    "fast-archive", "fast-archive-noworktrees", FAST_ARCHIVE_PARTIAL_COMMAND, "fast-archive-test",
+)
 
 # Subcommand that reads/writes the live duplicate-check refresh interval used by
 # the compose editor. Exported so the parser, the machine-command detection, and

@@ -1,369 +1,202 @@
-"""Tests for src/fast_archive.py — timestamped parent-directory 7z archiving."""
+"""Public behavior of ``pa fast-archive`` and its test command."""
 
+import json
+import re
 import shutil
 import subprocess
-from datetime import datetime
-from pathlib import Path
 
 import pytest
 
-from src.fast_archive import (
-    build_archive_target,
-    cache_file_path,
-    find_archives_for_dir,
-    get_latest_archive,
-    record_latest_archive,
-    run_fast_archive,
-    run_fast_archive_test,
+from tests.native_tools import run_pa, tool
+
+requires_7z = pytest.mark.skipif(shutil.which("7z") is None, reason="7z not installed")
+STAMP = r"\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d"
+
+
+def make_source(tmp_path, name="notes"):
+    """Create a small source directory with a worktree folder.
+
+    Parameters: tmp_path - test directory; name - source folder name.
+    Returns: the source path.
+    """
+    print(f"tmp_path={tmp_path}, name={name}")
+    source = tmp_path / "projects" / name
+    (source / "nested").mkdir(parents=True)
+    (source / "a.txt").write_text("hello", encoding="utf-8")
+    (source / "nested" / "b.txt").write_text("world", encoding="utf-8")
+    (source / ".worktrees" / "task").mkdir(parents=True)
+    (source / ".worktrees" / "task" / "wt.txt").write_text("tree", encoding="utf-8")
+    print(source)
+    return source
+
+
+def fake_7z(tmp_path, code, create=True):
+    """Create a 7z stand-in with a chosen exit code.
+
+    Parameters: tmp_path - test directory; code - exit status; create - write the archive.
+    Returns: a PATH value that finds the stand-in first.
+    """
+    print(f"tmp_path={tmp_path}, code={code}, create={create}")
+    folder = tmp_path / "fake-bin"
+    folder.mkdir()
+    program = folder / "7z"
+    write = 'case "$arg" in *.7z) echo data > "$arg";; esac' if create else ":"
+    program.write_text(f'#!/bin/sh\nfor arg in "$@"; do {write}; done\nexit {code}\n')
+    program.chmod(0o755)
+    result = f"{folder}:/usr/bin:/bin"
+    print(result)
+    return result
+
+
+@requires_7z
+@pytest.mark.parametrize(
+    ("command", "has_worktrees"),
+    [("fast-archive", True), ("fast-archive-noworktrees", False)],
 )
+def test_archive_is_written_beside_source_and_verified(tmp_path, command, has_worktrees):
+    """Create, list, remember and test one archive.
 
-FIXED_NOW = datetime(2026, 7, 22, 23, 5, 30)
-EXPECTED_STAMP = "2026-07-22_23-05-30"
+    Parameters: tmp_path - test directory; command - archive command; has_worktrees -
+        whether .worktrees belongs in it.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}, command={command}, has_worktrees={has_worktrees}")
+    source, cache = make_source(tmp_path), tmp_path / "cache"
+    created = run_pa(source, cache, command)
+    assert created.returncode == 0, created.stderr
+    (archive,) = source.parent.glob("*.7z")
+    assert re.fullmatch(rf"{STAMP}-notes\.7z", archive.name)
+    assert f"Created {archive}" in created.stdout
+    assert ("(excluding .worktrees)" in created.stdout) is not has_worktrees
+    listing = subprocess.run(
+        ["7z", "l", "-ba", str(archive)], text=True, capture_output=True, check=True
+    ).stdout
+    assert "a.txt" in listing and "nested/b.txt" in listing
+    assert ("wt.txt" in listing) is has_worktrees
+    index = json.loads((cache / "phrase-automation" / "fast_latest_archive.json").read_text())
+    assert index == {str(source): str(archive)}
+    tested = run_pa(source, cache, "fast-archive-test")
+    assert tested.returncode == 0, tested.stderr
+    assert f"Testing cached latest archive: {archive}" in tested.stdout
+    print(None)
 
-# Skip the functional layer when 7z is unavailable (e.g. minimal CI image).
-requires_7z = pytest.mark.skipif(
-    shutil.which("7z") is None, reason="7z not installed on PATH"
+
+def test_runs_in_the_same_second_do_not_overwrite(tmp_path):
+    """Keep every archive when several start together.
+
+    Parameters: tmp_path - test directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    source, path = make_source(tmp_path), fake_7z(tmp_path, 0)
+    for _ in range(4):
+        assert run_pa(source, tmp_path / "cache", "fast-archive", path=path).returncode == 0
+    names = [item.name for item in source.parent.glob("*.7z")]
+    assert len(names) == 4
+    assert all(re.fullmatch(rf"{STAMP}-notes(-copy)*\.7z", name) for name in names)
+    print(None)
+
+
+@pytest.mark.parametrize(
+    ("code", "create", "expected", "message"),
+    [
+        (1, True, 0, "Some files may have been skipped"),
+        (1, False, 1, "no archive file was created"),
+        (2, True, 1, "fatal exit code"),
+    ],
 )
-
-
-@pytest.fixture(autouse=True)
-def _isolate_cache(tmp_path, monkeypatch):
-    """Point the archive cache at a throwaway dir so tests never touch ~/.cache."""
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg-cache"))
-
-
-class TestBuildArchiveTarget:
-    """Target path: parent directory, sortable timestamp prefix, no clobber."""
-
-    def test_target_is_in_parent_directory(self, tmp_path):
-        source = tmp_path / "projects" / "notes"
-        source.mkdir(parents=True)
-
-        target = build_archive_target(source, now=FIXED_NOW, exists=lambda _p: False)
-
-        assert target.parent == source.parent
-        assert target.name == f"{EXPECTED_STAMP}-notes.7z"
-
-    def test_timestamp_prefix_sorts_chronologically(self, tmp_path):
-        source = tmp_path / "notes"
-        source.mkdir()
-
-        earlier = build_archive_target(
-            source, now=datetime(2026, 1, 2, 3, 4, 5), exists=lambda _p: False
-        )
-        later = build_archive_target(
-            source, now=datetime(2026, 12, 31, 23, 59, 59), exists=lambda _p: False
-        )
-
-        # Lexical order == chronological order (year-first stamp).
-        assert sorted([later.name, earlier.name]) == [earlier.name, later.name]
-
-    def test_collision_appends_copy(self, tmp_path):
-        source = tmp_path / "notes"
-        source.mkdir()
-        base_name = f"{EXPECTED_STAMP}-notes.7z"
-        taken = {base_name}
-
-        target = build_archive_target(
-            source, now=FIXED_NOW, exists=lambda p: p.name in taken
-        )
-
-        assert target.name == f"{EXPECTED_STAMP}-notes-copy.7z"
-
-    def test_collision_appends_copy_repeatedly(self, tmp_path):
-        source = tmp_path / "notes"
-        source.mkdir()
-        taken = {
-            f"{EXPECTED_STAMP}-notes.7z",
-            f"{EXPECTED_STAMP}-notes-copy.7z",
-        }
-
-        target = build_archive_target(
-            source, now=FIXED_NOW, exists=lambda p: p.name in taken
-        )
-
-        assert target.name == f"{EXPECTED_STAMP}-notes-copy-copy.7z"
-
-
-class TestFindArchivesForDir:
-    """Discovery matches this folder's archives (and copies) in the parent."""
-
-    def test_matches_timestamped_archives_and_copies_only(self, tmp_path):
-        source = tmp_path / "notes"
-        source.mkdir()
-        parent = source.parent
-        wanted = [
-            parent / f"{EXPECTED_STAMP}-notes.7z",
-            parent / f"{EXPECTED_STAMP}-notes-copy.7z",
-            parent / "2026-01-01_00-00-00-notes.7z",
-        ]
-        unrelated = [
-            parent / f"{EXPECTED_STAMP}-other.7z",  # different folder
-            parent / "notes.7z",  # no timestamp prefix
-            parent / "readme.txt",
-        ]
-        for path in wanted + unrelated:
-            path.write_text("x", encoding="utf-8")
-
-        found = {p.name for p in find_archives_for_dir(source)}
-
-        assert found == {p.name for p in wanted}
-
-
-class TestRunFastArchive:
-    """End-to-end archive + test against light files using the real 7z binary."""
-
-    @requires_7z
-    def test_archive_created_in_parent_and_tests_ok(self, tmp_path):
-        source = tmp_path / "sample"
-        source.mkdir()
-        (source / "a.txt").write_text("hello", encoding="utf-8")
-        (source / "nested").mkdir()
-        (source / "nested" / "b.txt").write_text("world", encoding="utf-8")
-
-        target = run_fast_archive(source)
-
-        assert target.exists()
-        assert target.parent == tmp_path  # parent of source
-        assert target.name.endswith("-sample.7z")
-
-        # Archive must not contain a copy of itself (it lives outside source).
-        listing = subprocess.run(
-            ["7z", "l", "-ba", str(target)],
-            capture_output=True,
-            text=True,
-        )
-        assert "a.txt" in listing.stdout
-        assert target.name not in listing.stdout
-
-        # The test command finds and verifies it.
-        tested = run_fast_archive_test(source)
-        assert tested == 1
-
-    @requires_7z
-    def test_second_run_does_not_overwrite(self, tmp_path, monkeypatch):
-        source = tmp_path / "proj"
-        source.mkdir()
-        (source / "file.txt").write_text("data", encoding="utf-8")
-
-        # Pin the timestamp so both runs would collide without the -copy guard.
-        import src.fast_archive as fast_archive
-
-        class _FixedDatetime:
-            @staticmethod
-            def now():
-                return FIXED_NOW
-
-        monkeypatch.setattr(fast_archive, "datetime", _FixedDatetime)
-
-        first = run_fast_archive(source)
-        second = run_fast_archive(source)
-
-        assert first != second
-        assert first.exists() and second.exists()
-        assert second.name == f"{EXPECTED_STAMP}-proj-copy.7z"
-        # The test command verifies the cached latest (the second run), one file.
-        assert run_fast_archive_test(source) == 1
-
-    def test_missing_7z_raises_clear_error(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(shutil, "which", lambda _name: None)
-        with pytest.raises(FileNotFoundError, match="7z is not installed"):
-            run_fast_archive(tmp_path)
-
-    def test_exit_code_1_with_archive_present_succeeds(
-        self, tmp_path, monkeypatch, capsys
-    ):
-        """7z exit 1 is a non-fatal warning (e.g. Scan WARNINGS); archive OK."""
-        import src.fast_archive as fast_archive
-
-        source = tmp_path / "projects"
-        source.mkdir()
-        (source / "file.txt").write_text("data", encoding="utf-8")
-
-        def fake_run(cmd, *, cwd=None, check=False, capture_output=False, text=False, **_kw):
-            # cmd is [exe, "a", "-mx=1", "-mmt=on", target, "."]
-            # Simulate 7z writing the archive then exiting 1 (warnings only).
-            archive_path = Path(cmd[-2])
-            archive_path.write_bytes(b"7z-fake")
-            return subprocess.CompletedProcess(
-                cmd, 1, stdout="Scan WARNINGS: 2\n", stderr=""
-            )
-
-        monkeypatch.setattr(fast_archive, "_require_7z", lambda: "/usr/bin/7z")
-        monkeypatch.setattr(fast_archive.subprocess, "run", fake_run)
-
-        result = run_fast_archive(source)
-
-        assert result.exists()
-        assert result.parent == tmp_path
-        assert result.name.endswith("-projects.7z")
-        assert get_latest_archive(source) == result
-        out = capsys.readouterr().out
-        assert "Created" in out
-        assert "warning" in out.lower() or "Warning" in out
-
-    def test_exit_code_2_raises(self, tmp_path, monkeypatch):
-        """Fatal 7z exit codes (>= 2) must still fail the archive run."""
-        import src.fast_archive as fast_archive
-
-        source = tmp_path / "projects"
-        source.mkdir()
-        (source / "file.txt").write_text("data", encoding="utf-8")
-
-        def fake_run(cmd, **_kw):
-            return subprocess.CompletedProcess(cmd, 2, stdout="", stderr="fatal")
-
-        monkeypatch.setattr(fast_archive, "_require_7z", lambda: "/usr/bin/7z")
-        monkeypatch.setattr(fast_archive.subprocess, "run", fake_run)
-
-        with pytest.raises(subprocess.CalledProcessError) as exc:
-            run_fast_archive(source)
-        assert exc.value.returncode == 2
-        assert get_latest_archive(source) is None
-
-    def test_exit_code_1_without_archive_raises(self, tmp_path, monkeypatch):
-        """Exit 1 with no archive file written is still a failure."""
-        import src.fast_archive as fast_archive
-
-        source = tmp_path / "projects"
-        source.mkdir()
-        (source / "file.txt").write_text("data", encoding="utf-8")
-
-        def fake_run(cmd, **_kw):
-            # Do not create the target archive.
-            return subprocess.CompletedProcess(
-                cmd, 1, stdout="Scan WARNINGS: 1\n", stderr=""
-            )
-
-        monkeypatch.setattr(fast_archive, "_require_7z", lambda: "/usr/bin/7z")
-        monkeypatch.setattr(fast_archive.subprocess, "run", fake_run)
-
-        with pytest.raises(subprocess.CalledProcessError) as exc:
-            run_fast_archive(source)
-        assert exc.value.returncode == 1
-        assert get_latest_archive(source) is None
-
-
-class TestLatestArchiveCache:
-    """The latest archive is cached per directory and tested by name."""
-
-    def test_cache_file_is_under_xdg_cache_home(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg"))
-        path = cache_file_path()
-        assert path == tmp_path / "xdg" / "phrase-automation" / "fast_archive_latest.json"
-
-    def test_record_and_get_roundtrip(self, tmp_path):
-        source = tmp_path / "notes"
-        source.mkdir()
-        archive = tmp_path / "2026-07-22_23-05-30-notes.7z"
-
-        assert get_latest_archive(source) is None
-        record_latest_archive(source, archive)
-        assert get_latest_archive(source) == archive
-
-    def test_record_is_keyed_per_directory(self, tmp_path):
-        a = tmp_path / "a"
-        b = tmp_path / "b"
-        a.mkdir()
-        b.mkdir()
-        record_latest_archive(a, tmp_path / "arc-a.7z")
-        record_latest_archive(b, tmp_path / "arc-b.7z")
-
-        assert get_latest_archive(a) == tmp_path / "arc-a.7z"
-        assert get_latest_archive(b) == tmp_path / "arc-b.7z"
-
-    def test_get_returns_none_for_unknown_dir(self, tmp_path):
-        assert get_latest_archive(tmp_path / "never-archived") is None
-
-    def test_corrupt_cache_is_ignored(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg"))
-        cache = cache_file_path()
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text("not json {{{", encoding="utf-8")
-        # Must not raise; treated as empty and overwritten cleanly.
-        assert get_latest_archive(tmp_path) is None
-        record_latest_archive(tmp_path, tmp_path / "x.7z")
-        assert get_latest_archive(tmp_path) == tmp_path / "x.7z"
-
-    @requires_7z
-    def test_test_uses_cached_archive_not_directory_scan(self, tmp_path):
-        source = tmp_path / "notes"
-        source.mkdir()
-        (source / "a.txt").write_text("hi", encoding="utf-8")
-
-        created = run_fast_archive(source)
-        assert get_latest_archive(source) == created
-
-        # An unrelated older archive in the parent must be ignored in favour of
-        # the cached latest.
-        stray = source.parent / "2020-01-01_00-00-00-notes.7z"
-        shutil.copy(created, stray)
-
-        assert run_fast_archive_test(source) == 1  # only the cached one
-
-    @requires_7z
-    def test_missing_cached_file_reports_and_falls_back(self, tmp_path, capsys):
-        source = tmp_path / "notes"
-        source.mkdir()
-        (source / "a.txt").write_text("hi", encoding="utf-8")
-
-        created = run_fast_archive(source)
-        created.unlink()  # cached path now dangles
-
-        # No other archives exist -> returns 0, and warns about the missing file.
-        assert run_fast_archive_test(source) == 0
-        out = capsys.readouterr().out
-        assert "no longer exists" in out
-
-
-class TestCliWiring:
-    """The pa CLI exposes and dispatches the fast-archive subcommands."""
-
-    @pytest.mark.parametrize("command", ["fast-archive", "fast-archive-test"])
-    def test_parser_accepts_subcommand(self, command, monkeypatch):
-        from src.cli import CLIArgumentsParser
-
-        monkeypatch.setattr("sys.argv", ["pa", command])
-        args = CLIArgumentsParser().parse()
-        assert args.command == command
-
-    def test_handle_fast_archive_delegates(self, monkeypatch):
-        from src import cli
-
-        called = {}
-
-        def record_archive(*, logger=None, exclude_worktrees=False):
-            called.update(logger=logger, exclude_worktrees=exclude_worktrees)
-
-        monkeypatch.setattr(
-            cli, "run_fast_archive", record_archive
-        )
-        cli.handle_fast_archive()
-        assert called == {"logger": None, "exclude_worktrees": False}
-
-    def test_handle_fast_archive_passes_worktree_exclusion(self, monkeypatch):
-        from src import cli
-
-        called = {}
-
-        def record_archive(*, logger=None, exclude_worktrees=False):
-            called.update(logger=logger, exclude_worktrees=exclude_worktrees)
-
-        monkeypatch.setattr(cli, "run_fast_archive", record_archive)
-        cli.handle_fast_archive(exclude_worktrees=True)
-
-        assert called == {"logger": None, "exclude_worktrees": True}
-
-    def test_handle_fast_archive_test_exits_when_none_found(self, monkeypatch):
-        from src import cli
-
-        monkeypatch.setattr(cli, "run_fast_archive_test", lambda logger=None: 0)
-        with pytest.raises(SystemExit) as exc:
-            cli.handle_fast_archive_test()
-        assert exc.value.code == 1
-
-    def test_handle_fast_archive_test_ok_when_found(self, monkeypatch):
-        from src import cli
-
-        monkeypatch.setattr(cli, "run_fast_archive_test", lambda logger=None: 2)
-        cli.handle_fast_archive_test()  # should not raise
+def test_7z_exit_codes(tmp_path, code, create, expected, message):
+    """Accept warnings only with an archive, and never remember a failed one.
+
+    Parameters: tmp_path - test directory; code - 7z status; create - archive written;
+        expected - pa status; message - required explanation.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}, code={code}, create={create}, expected={expected}, message={message}")
+    source, cache = make_source(tmp_path), tmp_path / "cache"
+    result = run_pa(source, cache, "fast-archive", path=fake_7z(tmp_path, code, create))
+    assert result.returncode == expected
+    assert message in result.stdout + result.stderr
+    index = cache / "phrase-automation" / "fast_latest_archive.json"
+    assert index.exists() is (expected == 0)
+    print(None)
+
+
+@pytest.mark.parametrize("command", ["fast-archive", "fast-archive-partial", "fast-archive-test"])
+def test_missing_7z_explains_installation(tmp_path, command):
+    """Name the package when 7z is absent.
+
+    Parameters: tmp_path - test directory; command - archive command.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}, command={command}")
+    result = run_pa(make_source(tmp_path), tmp_path / "cache", command, path=str(tmp_path))
+    assert result.returncode == 1
+    assert "7z is not installed" in result.stderr
+    print(None)
+
+
+@requires_7z
+def test_test_command_falls_back_to_scanning(tmp_path):
+    """Survive a damaged cache, then a removed archive, then no archives.
+
+    Parameters: tmp_path - test directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    source, cache = make_source(tmp_path), tmp_path / "cache"
+    assert run_pa(source, cache, "fast-archive").returncode == 0
+    (archive,) = source.parent.glob("*.7z")
+    index = cache / "phrase-automation" / "fast_latest_archive.json"
+    remembered = index.read_text()
+    index.write_text("not json {{{")
+    unrelated = source.parent / "2026-01-01_00-00-00-other.7z"
+    unrelated.write_text("not an archive")
+    scanned = run_pa(source, cache, "fast-archive-test")
+    assert scanned.returncode == 0, scanned.stderr
+    assert f"Testing {archive}" in scanned.stdout
+    index.write_text(remembered)
+    archive.unlink()
+    missing = run_pa(source, cache, "fast-archive-test")
+    assert missing.returncode == 1
+    assert "no longer exists" in missing.stdout
+    assert "No archives found for 'notes'" in missing.stdout
+    print(None)
+
+
+@requires_7z
+def test_test_command_reports_a_damaged_archive(tmp_path):
+    """Exit nonzero when 7z rejects the remembered archive.
+
+    Parameters: tmp_path - test directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    source, cache = make_source(tmp_path), tmp_path / "cache"
+    assert run_pa(source, cache, "fast-archive").returncode == 0
+    (archive,) = source.parent.glob("*.7z")
+    archive.write_bytes(b"damaged")
+    result = run_pa(source, cache, "fast-archive-test")
+    assert result.returncode == 1
+    assert "integrity test failed" in result.stderr
+    print(None)
+
+
+def test_other_commands_reach_python_unchanged(tmp_path):
+    """Hand commands, arguments and exit status to the Python application.
+
+    Parameters: tmp_path - test directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    folder = tmp_path / "python-first"
+    folder.mkdir()
+    program = folder / "pa-python"
+    program.write_text('#!/bin/sh\nprintf "%s|" "$@"\nexit 7\n')
+    program.chmod(0o755)
+    result = subprocess.run(
+        [str(tool("pa")), "note-add", "two words", "", "å"],
+        env={"PATH": f"{folder}:/usr/bin:/bin"}, text=True, capture_output=True,
+    )
+    assert (result.returncode, result.stdout) == (7, "note-add|two words||å|")
+    print(None)

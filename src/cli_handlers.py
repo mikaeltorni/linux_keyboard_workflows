@@ -19,7 +19,6 @@ from .env_reference import (
     environment_reference_payload,
     render_environment_reference,
 )
-from .fast_archive import run_fast_archive, run_fast_archive_test
 from .notes.dupecheck_settings import (
     MAX_DUPECHECK_INTERVAL_SECONDS,
     MIN_DUPECHECK_INTERVAL_SECONDS,
@@ -460,29 +459,19 @@ def handle_ap(args: argparse.Namespace, logger=None) -> None:
     print(_facade()._format_ap_status(enabled))
     print(f"saved to {_facade().notes_git_config_path()}", file=_facade().sys.stderr)
 
-def handle_fast_archive(logger=None, *, exclude_worktrees: bool = False) -> None:
-    """Archive the current directory into a timestamped 7z in its parent.
+def run_native_command(command: str) -> None:
+    """Replace this process with the native ``pa`` for a converted command.
 
-    Args:
-        logger: Shared logger used for diagnostics.
-        exclude_worktrees: When True, omit ``.worktrees`` from the archive
-            (``pa fast-archive-noworktrees`` / §zw). Default False so §za
-            still includes every folder.
+    Parameters: command - converted subcommand name without arguments.
+    Returns: None; exits with an explanation when the program is not built.
     """
-    _facade().run_fast_archive(logger=logger, exclude_worktrees=exclude_worktrees)
-
-def handle_fast_archive_test(logger=None) -> None:
-    """Integrity-test archives produced for the current directory.
-
-    Exits non-zero when no archives are found so the failure is visible in the
-    terminal.
-
-    Args:
-        logger: Shared logger used for diagnostics.
-    """
-    tested = _facade().run_fast_archive_test(logger=logger)
-    if tested == 0:
-        raise SystemExit(1)
+    print(f"command={command}", file=sys.stderr)
+    program = Path(__file__).resolve().parents[1] / "dist" / "pa"
+    sys.stdout.flush()
+    try:
+        os.execv(program, ["pa", command])
+    except OSError as error:
+        raise SystemExit(f"pa: {program} is not available ({error}). Run install.sh again.") from error
 
 def handle_note_launch(args, logger=None):
     """Forward converted task launch options and emit one machine-readable result.
