@@ -9,8 +9,10 @@ use crate::{help, notes, panes, project, review, similar, trace};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+use std::collections::BTreeSet;
 use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::PathBuf;
 
 /// One request from Python.
 #[derive(Deserialize)]
@@ -79,6 +81,28 @@ struct Commits {
     scope: project::unpushed::Scope,
 }
 
+/// A project folder.
+#[derive(Deserialize)]
+struct Folder {
+    path: PathBuf,
+}
+
+/// A branch whose push destination is wanted.
+#[derive(Deserialize)]
+struct PushRemote {
+    path: PathBuf,
+    branch: String,
+    remotes: BTreeSet<String>,
+}
+
+/// A project whose outgoing branches are wanted.
+#[derive(Deserialize)]
+struct PushTargets {
+    path: PathBuf,
+    limit: usize,
+    session_branch: Option<String>,
+}
+
 /// Run the operation a request names.
 ///
 /// Parameters: request - operation and its arguments.
@@ -120,6 +144,20 @@ fn answer(request: Request) -> Result<Value, String> {
             encode(project::commits::recent(&path, limit))
         }
         "newest_commit" => encode(project::commits::newest(&read::<Checkout>(arguments)?.path)),
+        "primary_worktree" => {
+            encode(project::worktrees::is_primary(&read::<Folder>(arguments)?.path))
+        }
+        "linked_branches" => {
+            encode(project::worktrees::linked_branches(&read::<Folder>(arguments)?.path))
+        }
+        "push_remote" => {
+            let PushRemote { path, branch, remotes } = read(arguments)?;
+            encode(project::targets::push_remote(&path, &branch, &remotes))
+        }
+        "push_targets" => {
+            let PushTargets { path, limit, session_branch } = read(arguments)?;
+            encode(project::targets::list(&path, limit, session_branch.as_deref()))
+        }
         "unpushed_count" => {
             let Commits { path, scope } = read(arguments)?;
             encode(project::unpushed::count(&path, scope))

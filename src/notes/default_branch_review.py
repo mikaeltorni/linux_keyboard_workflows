@@ -63,7 +63,7 @@ def read_default_branch(primary: str, *, runner) -> DefaultBranch | None:
     branches = (declared,) if declared else ("master", "main")
     viable = []
     for branch in branches:
-        remote = _configured_push_remote(primary, branch, remotes, runner=runner, timeout=_GIT_TIMEOUT_SECONDS)
+        remote = _configured_push_remote(primary, branch, remotes)
         if not remote:
             continue
         ref = f"refs/heads/{branch}"

@@ -112,31 +112,6 @@ def classify_repo_visibility(
     )
     return visibility
 
-def _branch_commits(
-    repo: str,
-    branch_ref: str,
-    base_ref: str | None,
-    *,
-    runner: Callable[..., subprocess.CompletedProcess[str]],
-    timeout: float,
-    limit: int,
-) -> tuple[UnpushedCommit, ...]:
-    """List the selected branch's outgoing commits oldest-first."""
-    args = ["log", f"--max-count={max(int(limit), 1)}", "--format=%h%x09%s"]
-    if base_ref:
-        args.append(f"{base_ref}..{branch_ref}")
-    else:
-        args.extend((branch_ref, "--not", "--remotes"))
-    output = _facade()._run_git(runner, repo, args, timeout=timeout)
-    commits: list[_facade().UnpushedCommit] = []
-    for line in output.splitlines():
-        if not line:
-            continue
-        sha, separator, subject = line.partition("\t")
-        commits.append(_facade().UnpushedCommit(sha.strip(), subject.strip() if separator else ""))
-    commits.reverse()
-    return tuple(commits)
-
 def build_unpushed_push_plan(
     project_rows: Sequence[tuple[str, str | None, int | None]],
     *,
@@ -240,21 +215,14 @@ def build_local_branch_push_plan(
         if resolved is None or resolved in seen_paths:
             continue
         seen_paths.add(resolved)
-        if not _facade()._is_primary_worktree(
-            resolved, runner=runner, timeout=git_timeout
-        ):
+        if not _facade()._is_primary_worktree(resolved):
             log.log_entry(
                 "project_unpushed.py:skip_linked_worktree",
                 project=str(project_name),
                 path=resolved,
             )
             continue
-        targets = _facade().list_local_branch_push_targets(
-            resolved,
-            runner=runner,
-            timeout=git_timeout,
-            commit_limit=commit_limit,
-        )
+        targets = _facade().list_local_branch_push_targets(resolved, commit_limit=commit_limit)
         if current_branch_only:
             current_branch = _facade()._run_git(
                 runner, resolved, ["branch", "--show-current"],
@@ -354,7 +322,7 @@ def build_session_review_candidates(paths, *, runner=subprocess.run, exact_check
         head = git("rev-parse", "--verify", "HEAD^{commit}")
         if not branch or not head or (path, branch) in results:
             continue
-        targets = _facade().list_local_branch_push_targets(path, runner=runner, session_branch=branch)
+        targets = _facade().list_local_branch_push_targets(path, session_branch=branch)
         if not targets:
             continue
         target = targets[0]

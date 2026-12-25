@@ -2,7 +2,9 @@
 
 pub mod changes;
 pub mod commits;
+pub mod targets;
 pub mod unpushed;
+pub mod worktrees;
 
 use crate::notes::paths::expand_user;
 use crate::review::git;

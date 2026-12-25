@@ -164,26 +164,6 @@ def repo_display_identity(
         return slug
     return _facade().Path(resolved).name
 
-def _remote_default_ref(
-    repo: str,
-    remote: str,
-    *,
-    runner: Callable[..., subprocess.CompletedProcess[str]],
-    timeout: float,
-) -> str | None:
-    """Find a locally available default-branch ref without fetching."""
-    symbolic = _facade()._run_git(
-        runner, repo,
-        ["symbolic-ref", "--quiet", "--short", f"refs/remotes/{remote}/HEAD"],
-        timeout=timeout,
-    )
-    candidates = [symbolic] if symbolic else []
-    candidates.extend((f"refs/remotes/{remote}/main", f"refs/remotes/{remote}/master"))
-    for ref in candidates:
-        if _facade()._run_git(runner, repo, ["rev-parse", "--verify", f"{ref}^{{commit}}"], timeout=timeout):
-            return ref
-    return None
-
 def primary_review_checkout(path: str, *, runner=subprocess.run) -> str:
     """Resolve the primary checkout of a tracked session path.
 
@@ -301,7 +281,7 @@ def push_unpushed_repos(
             )
             results.append((item.push_key, False, detail))
             continue
-        primary = _facade()._is_primary_worktree(path, runner=runner, timeout=timeout)
+        primary = _facade()._is_primary_worktree(path)
         if not primary:
             detail = (
                 "Pushing from linked worktrees is disabled. Use the primary "
@@ -348,9 +328,7 @@ def push_unpushed_repos(
                 )
                 results.append((item.push_key, False, detail))
                 continue
-            linked_branches = _facade()._linked_worktree_branches(
-                path, runner=runner, timeout=timeout
-            )
+            linked_branches = _facade()._linked_worktree_branches(path)
             if linked_branches is None:
                 detail = (
                     "Cannot verify linked worktree ownership for this branch. "

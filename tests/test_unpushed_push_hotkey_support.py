@@ -1,6 +1,8 @@
 """Shared helpers for tests/test_unpushed_push_hotkey_*.py (split from tests/test_unpushed_push_hotkey.py)."""
 from __future__ import annotations
 
+import subprocess
+
 
 
 from pathlib import Path
@@ -116,6 +118,31 @@ def _tag_project_with_path(store: NotesStore, repo: Path, name: str = "Demo"):
 
 
 
+def _outgoing_repo(repo: Path, branch: str = "main", subject: str = "feat one") -> None:
+    """Create a real checkout with one commit its GitHub remote does not have.
+
+    Nothing contacts the remote; its tracking refs are written locally.
+
+    Parameters: repo - new folder; branch - checked-out branch; subject - outgoing commit.
+    Returns: None.
+    """
+    print(f"repo={repo} branch={branch} subject={subject}")
+    identity = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"]
+    for command in (
+        ["init", "-q", "-b", "main"],
+        ["commit", "-q", "--allow-empty", "-m", "base"],
+        ["remote", "add", "origin", f"git@github.com:acme/{repo.name}.git"],
+        ["update-ref", "refs/remotes/origin/main", "HEAD"],
+        ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"],
+        ["switch", "-q", "-C", branch],
+        ["update-ref", f"refs/remotes/origin/{branch}", "HEAD"],
+        ["branch", "-q", f"--set-upstream-to=origin/{branch}"],
+        ["commit", "-q", "--allow-empty", "-m", subject],
+    ):
+        subprocess.run(["git", "-C", str(repo), *identity, *command], check=True, capture_output=True)
+    print(None)
+
+
 def _visibility_runner(
     *,
     visibility: str = "PRIVATE",
@@ -154,26 +181,6 @@ def _visibility_runner(
             return CompletedProcess(cmd, 0, stdout="origin\n", stderr="")
         if cmd[:2] == ["git", "branch"] and "--show-current" in cmd:
             return CompletedProcess(cmd, 0, stdout="main\n", stderr="")
-        if cmd[:3] == ["git", "worktree", "list"]:
-            return CompletedProcess(
-                cmd,
-                0,
-                stdout=(
-                    f"worktree {Path(cwd).resolve()}\nHEAD abc1234\n"
-                    "branch refs/heads/main\n\n"
-                ),
-                stderr="",
-            )
-        if "for-each-ref" in cmd:
-            return CompletedProcess(
-                cmd, 0,
-                stdout="main\torigin/main\torigin\trefs/heads/main\n",
-                stderr="",
-            )
-        if "config" in cmd:
-            return CompletedProcess(cmd, 1, stdout="", stderr="missing")
-        if "symbolic-ref" in cmd:
-            return CompletedProcess(cmd, 0, stdout="origin/main\n", stderr="")
         if "log" in cmd:
             return CompletedProcess(cmd, 0, stdout=log_lines, stderr="")
         if "rev-parse" in cmd:
@@ -253,26 +260,6 @@ def _mixed_visibility_runner(push_calls: list):
             return CompletedProcess(cmd, 0, stdout="origin\n", stderr="")
         if cmd[:2] == ["git", "branch"] and "--show-current" in cmd:
             return CompletedProcess(cmd, 0, stdout="main\n", stderr="")
-        if cmd[:3] == ["git", "worktree", "list"]:
-            return CompletedProcess(
-                cmd,
-                0,
-                stdout=(
-                    f"worktree {Path(cwd).resolve()}\nHEAD abc1234\n"
-                    "branch refs/heads/main\n\n"
-                ),
-                stderr="",
-            )
-        if "for-each-ref" in cmd:
-            return CompletedProcess(
-                cmd, 0,
-                stdout="main\torigin/main\torigin\trefs/heads/main\n",
-                stderr="",
-            )
-        if "config" in cmd:
-            return CompletedProcess(cmd, 1, stdout="", stderr="missing")
-        if "symbolic-ref" in cmd:
-            return CompletedProcess(cmd, 0, stdout="origin/main\n", stderr="")
         if "log" in cmd:
             return CompletedProcess(cmd, 0, stdout=f"abc1234\tfeat {name}\n", stderr="")
         if "rev-parse" in cmd:

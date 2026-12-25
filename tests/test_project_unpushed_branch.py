@@ -1,6 +1,9 @@
 """Tests for test_project_unpushed: branch scenarios (moved from tests/test_project_unpushed.py)."""
 from __future__ import annotations
 
+import os
+import shutil
+
 from tests.test_project_unpushed_support import *  # noqa: F401,F403
 from tests.test_project_unpushed_support import _candidate, _init_local_branch_repo, _init_repo_with_upstream, _visibility_only_runner  # noqa: F401
 
@@ -56,21 +59,30 @@ def test_branch_plan_offers_all_outgoing_local_branches(tmp_path):
 
 
 
-def test_branch_plan_fails_closed_when_worktree_state_is_unavailable(tmp_path):
+def test_branch_plan_fails_closed_when_worktree_state_is_unavailable(tmp_path, monkeypatch):
+    """No target is offered when Git cannot list the worktrees.
+
+    Parameters: tmp_path - test folder; monkeypatch - puts a failing Git first in PATH.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
     repo = _init_local_branch_repo(tmp_path)
     subprocess.run(
         ["git", "commit", "--allow-empty", "-m", "side change"],
         cwd=repo, check=True, capture_output=True,
     )
+    assert len(list_local_branch_push_targets(repo)) == 1
+    shim = tmp_path / "bin" / "git"
+    shim.parent.mkdir()
+    shim.write_text(
+        '#!/bin/sh\ncase " $* " in *" worktree "*) exit 1 ;; esac\n'
+        f'exec {shutil.which("git")} "$@"\n'
+    )
+    shim.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{shim.parent}:{os.environ['PATH']}")
 
-    def runner(command, **kwargs):
-        if list(command)[:3] == ["git", "worktree", "list"]:
-            return CompletedProcess(command, 1, stdout="", stderr="unavailable")
-        return subprocess.run(command, **kwargs)
-
-    assert list_local_branch_push_targets(repo, runner=runner) == ()
-
-
+    assert list_local_branch_push_targets(repo) == ()
+    print(None)
 
 
 def test_branch_push_plan_ignores_linked_worktree_checkouts(tmp_path):
@@ -247,33 +259,15 @@ def test_branch_behind_existing_target_is_blocked_before_runner(tmp_path):
 
 
 def test_branch_push_uses_explicit_remote_and_remote_ref_without_real_push(tmp_path):
-    (tmp_path / ".git").mkdir()
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     calls = []
 
     def runner(command, **kwargs):
         if command[:2] == ["git", "push"]:
             calls.append(command)
             return CompletedProcess(command, 0, stdout="", stderr="")
-        if command[:3] == ["git", "rev-parse", "--absolute-git-dir"]:
-            return CompletedProcess(
-                command, 0, stdout=f"{tmp_path}/.git\n", stderr=""
-            )
-        if command[:3] == ["git", "rev-parse", "--git-common-dir"]:
-            return CompletedProcess(
-                command, 0, stdout=f"{tmp_path}/.git\n", stderr=""
-            )
         if command[:3] == ["git", "rev-parse", "--verify"]:
             return CompletedProcess(command, 0, stdout="abc1234\n", stderr="")
-        if command[:3] == ["git", "worktree", "list"]:
-            return CompletedProcess(
-                command,
-                0,
-                stdout=(
-                    f"worktree {tmp_path}\nHEAD abc1234\n"
-                    "branch refs/heads/main\n\n"
-                ),
-                stderr="",
-            )
         return CompletedProcess(command, 0, stdout="", stderr="")
 
     candidate = UnpushedPushCandidate(
@@ -390,14 +384,6 @@ def test_branch_push_rejects_candidate_when_local_branch_disappears(tmp_path):
     push_calls = []
 
     def runner(command, **kwargs):
-        if command[:3] == ["git", "rev-parse", "--absolute-git-dir"]:
-            return CompletedProcess(
-                command, 0, stdout=f"{tmp_path}/.git\n", stderr=""
-            )
-        if command[:3] == ["git", "rev-parse", "--git-common-dir"]:
-            return CompletedProcess(
-                command, 0, stdout=f"{tmp_path}/.git\n", stderr=""
-            )
         if command[:3] == ["git", "rev-parse", "--verify"]:
             return CompletedProcess(command, 1, stdout="", stderr="missing ref")
         if command[:2] == ["git", "push"]:
@@ -431,18 +417,8 @@ def test_branch_push_fails_closed_when_worktree_state_is_unavailable(tmp_path):
     push_calls = []
 
     def runner(command, **kwargs):
-        if command[:3] == ["git", "rev-parse", "--absolute-git-dir"]:
-            return CompletedProcess(
-                command, 0, stdout=f"{tmp_path}/.git\n", stderr=""
-            )
-        if command[:3] == ["git", "rev-parse", "--git-common-dir"]:
-            return CompletedProcess(
-                command, 0, stdout=f"{tmp_path}/.git\n", stderr=""
-            )
         if command[:3] == ["git", "rev-parse", "--verify"]:
             return CompletedProcess(command, 0, stdout="abc1234\n", stderr="")
-        if command[:3] == ["git", "worktree", "list"]:
-            return CompletedProcess(command, 1, stdout="", stderr="unavailable")
         if command[:2] == ["git", "push"]:
             push_calls.append(command)
             return CompletedProcess(command, 0, stdout="", stderr="")
@@ -471,26 +447,12 @@ def test_branch_push_fails_closed_when_worktree_state_is_unavailable(tmp_path):
 
 
 def test_branch_push_requires_an_explicit_remote_target(tmp_path):
-    (tmp_path / ".git").mkdir()
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     push_calls = []
 
     def runner(command, **kwargs):
-        if command[:3] == ["git", "rev-parse", "--absolute-git-dir"]:
-            return CompletedProcess(
-                command, 0, stdout=f"{tmp_path}/.git\n", stderr=""
-            )
-        if command[:3] == ["git", "rev-parse", "--git-common-dir"]:
-            return CompletedProcess(
-                command, 0, stdout=f"{tmp_path}/.git\n", stderr=""
-            )
         if command[:3] == ["git", "rev-parse", "--verify"]:
             return CompletedProcess(command, 0, stdout="abc1234\n", stderr="")
-        if command[:3] == ["git", "worktree", "list"]:
-            return CompletedProcess(
-                command, 0,
-                stdout=f"worktree {tmp_path}\nHEAD abc1234\nbranch refs/heads/main\n\n",
-                stderr="",
-            )
         if command[:2] == ["git", "push"]:
             push_calls.append(command)
             return CompletedProcess(command, 0, stdout="", stderr="")

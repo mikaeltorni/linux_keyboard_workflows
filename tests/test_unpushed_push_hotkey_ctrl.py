@@ -2,14 +2,14 @@
 from __future__ import annotations
 
 from tests.test_unpushed_push_hotkey_support import *  # noqa: F401,F403
-from tests.test_unpushed_push_hotkey_support import _ConfirmOverlay, _FakeCoordinator, _GRID_CHARS, _StubCommitDaysCache, _TYPING_KEYS, _busy_day_counts, _controller, _coordinator_controller, _is_grid_row, _mixed_visibility_runner, _press, _project_menu_controller, _tag_project_with_path, _visibility_runner  # noqa: F401
+from tests.test_unpushed_push_hotkey_support import _ConfirmOverlay, _outgoing_repo, _FakeCoordinator, _GRID_CHARS, _StubCommitDaysCache, _TYPING_KEYS, _busy_day_counts, _controller, _coordinator_controller, _is_grid_row, _mixed_visibility_runner, _press, _project_menu_controller, _tag_project_with_path, _visibility_runner  # noqa: F401
 
 
 
 def test_ctrl_shift_p_private_branch_pushes_without_selection_or_review(tmp_path):
     repo = tmp_path / "priv"
     repo.mkdir()
-    (repo / ".git").mkdir()
+    _outgoing_repo(repo)
     push_calls: list = []
     runner = _visibility_runner(
         visibility="PRIVATE", push_calls=push_calls, log_lines="a\tb\n"
@@ -46,7 +46,7 @@ def test_ctrl_shift_p_private_branch_pushes_without_selection_or_review(tmp_path
 def test_ctrl_shift_p_public_pushes_without_review_menu(tmp_path):
     repo = tmp_path / "pub"
     repo.mkdir()
-    (repo / ".git").mkdir()
+    _outgoing_repo(repo, subject="feat public")
     push_calls: list = []
     runner = _visibility_runner(
         visibility="PUBLIC",
@@ -78,7 +78,7 @@ def test_ctrl_shift_p_public_pushes_without_review_menu(tmp_path):
 def test_ctrl_shift_p_unknown_visibility_pushes_without_confirmation(tmp_path):
     repo = tmp_path / "mystery"
     repo.mkdir()
-    (repo / ".git").mkdir()
+    _outgoing_repo(repo)
     push_calls: list = []
     runner = _visibility_runner(gh_ok=False, push_calls=push_calls)
     controller, _overlay, store = _controller(
@@ -101,7 +101,7 @@ def test_ctrl_shift_p_unknown_visibility_pushes_without_confirmation(tmp_path):
 def test_ctrl_shift_p_enqueues_repo_scan_job(tmp_path):
     repo = tmp_path / "priv"
     repo.mkdir()
-    (repo / ".git").mkdir()
+    _outgoing_repo(repo)
     coordinator = _FakeCoordinator()
     controller, _overlay, store = _coordinator_controller(
         tmp_path,
@@ -127,7 +127,7 @@ def test_ctrl_alt_p_pushes_verified_private_branches_without_selection(tmp_path)
     for name in ("priv", "pub"):
         repo = tmp_path / name
         repo.mkdir()
-        (repo / ".git").mkdir()
+        _outgoing_repo(repo)
         repos[name] = repo
     confirm = _ConfirmOverlay()
     controller, _overlay, store = _controller(
@@ -161,7 +161,7 @@ def test_ctrl_alt_p_with_only_public_repos_pushes_nothing(tmp_path):
     """With no private candidates Ctrl+Alt+P notifies and never pushes."""
     repo = tmp_path / "pub"
     repo.mkdir()
-    (repo / ".git").mkdir()
+    _outgoing_repo(repo)
     push_calls: list = []
     confirm = _ConfirmOverlay()
     controller, _overlay, store = _controller(

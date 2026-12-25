@@ -1,8 +1,10 @@
 """Tests for test_unpushed_push_hotkey: misc1 scenarios (moved from tests/test_unpushed_push_hotkey.py)."""
 from __future__ import annotations
 
+import subprocess
+
 from tests.test_unpushed_push_hotkey_support import *  # noqa: F401,F403
-from tests.test_unpushed_push_hotkey_support import _ConfirmOverlay, _FakeCoordinator, _GRID_CHARS, _StubCommitDaysCache, _TYPING_KEYS, _busy_day_counts, _controller, _coordinator_controller, _is_grid_row, _mixed_visibility_runner, _press, _project_menu_controller, _tag_project_with_path, _visibility_runner  # noqa: F401
+from tests.test_unpushed_push_hotkey_support import _ConfirmOverlay, _outgoing_repo, _FakeCoordinator, _GRID_CHARS, _StubCommitDaysCache, _TYPING_KEYS, _busy_day_counts, _controller, _coordinator_controller, _is_grid_row, _mixed_visibility_runner, _press, _project_menu_controller, _tag_project_with_path, _visibility_runner  # noqa: F401
 
 
 
@@ -50,7 +52,7 @@ def test_legacy_push_confirmation_rejects_multiple_candidates(tmp_path):
 def test_push_result_popup_dismisses_on_any_key(tmp_path):
     repo = tmp_path / "priv"
     repo.mkdir()
-    (repo / ".git").mkdir()
+    _outgoing_repo(repo)
     runner = _visibility_runner(
         visibility="PRIVATE", push_calls=[], log_lines="deadbee\tfeat one\n"
     )
@@ -85,7 +87,7 @@ def test_hotkey_does_not_run_push_synchronously_on_handler(tmp_path):
     """Regression: git push must not run on the hotkey-thread entry path."""
     repo = tmp_path / "priv"
     repo.mkdir()
-    (repo / ".git").mkdir()
+    _outgoing_repo(repo)
     push_calls: list = []
     deferred: list = []
 
@@ -119,7 +121,8 @@ def test_hotkey_does_not_run_push_synchronously_on_handler(tmp_path):
 def test_nothing_to_push_when_counts_zero(tmp_path):
     repo = tmp_path / "synced"
     repo.mkdir()
-    (repo / ".git").mkdir()
+    _outgoing_repo(repo)
+    subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=repo, check=True)
     push_calls: list = []
     runner = _visibility_runner(
         visibility="PRIVATE", push_calls=push_calls, upstream_counts="0\t0"
@@ -199,7 +202,7 @@ def test_repo_scan_job_queues_each_current_project_branch_without_selection(tmp_
     for name in ("alpha", "beta"):
         repo = tmp_path / name
         repo.mkdir()
-        (repo / ".git").mkdir()
+        _outgoing_repo(repo)
         repos.append(repo)
     push_calls: list = []
     coordinator = _FakeCoordinator()
@@ -246,7 +249,7 @@ def test_repo_scan_job_queues_each_current_project_branch_without_selection(tmp_
 def test_failed_push_job_raises_so_the_queue_marks_it_failed(tmp_path):
     repo = tmp_path / "priv"
     repo.mkdir()
-    (repo / ".git").mkdir()
+    _outgoing_repo(repo)
     push_calls: list = []
     coordinator = _FakeCoordinator()
     controller, _overlay, store = _coordinator_controller(
@@ -278,7 +281,7 @@ def test_failed_push_job_raises_so_the_queue_marks_it_failed(tmp_path):
 def test_without_coordinator_pushes_stay_inline(tmp_path):
     repo = tmp_path / "priv"
     repo.mkdir()
-    (repo / ".git").mkdir()
+    _outgoing_repo(repo)
     push_calls: list = []
     controller, _overlay, store = _controller(
         tmp_path,
