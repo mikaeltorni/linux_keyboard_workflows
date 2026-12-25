@@ -335,5 +335,7 @@ def _offline_github(monkeypatch, tmp_path_factory):
     Returns: None.
     """
     monkeypatch.setenv("PATH", github_stub.install(tmp_path_factory.getbasetemp() / "gh-stub"))
+    # Git may reach only repositories on this computer.
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")
     for name in (github_stub.VISIBILITY, github_stub.API, github_stub.LOG):
         monkeypatch.setenv(name, "")

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import subprocess
 
+from tests.git_push_stub import RecordedPushes
 from tests.test_unpushed_push_hotkey_support import *  # noqa: F401,F403
 from tests.test_unpushed_push_hotkey_support import _ConfirmOverlay, _outgoing_repo, _FakeCoordinator, _GRID_CHARS, _StubCommitDaysCache, _TYPING_KEYS, _busy_day_counts, _controller, _coordinator_controller, _is_grid_row, _mixed_visibility_runner, _press, _project_menu_controller, _tag_project_with_path, _visibility_runner  # noqa: F401
 
@@ -50,11 +51,12 @@ def test_legacy_push_confirmation_rejects_multiple_candidates(tmp_path):
 
 
 def test_push_result_popup_dismisses_on_any_key(tmp_path):
+    RecordedPushes()
     repo = tmp_path / "priv"
     repo.mkdir()
     _outgoing_repo(repo)
     runner = _visibility_runner(
-        visibility="PRIVATE", push_calls=[], log_lines="deadbee\tfeat one\n"
+        visibility="PRIVATE", log_lines="deadbee\tfeat one\n"
     )
     confirm = _ConfirmOverlay()
     controller, _overlay, store = _controller(
@@ -88,13 +90,13 @@ def test_hotkey_does_not_run_push_synchronously_on_handler(tmp_path):
     repo = tmp_path / "priv"
     repo.mkdir()
     _outgoing_repo(repo)
-    push_calls: list = []
+    push_calls = RecordedPushes()
     deferred: list = []
 
     def queue_only(target):
         deferred.append(target)
 
-    runner = _visibility_runner(visibility="PRIVATE", push_calls=push_calls)
+    runner = _visibility_runner(visibility="PRIVATE")
     controller, _overlay, store = _controller(
         tmp_path,
         unpushed_push_runner=runner,
@@ -123,9 +125,9 @@ def test_nothing_to_push_when_counts_zero(tmp_path):
     repo.mkdir()
     _outgoing_repo(repo)
     subprocess.run(["git", "update-ref", "refs/remotes/origin/main", "HEAD"], cwd=repo, check=True)
-    push_calls: list = []
+    push_calls = RecordedPushes()
     runner = _visibility_runner(
-        visibility="PRIVATE", push_calls=push_calls, upstream_counts="0\t0"
+        visibility="PRIVATE", upstream_counts="0\t0"
     )
     controller, _overlay, store = _controller(
         tmp_path, unpushed_push_runner=runner
@@ -176,12 +178,12 @@ def test_repo_scan_job_queues_each_current_project_branch_without_selection(tmp_
         repo.mkdir()
         _outgoing_repo(repo)
         repos.append(repo)
-    push_calls: list = []
+    push_calls = RecordedPushes()
     coordinator = _FakeCoordinator()
     confirm = _ConfirmOverlay()
     controller, _overlay, store = _coordinator_controller(
         tmp_path,
-        runner=_visibility_runner(visibility="PRIVATE", push_calls=push_calls),
+        runner=_visibility_runner(visibility="PRIVATE"),
         coordinator=coordinator,
         confirm=confirm,
     )
@@ -222,13 +224,12 @@ def test_failed_push_job_raises_so_the_queue_marks_it_failed(tmp_path):
     repo = tmp_path / "priv"
     repo.mkdir()
     _outgoing_repo(repo)
-    push_calls: list = []
+    push_calls = RecordedPushes("rejected")
     coordinator = _FakeCoordinator()
     controller, _overlay, store = _coordinator_controller(
         tmp_path,
         runner=_visibility_runner(
-            visibility="PRIVATE", push_calls=push_calls, push_ok=False
-        ),
+            visibility="PRIVATE", ),
         coordinator=coordinator,
     )
     project = _tag_project_with_path(store, repo, "Priv")
@@ -254,11 +255,11 @@ def test_without_coordinator_pushes_stay_inline(tmp_path):
     repo = tmp_path / "priv"
     repo.mkdir()
     _outgoing_repo(repo)
-    push_calls: list = []
+    push_calls = RecordedPushes()
     controller, _overlay, store = _controller(
         tmp_path,
         unpushed_push_runner=_visibility_runner(
-            visibility="PRIVATE", push_calls=push_calls
+            visibility="PRIVATE"
         ),
         confirm_overlay=_ConfirmOverlay(),
     )

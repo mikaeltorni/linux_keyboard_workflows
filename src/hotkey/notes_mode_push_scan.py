@@ -112,9 +112,7 @@ def _impl_NotesPushMixin__schedule_unpushed_overview_scan(self, projects: tuple[
     """Run a claimed recap scan and publish only its current result."""
 
     def scan() -> None:
-        rows = _facade().scan_unpushed_repos(
-            projects, runner=self._unpushed_push_runner, logger=self.logger
-        )
+        rows = _facade().scan_unpushed_repos(projects)
         with self._unpushed_overview_lock:
             current = (
                 self.active

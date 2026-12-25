@@ -102,6 +102,12 @@ struct Words {
     text: String,
 }
 
+/// Projects of the notes.
+#[derive(Deserialize)]
+struct Projects {
+    projects: Vec<project::overview::Project>,
+}
+
 /// A project whose outgoing branches are wanted.
 #[derive(Deserialize)]
 struct PushTargets {
@@ -229,6 +235,10 @@ fn answer(request: Request) -> Result<Value, String> {
             let PushRemote { path, branch, remotes } = read(arguments)?;
             encode(project::targets::push_remote(&path, &branch, &remotes))
         }
+        "push_overview" => {
+            encode(project::overview::list(&read::<Projects>(arguments)?.projects))
+        }
+        "push_run" => encode(project::push::run(&read(arguments)?)),
         "push_targets" => {
             let PushTargets { path, limit, session_branch } = read(arguments)?;
             encode(project::targets::list(&path, limit, session_branch.as_deref()))

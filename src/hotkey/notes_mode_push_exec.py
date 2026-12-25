@@ -318,7 +318,6 @@ def _impl_NotesPushMixin__execute_unpushed_push(self, candidate: UnpushedPushCan
         return
     results = _facade().push_unpushed_repos(
         (candidate,),
-        runner=self._unpushed_push_runner,
         logger=self.logger,
     )
     self._finish_unpushed_pushes((candidate,), results)
@@ -345,7 +344,6 @@ def _impl_NotesPushMixin__enqueue_unpushed_push_job(self, candidate: UnpushedPus
         progress(10, f"Pushing {candidate.job_label}…")
         pushed = _facade().push_unpushed_repos(
             (candidate,),
-            runner=self._unpushed_push_runner,
             logger=self.logger,
         )
         ok = all(state for _path, state, _detail in pushed)

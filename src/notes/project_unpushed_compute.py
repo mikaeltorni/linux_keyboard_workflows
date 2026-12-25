@@ -35,19 +35,6 @@ def _is_primary_worktree(repo_path: str | Path) -> bool:
     return result
 
 
-def _linked_worktree_branches(repo_path: str | Path) -> set[str] | None:
-    """List branches checked out in a project's other worktrees.
-
-    Parameters: repo_path - project folder.
-    Returns: branch names, or None when Git cannot report them.
-    """
-    print(f"repo_path={repo_path}", file=sys.stderr)
-    names = native.call("linked_branches", path=str(repo_path))
-    result = None if names is None else set(names)
-    print(result, file=sys.stderr)
-    return result
-
-
 def _configured_push_remote(repo: str, branch: str, remotes: set[str]) -> str | None:
     """Choose the configured push remote, or the only remote.
 

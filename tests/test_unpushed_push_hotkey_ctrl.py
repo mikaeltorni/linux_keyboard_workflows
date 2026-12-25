@@ -1,6 +1,7 @@
 """Tests for test_unpushed_push_hotkey: ctrl scenarios (moved from tests/test_unpushed_push_hotkey.py)."""
 from __future__ import annotations
 
+from tests.git_push_stub import RecordedPushes
 from tests.test_unpushed_push_hotkey_support import *  # noqa: F401,F403
 from tests.test_unpushed_push_hotkey_support import _ConfirmOverlay, _outgoing_repo, _FakeCoordinator, _GRID_CHARS, _StubCommitDaysCache, _TYPING_KEYS, _busy_day_counts, _controller, _coordinator_controller, _is_grid_row, _mixed_visibility_runner, _press, _project_menu_controller, _tag_project_with_path, _visibility_runner  # noqa: F401
 
@@ -10,9 +11,9 @@ def test_ctrl_shift_p_private_branch_pushes_without_selection_or_review(tmp_path
     repo = tmp_path / "priv"
     repo.mkdir()
     _outgoing_repo(repo)
-    push_calls: list = []
+    push_calls = RecordedPushes()
     runner = _visibility_runner(
-        visibility="PRIVATE", push_calls=push_calls, log_lines="a\tb\n"
+        visibility="PRIVATE", log_lines="a\tb\n"
     )
     confirm = _ConfirmOverlay()
     controller, _overlay, store = _controller(
@@ -47,10 +48,9 @@ def test_ctrl_shift_p_public_pushes_without_review_menu(tmp_path):
     repo = tmp_path / "pub"
     repo.mkdir()
     _outgoing_repo(repo, subject="feat public")
-    push_calls: list = []
+    push_calls = RecordedPushes()
     runner = _visibility_runner(
         visibility="PUBLIC",
-        push_calls=push_calls,
         log_lines="deadbee\tfeat public\n",
     )
     controller, _overlay, store = _controller(
@@ -79,8 +79,8 @@ def test_ctrl_shift_p_unknown_visibility_pushes_without_confirmation(tmp_path):
     repo = tmp_path / "mystery"
     repo.mkdir()
     _outgoing_repo(repo)
-    push_calls: list = []
-    runner = _visibility_runner(gh_ok=False, push_calls=push_calls)
+    push_calls = RecordedPushes()
+    runner = _visibility_runner(gh_ok=False)
     controller, _overlay, store = _controller(
         tmp_path, unpushed_push_runner=runner, confirm_overlay=_ConfirmOverlay()
     )
@@ -122,7 +122,7 @@ def test_ctrl_shift_p_enqueues_repo_scan_job(tmp_path):
 
 def test_ctrl_alt_p_pushes_verified_private_branches_without_selection(tmp_path):
     """Ctrl+Alt+P directly pushes private projects and omits public ones."""
-    push_calls: list = []
+    push_calls = RecordedPushes()
     repos = {}
     for name in ("priv", "pub"):
         repo = tmp_path / name
@@ -133,7 +133,7 @@ def test_ctrl_alt_p_pushes_verified_private_branches_without_selection(tmp_path)
     controller, _overlay, store = _controller(
         tmp_path,
         notes=("task", "task2"),
-        unpushed_push_runner=_mixed_visibility_runner(push_calls),
+        unpushed_push_runner=_mixed_visibility_runner(),
         confirm_overlay=confirm,
     )
     for index, (name, repo) in enumerate(repos.items()):
@@ -162,12 +162,12 @@ def test_ctrl_alt_p_with_only_public_repos_pushes_nothing(tmp_path):
     repo = tmp_path / "pub"
     repo.mkdir()
     _outgoing_repo(repo)
-    push_calls: list = []
+    push_calls = RecordedPushes()
     confirm = _ConfirmOverlay()
     controller, _overlay, store = _controller(
         tmp_path,
         unpushed_push_runner=_visibility_runner(
-            visibility="PUBLIC", push_calls=push_calls
+            visibility="PUBLIC"
         ),
         confirm_overlay=confirm,
     )
