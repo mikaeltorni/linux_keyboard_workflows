@@ -367,6 +367,7 @@ def test_core_setup_checks_acc_before_input_packages_or_services(tmp_path):
     # Preserve the installer invocation while substituting external effects.
     target_home="$1"
     run_as_target() { env HOME="$target_home" "$@"; }
+    prepare_native_tools() { echo native; }
     remove_legacy_speech_to_text_state() { echo migration; }
     configure_input_permissions() { echo permissions; }
     configure_user_setup() { echo service; }
@@ -488,7 +489,7 @@ def install_pa(tmp_path, build):
 TARGET_HOME="$1"
 PROJECT_DIR="$1"
 run_as_target() { "$@"; }
-install_pa_command
+prepare_native_tools && install_pa_command
 """
     result = subprocess.run(
         ["bash", "-c", script, "_", str(tmp_path)], cwd=root, text=True, capture_output=True
@@ -513,15 +514,52 @@ def test_native_pa_replaces_the_old_link_without_changing_its_target(tmp_path):
     print(None)
 
 
-def test_failed_native_build_keeps_the_python_command(tmp_path):
-    """Continue installation with pa pointing at the Python command.
+def test_failed_native_build_leaves_the_installed_command(tmp_path):
+    """Stop with a clear message and keep the earlier pa command.
 
     Parameters: tmp_path - isolated home and project.
     Returns: None.
     """
     print(f"tmp_path={tmp_path}")
     result = install_pa(tmp_path, "exit 1\n")
-    assert result.returncode == 0, result.stderr
-    assert "native pa command was not built" in result.stdout
-    assert (tmp_path / ".local" / "bin" / "pa").readlink() == Path("pa-python")
+    assert result.returncode == 1
+    assert "native tools could not be built" in result.stdout
+    assert (tmp_path / ".local" / "bin" / "pa").readlink() == tmp_path / "old-pa"
+    print(None)
+
+
+def test_failed_native_build_stops_install_before_any_change(tmp_path):
+    """Run the whole install with a failing build and expect no later step.
+
+    Parameters: tmp_path - isolated home and project.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    root = Path(__file__).resolve().parents[1]
+    module = tmp_path / ".local/bin/worktree_behind.py"
+    module.parent.mkdir(parents=True)
+    module.write_text("compute_behind_count = object()\nWorktreeBehindCache = object()\n", encoding="utf-8")
+    (tmp_path / "bin").mkdir()
+    for name, body in (("cargo", "exit 101"), ("systemctl", "echo EFFECT")):
+        (tmp_path / "bin" / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        (tmp_path / "bin" / name).chmod(0o755)
+    script = """source ./install.sh
+export ACC_DIR="$1/missing"
+target_home="$1"
+run_as_target() { env HOME="$target_home" PATH="$target_home/bin:$PATH" "$@"; }
+install_native_linker() { :; }
+remove_legacy_speech_to_text_state() { echo EFFECT; }
+configure_input_permissions() { echo EFFECT; }
+configure_user_setup() { echo EFFECT; }
+apply_optional_plan() { echo EFFECT; }
+if isc_route_readonly_args --select ""; then exit $?; fi
+main --select ""
+"""
+    result = subprocess.run(
+        ["bash", "-c", script, "_", str(tmp_path)], cwd=root, text=True, capture_output=True
+    )
+    assert result.returncode == 1, result.stderr
+    assert "native tools could not be built" in result.stdout
+    assert "EFFECT" not in result.stdout
+    assert "Setup Complete" not in result.stdout
     print(None)
