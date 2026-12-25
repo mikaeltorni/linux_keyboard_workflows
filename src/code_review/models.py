@@ -61,6 +61,7 @@ class ReviewWorkspace:
     approved_bases: tuple[str, ...] = ()
     reviewed_head: str = ""
     reviewed_paths: tuple[str, ...] = ()
+    approved_files: tuple[DiffFile, ...] = field(default=(), repr=False)
     external_delta: tuple[int, int] | None = None
     local_commits: int | None = None
     dismissed_merge: bool = False

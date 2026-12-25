@@ -71,6 +71,10 @@ def test_completion_sidebar(completed_cli, deliveries, entry):
         assert f"▶ {path.name}" in sidebar
         assert all(name in sidebar for name in ("other.txt", "later.txt", "guide.txt"))
         assert "earlier.txt" not in plain
+        for filename, coverage in (("other.txt", "1/1 ●"), ("guide.txt", "0/1 ○" if index == 1 else "1/1 ●"),
+                                   ("later.txt", "0/1 ○")):
+            row = next(line for line in sidebar.splitlines() if filename in line)
+            assert coverage in row and "+1 -0" in row, row
         assert review.workspace.root == path
         if entry == "queue":
             assert "Queued review 1/2" in plain

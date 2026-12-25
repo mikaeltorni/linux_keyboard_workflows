@@ -220,10 +220,12 @@ class GitReviewRepository:
             if relative not in tracked_paths:
                 files.append(self._untracked_file(root, relative))
         files.sort(key=lambda item: item.path)
-        reviewed_paths = ()
+        approved = ()
         if reviewed_head and not files:
-            names = self._git(root, "diff", "--name-only", "-z", "--find-renames", task_base, head, "--")
-            reviewed_paths = tuple(filter(None, names.split("\0")))
+            history = self._git(root, "diff", "--no-ext-diff", "--no-color", "--unified=3",
+                                "--find-renames", task_base, head, "--")
+            approved = tuple(sorted(parse_unified_diff(history), key=lambda f: f.path))
+        reviewed_paths = tuple(f.path for f in approved)
         published = (
             self._published_task_review(root, branch, head, published_ref)
             if published_ref and not files else None
@@ -240,7 +242,7 @@ class GitReviewRepository:
             review_base=base,
             approved_bases=self._approved_bases(root, task_base, base),
             reviewed_head=reviewed_head,
-            reviewed_paths=reviewed_paths,
+            reviewed_paths=reviewed_paths, approved_files=approved,
         )
         print(f"root={root} snapshot={result.snapshot} files={len(files)} reviewed_paths={reviewed_paths}")
         return result

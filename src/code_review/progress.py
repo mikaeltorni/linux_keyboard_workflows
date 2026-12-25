@@ -201,6 +201,8 @@ class FileDelta:
     path: tuple[Path, str]
     additions: int
     deletions: int
+    binary: bool
+    rows: int
 
 
 def progress_row(files, reviewed, width, commits=None, following=Totals(), *, grouped=False) -> str:

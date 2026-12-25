@@ -7,7 +7,7 @@ from pathlib import Path
 from .editor_changes import Snapshot
 from .local_range import LocalRange
 from .models import ReviewPosition
-from .progress import Totals, already_reviewed
+from .progress import FileDelta, Totals, already_reviewed
 from ..notes.project_unpushed import UnpushedPushCandidate
 
 
@@ -22,6 +22,7 @@ class SessionPatch:
     baseline: Snapshot | None = None
     ready: bool = False
     notified: bool = False
+    changes: tuple[FileDelta, ...] | None = None
 
 
 @dataclass
