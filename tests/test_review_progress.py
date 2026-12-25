@@ -207,7 +207,7 @@ def test_legacy_position_survives_sibling_save(tmp_path):
 
 
 def test_scoped_advance_keeps_completed_sibling_without_auto_accepting(tmp_path):
-    """Keep checks after Enter advances, while requiring a fresh acceptance on resume.
+    """Keep checks after automatic advancement and require fresh acceptance on resume.
 
     Parameters: tmp_path - isolated task checkout paths.
     Returns: None.
@@ -226,7 +226,6 @@ def test_scoped_advance_keeps_completed_sibling_without_auto_accepting(tmp_path)
         if turn == 0:
             review.handle_key(ecodes.KEY_RIGHT)
             review.handle_key(ecodes.KEY_RIGHT)
-            review.handle_key(ecodes.KEY_ENTER)
         assert review.workspace.root == right
         assert all("✓" in cell for cell in _group_cells(review.overlay, "left"))
         assert not review.confirm_accept and not review.pending_completion

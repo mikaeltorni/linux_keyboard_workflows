@@ -60,10 +60,11 @@ def finish_checklist(review, linked, later, route):
         review.handle_key(ecodes.KEY_RIGHT)
         assert "2/3 files left" in review.overlay.last_text()
         assert "Enter = push or queue" not in review.overlay.last_text()
+        assert review.workspace.root == later and not review.reviewed_files
         if route == "switch":
+            review.handle_key(ecodes.KEY_UP, ctrl_down=True)
+            assert review.workspace.root == linked
             review.handle_key(ecodes.KEY_DOWN, ctrl_down=True)
-        else:
-            review.handle_key(ecodes.KEY_RIGHT)
         assert review.workspace.root == later
         review.handle_key(ecodes.KEY_RIGHT)
         review.handle_key(ecodes.KEY_RIGHT)

@@ -617,12 +617,11 @@ def test_mixed_cli_includes_published_files_without_push(cli_review, tmp_path):
     notes.open_acc_session_review("acc-selected")
     assert "WORKTREES 1/2" in overlay.last_text()
     assert "violet" in overlay.last_text() and "review only" in overlay.last_text()
-    for key in (ecodes.KEY_RIGHT, ecodes.KEY_ENTER, ecodes.KEY_P):
+    for key in (ecodes.KEY_ENTER, ecodes.KEY_P, ecodes.KEY_RIGHT):
         review.handle_key(key)
     assert review.active and not submitted
     notes._record_acc_review.assert_not_called()
-    review.handle_key(ecodes.KEY_RIGHT)
-    assert "orange" in overlay.last_text()
+    assert "orange" in overlay.last_text() and not review.reviewed_files
     review.handle_key(ecodes.KEY_RIGHT)
     review.handle_key(ecodes.KEY_ENTER)
     assert [item.branch_name for item in submitted] == ["beta"]
@@ -711,13 +710,14 @@ def test_scoped_right_traversal_and_revision_guard(tmp_path):
     print(None)
 
 
-def test_right_arrow_advances_to_next_completion_worktree(tmp_path):
-    """Advance with Right after checking each worktree; Enter still finishes the last.
+@pytest.mark.parametrize("dirty", [False, True])
+def test_right_arrow_advances_to_next_completion_worktree(tmp_path, dirty):
+    """Advance on the last check while keeping commits and final completion explicit.
 
-    Parameters: tmp_path - isolated completion worktrees.
+    Parameters: tmp_path - isolated completion worktrees; dirty - whether the first checkout needs a commit.
     Returns: None.
     """
-    print(f"tmp_path={tmp_path}")
+    print(f"tmp_path={tmp_path} dirty={dirty}")
     from dataclasses import replace
     from evdev import ecodes
     from tests.test_code_review_controller import _controller, _workspace
@@ -728,11 +728,17 @@ def test_right_arrow_advances_to_next_completion_worktree(tmp_path):
                       review_worktrees=(str(left), str(right)))
     review.session_provider = lambda: [session]
     repo.completion_workspaces = {path: _workspace(path) for path in (left, right)}
+    if not dirty:
+        repo.load_workspace = lambda path: replace(_workspace(path), files=())
     review.open_for_title("acc-files", tmux_name="acc-files")
     for _ in range(2):
         review.handle_key(ecodes.KEY_RIGHT)
-    assert review.workspace.root == left and review.confirm_accept
-    review.handle_key(ecodes.KEY_RIGHT)
+    assert not repo.commits
+    if dirty:
+        assert review.workspace.root == left and review.confirm_accept
+        assert "commit" in overlay.last_text().lower()
+        review.handle_key(ecodes.KEY_RIGHT)
+        assert len(repo.commits) == 1
     assert review.workspace.root == right and not review.confirm_accept
     assert not completed and review.pending_completion is None
     for _ in range(2):

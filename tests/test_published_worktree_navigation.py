@@ -51,7 +51,6 @@ def test_mixed_completion_keeps_published_worktree_reachable(deliveries, route):
     if route == "right":
         assert "different change" in overlay.last_text()
         review.handle_key(ecodes.KEY_RIGHT)
-        review.handle_key(ecodes.KEY_RIGHT)
     elif route == "ctrl":
         review.handle_key(ecodes.KEY_DOWN, ctrl_down=True)
     if route != "ctrl":
