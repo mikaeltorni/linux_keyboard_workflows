@@ -201,12 +201,12 @@ def _impl_NotesStore__migrate_v1(self, document: dict[str, Any]):
         raise ValueError("notes JSON field 'current_notes' must be a list of strings")
     if not isinstance(used, list) or not all(isinstance(value, str) for value in used):
         raise ValueError("notes JSON field 'used_notes' must be a list of strings")
-    return self._document_from_texts(current, used)
+    return {**document, **self._document_from_texts(current, used)}
 
 
 def _impl_NotesStore__migrate_v2(document: dict[str, Any]):
     """Add the version-3 ``priority`` field (unset) to version-2 note objects."""
-    migrated: dict[str, _facade().Any] = {"version": _facade().V3_SCHEMA_VERSION}
+    migrated: dict[str, _facade().Any] = {**document, "version": _facade().V3_SCHEMA_VERSION}
     for name in ("current_notes", "used_notes"):
         values = document.get(name)
         if not isinstance(values, list) or not all(
@@ -219,7 +219,7 @@ def _impl_NotesStore__migrate_v2(document: dict[str, Any]):
 
 def _impl_NotesStore__migrate_v3(document: dict[str, Any]):
     """Add the version-4 ``projects`` section and per-note ``project`` field."""
-    migrated: dict[str, _facade().Any] = {"version": _facade().V4_SCHEMA_VERSION}
+    migrated: dict[str, _facade().Any] = {**document, "version": _facade().V4_SCHEMA_VERSION}
     for name in ("current_notes", "used_notes"):
         values = document.get(name)
         if not isinstance(values, list) or not all(
@@ -251,6 +251,7 @@ def _impl_NotesStore__migrate_v4(document: dict[str, Any]):
 def _impl_NotesStore__migrate_v5(document: dict[str, Any]):
     """Add the version-6 ``daily``/``daily_done_at`` fields to every note."""
     migrated: dict[str, _facade().Any] = {
+        **document,
         "version": _facade().V6_SCHEMA_VERSION,
         "projects": document.get("projects", []),
     }
@@ -274,6 +275,7 @@ def _impl_NotesStore__migrate_v5(document: dict[str, Any]):
 def _impl_NotesStore__migrate_v6(document: dict[str, Any]):
     """Add the version-7 ``tags`` section and per-note ``tags`` list."""
     migrated: dict[str, _facade().Any] = {
+        **document,
         "version": _facade().V7_SCHEMA_VERSION,
         "projects": document.get("projects", []),
         "tags": document.get("tags", []),
@@ -297,6 +299,7 @@ def _impl_NotesStore__migrate_v6(document: dict[str, Any]):
 def _impl_NotesStore__migrate_v7(document: dict[str, Any]):
     """Add the version-8 per-note ``event_date`` field (unset) to every note."""
     migrated: dict[str, _facade().Any] = {
+        **document,
         "version": _facade().V8_SCHEMA_VERSION,
         "projects": document.get("projects", []),
         "tags": document.get("tags", []),
@@ -342,6 +345,7 @@ def _impl_NotesStore__migrate_v10(document: dict[str, Any]):
 def _impl_NotesStore__migrate_v11(document: dict[str, Any]):
     """Add the version-12 per-note agent config fields (unset) to every note."""
     migrated: dict[str, _facade().Any] = {
+        **document,
         "version": _facade().V12_SCHEMA_VERSION,
         "projects": document.get("projects", []),
         "tags": document.get("tags", []),
@@ -373,6 +377,7 @@ def _impl_NotesStore__migrate_v12(document: dict[str, Any]):
     this version omit the collection, so it is defaulted to an empty list.
     """
     migrated: dict[str, _facade().Any] = {
+        **document,
         "version": _facade().V13_SCHEMA_VERSION,
         "projects": document.get("projects", []),
         "tags": document.get("tags", []),
@@ -528,6 +533,7 @@ def _impl_NotesStore__migrate_v22(document: dict[str, Any]):
 def _impl_NotesStore__migrate_v9(document: dict[str, Any]):
     """Add ``notify_before`` and strip deadlines from dated events (v10)."""
     migrated: dict[str, _facade().Any] = {
+        **document,
         "version": _facade().V10_SCHEMA_VERSION,
         "projects": document.get("projects", []),
         "tags": document.get("tags", []),
