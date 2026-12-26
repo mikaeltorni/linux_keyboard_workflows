@@ -62,7 +62,7 @@ def test_reported_hotkey_confirms_done_and_closes_only_its_session(restored_revi
     Parameters: restored_review - isolated runtime; tracker_present - retain or expire tracker row.
     Returns: None.
     """
-    print(f"restored_review={restored_review} tracker_present={tracker_present}")
+    print(f"restored_review=<isolated session> tracker_present={tracker_present}")
     controller, monitor, stores, selected, events, jobs, state, _registry, _live = restored_review
     if tracker_present:
         state["agents"]["target"] = {
@@ -86,7 +86,7 @@ def test_reported_hotkey_confirms_done_and_closes_only_its_session(restored_revi
     jobs.enqueue.call_args.kwargs["work"](lambda percent, message: None)
     assert [n.id for n in stores["done_notes"].read_entries_sorted()] == [selected.id]
     assert [n.text for n in stores["in_progress_notes"].read_entries_sorted()] == ["Keep sibling"]
-    assert events == [("resolve", "acc-selected"), ("kill", "acc-selected"), ("close", 111)]
+    assert events == [("resolve", "acc-selected"), ("retile", 111), ("kill", "acc-selected"), ("close", 111)]
     assert list((stores["done_notes"].path.parent / "backups").glob("notes-*.json"))
     print(None)
 
