@@ -231,3 +231,15 @@ def test_generating_toast_shown_on_submit():
     _wait(done)
     toast_calls = [c.args[0] for c in overlay.present_corner_toast.call_args_list]
     assert any("generating" in t for t in toast_calls)
+
+
+def test_command_paste_join_preserves_empty_single_and_unicode():
+    """Join only separate commands without altering their Unicode text.
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    assert join_commands_for_paste([]) == ""
+    assert join_commands_for_paste(["echo ▶"]) == "echo ▶"
+    assert join_commands_for_paste(["echo ▶", "pwd"]) == "echo ▶ && pwd"
+    print(None)

@@ -189,6 +189,8 @@ fn answer(request: Request) -> Result<Value, String> {
         "read_phrase" => phrase::answer(&read(arguments)?),
         "rank_similar" => encode(similar::answer(&read(arguments)?)),
         "words" => encode(words::tokens(&words::normalize(&read::<Words>(arguments)?.text))),
+        "wheel_direction" => hotkey::wheel::answer(arguments),
+        "join_commands_for_paste" => hotkey::paste::answer(arguments),
         "help_page" => encode(help::render(&read(arguments)?)),
         "capture_panes" => {
             let Capture { sessions, line_count } = read(arguments)?;
@@ -320,6 +322,11 @@ fn answer(request: Request) -> Result<Value, String> {
         "overlay_escape" | "overlay_unescape" => {
             overlay::protocol::answer(request.op.as_str(), arguments)
         }
+        "overlay_badge_marker" | "overlay_badge_inject" | "overlay_badge_extract" => {
+            overlay::badge::answer(request.op.as_str(), arguments)
+        }
+        "overlay_review_address" => overlay::review::answer(arguments),
+        "overlay_review_inset" => overlay::review::inset_answer(arguments),
         "activity_graph" => Ok(json!(read::<overlay::graph::Graph>(arguments)?.lines()?)),
         "recovered_launches" => Ok(read::<monitor::Launches>(arguments)?.recovered()),
         other => Err(format!("unknown operation {other}")),
