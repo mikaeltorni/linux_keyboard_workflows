@@ -9,6 +9,9 @@ use std::sync::{LazyLock, Mutex};
 const CAPACITY: usize = 16 << 20;
 /// Longest answer worth keeping, in bytes.
 const LONGEST: usize = 200_000;
+/// Options that add whatever the refs name at that moment.
+const OPEN: [&str; 9] =
+    ["--all", "--branches", "--tags", "--remotes", "--glob", "--stdin", "--reflog", "--walk-reflogs", "-g"];
 /// Commands that only read commits.
 const COMMANDS: [&str; 5] = ["rev-list", "log", "show", "diff", "rev-parse"];
 
@@ -27,7 +30,7 @@ static MEMORY: LazyLock<Mutex<Memory>> = LazyLock::new(Mutex::default);
 /// Returns: whether its meaning can never change.
 fn is_fixed(operand: &str) -> bool {
     trace!("pinned::is_fixed: operand={operand}");
-    let result = operand.trim_start_matches('^').split("..").all(|name| {
+    let result = operand.trim_start_matches('^').replace("...", "..").split("..").all(|name| {
         let id = name.strip_suffix("^1").or_else(|| name.strip_suffix("^{tree}")).unwrap_or(name);
         id.len() == 40 && id.bytes().all(|byte| byte.is_ascii_hexdigit())
     });
@@ -46,6 +49,7 @@ fn is_lasting(arguments: &[&str]) -> bool {
     let enough = arguments.first() != Some(&"diff") || operands.clone().count() == 2;
     let result = arguments.first().is_some_and(|name| COMMANDS.contains(name))
         && enough
+        && !arguments.iter().any(|item| OPEN.contains(&item.split('=').next().unwrap_or(item)))
         && operands.peek().is_some()
         && operands.all(|operand| is_fixed(operand));
     trace!("pinned::is_lasting: result={result}");
@@ -95,7 +99,9 @@ mod tests {
         trace!("keeps_only_lasting_answers: parameters=none");
         let id = "a".repeat(40);
         let (range, parent, other) = (format!("{id}..{id}"), format!("{id}^1"), format!("^{id}"));
-        let lasting: [&[&str]; 4] = [
+        let both = format!("{id}...{id}");
+        let lasting: [&[&str]; 5] = [
+            &["rev-list", "--left-right", "--count", &both],
             &["rev-list", "--count", &range],
             &["rev-parse", &parent],
             &["rev-list", "--max-count=1", &id, &other, "--"],
@@ -105,7 +111,9 @@ mod tests {
             assert!(is_lasting(arguments), "{arguments:?}");
         }
         let moving = format!("{id}..HEAD");
-        let changing: [&[&str]; 8] = [
+        let changing: [&[&str]; 10] = [
+            &["rev-list", &id, "--not", "--remotes"],
+            &["rev-list", &id, "--glob=refs/x"],
             &["rev-parse", "--verify", "refs/heads/master"],
             &["rev-parse", "--verify", "HEAD^{commit}"],
             &["rev-list", &moving],

@@ -101,10 +101,13 @@ def primary_review_checkout(path: str, *, runner=subprocess.run) -> str:
     Returns: absolute primary worktree path or the empty string.
     """
     print(f"path={path} runner={runner}")
-    output = _facade()._run_git(
-        runner, path, ["worktree", "list", "--porcelain", "-z"], timeout=_facade()._GIT_TIMEOUT_SECONDS,
-    )
-    result = output.split("\0", 1)[0].removeprefix("worktree ") if output.startswith("worktree ") else ""
+    result = native.call("primary_checkout", path=str(Path(path).resolve())) or ""
+    if not result:
+        # Only Git can answer for a folder inside a checkout.
+        output = _facade()._run_git(
+            runner, path, ["worktree", "list", "--porcelain", "-z"], timeout=_facade()._GIT_TIMEOUT_SECONDS,
+        )
+        result = output.split("\0", 1)[0].removeprefix("worktree ") if output.startswith("worktree ") else ""
     print(result)
     return result
 

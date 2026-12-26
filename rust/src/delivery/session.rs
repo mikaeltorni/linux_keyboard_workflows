@@ -2,7 +2,8 @@
 use super::fingerprint;
 use super::publish::{Outcome, PUSH_LIMIT, REJECTED};
 use crate::command;
-use crate::project::{query, targets};
+use crate::project::targets::{self, Repository};
+use crate::project::query;
 use crate::trace;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -82,7 +83,7 @@ fn start(folder: &Path, branch: &str) -> Option<String> {
 /// Returns: whether nothing unrelated would be pushed; false when Git cannot tell.
 fn owns_range(folder: &Path, branch: &str, base: &str, head: &str) -> bool {
     trace!("session::owns_range: branch={branch} base={base} head={head}");
-    let list = |arguments: &[&str]| query(folder, arguments).unwrap_or_default();
+    let list = |arguments: &[&str]| targets::history(folder, arguments).unwrap_or_default();
     let result = start(folder, branch).is_some_and(|start| {
         let own = list(&["rev-list", "--first-parent", "--ancestry-path", &format!("{start}..{head}")]);
         let own: HashSet<&str> = own.lines().collect();
@@ -100,20 +101,27 @@ fn owns_range(folder: &Path, branch: &str, base: &str, head: &str) -> bool {
 /// Returns: the review, or nothing when there is nothing to push or a part is unclear.
 pub fn review(path: &Path, primary: &Path, exact: bool) -> Option<Review> {
     trace!("session::review: path={} primary={} exact={exact}", path.display(), primary.display());
-    let first = commit(path, "HEAD")?;
-    query(path, &["rev-list", "--max-count=1", &first, "--not", "--remotes"]).filter(|id| !id.is_empty())?;
+    // One read of all refs keeps the branch, its head and its base consistent.
+    let mut seen = Repository::read(path)?;
+    let first = seen.current().map(|(_, head)| head).or_else(|| commit(path, "HEAD"))?;
+    if !seen.is_unpublished(&first) {
+        trace!("session::review: result=None");
+        return None;
+    }
     // The task may be merged already while its checkout is still open.
     let merged = path != primary && !exact && contains(primary, &first, "HEAD");
     let folder = if merged { primary } else { path };
-    let branch = query(folder, &["branch", "--show-current"]).filter(|name| !name.is_empty())?;
-    let head = commit(folder, "HEAD")?;
-    let target = targets::list(folder, LISTED, Some(&branch)).into_iter().next()?;
-    let base = commit(folder, target.review_base.as_deref()?)?;
+    if merged {
+        seen = Repository::read(primary)?;
+    }
+    let (branch, head) = seen.current()?;
+    let target = seen.target(&branch, LISTED, true)?;
+    let base = target.base_id.as_deref()?;
+    // Listed refs are already commit IDs.
+    let base = if base.starts_with("refs/") { commit(folder, base)? } else { base.to_owned() };
     let fingerprint = fingerprint(folder, &target.remote_name)?;
-    let steady = commit(folder, &format!("refs/heads/{branch}")).as_ref() == Some(&head);
-    let allowed = !exact || path != primary && owns_range(folder, &branch, &base, &head);
-    let result =
-        (steady && allowed).then(|| Review { path: folder.to_owned(), base, head, fingerprint, target });
+    let allowed = !exact || path == primary || owns_range(folder, &branch, &base, &head);
+    let result = allowed.then(|| Review { path: folder.to_owned(), base, head, fingerprint, target });
     trace!("session::review: result={result:?}");
     result
 }

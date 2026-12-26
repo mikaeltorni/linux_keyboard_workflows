@@ -4,7 +4,7 @@
 pub mod api;
 pub mod approvals;
 pub mod history;
-mod pinned;
+pub mod pinned;
 pub mod publish;
 pub mod requests;
 pub mod session;
@@ -13,7 +13,7 @@ use crate::project::{query, targets};
 use crate::trace;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{HashMap};
 use std::path::Path;
 
 /// A default branch and its push destination, pinned at one moment.
@@ -130,14 +130,13 @@ impl Destination {
         let folder = Path::new(primary);
         let branches = if declared.is_empty() { vec!["master", "main"] } else { vec![declared] };
         // These reads do not depend on each other, so they run together.
-        let (remotes, settings, refs) = std::thread::scope(|scope| {
-            let remotes = scope.spawn(|| query(folder, &["remote"]));
+        let (settings, refs) = std::thread::scope(|scope| {
             let settings = scope.spawn(|| targets::settings(folder));
             let refs = Refs::read(folder, &branches);
-            (remotes.join().ok().flatten(), settings.join().ok(), refs)
+            (settings.join().ok(), refs)
         });
         let (settings, refs) = (settings?, refs?);
-        let remotes: BTreeSet<String> = remotes?.lines().map(str::to_owned).collect();
+        let remotes = targets::remotes(&settings);
         let mut first = None;
         for branch in branches {
             let setting = |name: &str| settings.get(name).cloned();
