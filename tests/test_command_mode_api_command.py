@@ -55,8 +55,7 @@ def test_api_command_submit_keeps_overlay_open_with_generating_status():
     )
     binding = _binding()
     controller.enter(binding)
-    controller.buffer = "generate sudo command"
-    controller.cursor = len(controller.buffer)
+    controller._editor.reset("generate sudo command")
     controller.handle(_enter_event(ecodes.KEY_ENTER), shift_down=set())
 
     assert controller.awaiting

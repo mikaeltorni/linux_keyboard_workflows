@@ -123,7 +123,6 @@ from ..notes.project_unpushed import (
     ProjectVisibilityCache,
     UnpushedPushCandidate,
     build_unpushed_push_plan,
-    compute_off_main_count,
     format_push_result_body,
     push_unpushed_repos,
 )
@@ -295,10 +294,8 @@ from .notes_mode_constants import (  # noqa: F401  (re-exported on purpose)
     WorktreeBreakdownRow,
 )
 from .notes_repo_discovery import (  # noqa: F401  (re-exported for call sites/tests)
-    _git_common_dir_for_checkout,
     _git_lines,
     _one_line_preview,
-    _REPO_SCAN_MAX_DEPTH,
     _SHARED_WORKTREES_DIRNAME,
     _WORKTREE_GIT_TIMEOUT,
     discover_git_repos,
@@ -396,11 +393,6 @@ def _init_caches(self, logger):
         self._project_unpushed_cache = _facade().ProjectUnpushedCache(
             logger=logger,
             on_update=self._on_browse_git_cache_update,
-        )
-        self._project_off_main_cache = _facade().ProjectUnpushedCache(
-            logger=logger,
-            on_update=self._on_browse_git_cache_update,
-            load=_facade().compute_off_main_count,
         )
         # Per-project private/public classification for the projects menu and
         # push-message indicators. Never cold-fills with ``gh`` on the hotkey
