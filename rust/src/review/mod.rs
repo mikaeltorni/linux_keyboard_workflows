@@ -6,6 +6,7 @@ pub mod decline;
 pub mod git;
 pub mod inventory;
 pub mod patch;
+pub mod position;
 pub mod range;
 pub mod rows;
 pub mod snapshot;

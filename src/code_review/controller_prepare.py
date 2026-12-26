@@ -63,7 +63,7 @@ from .models import (
 from .repository import CompletionReviewUnavailableError, GitReviewRepository, WorktreeChangedError
 from .sessions import match_note_ids_for_agent_title, match_sessions_for_title
 from .checkout_loader import load_patch, scan_patch_rows
-from .state import ReviewStateStore
+from .resume import ReviewStateStore
 from .resume import initial_target, matching_position, saved_positions
 
 from ..lazy_facade import facade_loader

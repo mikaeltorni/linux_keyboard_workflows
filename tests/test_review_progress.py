@@ -7,7 +7,7 @@ import subprocess
 from evdev import ecodes
 
 from src.code_review.models import ReviewPosition, WorktreeInfo
-from src.code_review.state import ReviewStateStore
+from src.code_review.resume import ReviewStateStore
 from tests.test_code_review_controller import _controller, _paged_workspace, _workspace
 from tests.test_acc_terminal_review import cli_review, _group_cells, _git
 from src.code_review.repository import GitReviewRepository

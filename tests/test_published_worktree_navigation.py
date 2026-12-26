@@ -7,7 +7,7 @@ from evdev import ecodes
 
 from src.code_review.controller import CODE_REVIEW_OVERLAY_COLOR, VIBE_COMPLETE_OVERLAY_COLOR
 from src.code_review.repository import GitReviewRepository
-from src.code_review.state import ReviewStateStore
+from src.code_review.resume import ReviewStateStore
 from tests.test_acc_terminal_review import _git, _group_cells
 from tests.test_code_review_controller import _controller
 from tests.test_default_branch_review import deliveries

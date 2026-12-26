@@ -16,7 +16,7 @@ from ..code_review.progress import ReviewPlan, patch_inventory, review_plan
 from ..code_review.local_range import LocalRange, local_range
 from ..notes.stack_review_policy import stack_review_required
 from ..code_review.resume import saved_positions
-from ..code_review.state import ReviewStateStore
+from ..code_review.resume import ReviewStateStore
 from ..notes.running_review_filter import live_published_sessions
 from ..agent_monitor.published_status import edited_worktrees, read_published_snapshot, snapshot_is_fresh
 from ..notes.git_scan_cache import scan_runner
