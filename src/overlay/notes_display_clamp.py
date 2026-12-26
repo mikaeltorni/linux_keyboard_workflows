@@ -29,7 +29,6 @@ from .commit_graph import (
     COMMIT_GRID_TOKEN_WIDTH,
     COMMIT_GRID_STAR_DIGITS,
     COMMIT_GRID_STAR_LEFT_PAD,
-    COMMIT_GRID_LABEL_HEX,
     COMMIT_GRID_LABEL_STRIDE,
 )
 
@@ -364,11 +363,6 @@ def collapsed_multiline_row_needs_expand(row: str) -> bool:
     _, body = _facade()._split_row_marker(row)
     return body.endswith(_facade().COLLAPSED_MULTILINE_SUFFIX)
 
-def _colored(escaped: str, color: str | None) -> str:
-    """Wrap already-escaped text in a Pango color span, or return it unchanged."""
-    if not color:
-        return escaped
-    return f'<span foreground="{color}">{escaped}</span>'
 
 def content_needs_horizontal_scroll(content_width_px: int, monitor_width_px: int) -> bool:
     """Return whether the label is wider than the monitor viewport."""

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 # Fill of every square, and the dark text on it.
 COMMIT_GRAPH_BASE_HEX = "7fd4ff"
-COMMIT_GRID_LABEL_HEX = "0a1626"
 # A square holds a blank, a star with its digits, three commit digits, a blank and tokens.
 COMMIT_GRID_STAR_LEFT_PAD = 1
 COMMIT_GRID_STAR_DIGITS = 2

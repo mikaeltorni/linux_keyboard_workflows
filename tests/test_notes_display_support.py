@@ -34,12 +34,9 @@ from src.overlay.notes_display import (
     AGENT_BRANDS,
     COMMIT_GRAPH_PAYLOAD_MARKER,
     COMPLETION_FOOTER_HEADER_MARKER,
-    DEADLINE_BG_ALPHA,
     DEADLINE_BG_ROW_MARKER,
     DEADLINE_GRADIENT_WINDOW_SECONDS,
-    SELECTED_DEADLINE_LIGHTEN,
     deadline_background_hex,
-    lighten_hex_color,
     HIDDEN_PROJECT_ROW_MARKER,
     HIDDEN_PROJECT_TEXT_COLOR,
     OVERDUE_ROW_MARKER,
@@ -54,8 +51,6 @@ from src.overlay.notes_display import (
     PUBLIC_VIS_TEXT_COLOR,
     RED_FG_END,
     RED_FG_MARKER,
-    SELECTED_ROW_BACKGROUND_ALPHA,
-    SELECTED_ROW_BACKGROUND_COLOR,
     TAG_ROW_MARKER,
     TAG_NAME_TERMINATOR,
     UNKNOWN_VIS_FG_END,
@@ -112,6 +107,13 @@ from src.overlay.notes_display import (
     REVIEW_ROW_TEXT_COLORS,
     selected_line_start_visible_in_viewport,
     selected_line_visible_in_viewport,
+)
+from tests.overlay_colors import (
+    DEADLINE_BG_ALPHA,
+    SELECTED_DEADLINE_LIGHTEN,
+    SELECTED_ROW_BACKGROUND_ALPHA,
+    SELECTED_ROW_BACKGROUND_COLOR,
+    lighten_hex_color,
 )
 
 

@@ -73,12 +73,14 @@ def test_selected_projectand_priority_row_keeps_arrow_left_of_square(tmp_path):
     from datetime import datetime, timedelta, timezone
 
     from src.overlay.notes_display import (
-        DEADLINE_BG_ALPHA,
-        SELECTED_DEADLINE_LIGHTEN,
         deadline_background_hex,
         format_notes_overlay_text,
-        lighten_hex_color,
         notes_overlay_markup,
+    )
+    from tests.overlay_colors import (
+        DEADLINE_BG_ALPHA,
+        SELECTED_DEADLINE_LIGHTEN,
+        lighten_hex_color,
     )
 
     controller, overlay, store = _controller(tmp_path)

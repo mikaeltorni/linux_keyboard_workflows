@@ -15,33 +15,37 @@ from typing import Any
 LIBRARY = Path(__file__).resolve().parents[1] / "dist" / "libkeyboard_workflows.so"
 
 
-@lru_cache(maxsize=1)
-def _load(path: Path) -> ctypes.CDLL:
+@lru_cache(maxsize=2)
+def _load(path: Path, quiet: bool = False) -> ctypes.CDLL:
     """Load the library once.
 
-    Parameters: path - library file.
+    Parameters: path - library file; quiet - whether to skip diagnostics.
     Returns: the library with its functions declared; raises OSError when it is missing.
     """
-    print(f"path={path}", file=sys.stderr)
+    if not quiet:
+        print(f"path={path}", file=sys.stderr)
     result = ctypes.CDLL(str(path))
     result.kbw_call.argtypes = [ctypes.c_char_p]
     # A plain pointer, because c_char_p would lose the address to release.
     result.kbw_call.restype = ctypes.c_void_p
     result.kbw_free.argtypes = [ctypes.c_void_p]
     result.kbw_free.restype = None
-    print(result, file=sys.stderr)
+    if not quiet:
+        print(result, file=sys.stderr)
     return result
 
 
-def call(op: str, **arguments: Any) -> Any:
+def call(op: str, *, quiet: bool = False, **arguments: Any) -> Any:
     """Run one native operation.
 
-    Parameters: op - operation name; arguments - its JSON values.
+    Parameters: op - operation name; quiet - whether to skip diagnostics, for
+        keyboard input that must not wait on output; arguments - its JSON values.
     Returns: the decoded result; raises ValueError when the operation refuses
         and OSError when the library is not built.
     """
-    print(f"op={op} arguments={sorted(arguments)}", file=sys.stderr)
-    library = _load(LIBRARY)
+    if not quiet:
+        print(f"op={op} arguments={sorted(arguments)}", file=sys.stderr)
+    library = _load(LIBRARY, quiet)
     reply = library.kbw_call(json.dumps({"op": op, "arguments": arguments}).encode("ascii"))
     try:
         answer = json.loads(ctypes.string_at(reply))
@@ -50,5 +54,6 @@ def call(op: str, **arguments: Any) -> Any:
     if "error" in answer:
         raise ValueError(answer["error"])
     result = answer["result"]
-    print(f"result={type(result).__name__}", file=sys.stderr)
+    if not quiet:
+        print(f"result={type(result).__name__}", file=sys.stderr)
     return result

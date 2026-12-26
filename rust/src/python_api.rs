@@ -289,6 +289,7 @@ fn answer(request: Request) -> Result<Value, String> {
         "monitor_poll" => encode(read::<monitor::PollRequest>(arguments)?.answer()?),
         "agent_records" => read::<monitor::DetailsRequest>(arguments)?.answer(),
         "note_launches" => Ok(read::<monitor::Launches>(arguments)?.direct()),
+        "overlay_markup" => encode(read::<overlay::markup::Text>(arguments)?.render()),
         "activity_graph" => Ok(json!(read::<overlay::graph::Graph>(arguments)?.lines()?)),
         "recovered_launches" => Ok(read::<monitor::Launches>(arguments)?.recovered()),
         other => Err(format!("unknown operation {other}")),

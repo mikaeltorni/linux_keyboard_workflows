@@ -29,7 +29,6 @@ from .commit_graph import (
     COMMIT_GRID_TOKEN_WIDTH,
     COMMIT_GRID_STAR_DIGITS,
     COMMIT_GRID_STAR_LEFT_PAD,
-    COMMIT_GRID_LABEL_HEX,
     COMMIT_GRID_LABEL_STRIDE,
 )
 from ..lazy_facade import facade_loader
@@ -230,25 +229,6 @@ CATALOG_PAYLOAD_MARKER = "\ue029"
 # beside the bars fits the grid at all (see :func:`commit_graph_payload`).
 COMMIT_GRAPH_PAYLOAD_MARKER = "\ue02b"
 
-# One drawn grid cell on the wire: this marker + ``RRGGBB`` + a five-digit
-# zero-padded Pango alpha. Each cell carries its own colour *and* opacity, which
-# no existing marker can express (the _FG_RUN_COLORS runs are fixed colours with
-# no alpha), so the grid ships as a run of these tokens and the markup pass
-# turns each into a one-glyph span (see :func:`_split_commit_cell_segments`).
-COMMIT_CELL_MARKER = "\ue02c"
-
-WEEK_TOKEN_FILL_MARKER = "\ue03c"
-
-RUNTIME_CELL_MARKER = "\ue095"
-
-# Widths of the fixed-length fields inside a COMMIT_CELL_MARKER token. The
-# label field carries the cell's own text (a commit count, or the idle block),
-# so the grid can print numbers instead of one shared glyph.
-_COMMIT_CELL_HEX_LEN = 6
-
-_COMMIT_CELL_ALPHA_LEN = 5
-
-_COMMIT_CELL_LABEL_LEN = COMMIT_GRID_CELL_WIDTH
 
 ActivityCountMaps = tuple[dict[str, int], dict[str, int], dict[str, int], dict[str, int]]
 
@@ -291,11 +271,6 @@ AGE_PAD_MARKER = ""
 
 AGE_PAD_END = ""
 
-# Stand-in for a padding run while a row travels through the markup pipeline.
-_AGE_PAD_PLACEHOLDER = ""
-
-# Pango expresses letter spacing in 1024ths of a pixel (``Pango.SCALE``).
-_PANGO_SCALE = 1024
 
 # Spaces measured in one probe to derive a sub-pixel-accurate cell advance.
 _AGE_SPACE_PROBE_CELLS = 20
@@ -423,7 +398,7 @@ PRIORITY_TEXT_COLORS = {
 # followed by six ``RRGGBB`` hex digits carrying a color that ramps from green
 # (a full day out) through yellow/orange to red (at or past the deadline). The
 # GTK boundary strips the marker and wraps the whole row in a low-opacity Pango
-# background span (see :data:`DEADLINE_BG_ALPHA`), so the row text stays light
+# background span, so the row text stays light
 # and readable over the wash. The color travels inside the marker like the
 # project square, so no shared palette state is needed and the value is computed
 # per render from the live time-to-deadline. Unlike the overdue *text* marker it
@@ -435,9 +410,6 @@ DEADLINE_BG_ROW_MARKER = "\ue010"
 
 _DEADLINE_HEX_LEN = 6
 
-# Pango alpha (0\u201365535) for the deadline background wash; ~32768 is roughly 50%
-# opacity, keeping light overlay text readable over the dark popup background.
-DEADLINE_BG_ALPHA = "32768"
 
 # The gradient only colors notes whose deadline is inside this look-ahead window;
 # further-out deadlines get no wash (and keep their ordinary priority color).
@@ -447,7 +419,7 @@ DEADLINE_GRADIENT_WINDOW_SECONDS = 24 * 60 * 60
 # the far edge of the window, red (hue 0\u00b0) marks the deadline itself and beyond;
 # the hue sweeps linearly between them so the wash passes through yellow/orange.
 # The saturation/value are tuned so every point on the ramp stays legible under
-# light text at :data:`DEADLINE_BG_ALPHA` over the dark overlay.
+# light text with that opacity over the dark overlay.
 _DEADLINE_HUE_GREEN = 120.0
 
 _DEADLINE_HUE_RED = 0.0
@@ -463,7 +435,7 @@ _DEADLINE_BG_VALUE = 0.80
 # computed ramp: the color says "AI wrote this wording", so it must never drift
 # with time, priority, or list. A real deadline wash still wins the row (urgency
 # outranks provenance), and selecting the row lightens this purple by
-# :data:`SELECTED_DEADLINE_LIGHTEN` exactly like a deadline-washed row rather
+# the native markup (rust/src/overlay/markup.rs) exactly like a deadline-washed row rather
 # than replacing it with the flat blue selection span.
 AI_REWRITTEN_BACKGROUND_HEX = "8b6bc4"
 
@@ -473,7 +445,7 @@ AI_REWRITTEN_BACKGROUND_HEX = "8b6bc4"
 # off the green→red deadline ramp entirely, so it never reads as urgency, and
 # because it travels through :data:`DEADLINE_BG_ROW_MARKER` it lightens on
 # selection like any other washed row. It is kept dark enough for light overlay
-# text to stay readable at :data:`DEADLINE_BG_ALPHA`. A real deadline wash still
+# text to stay readable with that opacity. A real deadline wash still
 # wins the row — a benched task with an imminent deadline must keep showing its
 # urgency — and this purple outranks the lighter AI-rewrite purple
 # (:data:`AI_REWRITTEN_BACKGROUND_HEX`), since "this is off to the side" matters
@@ -484,7 +456,7 @@ BENCHED_BACKGROUND_HEX = "5b3f8f"
 # notify instant has passed, and nobody acknowledged it yet) rides the same row
 # background transport with this one dark blue, so the note behind a visible
 # alert can be found in the list at a glance. Dark enough that light overlay
-# text stays readable at :data:`DEADLINE_BG_ALPHA`, but blue enough to be
+# text stays readable with that opacity, but blue enough to be
 # unmistakable next to the green→red deadline ramp. This wash outranks every
 # other one — including the deadline ramp, whose red would otherwise swallow it
 # on exactly the overdue rows that are alerting, and the AI-rewrite purple —
@@ -498,21 +470,6 @@ DONE_ROW_MARKER = "\ue004"
 
 DONE_TEXT_COLOR = "#9aa0aa"
 
-# Selected rows get a restrained blue wash behind their text so the current
-# note is easy to scan without relying on the leading caret alone. Pango alpha
-# values use a 0–65535 range; 16384 is approximately 25% opacity and keeps the
-# light overlay text readable over the dark popup background.
-SELECTED_ROW_BACKGROUND_COLOR = "#5e81ac"
-
-SELECTED_ROW_BACKGROUND_ALPHA = "16384"
-
-# When a deadline-washed row is also selected, Pango's innermost background
-# would fully replace the green→red proximity wash with the flat blue selection
-# span and the urgency color would disappear under the caret. Instead of nesting
-# that blue span, the wash itself is lightened by this fraction toward white so
-# the proximity color stays dominant and the selection still reads as a little
-# brighter. 0.0 leaves the wash unchanged; 1.0 would be pure white.
-SELECTED_DEADLINE_LIGHTEN = 0.28
 
 # A hidden project row in the project submenu: the row body is rendered in a
 # dim grey so the project reads as hidden while its colored square keeps the
@@ -725,7 +682,6 @@ _MARKER_COLORS = {
     **REVIEW_ROW_TEXT_COLORS,
 }
 
-_MARKER_FONT_SCALES = {PROMPT_HISTORY_COUNTER_ROW_MARKER: 0.67}
 
 # Digits labelling daily-box rows, matching the numpad keys that mark them done:
 # 1-9 then 0 for the tenth task.

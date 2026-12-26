@@ -315,7 +315,7 @@ def _is_grid_row(line: str) -> bool:
     Returns:
         ``True`` when the line holds at least one commit-graph cell token.
     """
-    from src.overlay.notes_display import COMMIT_CELL_MARKER
+    from tests.overlay_colors import COMMIT_CELL_MARKER
 
     return COMMIT_CELL_MARKER in line
 

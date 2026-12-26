@@ -28,7 +28,6 @@ from .commit_graph import (
     COMMIT_GRID_TOKEN_WIDTH,
     COMMIT_GRID_STAR_DIGITS,
     COMMIT_GRID_STAR_LEFT_PAD,
-    COMMIT_GRID_LABEL_HEX,
     COMMIT_GRID_LABEL_STRIDE,
 )
 from functools import cache
@@ -46,27 +45,6 @@ def _facade():
 
 from .notes_display_selected_part0 import AGE_SUFFIX_END, AGE_SUFFIX_MARKER, AGE_TEXT_COLOR, COMMIT_AGE_FG_END, COMMIT_AGE_FG_MARKER, COMMIT_AGE_TEXT_COLOR, DIFF_ADD_FG_END, DIFF_ADD_FG_MARKER, DIFF_ADD_TEXT_COLOR, DIFF_DEL_FG_END, DIFF_DEL_FG_MARKER, DIFF_DEL_TEXT_COLOR, FORK_FG_END, FORK_FG_MARKER, FORK_TEXT_COLOR, HISTORY_TIMESTAMP_FG_END, HISTORY_TIMESTAMP_FG_MARKER, HISTORY_TIMESTAMP_TEXT_COLOR, PRIVATE_VIS_FG_END, PRIVATE_VIS_FG_MARKER, PRIVATE_VIS_TEXT_COLOR, PUBLIC_VIS_FG_END, PUBLIC_VIS_FG_MARKER, PUBLIC_VIS_TEXT_COLOR, RED_FG_END, RED_FG_MARKER, REVIEW_PENDING_FG_END, REVIEW_PENDING_FG_MARKER, REVIEW_PENDING_TEXT_COLOR, REVIEW_REVIEWED_FG_END, REVIEW_REVIEWED_FG_MARKER, REVIEW_REVIEWED_TEXT_COLOR, STAR_FG_END, STAR_FG_MARKER, STAR_TEXT_COLOR, UNKNOWN_VIS_FG_END, UNKNOWN_VIS_FG_MARKER, UNKNOWN_VIS_TEXT_COLOR, UNPUSHED_TEXT_COLOR, WINDOW_FOCUS_FG_END, WINDOW_FOCUS_FG_MARKER, WINDOW_FOCUS_TEXT_COLOR
 
-
-def _split_leading_pin(body: str) -> tuple[str, str]:
-    """Peel a leading pin glyph (and its trailing space) off a row body.
-
-    Used when re-inserting the project square after the selection caret so the
-    pin stays left of the square: ``▶ 📌 ■ text`` rather than ``▶ ■ 📌 text``.
-
-    Args:
-        body: Row text after the leading caret/indent has been split off.
-
-    Returns:
-        ``(pin_with_trailing_space, remainder)``. When the body does not start
-        with :data:`PIN_MARKER`, the pin part is empty and the remainder is
-        ``body`` unchanged.
-    """
-    if not body.startswith(_facade().PIN_MARKER):
-        return "", body
-    rest = body[len(_facade().PIN_MARKER) :]
-    if rest.startswith(" "):
-        rest = rest[1:]
-    return f"{_facade().PIN_MARKER} ", rest
 
 def _split_tag_segments(line: str) -> tuple[str, list[tuple[str, str, str]]]:
     """Replace inline ``TAG_ROW_MARKER`` segments with placeholders.
@@ -316,63 +294,6 @@ def _split_inline_project_segments(
         i += 1
     return "".join(parts), projects
 
-def _split_commit_cell_segments(
-    line: str,
-    *,
-    trace: bool = True,
-) -> tuple[str, list[tuple[str, str, int, str, int | None, bool]]]:
-    """Replace encoded commit and runtime cells with markup placeholders.
-
-    Parameters: line - overlay row that may carry cell tokens; trace - whether
-        to write diagnostics to stdout.
-    Returns: the placeholder row and each cell's placeholder, color, opacity,
-        label, optional weekly fill as alpha, and runtime marker flag.
-        Malformed markers remain text.
-    """
-    if trace:
-        print(f"line=<redacted chars={len(line)}> trace={trace}")
-    display = _facade()
-    if display.COMMIT_CELL_MARKER not in line:
-        if trace:
-            print(f"body=<redacted chars={len(line)}> cells=0")
-        return line, []
-    cells: list[tuple[str, str, int, str, int | None, bool]] = []
-    parts: list[str] = []
-    i = 0
-    n = len(line)
-    fields_len = 1 + display._COMMIT_CELL_HEX_LEN + display._COMMIT_CELL_ALPHA_LEN
-    token_len = fields_len + display._COMMIT_CELL_LABEL_LEN
-    while i < n:
-        is_runtime = line[i] == display.RUNTIME_CELL_MARKER
-        start = i + int(is_runtime)
-        week_fill = None
-        if (start + 6 < n and line[start] == display.WEEK_TOKEN_FILL_MARKER
-                and line[start + 1:start + 6].isdigit() and line[start + 6] == display.COMMIT_CELL_MARKER):
-            week_fill = int(line[start + 1:start + 6])
-            start += 6
-        if start + token_len <= n and line[start] == display.COMMIT_CELL_MARKER:
-            hex_color = line[start + 1 : start + 1 + display._COMMIT_CELL_HEX_LEN]
-            alpha_text = line[start + 1 + display._COMMIT_CELL_HEX_LEN : fields_len + start]
-            label = line[start + fields_len : start + token_len]
-            if display._HEX_RE.match(hex_color) and alpha_text.isdigit():
-                placeholder = f"\x00CELL{len(cells)}\x00"
-                if is_runtime:
-                    label = label[:display.COMMIT_GRID_TOKEN_WIDTH]
-                cells.append((placeholder, hex_color, int(alpha_text), label, week_fill, is_runtime))
-                parts.append(placeholder)
-                i = start + token_len
-                continue
-        parts.append(line[i])
-        i += 1
-    result = "".join(parts), cells
-    if trace:
-        print(f"body=<redacted chars={len(result[0])}> cells={len(cells)}")
-    return result
-
-# Leading selection markers on a list row, longest first so ``▶⤷`` is matched
-# before ``▶``. The project square is inserted after this prefix so the caret
-# keeps the leftmost column and the square sits directly before the note text.
-_SELECTION_PREFIXES = ("▶⤷ ", "▶ ", "  ")
 
 def sticky_popup_size(
     previous_size: tuple[int, int] | None,

@@ -103,10 +103,8 @@ def test_commit_graph_cells_render_as_individually_colored_spans():
     import re
     from datetime import date
 
-    from src.overlay.commit_graph import (
-        COMMIT_GRID_CELL_WIDTH,
-        COMMIT_GRID_LABEL_HEX,
-    )
+    from src.overlay.commit_graph import COMMIT_GRID_CELL_WIDTH
+    from tests.overlay_colors import COMMIT_GRID_LABEL_HEX
     from src.overlay.notes_display import (
         commit_graph_payload,
         format_notes_overlay_text,
@@ -477,7 +475,7 @@ def test_commit_graph_lines_label_both_axes():
     )
     # The captions are plain text, not painted cells: no cell token rides in
     # the caption column, so nothing is drawn as an eighth day.
-    from src.overlay.notes_display import COMMIT_CELL_MARKER
+    from tests.overlay_colors import COMMIT_CELL_MARKER
 
     assert COMMIT_CELL_MARKER not in lines[0]
     assert all(
