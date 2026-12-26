@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -20,8 +21,6 @@ REGISTRY_RELATIVE = "sessions/registry.json"
 
 def default_state_dir() -> Path:
     """Return the tracker state directory (``ACC_TRACKER_STATE_DIR``)."""
-    import os
-
     return Path(
         os.environ.get(
             "ACC_TRACKER_STATE_DIR",
@@ -129,3 +128,35 @@ def all_tracker_agents(state: dict[str, Any]) -> list[dict[str, Any]]:
     if not isinstance(agents, dict):
         return []
     return [dict(agent) for agent in agents.values() if isinstance(agent, dict)]
+
+
+def default_memory_path() -> Path:
+    """Find the file that keeps stages after their terminal closes.
+
+    Parameters: none.
+    Returns: its path in the user's state folder.
+    """
+    print("parameters=none")
+    root = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
+    result = root / "phrase-automation" / "agent-phase-memory.json"
+    print(result)
+    return result
+
+
+def notify_logs() -> list[Path]:
+    """List where the announcement service may write its log.
+
+    Parameters: none.
+    Returns: distinct paths that need not exist.
+    """
+    print("parameters=none")
+    configured = [os.environ.get(name, "").strip() for name in ("ATTS_LOG_DIR", "ACC_LOG_DIR")]
+    folders = [
+        *(Path(folder).expanduser() for folder in configured if folder),
+        Path.home() / ".local/share/codex-claude-tts-announcements/.log",
+        Path(__file__).resolve().parents[3] / "linux_codex_claude_code_tts_announcements" / ".log",
+        Path.home() / ".codex",
+    ]
+    result = list(dict.fromkeys(folder / "notify.log" for folder in folders))
+    print(result)
+    return result

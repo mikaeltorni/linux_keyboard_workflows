@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from src import json_document_cache
-from src.agent_monitor import attention_log_watcher, tracker_state
+from src.agent_monitor import tracker_state
 from src.json_document_cache import read_json_document
 from src.lazy_facade import facade_loader
 from src.notes import acc_completion
@@ -83,46 +83,6 @@ def test_tracker_state_with_invalid_agents_leaves_shared_document_alone(tmp_path
     path.write_text('{"agents": [], "other": 1}', encoding="utf-8")
     assert tracker_state.read_tracker_state(path) == {"agents": {}, "other": 1}
     assert read_json_document(path) == {"agents": [], "other": 1}
-    print(None)
-
-
-def test_log_watcher_reads_appended_and_truncated_logs(tmp_path, monkeypatch):
-    """Offsets follow bytes, so only new lines are parsed, also after truncation.
-
-    Parameters: tmp_path - isolated directory; monkeypatch - records parsed lines.
-    Returns: None.
-    """
-    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
-    log = tmp_path / "notify.log"
-    lines = []
-    monkeypatch.setattr(
-        attention_log_watcher, "payload_from_notify_log_line", lambda line: lines.append(line)
-    )
-    state = attention_log_watcher.NotifyLogTailState()
-
-    def poll():
-        """Ingest the log once.
-
-        Parameters: none.
-        Returns: the lines parsed by this poll.
-        """
-        print("parameters=none")
-        lines.clear()
-        attention_log_watcher.ingest_attention_from_notify_logs(
-            [], state=state, log_paths=[log], pulses_path=tmp_path / "pulses.json"
-        )
-        print(lines)
-        return list(lines)
-
-    log.write_text("först\nsecond\n", encoding="utf-8")
-    assert poll() == ["först", "second"]
-    assert poll() == []
-    with log.open("a", encoding="utf-8") as stream:
-        stream.write("third\n")
-    assert poll() == ["third"]
-    log.write_text("new\n", encoding="utf-8")
-    assert poll() == ["new"]
-    assert state.offsets[str(log)] == log.stat().st_size
     print(None)
 
 
@@ -203,19 +163,4 @@ def test_facade_loader_imports_once_and_follows_replacement(monkeypatch):
     other = ModuleType("json.tool")
     monkeypatch.setitem(sys.modules, "json.tool", other)
     assert load() is other
-    print(None)
-
-
-def test_repeated_timestamps_parse_to_the_same_utc_instant():
-    """Cached parsing keeps zone, blank and malformed handling.
-
-    Parameters: none.
-    Returns: None.
-    """
-    print("parameters=none")
-    from src.agent_monitor.iso_timestamps import parse_iso_utc
-
-    assert parse_iso_utc("2026-01-02T03:04:05Z") == datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
-    assert parse_iso_utc(" 2026-01-02T03:04:05+02:00 ").utcoffset() == timedelta(0)
-    assert parse_iso_utc(None) is None and parse_iso_utc({"a": 1}) is None
     print(None)

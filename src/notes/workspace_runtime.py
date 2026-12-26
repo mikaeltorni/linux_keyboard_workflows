@@ -25,7 +25,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
-from ..agent_monitor.mapper import select_direct_registry_entries_by_note_id
+from ..agent_monitor.launches import select_direct_registry_entries_by_note_id
 from ..agent_window_icons import agent_key_for_argv, ensure_agent_window_icon
 from .kitty_targets import resolve_kitty_targets_for_tmux
 from .primary_monitor import default_placement_monitor

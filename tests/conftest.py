@@ -194,7 +194,7 @@ def isolate_phrase_automation_state(monkeypatch, tmp_path):
 def disable_live_agent_model_registry_writes(monkeypatch):
     """Keep monitor tests from persisting observations to the real ACC registry."""
     monkeypatch.setattr(
-        "src.agent_monitor.runner.default_record_observed_model",
+        "src.agent_monitor.runner.record_observed_model",
         lambda _session, _model: True,
     )
 
@@ -203,7 +203,7 @@ def disable_live_agent_model_registry_writes(monkeypatch):
 def isolate_agent_phase_memory(monkeypatch, tmp_path):
     """Keep the sticky-phase journal out of the operator's real XDG state file."""
     monkeypatch.setattr(
-        "src.agent_monitor.phase_memory.default_phase_memory_path",
+        "src.agent_monitor.runner.default_memory_path",
         lambda: tmp_path / "state" / "agent-phase-memory.json",
     )
 

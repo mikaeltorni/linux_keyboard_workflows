@@ -27,7 +27,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from ..agent_monitor.mapper import select_direct_registry_entries_by_note_id
+from ..agent_monitor.launches import select_direct_registry_entries_by_note_id
 from ..agent_monitor.tracker_state import phrase_automation_link_from_registry
 from .workspace_runtime import has_tmux_session, read_session_registry_rows
 

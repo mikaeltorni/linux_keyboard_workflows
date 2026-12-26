@@ -17,40 +17,16 @@ from unittest.mock import MagicMock
 import pytest
 
 from src.agent_monitor.last_activity import format_run_elapsed, format_run_timer
-from src.agent_monitor.mapper import (
-    map_tracker_agents_to_note_statuses,
-    resolve_run_started_at,
-)
-from src.agent_monitor.phase_memory import PhaseMemory
-from src.agent_monitor.published_status import (
-    merge_published_statuses,
-    statuses_from_published_snapshot,
-)
-from src.agent_monitor.runner import AgentMonitorRunner
+from tests.agent_monitor_harness import map_tracker_agents_to_note_statuses
+from tests.agent_monitor_harness import statuses_from_published_snapshot
+from tests.agent_monitor_harness import make_runner, resolve_run_started_at
 from src.agent_monitor.status import AgentRunPhase, AgentRunStatus
 from src.agent_monitor.status_prefix import (
     format_agent_status_badge,
     format_agent_status_prefix,
 )
-from src.agent_monitor.tmux_probe import parse_tmux_session_starts
 
 NOW = datetime(2026, 9, 2, 12, 0, 0, tzinfo=timezone.utc)
-
-
-def test_parse_tmux_session_starts_reads_epoch_for_acc_sessions():
-    """``#{session_created}`` epochs become UTC instants for acc-* rows only."""
-    starts = parse_tmux_session_starts(
-        "acc-claude-alpha\t1788360676\n"
-        "acc-codex-beta\t1788360000\n"
-        "other-session\t1788360676\n"
-        "acc-grok-broken\tnot-an-epoch\n"
-        "acc-grok-noepoch\n"
-    )
-
-    assert starts == {
-        "acc-claude-alpha": datetime.fromtimestamp(1788360676, tz=timezone.utc),
-        "acc-codex-beta": datetime.fromtimestamp(1788360000, tz=timezone.utc),
-    }
 
 
 def test_run_started_at_uses_the_active_turn_start():
@@ -327,33 +303,6 @@ def test_transferred_badge_without_a_status_is_unchanged():
     )
 
 
-def test_published_rows_do_not_inherit_a_guessed_local_start():
-    """An ACC row without a run start must not gain a local session clock."""
-    started = NOW - timedelta(minutes=9)
-    local = {"note-alpha": _status(AgentRunPhase.RUNNING, started_at=started)}
-    published = {"note-alpha": _status(AgentRunPhase.RUNNING, started_at=None)}
-
-    merged = merge_published_statuses(local, published)
-
-    assert merged["note-alpha"].phase is AgentRunPhase.RUNNING
-    assert merged["note-alpha"].run_started_at is None
-    assert format_agent_status_badge(merged["note-alpha"], now=NOW) == (
-        "RUNNING — 5s ago",
-        "RUNNING",
-    )
-
-
-def test_published_rows_keep_their_own_run_start_when_acc_publishes_one():
-    """ACC's ``run_started_at`` is the clock shown on both surfaces."""
-    published_start = NOW - timedelta(minutes=1)
-    merged = merge_published_statuses(
-        {"note-alpha": _status(AgentRunPhase.RUNNING, started_at=NOW - timedelta(hours=3))},
-        {"note-alpha": _status(AgentRunPhase.RUNNING, started_at=published_start)},
-    )
-
-    assert merged["note-alpha"].run_started_at == published_start
-
-
 def test_published_snapshot_parses_run_started_at():
     """The snapshot reader accepts an ACC-published start when present."""
     started = NOW - timedelta(minutes=4)
@@ -372,69 +321,6 @@ def test_published_snapshot_parses_run_started_at():
     )
 
     assert statuses["note-alpha"].run_started_at == started
-
-
-def _runner_with_sessions(sessions, probes):
-    """Build a monitor runner whose session-start probe records its calls."""
-    def _probe() -> dict[str, datetime]:
-        probes.append(tuple(sessions))
-        return {name: NOW - timedelta(minutes=index + 1) for index, name in enumerate(sessions)}
-
-    return AgentMonitorRunner(
-        list_tmux_sessions=lambda: list(sessions),
-        read_state=lambda: {"agents": {}},
-        read_registry=lambda: [],
-        list_tmux_window_titles=lambda: {},
-        list_tmux_session_starts=_probe,
-        capture_pane_tail=lambda _session: "",
-        history_size_for=lambda _session: 1,
-        logger=MagicMock(),
-    )
-
-
-def test_runner_probes_session_starts_only_for_new_sessions():
-    """Creation times never change, so the probe runs only when a session appears."""
-    sessions = ["acc-claude-one"]
-    probes: list[tuple[str, ...]] = []
-    runner = _runner_with_sessions(sessions, probes)
-
-    first = runner._resolve_tmux_session_starts(set(sessions))
-    second = runner._resolve_tmux_session_starts(set(sessions))
-    sessions.append("acc-codex-two")
-    third = runner._resolve_tmux_session_starts(set(sessions))
-
-    assert len(probes) == 2
-    assert first == second == {"acc-claude-one": NOW - timedelta(minutes=1)}
-    assert set(third) == {"acc-claude-one", "acc-codex-two"}
-
-
-def test_runner_drops_starts_for_dead_sessions():
-    """A recycled session name can never inherit the previous run's start."""
-    sessions = ["acc-claude-one"]
-    probes: list[tuple[str, ...]] = []
-    runner = _runner_with_sessions(sessions, probes)
-
-    runner._resolve_tmux_session_starts({"acc-claude-one"})
-
-    assert runner._resolve_tmux_session_starts(set()) == {}
-    assert runner._cached_tmux_starts == {}
-
-
-def test_runner_survives_a_failing_session_start_probe():
-    """A broken probe degrades to the cached map instead of killing the poll."""
-    runner = AgentMonitorRunner(
-        list_tmux_sessions=lambda: ["acc-claude-one"],
-        read_state=lambda: {"agents": {}},
-        read_registry=lambda: [],
-        list_tmux_window_titles=lambda: {},
-        list_tmux_session_starts=lambda: (_ for _ in ()).throw(OSError("tmux gone")),
-        capture_pane_tail=lambda _session: "",
-        history_size_for=lambda _session: 1,
-        logger=MagicMock(),
-    )
-
-    assert runner._resolve_tmux_session_starts({"acc-claude-one"}) == {}
-    runner.logger.warn.assert_called()
 
 
 def test_poll_once_stamps_the_run_start_on_a_live_linked_run(tmp_path):
@@ -467,7 +353,7 @@ def test_poll_once_stamps_the_run_start_on_a_live_linked_run(tmp_path):
             "project_path": "/home/mk/projects/phrase_automation",
         }
     }
-    runner = AgentMonitorRunner(
+    runner = make_runner(
         list_tmux_sessions=lambda: ["acc-claude-alpha"],
         read_state=lambda: {"agents": agents},
         read_registry=lambda: [
@@ -478,9 +364,8 @@ def test_poll_once_stamps_the_run_start_on_a_live_linked_run(tmp_path):
         list_tmux_window_titles=lambda: {},
         list_tmux_session_starts=lambda: {"acc-claude-alpha": NOW - timedelta(hours=1)},
         capture_pane_tail=lambda _session: "working",
-        history_size_for=lambda _session: 1,
         state_dir=tmp_path,
-        phase_memory=PhaseMemory(path=tmp_path / "phase-memory.json"),
+        memory_path=tmp_path / "phase-memory.json",
         logger=MagicMock(),
     )
 

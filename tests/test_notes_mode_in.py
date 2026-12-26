@@ -10,6 +10,7 @@ from tests.test_notes_mode_support_2 import *  # noqa: F401,F403
 from tests.test_notes_mode_support_2 import _ClipboardManagerSpy, _PasteClipboardSpy, _ReadableClipboard, _arm_paste, _await_commit_log, _ca_effort_labels, _chronotype_sorted_controller, _color_hex, _commit_log_fixture, _complete_default_handoff, _completion_gauge_in_overlay, _compose_send_controller, _configured_controller, _copy_notifier, _cycle, _dispatch_ready_note, _dispatch_run_controller, _done_note_ready_for_continue, _enable_workspace_filter, _event_day, _full_release_browse_move, _git_repo_with_shared_worktree, _handoff_controller, _park_and_resume_on, _picker_controller, _press_ctrl_w, _project_menu_dispatch_controller, _project_with_repo, _recurring_controller, _refined_note, _reopen_on, _retry_ready_controller, _rule_editor, _select_note, _settle_dispatch_run, _shutdown_controller, _tag_filter_setup, _wait_browse_move_cooldown, _wait_for_copy, _wait_for_paste_footer, _wait_for_paste_prompt, _wait_for_pending_paste, _week_label, _weekdays_in_shown_month, _workspace_filter_setup  # noqa: F401
 from tests.test_notes_mode_support_3 import *  # noqa: F401,F403
 from tests.test_notes_mode_support_3 import _StubDatePhraseService, _autopush_footer_controller, _open_event_popup, _workspace_top_setup  # noqa: F401
+from tests.agent_monitor_harness import make_runner
 
 
 
@@ -130,7 +131,7 @@ def test_in_progress_row_live_timer_omits_running_word(tmp_path):
 
 def test_in_progress_age_resets_from_published_agent_work_without_editing_note(tmp_path):
     """The row age follows ACC work activity while stored text age stays intact."""
-    from src.agent_monitor.published_status import statuses_from_published_snapshot
+    from tests.agent_monitor_harness import statuses_from_published_snapshot
     from src.overlay.notes_display import split_age_suffix
 
     controller, _, _ = _controller(
@@ -342,7 +343,7 @@ def test_in_progress_console_sync_warning(tmp_path, monkeypatch):
     registry.parent.mkdir(parents=True)
     controller, overlay, _ = _controller(tmp_path, in_progress=["remote task"], notes=["local todo"])
     entry = controller.in_progress_store.read_entries_sorted()[0]
-    monitor = AgentMonitorRunner(
+    monitor = make_runner(
         state_dir=state, list_tmux_sessions=lambda: [], list_tmux_window_titles=lambda: {},
         read_state=lambda: {"agents": {}}, read_registry=read_session_registry,
         read_handoff_notes=lambda: [],

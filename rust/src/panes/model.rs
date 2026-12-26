@@ -21,11 +21,11 @@ const CLAUDE: [(&str, &str, &str); 8] = [
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Observed {
     /// Agent program.
-    kind: String,
+    pub kind: String,
     /// Id that starts the same model again.
-    launch_model: String,
+    pub launch_model: String,
     /// Short id used by the notes menu.
-    note_model: String,
+    pub note_model: String,
 }
 
 /// Read the newest model status.

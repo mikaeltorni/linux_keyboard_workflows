@@ -15,6 +15,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from src.agent_monitor.runner import AgentMonitorRunner
+from tests.agent_monitor_harness import make_runner
 from src.interceptor_builder import HotkeyInterceptorBuilder
 from src.sound_player import SoundPlayer
 
@@ -43,7 +44,7 @@ def test_agent_monitor_runner_has_no_status_listener_or_workspace_provider() -> 
     ):
         assert banned not in params, f"AgentMonitorRunner still accepts {banned}"
 
-    runner = AgentMonitorRunner()
+    runner = make_runner()
     assert not hasattr(runner, "_on_statuses")
     assert not hasattr(runner, "_note_workspace_provider")
     assert not hasattr(runner, "_note_workspaces_provider")

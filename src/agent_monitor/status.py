@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
+from typing import Any
 
 
 class AgentRunPhase(str, Enum):
@@ -67,3 +68,17 @@ class AgentRunStatus:
     queued_reset_at: datetime | None = None
     # ACC-owned forecast kept in monitor memory, never persisted in notes.
     task_time_estimate_label: str = ""
+
+    @classmethod
+    def from_native(cls, row: dict[str, Any]) -> AgentRunStatus:
+        """Convert a status found by the native library.
+
+        Parameters: cls - this class; row - decoded status with times as text.
+        Returns: the status.
+        """
+        print(f"row={row}")
+        times = ("last_activity_at", "run_started_at", "last_worked_at", "queued_reset_at")
+        moments = {name: datetime.fromisoformat(row[name]) if row.get(name) else None for name in times}
+        result = cls(**{**row, **moments, "phase": AgentRunPhase(row["phase"])})
+        print(result)
+        return result

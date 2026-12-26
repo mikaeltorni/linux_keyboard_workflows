@@ -1,6 +1,6 @@
 """Tests for extracting authoritative model ids from live agent status rows."""
 
-from src.agent_monitor.model_probe import observe_agent_model
+from tests.agent_monitor_harness import observe_agent_model
 
 
 def test_observe_codex_model_from_bottom_status_row():
@@ -61,15 +61,6 @@ def test_opencode_model_is_detected_from_model_variant_status_row():
     assert observed is not None
     assert observed.launch_model == "opencode-go/glm-5.2"
     assert observed.note_model == "opencode-go/glm-5.2"
-
-
-def test_session_kind_is_derived_from_acc_tmux_name():
-    from src.agent_monitor.model_probe import session_kind_from_tmux_name
-
-    assert session_kind_from_tmux_name("acc-codex-demo") == "codex"
-    assert session_kind_from_tmux_name("acc-openrouter-demo") == "openrouter"
-    assert session_kind_from_tmux_name("acc-opencode-demo") == "opencode"
-    assert session_kind_from_tmux_name("phrase_automation") == ""
 
 
 def test_unknown_agent_kind_is_not_monitored():

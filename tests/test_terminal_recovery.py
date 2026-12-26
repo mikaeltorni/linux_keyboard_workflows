@@ -6,7 +6,7 @@ import pytest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock
 
-from src.agent_monitor.runner import AgentMonitorRunner
+from tests.agent_monitor_harness import make_runner
 from tests.test_in_progress_cli_support import add_in_progress_note
 from src.notes.notes_store import NotesStore
 
@@ -42,11 +42,10 @@ def test_recover_only_abandoned_terminal_launches(tmp_path, monkeypatch, interru
         for sid, uid in [("active", active), ("saved", restoring)]
     ]
     panes = {"acc-active": "Active"}
-    monitor = AgentMonitorRunner(
+    monitor = make_runner(
         state_dir=tmp_path, read_state=lambda: {"agents": {}}, read_registry=lambda: [] if fault == "registry" else registry,
         list_tmux_sessions=lambda: list(panes), list_tmux_window_titles=lambda: None if fault == "probe" else dict(panes),
         list_tmux_session_starts=lambda: {}, capture_pane_tail=lambda name: "",
-        history_size_for=lambda name: 0, logger=Mock(),
     )
     monitor.terminal_store = progress
     start = datetime.now(timezone.utc)

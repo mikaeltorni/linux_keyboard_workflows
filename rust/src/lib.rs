@@ -7,6 +7,7 @@ pub mod edit;
 pub mod help;
 pub mod indicator;
 pub mod launcher;
+pub mod monitor;
 pub mod notes;
 pub mod panes;
 pub mod phrase;
