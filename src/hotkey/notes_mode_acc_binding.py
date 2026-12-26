@@ -58,7 +58,6 @@ class NotesAccBindingMixin:
         changed = getattr(self, "_acc_completion_alerts", {}) != alerts
         if changed:
             self._acc_completion_alerts = dict(alerts)
-            self._navigation_indices_cache = None
         if changed or (alerts and self.active and self.mode == "view" and self.list_kind == "active"):
             self._acc_completion_refresh_pending = True
             wakeup = self._external_edit_wakeup
@@ -153,24 +152,18 @@ class NotesAccBindingMixin:
             row = DEADLINE_BG_ROW_MARKER + color + row + "\ue090" + ("! " if alert else "↗ ") + name + "\ue091"
         return row
 
-    def _navigation_indices(self):
-        """Order navigation to match promoted completion-alert rows.
+    def _navigation_order(self) -> list[int] | None:
+        """Visit notes with completion alerts first, matching the drawn order.
 
         Parameters: self - notes controller.
-        Returns: unified indices in their displayed navigation order.
+        Returns: the rows in order, or None for top to bottom.
         """
-        indices = super()._navigation_indices()
         alerts = getattr(self, "_acc_completion_alerts", {})
         if not alerts:
-            return indices
-        cached = getattr(self, "_acc_completion_navigation", None)
-        if cached is not None and cached[0] is indices and cached[1] is alerts:
-            return cached[2]
-        is_alert = lambda index: (entry := self._entry_at_unified_index(index)) is not None and entry.id in alerts
-        result = [index for index in indices if is_alert(index)]
-        result.extend(index for index in indices if not is_alert(index))
-        self._acc_completion_navigation = (indices, alerts, result)
-        return result
+            return None
+        sections = map(self._section_entries, self._SECTION_ORDER)
+        ids = [entry.id for entries in sections for entry in entries]
+        return sorted(range(len(ids)), key=lambda row: ids[row] not in alerts)
 
     def _render_active_view(self):
         """Place alerting notes above the active list while preserving their indices.

@@ -230,12 +230,6 @@ def init_background_job_state(controller: "NotesModeController") -> None:
     controller.in_progress_entries: list[NoteEntry] = []
     controller.scheduled_entries: list[NoteEntry] = []
     controller.blocked_entries: list[NoteEntry] = []
-    # Cached active-list navigation order (parent-before-child indices).
-    # ``_navigation_indices`` is O(n^2); Up/Down call it on every keypress,
-    # so it is computed once per list load and invalidated by
-    # ``_reload_active_lists`` (and any direct list mutation). ``None``
-    # means the cache is stale and must be rebuilt on the next access.
-    controller._navigation_indices_cache: list[int] | None = None
     # Project completion reads the whole shared notes document. Keep the
     # snapshot out of the repeated browse-render path and invalidate it when
     # the active collections are reloaded or the project set changes.

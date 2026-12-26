@@ -64,6 +64,28 @@ def test_wheel_open_also_resumes_the_parked_session(tmp_path):
     assert controller.cursor == 1
 
 
+def test_parked_list_keeps_its_rows_and_shift_selection(tmp_path):
+    """Shown rows and the Shift anchor return with the list.
+
+    Parameters: tmp_path - isolated notes store.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    controller, _, _ = _controller(tmp_path, notes=["alpha", "beta", "gamma"])
+    controller.enter_view(from_top=True, paginated=False)
+    controller.paginated, controller.revealed = True, 2
+    controller.cursor, controller._shift_select_anchor = 1, 0
+
+    snapshot = capture_session(controller)
+    controller.paginated, controller.revealed = False, 3
+    controller.cursor, controller._shift_select_anchor = 2, None
+    restore_session(controller, snapshot)
+
+    assert (controller.paginated, controller.revealed) == (True, 2)
+    assert (controller.cursor, controller._shift_select_anchor) == (1, 0)
+    print(None)
+
+
 def test_half_typed_note_survives_being_parked(tmp_path):
     """A compose draft is restored with its text and cursor intact."""
     controller, _, store = _controller(tmp_path)

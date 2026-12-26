@@ -36,10 +36,10 @@ def test_navigation_indices_follows_flat_section_order_for_chained_notes(tmp_pat
     _select_note(controller, "parent task")
     controller.handle(_event(ecodes.KEY_ENTER), shift_down=set())
 
-    indices = controller._navigation_indices()
+    indices = list(range(len(controller.notes)))
     entries = [controller._entry_at_unified_index(i) for i in indices]
     texts = [entry.text for entry in entries if entry is not None]
-    assert indices == list(range(len(controller.notes)))
+    assert controller._navigation_order() is None
     assert texts.index("parent task") < texts.index("child task")
     assert texts.index("later task") < texts.index("child task")
     manually_blocked = next(
@@ -51,81 +51,23 @@ def test_navigation_indices_follows_flat_section_order_for_chained_notes(tmp_pat
 
 
 
-def test_navigation_indices_is_cached_across_keypresses(tmp_path):
-    """Up/Down reuse the active row order across repeated keypresses.
+def test_navigation_stays_fast_under_repeated_down_moves(tmp_path):
+    """Moving through a long list must not slow down with its length.
 
-    _navigation_indices is invoked on every arrow press, so repeated presses
-    reuse the same list object until the active notes change.
+    Parameters: tmp_path - isolated notes store.
+    Returns: None.
     """
-    controller, _, _ = _controller(
-        tmp_path, notes=[f"task {i}" for i in range(300)]
-    )
+    print(f"tmp_path={tmp_path}")
+    controller, _, _ = _controller(tmp_path, notes=[f"task {i}" for i in range(2000)])
     controller.open_for_trigger(ecodes.KEY_DOWN)
-    first = controller._navigation_indices()
-    # Simulate a long autorepeat hold: many consecutive down moves.
-    for _ in range(200):
-        controller.handle(_event(ecodes.KEY_DOWN), shift_down=set())
-    second = controller._navigation_indices()
-    assert first is second  # same cached list identity => no recompute
-    assert second == list(range(len(controller.notes)))
-
-
-
-
-def test_navigation_indices_cache_invalidated_on_reload(tmp_path):
-    """Mutating the lists must rebuild the cached order, not reuse a stale one.
-
-    This guards against a list change (e.g. a note promoted into In Progress)
-    leaving the cursor navigating a frozen copy of the old order.
-    """
-    controller, _, store = _controller(
-        tmp_path, notes=["todo a", "todo b"]
-    )
-    controller.open_for_trigger(ecodes.KEY_DOWN)
-    before = controller._navigation_indices()
-    assert before == [0, 1]
-    # Promote a new task into In Progress, then reload the active lists.
-    controller.in_progress_store.add("in progress task")
-    controller._reload_active_lists()
-    after = controller._navigation_indices()
-    after_entries = [controller._entry_at_unified_index(i).text for i in after]
-    # The promoted in-progress task leads the active order; the two todos and
-    # the new task are all present (store sorts independently of insertion).
-    assert after_entries[0] == "in progress task"
-    assert set(after_entries) == {"in progress task", "todo a", "todo b"}
-    assert after is not before
-
-
-
-
-def test_navigation_indices_stay_fast_under_repeated_down_moves(tmp_path):
-    """200 consecutive Down moves must not recompute the O(n^2) order.
-
-    Regression for the notes-menu lag: each arrow press used to rebuild the
-    navigation order from scratch (a recursive subtree walk with a linear-scan
-    index lookup per note), so the per-step cost grew with the square of the
-    list size and holding the key stalled the evdev thread. With the order
-    cached, each move is just an index lookup plus a cursor advance.
-
-    ``_move_down`` is exercised directly to isolate the navigation cost from the
-    (separate, O(n) per step) overlay render, which dominates only at lists far
-    larger than the real menu.
-    """
-    n = 2000
-    controller, _, _ = _controller(
-        tmp_path, notes=[f"task {i}" for i in range(n)]
-    )
-    controller.open_for_trigger(ecodes.KEY_DOWN)
-    # Warm the cache: the order is built once (O(n^2)) here, not per keypress.
-    controller._navigation_indices()
+    controller.cursor = 0
     start = time.perf_counter()
     for _ in range(200):
         controller._move_down()
     elapsed = time.perf_counter() - start
-    # Each of the 200 moves reuses the cached order: sub-millisecond total.
-    assert elapsed < 0.05, f"navigation took {elapsed*1000:.0f}ms for 200 moves"
-    # The cursor advanced through the list without disturbing the cached order.
-    assert controller._navigation_indices() is controller._navigation_indices_cache
+    assert controller.cursor == 200
+    assert elapsed < 0.05, f"navigation took {elapsed * 1000:.0f}ms for 200 moves"
+    print(None)
 
 
 def test_held_arrows_keep_rendered_selection_within_repeat_interval(tmp_path):
