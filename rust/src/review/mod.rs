@@ -1,7 +1,13 @@
 //! Reads the Git changes shown by the review overlay.
+pub mod cells;
 pub mod changes;
+pub mod commit;
+pub mod decline;
 pub mod git;
+pub mod inventory;
 pub mod patch;
+pub mod range;
+pub mod rows;
 pub mod snapshot;
 pub mod untracked;
 

@@ -49,6 +49,7 @@ from .completion_scope import CompletionScope, SummaryAction, advance_summary, c
 from .dismissed_merge import apply_close_dismissal
 from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
+from .review_map import DIFF_COLUMN_CHARS
 from .review_monitor import ReviewTarget, probe_review_target
 from .models import (
     DiffFile,
@@ -160,7 +161,7 @@ FAST_SCROLL_LINES = 10
 # Monospace column budgets for the full-height diff and its right-side map.
 # Together they stay within a 1920px monitor at the overlay's default font;
 # larger monitors retain generous unused margin instead of stretching code.
-REVIEW_DIFF_COLUMN_CHARS = 140
+REVIEW_DIFF_COLUMN_CHARS = DIFF_COLUMN_CHARS
 
 REVIEW_MAP_COLUMN_CHARS = 64
 
@@ -173,12 +174,6 @@ REVIEW_ROW_MARKERS = frozenset(
         REVIEW_HUNK_ROW_MARKER,
     }
 )
-
-# Wrapped continuation rows start with this many tabulators; ``expandtabs(4)``
-# turns each tab into spaces so the column stays aligned.
-REVIEW_WRAP_TABS = 3
-
-REVIEW_WRAP_INDENT_CHARS = REVIEW_WRAP_TABS * 4
 
 REVIEW_WORKTREE_INDICATOR_WIDTH = 112
 
