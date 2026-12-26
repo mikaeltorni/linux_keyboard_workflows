@@ -1,6 +1,7 @@
 """Shared ACC settings exercised through Phrase's public menus and launches."""
 import json
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -233,4 +234,74 @@ def test_launch_trace_redacts_credentials(shared_settings, tmp_path, capsys):
     assert env["OPENROUTER_API_KEY"] == "credential-sentinel"
     captured = capsys.readouterr()
     assert "credential-sentinel" not in captured.out + captured.err
+    print(None)
+
+
+def test_backend_loads_real_registry_without_sibling_sys_path(tmp_path, monkeypatch):
+    """Load the real ACC registry and its sibling without changing sys.path.
+
+    Parameters: tmp_path - isolated metadata/native directory; monkeypatch - environment and import fixture.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    assert ACC_SOURCE.is_file()
+    monkeypatch.setenv("ACC_PROJECTS_BACKEND", str(ACC_SOURCE))
+    monkeypatch.setenv("ACC_PROJECTS_FILE", str(tmp_path / "acc-projects.json"))
+    blocked = {ACC_SOURCE.parent.resolve(), Path("/home/mk/.local/bin")}
+    monkeypatch.setattr(
+        sys, "path",
+        [entry for entry in sys.path if Path(entry or ".").resolve() not in blocked],
+    )
+    for name in ("phrase_acc_project_registry", "acc_native"):
+        monkeypatch.delitem(sys.modules, name, raising=False)
+    before = list(sys.path)
+    acc_projects.backend.cache_clear()
+    try:
+        module = acc_projects.backend()
+        assert Path(module.__file__).resolve() == ACC_SOURCE.resolve()
+        assert Path(module.acc_native.__file__).resolve() == ACC_SOURCE.parent / "acc_native.py"
+        native = tmp_path / "libacc_tools.so"
+        native.symlink_to(ACC_SOURCE.parent.parent / "target/release/libacc_tools.so")
+        monkeypatch.setattr(module.acc_native, "LIBRARY", str(native))
+        module.acc_native._library.cache_clear()
+        assert module.acc_native.library_path() == native
+    finally:
+        acc_projects.backend.cache_clear()
+    assert sys.path == before
+    print(None)
+
+
+@pytest.mark.parametrize("parent_present", [False, True])
+def test_backend_restores_sys_path_after_exec_error(tmp_path, monkeypatch, parent_present):
+    """Propagate exec errors and remove only the temporary parent entry.
+
+    Parameters: tmp_path - isolated module directory; monkeypatch - environment and import fixture;
+        parent_present - whether the sibling already has a later sys.path entry.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch} parent_present={parent_present}")
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    registry = scripts / "acc_project_registry.py"
+    registry.write_text("import acc_native\nraise RuntimeError('loader-sentinel')\n")
+    (scripts / "acc_native.py").write_text("VALUE = 1\n")
+    monkeypatch.setenv("ACC_PROJECTS_BACKEND", str(registry))
+    monkeypatch.setenv("ACC_PROJECTS_FILE", str(tmp_path / "acc-projects.json"))
+    blocked = {scripts.resolve(), Path("/home/mk/.local/bin")}
+    monkeypatch.setattr(
+        sys, "path",
+        [entry for entry in sys.path if Path(entry or ".").resolve() not in blocked],
+    )
+    if parent_present:
+        sys.path.append(str(scripts))
+    for name in ("phrase_acc_project_registry", "acc_native"):
+        monkeypatch.delitem(sys.modules, name, raising=False)
+    before = list(sys.path)
+    acc_projects.backend.cache_clear()
+    try:
+        with pytest.raises(RuntimeError, match="loader-sentinel"):
+            acc_projects.backend()
+    finally:
+        acc_projects.backend.cache_clear()
+    assert sys.path == before
     print(None)
