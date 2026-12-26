@@ -46,7 +46,6 @@ from .session_review import SessionReview
 from .models import LocalRange
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
-from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
 from .models import (

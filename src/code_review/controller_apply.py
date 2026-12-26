@@ -7,6 +7,7 @@ monkeypatching the facade module keeps affecting callers.
 from __future__ import annotations
 
 import bisect
+from .session_review import session_worktree_features
 from collections import deque
 from dataclasses import dataclass, replace
 from functools import partial
@@ -47,11 +48,6 @@ from .completion_scope import CompletionScope, SummaryAction, advance_summary, c
 from .dismissed_merge import apply_close_dismissal
 from .inline_delivery import delivery_diff, is_push_copy
 from .checkout_loader import target_resolver
-from .review_map import sibling_rows
-from .worktree_scroll import requested_offset
-from .worktree_sidebar import (
-    close_prompt, empty_review_frame, presentation_style, session_worktree_features, worktree_rows,
-)
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
 from .models import (
@@ -94,6 +90,7 @@ def _impl_CodeReviewController_close(self):
         self._scan_handoff = False
         self._completion_without_review = False
         self.active = False
+        self.reader.release()
         self.pending_vibe_complete = None
         self._vibe_confirm_center = None
         self._vibe_confirm_ui = False
@@ -218,8 +215,7 @@ def _impl_CodeReviewController__apply_accept_pending(self, session: ReviewSessio
                 session, project_path=str(self.workspace.root),
             )
         self.workspace = None
-        self.reviewed_files.clear()
-        self.visited_pages.clear()
+        self.reader.clear()
         self._review_notice = ""
         self.pending_completion = (
             session.note_id,
@@ -352,8 +348,7 @@ def _impl_CodeReviewController__apply_accept_success(self, commit: str, subject:
     with self._lock:
         self.accepting = False
         self.workspace = None
-        self.reviewed_files.clear()
-        self.visited_pages.clear()
+        self.reader.clear()
         self._review_notice = ""
         self.message = (
             f"✓ {result_label} {commit[:12]}\n{subject}\n{note_result} "
@@ -487,54 +482,65 @@ def _impl_CodeReviewController__can_suspend_for_editor(self):
     return result
 
 
-def _impl_CodeReviewController__cli_sidebar(self, active_rows: list[str] | None=None):
-    """Group the active checklist with other files from this CLI.
-    Parameters: self - review controller; active_rows - selected checkout coverage cells.
+def _impl_CodeReviewController__worktree_selection(self):
+    """Identify the checkout and file that a scrolled list belongs to.
+
+    Parameters: self - review controller showing several checkouts.
+    Returns: session number, checkout and file number.
+    """
+    print(f"self={object.__repr__(self)}")
+    if self._push_review:
+        checkout = str(self._session_plan.index)
+    else:
+        checkout = self.sessions[self.session_index].project_path
+    result = (self.session_index, checkout, self.file_index)
+    print(result)
+    return result
+
+
+def _impl_CodeReviewController__cli_sidebar(self, opened: dict | None = None):
+    """Group the open checklist with the other checkouts of this terminal.
+
+    Parameters: self - review controller; opened - files, notices and first number of the open checkout.
     Returns: marked rows for a multi-worktree review.
     """
-    print(f"self={object.__repr__(self)} active_rows={active_rows}")
-    rows = []
-    if self._multiple_cli_worktrees():
-        published = set()
-        first = {}
-        if self._push_review:
-            plan = self._session_plan
-            paths = plan.sidebar_paths()
-            selected = plan.index
-            inventory = {path: patch.paths for path, patch in zip(paths, plan.patches)}
-            details = {path: patch.changes for path, patch in zip(paths, plan.patches)}
-            positions = {path: patch.position for path, patch in zip(paths, plan.patches) if patch.position}
-            named = session_worktree_features(self)
-            features = {path: named.get(str(patch.candidate.repo_path), "")
-                        for path, patch in zip(paths, plan.patches)}
-        else:
-            session = self.sessions[self.session_index]
-            paths = tuple(map(_facade().Path, session.review_worktrees))
-            named = session_worktree_features(self)
-            features = {path: named.get(str(path), "") for path in paths}
-            selected = session.review_worktrees.index(session.project_path)
-            scope = self._scope or _facade().CompletionScope()
-            inventory = scope.files
-            published = scope.published
-            first, _ = scope.file_numbers(paths)
-            details = scope.changes
-            positions = self._scope_progress or {}
-        checked = {path: set(saved.reviewed_files) for path, saved in positions.items()}
-        if not self._push_review:
-            for path in scope.reviewed:
-                checked[path] = set(inventory[path])
-        if active_rows and self.workspace:
-            inventory = {**inventory, paths[selected]: tuple(file.path for file in self.workspace.files)}
-            checked[paths[selected]] = self.reviewed_files
-        rows, self._sidebar_offset = _facade().worktree_rows(
-            paths, selected, _facade().REVIEW_MAP_COLUMN_CHARS, self._visible_diff_rows() + 1,
-            inventory, active_rows or [], checked, published,
-            # Notices may precede the files, which always end the active rows.
-            focus=len(active_rows) - len(self.workspace.files) + self.file_index if active_rows else 0,
-            requested=requested_offset(self), features=features,
-            siblings=partial(sibling_rows, self, details, positions, first, self._visible_diff_rows()),
-        )
-    print(rows)
-    return rows
+    print(f"self={object.__repr__(self)} opened={opened is not None}")
+    if not self._multiple_cli_worktrees():
+        print([])
+        return []
+    named = session_worktree_features(self)
+    if self._push_review:
+        plan = self._session_plan
+        selected = plan.index
+        checkouts = [
+            dict(path=path, feature=named.get(str(patch.candidate.repo_path), ""), published=False, loaded=True,
+                 names=patch.paths, changes=patch.changes, first=1, position=patch.position)
+            for path, patch in zip(plan.sidebar_paths(), plan.patches)
+        ]
+    else:
+        session = self.sessions[self.session_index]
+        paths = tuple(map(_facade().Path, session.review_worktrees))
+        selected = session.review_worktrees.index(session.project_path)
+        scope = self._scope or _facade().CompletionScope()
+        first, _ = scope.file_numbers(paths)
+        checkouts = [
+            dict(path=path, feature=named.get(str(path), ""), published=path in scope.published,
+                 loaded=path in scope.files, names=scope.files.get(path), changes=scope.changes.get(path),
+                 first=first.get(path, 1), position=(self._scope_progress or {}).get(path))
+            for path in paths
+        ]
+    page = self._visible_diff_rows()
+    for checkout in checkouts:
+        saved = checkout.pop("position")
+        checkout["reviewed"] = set(saved.reviewed_files) if saved else set()
+        checkout["seen"] = dict(saved.visited_pages) if saved and saved.page_size == page else {}
+        if not self._push_review and checkout["path"] in scope.reviewed:
+            checkout["reviewed"] = set(checkout["names"])
+    result = self.checklist.checkouts(
+        self.reader, checkouts, self._worktree_selection(), selected, opened,
+        (_facade().REVIEW_MAP_COLUMN_CHARS, page + 1, page),
+    )
+    print(result)
+    return result
 
 

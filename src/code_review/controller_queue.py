@@ -7,6 +7,7 @@ monkeypatching the facade module keeps affecting callers.
 from __future__ import annotations
 
 import bisect
+from .. import native
 from collections import deque
 from dataclasses import dataclass, replace
 from functools import partial
@@ -46,7 +47,6 @@ from .session_review import SessionReview
 from .models import LocalRange
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
-from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
 from .models import (
@@ -312,7 +312,7 @@ def _impl_CodeReviewController__render_page_with_map(self):
     for index, row in enumerate(left[:height]):
         cell = right[index + 1] if index + 1 < len(right) else ""
         # Rows from _render_fixed_page are already wrapped and padded.
-        code = row if row else " " * _facade().REVIEW_DIFF_COLUMN_CHARS
+        code = row if row else " " * self.reader.DIFF_COLUMN_CHARS
         result.append(f"{code} │ {cell}" if cell else code.rstrip())
     print(f"page_rows={len(result)}")
     return result
@@ -366,10 +366,10 @@ def _impl_CodeReviewController__render(self):
         result = f"🔎 worktree review\n{self.message}{_facade().REVIEW_FOOTER}Esc-close"
         print(f"review_chars={len(result)}")
         return result
-    prompt = _facade().close_prompt(
+    prompt = native.review_module().close_prompt(
         self.workspace, self.message, self._scope, required=self._required_close,
         loading=self.loading, pending=self.pending_completion is not None,
-        review_visible=self._overlay_presented and self._presented_color == _facade().CODE_REVIEW_OVERLAY_COLOR,
+        visible=self._overlay_presented and self._presented_color == _facade().CODE_REVIEW_OVERLAY_COLOR,
     )
     if prompt:
         print(f"review_chars={len(prompt)}")
@@ -412,16 +412,16 @@ def _impl_CodeReviewController__render(self):
         print(f"review_chars={len(result)}")
         return result
     if not self.workspace.files:
-        result = _facade().empty_review_frame(
-            lines, controls, self._standalone_sidebar(), self.workspace,
-            pending=self.pending_completion is not None,
+        notes, actions = native.review_module().empty_review(
+            self.workspace, pending=self.pending_completion is not None,
             completion=self._completion_review and bool(session.note_id or self._required_close),
             required=self._required_close, published_step=self._summary_step(),
         )
+        result = _facade().review_frame([*lines, *notes, *self._standalone_sidebar()], [*controls, *actions])
         print(f"review_chars={len(result)}")
         return result
     lines.append(_facade().REVIEW_HUNK_ROW_MARKER + task_progress(
-        self.workspace, self.reviewed_files, _facade().REVIEW_DIFF_COLUMN_CHARS,
+        self.workspace, self.reviewed_files, self.reader.DIFF_COLUMN_CHARS,
         session.review_worktrees, self._scope, self._scope_progress,
     ))
     lines.extend(self._render_page_with_map())
@@ -477,7 +477,7 @@ def _impl_CodeReviewController__render_unpushed_review(self):
     else:
         skipped = getattr(candidate, "walkthrough", None)
         lines.extend(committed_progress(
-            candidate, self.workspace, self.reviewed_files, self._following, _facade().REVIEW_DIFF_COLUMN_CHARS,
+            candidate, self.workspace, self.reviewed_files, self._following, self.reader.DIFF_COLUMN_CHARS,
         ))
         ready = not self.workspace.files or self.confirm_accept
         if not self.workspace.files:

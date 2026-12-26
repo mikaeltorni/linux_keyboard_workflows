@@ -136,3 +136,21 @@ def remaining_work(patch: SessionPatch, position: ReviewPosition) -> Totals:
     )
     print(result)
     return result
+
+
+def session_worktree_features(review) -> dict[str, str]:
+    """Find the feature names published for the terminal under review.
+
+    Parameters: review - active review controller.
+    Returns: feature name by checkout path, empty when the terminal published none.
+    """
+    print(f"review={object.__repr__(review)}")
+    if review._push_review:
+        # A push review replaces the session with one entry per patch, so match the live terminal.
+        name = review._session_plan.tmux_name if review._session_plan else ""
+        sessions = [session for session in review.session_provider() if name and session.tmux_name == name]
+    else:
+        sessions = review.sessions[review.session_index:review.session_index + 1]
+    result = dict(sessions[0].worktree_features) if sessions else {}
+    print(result)
+    return result

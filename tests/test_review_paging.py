@@ -1,10 +1,12 @@
 """Public paging checks for reviews whose long lines wrap across pages."""
 
+import os
 from dataclasses import replace
 
 import pytest
 from evdev import ecodes
 
+from src.code_review.resume import ReviewStateStore
 from tests.test_code_review_controller import _controller, _paged_workspace
 
 
@@ -69,4 +71,29 @@ def test_page_keys_return_through_wrapped_pages(tmp_path):
     selected = controller.line_index
     controller.handle_key(ecodes.KEY_DOWN)
     assert controller.line_index == selected + 1
+    print(None)
+
+
+def test_reopened_review_restores_progress_for_undecodable_name(tmp_path):
+    """Closing frees the page layout, yet reopening keeps the read pages and place.
+
+    Parameters: tmp_path - isolated checkout.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    controller, overlay, _, repo, *_ = _controller(tmp_path)
+    controller.state_store = ReviewStateStore(tmp_path / "state.json")
+    workspace = _paged_workspace(tmp_path, line_count=200)
+    first, *others = workspace.files
+    name = os.fsdecode(b"src/\xff.py")
+    repo.workspace = replace(workspace, files=(replace(first, path=name), *others))
+    controller.open()
+    controller.handle_key(ecodes.KEY_PAGEDOWN)
+    line = controller.line_index
+    assert controller.visited_pages[name] == {0, 1}
+    controller.close()
+    controller.open()
+    assert (controller.file_index, controller.line_index) == (0, line)
+    assert controller.visited_pages[name] == {0, 1}
+    assert "page 2/" in overlay.last_text()
     print(None)

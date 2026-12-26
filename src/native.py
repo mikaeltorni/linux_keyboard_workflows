@@ -9,6 +9,8 @@ import ctypes
 import json
 import sys
 from functools import lru_cache
+from importlib.machinery import ExtensionFileLoader
+from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +34,21 @@ def _load(path: Path, quiet: bool = False) -> ctypes.CDLL:
     result.kbw_free.restype = None
     if not quiet:
         print(result, file=sys.stderr)
+    return result
+
+
+@lru_cache(maxsize=1)
+def review_module():
+    """Load the live review objects once.
+
+    Parameters: none.
+    Returns: the native module; raises ImportError when it is not built.
+    """
+    print("parameters=none", file=sys.stderr)
+    loader = ExtensionFileLoader("keyboard_review", str(LIBRARY.with_name("libkeyboard_review.so")))
+    result = module_from_spec(spec_from_loader(loader.name, loader))
+    loader.exec_module(result)
+    print(result, file=sys.stderr)
     return result
 
 

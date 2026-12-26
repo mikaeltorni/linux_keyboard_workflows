@@ -16,21 +16,21 @@ const WORD: usize = 40;
 /// The lines of one file, as columns.
 #[derive(Deserialize)]
 pub struct Request {
-    kinds: Vec<String>,
-    texts: Vec<String>,
-    old: Vec<Option<u32>>,
-    new: Vec<Option<u32>>,
+    pub kinds: Vec<String>,
+    pub texts: Vec<String>,
+    pub old: Vec<Option<u32>>,
+    pub new: Vec<Option<u32>>,
     /// Cells in one row.
-    width: usize,
+    pub width: usize,
     /// Cells before the text of a continuation row.
-    indent: usize,
+    pub indent: usize,
 }
 
 /// The rows to draw, and the line each one came from.
 #[derive(Debug, Serialize)]
 pub struct Rows {
-    rows: Vec<String>,
-    owners: Vec<usize>,
+    pub rows: Vec<String>,
+    pub owners: Vec<usize>,
 }
 
 /// Measure one character that is not an emoji selector.
@@ -72,6 +72,18 @@ fn fit(text: &[char], limit: usize) -> (usize, usize) {
         used += added;
     }
     (text.len(), used)
+}
+
+/// Measure text in cells.
+///
+/// Parameters: text - visible text.
+/// Returns: the cells it uses.
+pub fn width_of(text: &str) -> usize {
+    // Called for every row of a review, so it does not print.
+    if text.is_ascii() {
+        return text.len();
+    }
+    fit(&text.chars().collect::<Vec<_>>(), usize::MAX).1
 }
 
 /// Decide whether Python would strip a character.

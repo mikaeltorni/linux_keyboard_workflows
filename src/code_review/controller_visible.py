@@ -45,8 +45,6 @@ from .session_review import SessionReview
 from .models import LocalRange
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
-from .review_map import visual_rows
-from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
 from .models import (
@@ -151,47 +149,12 @@ def _impl_CodeReviewController__warm_visual_cache(self):
 
 
 def _impl_CodeReviewController__visual_diff_rows(self, file: DiffFile):
-    """Wrap every diff line of ``file`` into column-fitted visual rows, memoized.
+    """Fit every diff line of ``file`` into rows, which the reader keeps.
 
-    Parameters: self - review controller owning the per-workspace wrap cache; file - diff file to segment.
+    Parameters: self - review controller; file - diff file to lay out.
     Returns: fitted visual rows and the logical diff-line index owning each row.
     """
     print(f"self={object.__repr__(self)} file={file.path}")
-    workspace = self.workspace
-    cached_workspace, cache = self._visual_cache
-    if cached_workspace is not workspace:
-        cache = {}
-        self._visual_cache = (workspace, cache)
-    cached = cache.get(file.path)
-    if cached is not None and cached[0] is file:
-        print("cache_hit=True")
-        return cached[1], cached[2]
-    rows, owners = visual_rows(file)
-    if len(cache) > 128:
-        cache.clear()
-    cache[file.path] = (file, rows, owners)
-    print(f"visual_rows={len(rows)}")
-    return rows, owners
-
-
-def _impl_CodeReviewController__visited_page_summary(visited: set[int], page_count: int):
-    """Return compact exact page coverage for one review-map file row."""
-    if page_count <= 12:
-        return "".join("●" if page in visited else "○" for page in range(page_count))
-    ordered = sorted(page + 1 for page in visited if 0 <= page < page_count)
-    ranges: list[str] = []
-    start = previous = None
-    for page in ordered:
-        if start is None:
-            start = previous = page
-            continue
-        if page == previous + 1:
-            previous = page
-            continue
-        ranges.append(str(start) if start == previous else f"{start}-{previous}")
-        start = previous = page
-    if start is not None:
-        ranges.append(str(start) if start == previous else f"{start}-{previous}")
-    return f"seen {','.join(ranges) or 'none'}"
-
-
+    result = self.reader.rows(file)
+    print(f"visual_rows={len(result[0])}")
+    return result

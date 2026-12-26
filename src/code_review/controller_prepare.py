@@ -47,7 +47,6 @@ from .models import LocalRange
 from .session_completion import save_requests, SessionDelivery
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
-from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
 from .models import (
@@ -480,9 +479,10 @@ def _impl_CodeReviewController__present(self, *, visible: bool=True, reopen: boo
                     print(None)
                     return
                 text = self._render() if visible else ""
-                color, refresh = _facade().presentation_style(
-                    text, self._presented_color, required=self._required_close, confirming=use_vibe, action_color=action_color,
-                )
+                # A compact card fits its text; a review with controls keeps the monitor's size.
+                compact = use_vibe or (self._required_close and _facade().REVIEW_FOOTER not in text)
+                color = action_color if compact else _facade().CODE_REVIEW_OVERLAY_COLOR
+                refresh = use_vibe or self._presented_color != color
             compact = color != CODE_REVIEW_OVERLAY_COLOR
             # A close box without a known origin stays where its review was.
             center = box_center if use_vibe or (compact and box_center is not None) else review_center
