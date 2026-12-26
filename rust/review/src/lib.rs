@@ -12,6 +12,7 @@ mod pointer;
 mod keyboards;
 mod command_entry;
 mod lookup;
+mod saved;
 mod prompt;
 
 use keyboard_workflows::review::reading::{Layout, Reading, Saved};
@@ -348,6 +349,7 @@ fn keyboard_review(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(device::section_strokes, module)?)?;
     module.add_class::<keyboard::Translation>()?;
     module.add_class::<command_entry::CommandEntry>()?;
+    module.add_class::<saved::SavedCommands>()?;
     module.add_function(wrap_pyfunction!(lookup::lookup_key, module)?)?;
     module.add_function(wrap_pyfunction!(lookup::move_search, module)?)?;
     module.add_function(wrap_pyfunction!(command_entry::command_character, module)?)?;
