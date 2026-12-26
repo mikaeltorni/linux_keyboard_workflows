@@ -43,24 +43,12 @@ from .notes_store_WorkspacePlacement import WorkspacePlacement
 
 
 def _impl_NotesStore_recurring_occurrences(self, start: datetime, end: datetime):
-    """Expand every recurring event into instances inside ``[start, end]``.
+    """Expand recurring events with native calendar day matching.
 
-    Each template fires on the weekdays its rule names, repeating the
-    template's wall-clock time of day. Because the time of day is reapplied
-    per calendar day (rather than adding multiples of 24 hours), instances
-    stay at the intended local time across a daylight-saving shift. The
-    template's own ``event_date`` bounds the rule's beginning, so weeks
-    before it stay empty; the rule has no end.
-
-    Args:
-        start: Inclusive window start. A naive value is read as local time.
-        end: Inclusive window end. A naive value is read as local time.
-
-    Returns:
-        Instances sorted by start time, then by note text so instances
-        sharing a slot keep a stable order. Empty when ``end`` precedes
-        ``start`` or no template fires in the window.
+    Parameters: self - notes store; start - inclusive window start; end - inclusive window end.
+    Returns: occurrences sorted by start and note text; naive bounds use local time.
     """
+    print(f"self={object.__repr__(self)} start={start} end={end}", file=sys.stderr)
     window_start = start if start.tzinfo else start.astimezone()
     window_end = end if end.tzinfo else end.astimezone()
     occurrences: list[_facade().EventOccurrence] = []
@@ -70,6 +58,7 @@ def _impl_NotesStore_recurring_occurrences(self, start: datetime, end: datetime)
             start=window_start.isoformat(timespec="minutes"),
             end=window_end.isoformat(timespec="minutes"),
         )
+        print("occurrences=[]", file=sys.stderr)
         return occurrences
     for entry in self.read_recurring_events():
         template = entry.event_date_datetime()
@@ -79,40 +68,32 @@ def _impl_NotesStore_recurring_occurrences(self, start: datetime, end: datetime)
         if rule is None:  # pragma: no cover - read_recurring_events filters
             continue
         duration = entry.event_duration()
-        # Optional user-set bounds decide which days the rule may fire on.
-        # An explicit "from day X" is authoritative and *replaces* the
-        # template's own day as the floor (so a rule can start before the
-        # day it was created on); without it the template day stays the
-        # floor, as it always has. "until day X" only ever lowers the last
-        # day, and an inverted pair simply yields nothing.
         rule_start = entry.recurrence_start_date()
         rule_end = entry.recurrence_end_date()
-        floor = (
-            window_start.astimezone(template.tzinfo)
-            if rule_start is not None
-            else max(window_start, template).astimezone(template.tzinfo)
-        )
-        day = floor.date()
+        first_day = window_start.astimezone(template.tzinfo).date()
         last_day = window_end.astimezone(template.tzinfo).date()
-        if rule_start is not None:
-            day = max(day, rule_start)
-        if rule_end is not None:
-            last_day = min(last_day, rule_end)
-        while day <= last_day:
-            if rule.matches(day):
-                moment = _facade().datetime.combine(
-                    day, template.timetz()
-                ).astimezone(template.tzinfo)
-                after_floor = rule_start is not None or moment >= template
-                if window_start <= moment <= window_end and after_floor:
-                    occurrences.append(
-                        _facade().EventOccurrence(
-                            entry=entry,
-                            start=moment,
-                            end=moment + duration if duration else None,
-                        )
+        ordinals = native.call(
+            "recurrence_days",
+            rule=asdict(rule),
+            first=first_day.toordinal(),
+            last=last_day.toordinal(),
+            template=template.date().toordinal(),
+            start=rule_start.toordinal() if rule_start is not None else None,
+            end=rule_end.toordinal() if rule_end is not None else None,
+        )
+        for ordinal in ordinals:
+            moment = _facade().datetime.combine(
+                _facade().date.fromordinal(ordinal), template.timetz()
+            ).astimezone(template.tzinfo)
+            after_floor = rule_start is not None or moment >= template
+            if window_start <= moment <= window_end and after_floor:
+                occurrences.append(
+                    _facade().EventOccurrence(
+                        entry=entry,
+                        start=moment,
+                        end=moment + duration if duration else None,
                     )
-            day += _facade().timedelta(days=1)
+                )
     occurrences.sort(key=lambda item: (item.start, item.entry.text))
     self.logger.info(
         "notes_store.py:recurring_occurrences",
@@ -120,6 +101,7 @@ def _impl_NotesStore_recurring_occurrences(self, start: datetime, end: datetime)
         start=window_start.isoformat(timespec="minutes"),
         end=window_end.isoformat(timespec="minutes"),
     )
+    print(f"occurrences=<redacted {len(occurrences)} EventOccurrence>", file=sys.stderr)
     return occurrences
 
 

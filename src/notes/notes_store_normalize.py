@@ -203,55 +203,22 @@ def _parse_datetime(value: str) -> datetime:
     return parsed
 
 def _parse_recurrence_rule(value: str) -> RecurrenceRule:
-    """Parse any supported rule string into a :class:`RecurrenceRule`.
+    """Parse a supported rule through the native recurrence owner.
 
-    Args:
-        value: A stored rule such as ``"weekly:MO,WE"``, ``"monthly:1,15"``, or
-            ``"yearly:03-15"``.
-
-    Returns:
-        The parsed rule, with its selection deduplicated and sorted.
-
-    Raises:
-        ValueError: The frequency is unsupported, the selection is empty, or a
-            token is not a valid weekday code / day number / ``MM-DD`` pair.
+    Parameters: value - stored weekly, monthly, or yearly rule text.
+    Returns: a rule with its selection deduplicated and sorted.
+    Raises: ValueError when the native parser rejects the rule.
     """
-    if not isinstance(value, str):
-        raise ValueError("recurrence must be a <frequency>:<selection> rule")
-    prefix, separator, selection = value.partition(":")
-    kind = prefix.strip().lower()
-    if not separator:
-        raise ValueError(f"unsupported recurrence rule: {value!r}")
-    tokens = [token.strip() for token in selection.split(",") if token.strip()]
-    if not tokens:
-        raise ValueError("recurrence must name at least one day")
-    if kind == _facade()._RECURRENCE_MONTHLY_PREFIX:
-        monthdays: set[int] = set()
-        for token in tokens:
-            if not token.isdigit() or not 1 <= int(token) <= 31:
-                raise ValueError(f"invalid monthly recurrence day: {token!r}")
-            monthdays.add(int(token))
-        return _facade().RecurrenceRule(kind=kind, monthdays=tuple(sorted(monthdays)))
-    if kind == _facade()._RECURRENCE_YEARLY_PREFIX:
-        yeardays: set[tuple[int, int]] = set()
-        for token in tokens:
-            month_text, dash, day_text = token.partition("-")
-            if not dash or not month_text.isdigit() or not day_text.isdigit():
-                raise ValueError(f"invalid yearly recurrence day: {token!r}")
-            month, day = int(month_text), int(day_text)
-            if not 1 <= month <= 12 or not 1 <= day <= 31:
-                raise ValueError(f"invalid yearly recurrence day: {token!r}")
-            yeardays.add((month, day))
-        return _facade().RecurrenceRule(kind=kind, yeardays=tuple(sorted(yeardays)))
-    if kind != _facade()._RECURRENCE_WEEKLY_PREFIX:
-        raise ValueError(f"unsupported recurrence rule: {value!r}")
-    weekdays: set[int] = set()
-    for token in tokens:
-        code = token.upper()
-        if code not in _facade().RECURRENCE_WEEKDAY_CODES:
-            raise ValueError(f"unknown recurrence weekday: {token!r}")
-        weekdays.add(_facade().RECURRENCE_WEEKDAY_CODES.index(code))
-    return _facade().RecurrenceRule(kind=kind, weekdays=tuple(sorted(weekdays)))
+    print(f"value={value!r}", file=sys.stderr)
+    fields = native.call("recurrence_rule", value=value)["rule"]
+    result = _facade().RecurrenceRule(
+        kind=fields["kind"],
+        weekdays=tuple(fields["weekdays"]),
+        monthdays=tuple(fields["monthdays"]),
+        yeardays=tuple(tuple(item) for item in fields["yeardays"]),
+    )
+    print(f"result={result}", file=sys.stderr)
+    return result
 
 def _parse_recurrence_bound(value: str | None) -> date | None:
     """Parse a stored ``YYYY-MM-DD`` recurrence bound into a date.
@@ -276,67 +243,47 @@ def _parse_recurrence_bound(value: str | None) -> date | None:
 def _normalize_recurrence(
     value: str | Iterable[int] | None,
 ) -> str | None:
-    """Normalize a recurrence selection into the stored rule form.
+    """Normalize a recurrence selection through the native rule owner.
 
-    Args:
-        value: ``None``, a rule string such as ``"weekly:tu,th"``,
-            ``"monthly:1,15"``, or ``"yearly:03-15"``, or an iterable of
-            ``datetime.weekday()`` indexes (the weekly shorthand the weekday
-            toggles use). An empty iterable or string clears the rule.
-
-    Returns:
-        The canonical rule string, or ``None`` when the selection is empty (the
-        event becomes a plain one-off).
-
-    Raises:
-        ValueError: A rule string is malformed, names an unsupported frequency,
-            or a weekday index is not 0-6.
+    Parameters: value - optional rule text or iterable of Monday-first weekday indexes.
+    Returns: canonical rule text, or None when the selection is empty.
+    Raises: ValueError when the native parser rejects a rule or weekday index.
     """
+    print(f"value={value!r}", file=sys.stderr)
     if value is None:
+        print(None, file=sys.stderr)
         return None
     if isinstance(value, str):
         if not value.strip():
+            print(None, file=sys.stderr)
             return None
-        return _facade()._parse_recurrence_rule(value).canonical()
+        selection = value
     else:
-        weekdays = set()
-        for item in value:
-            if isinstance(item, bool) or not isinstance(item, int):
-                raise ValueError("recurrence weekdays must be integers 0-6")
-            if not 0 <= item < len(_facade().RECURRENCE_WEEKDAY_CODES):
-                raise ValueError(f"recurrence weekday out of range: {item!r}")
-            weekdays.add(item)
-        if not weekdays:
+        selection = list(value)
+        if not selection:
+            print(None, file=sys.stderr)
             return None
-        weekdays = tuple(sorted(weekdays))
-    codes = ",".join(_facade().RECURRENCE_WEEKDAY_CODES[index] for index in weekdays)
-    return f"{_facade()._RECURRENCE_WEEKLY_PREFIX}:{codes}"
+    result = native.call("recurrence_rule", value=selection)["canonical"]
+    print(result, file=sys.stderr)
+    return result
 
 def recurrence_label(value: str | None) -> str:
-    """Render a recurrence rule as a short human-readable phrase.
+    """Render a recurrence rule with the native calendar label owner.
 
-    Args:
-        value: A stored recurrence rule, or ``None``.
-
-    Returns:
-        A label such as ``"Mon, Wed, Fri"``, ``"Monthly 1., 15."``, or
-        ``"Yearly 15.03."``; an empty string when there is no
-        readable rule. Shared by the recurring tab header, the compose hint, and
-        the calendar legend so the wording never drifts between surfaces.
+    Parameters: value - stored recurrence rule, or None.
+    Returns: a short human-readable label, or an empty string when unreadable.
     """
+    print(f"value={value!r}", file=sys.stderr)
     if not value:
+        print("", file=sys.stderr)
         return ""
     try:
-        rule = _facade()._parse_recurrence_rule(value)
+        result = native.call("recurrence_rule", value=value)["label"]
     except ValueError:
+        print("", file=sys.stderr)
         return ""
-    if rule.kind == _facade()._RECURRENCE_MONTHLY_PREFIX:
-        return "Monthly " + ", ".join(f"{day}." for day in rule.monthdays)
-    if rule.kind == _facade()._RECURRENCE_YEARLY_PREFIX:
-        return "Yearly " + ", ".join(
-            f"{day}.{month:02d}." for month, day in rule.yeardays
-        )
-    return ", ".join(_facade().RECURRENCE_WEEKDAY_LABELS[index] for index in rule.weekdays)
+    print(result, file=sys.stderr)
+    return result
 
 def recurrence_window_label(start: str | None, end: str | None) -> str:
     """Render optional recurrence bounds as a short ``dd.mm.yyyy`` phrase.

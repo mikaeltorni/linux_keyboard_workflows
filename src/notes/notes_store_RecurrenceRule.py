@@ -19,6 +19,7 @@ from datetime import date, datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 from collections.abc import Iterable, Mapping
 from typing import Any, Callable, Iterator
+from .. import native
 from ..base_component import BaseComponent
 from .backup import create_notes_backup
 from .agent_title import is_agent_title
@@ -50,29 +51,34 @@ class RecurrenceRule:
     yeardays: tuple[tuple[int, int], ...] = ()
 
     def matches(self, day: date) -> bool:
-        """Return True when this rule fires on ``day``.
+        """Return whether the native rule fires on one calendar day.
 
-        Args:
-            day: The calendar day to test.
-
-        Returns:
-            True when the day is named by the rule. Day numbers a month never
-            reaches (31 in February) simply do not match, so a monthly rule
-            skips that month instead of sliding to another day.
+        Parameters: self - parsed recurrence rule; day - calendar day to test.
+        Returns: True when the day is named; missing month days never roll forward.
         """
-        if self.kind == _facade()._RECURRENCE_MONTHLY_PREFIX:
-            return day.day in self.monthdays
-        if self.kind == _facade()._RECURRENCE_YEARLY_PREFIX:
-            return (day.month, day.day) in self.yeardays
-        return day.weekday() in self.weekdays
+        print(f"self={object.__repr__(self)} day={day}", file=sys.stderr)
+        ordinal = day.toordinal()
+        days = native.call(
+            "recurrence_days",
+            rule=asdict(self),
+            first=ordinal,
+            last=ordinal,
+            template=ordinal,
+            start=None,
+            end=None,
+        )
+        result = bool(days)
+        print(result, file=sys.stderr)
+        return result
 
     def canonical(self) -> str:
-        """Return the stored string form of this rule (e.g. ``"monthly:1,15"``)."""
-        if self.kind == _facade()._RECURRENCE_MONTHLY_PREFIX:
-            selection = ",".join(str(day) for day in self.monthdays)
-        elif self.kind == _facade()._RECURRENCE_YEARLY_PREFIX:
-            selection = ",".join(f"{month:02d}-{day:02d}" for month, day in self.yeardays)
-        else:
-            selection = ",".join(_facade().RECURRENCE_WEEKDAY_CODES[i] for i in self.weekdays)
-        return f"{self.kind}:{selection}"
+        """Return the native canonical storage form of this rule.
+
+        Parameters: self - parsed recurrence rule.
+        Returns: canonical text such as ``monthly:1,15``.
+        """
+        print(f"self={object.__repr__(self)}", file=sys.stderr)
+        result = native.call("recurrence_rule", rule=asdict(self))["canonical"]
+        print(result, file=sys.stderr)
+        return result
 
