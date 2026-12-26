@@ -49,14 +49,24 @@ fn add(digest: &mut Sha256, path: &Path, limit: Duration) -> Result<(), String> 
     Ok(())
 }
 
-/// Hash the commit and every changed file. Staging a change does not alter the hash.
+/// Answer a request for the hash of a checkout.
 ///
 /// Parameters: request - the checkout.
 /// Returns: hexadecimal hash, or what failed.
 pub fn hash(request: &Request) -> Result<String, String> {
     trace!("snapshot::hash: request={request:?}");
-    let limit = Duration::from_secs_f64(request.timeout);
-    let mut top = git::run(&decode_path(&request.path), &["rev-parse", "--show-toplevel"], limit)?;
+    let result = of(&decode_path(&request.path), Duration::from_secs_f64(request.timeout));
+    trace!("snapshot::hash: result={result:?}");
+    result
+}
+
+/// Hash the commit and every changed file. Staging a change does not alter the hash.
+///
+/// Parameters: path - any folder in the checkout; limit - longest wait for each Git command.
+/// Returns: hexadecimal hash, or what failed.
+pub fn of(path: &Path, limit: Duration) -> Result<String, String> {
+    trace!("snapshot::of: path={}", path.display());
+    let mut top = git::run(path, &["rev-parse", "--show-toplevel"], limit)?;
     top.truncate(top.trim_ascii_end().len());
     let root = std::path::PathBuf::from(std::ffi::OsString::from_vec(top));
     let mut digest = Sha256::new();
@@ -71,6 +81,6 @@ pub fn hash(request: &Request) -> Result<String, String> {
         add(&mut digest, &join(&root, &name), limit)?;
     }
     let result = digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
-    trace!("snapshot::hash: result={result}");
+    trace!("snapshot::of: result={result}");
     Ok(result)
 }

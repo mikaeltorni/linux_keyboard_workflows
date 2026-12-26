@@ -1,5 +1,7 @@
 //! Runs one program with a time limit.
 use crate::trace;
+use std::ffi::OsStr;
+use std::fmt::Debug;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -27,7 +29,12 @@ fn collect(mut stream: impl Read + Send + 'static) -> mpsc::Receiver<Vec<u8>> {
 /// Parameters: program - name on PATH; folder - working folder; arguments - operands;
 /// limit - longest wait.
 /// Returns: standard output, or what the program reported.
-pub fn run(program: &str, folder: &Path, arguments: &[&str], limit: Duration) -> Result<Vec<u8>, String> {
+pub fn run<S: AsRef<OsStr> + Debug>(
+    program: &str,
+    folder: &Path,
+    arguments: &[S],
+    limit: Duration,
+) -> Result<Vec<u8>, String> {
     trace!("command::run: program={program} folder={} arguments={arguments:?} limit={limit:?}", folder.display());
     let mut child = Command::new(program)
         .current_dir(folder)
@@ -46,7 +53,7 @@ pub fn run(program: &str, folder: &Path, arguments: &[&str], limit: Duration) ->
     let (Some(output), Some(errors)) = (receive(output), receive(errors)) else {
         let _ = child.kill();
         let _ = child.wait();
-        return Err(format!("{program} {} timed out", arguments.first().unwrap_or(&"")));
+        return Err(format!("{program} {} timed out", arguments.first().map_or("".into(), |name| name.as_ref().to_string_lossy())));
     };
     let status = child.wait().map_err(|error| error.to_string())?;
     let result = if status.success() {
@@ -75,7 +82,7 @@ mod tests {
         assert_eq!(shell("echo no >&2; exit 3", 5000).unwrap_err(), "no");
         assert!(shell("exit 3", 5000).unwrap_err().contains("ended with"));
         assert!(shell("exec sleep 20", 50).unwrap_err().contains("timed out"));
-        assert!(run("no-such-program", Path::new("/"), &[], Duration::from_secs(1)).is_err());
+        assert!(run("no-such-program", Path::new("/"), &[""; 0], Duration::from_secs(1)).is_err());
         trace!("reports_each_outcome: result=()");
     }
 }

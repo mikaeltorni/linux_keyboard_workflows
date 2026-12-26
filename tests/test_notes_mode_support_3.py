@@ -113,7 +113,6 @@ def _autopush_footer_controller(tmp_path, monkeypatch, auto_push, auto_commit=Tr
     monkeypatch.setattr(controller, "_commit_graph_payload_line", lambda: "")
     monkeypatch.setattr(controller, "_local_unpushed_commit_total", lambda: 5)
     monkeypatch.setattr(controller, "_public_unpushed_total", lambda: 2)
-    monkeypatch.setattr(controller, "_off_main_commit_total", lambda: 3)
     result = controller, overlay, config
     print(result)
     return result
