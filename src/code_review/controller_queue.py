@@ -542,30 +542,3 @@ def _impl_CodeReviewController__queue_presentation(self, work: Callable[[], None
             self._presentation_queue.append((work, barrier))
         self._presentation_condition.notify()
 
-
-def _impl_CodeReviewController__render_diff_line(line: DiffLine, *, selected: bool):
-    marker = {
-        "added": _facade().REVIEW_ADDED_ROW_MARKER,
-        "removed": _facade().REVIEW_REMOVED_ROW_MARKER,
-        "deleted": _facade().REVIEW_REMOVED_ROW_MARKER,
-        "context": _facade().REVIEW_CONTEXT_ROW_MARKER,
-        "hunk": _facade().REVIEW_HUNK_ROW_MARKER,
-    }.get(line.kind, _facade().REVIEW_CONTEXT_ROW_MARKER)
-    caret = "▶ " if selected else "  "
-    if line.kind == "deleted":
-        return f"{marker}{caret}{line.text}"
-    if line.kind == "hunk":
-        return f"{marker}{caret}         {line.text}"
-    if line.kind == "removed":
-        numbers = f"{line.old_line or '':>4}{'':>4}│"
-    elif line.kind == "context":
-        # Unchanged rows have no additions/removals, so show the single
-        # new-file line number (same column as added rows) instead of the
-        # old/new pair — even when the two differ after a shift.
-        numbers = f"{'':>4}{(line.new_line or line.old_line or ''):>4} │"
-    else:
-        numbers = f"{line.old_line or '':>4}{line.new_line or '':>4} │"
-    prefix = {"added": "+", "removed": "-", "context": " "}.get(line.kind, " ")
-    return f"{marker}{caret}{numbers} {prefix}{line.text}"
-
-

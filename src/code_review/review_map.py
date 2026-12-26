@@ -2,18 +2,32 @@
 
 from functools import partial
 
+from .. import native
 from .paging import count_pages
 from .progress import FileDelta
 from ..overlay.notes_display import format_review_map_text, text_display_width
 
 
-def visual_rows(file, fit):
-    """Wrap one diff using the same binary notice as the viewer.
-    Parameters: file - changed file; fit - line wrapping function.
+# Cells in one diff row. Wrapped rows start after three tabs.
+DIFF_COLUMN_CHARS = 140
+WRAP_INDENT_CHARS = 12
+
+
+def visual_rows(file):
+    """Wrap one diff into padded rows, using the same binary notice as the viewer.
+    Parameters: file - changed file.
     Returns: visual rows and the source indices they represent.
     """
-    print(f"file={file.path} fit={object.__repr__(fit)}")
-    result = (("▶ binary file changed",), (0,)) if file.binary and file.status != "deleted" else fit(file.lines)
+    print(f"file={file.path}")
+    if file.binary and file.status != "deleted":
+        result = ("▶ binary file changed",), (0,)
+    else:
+        kinds, texts, old, new = zip(*file.lines) if file.lines else ((), (), (), ())
+        rows = native.call(
+            "review_rows", kinds=kinds, texts=texts, old=old, new=new,
+            width=DIFF_COLUMN_CHARS, indent=WRAP_INDENT_CHARS,
+        )
+        result = tuple(rows["rows"]), tuple(rows["owners"])
     print(f"rows={len(result[0])} owners={len(result[1])}")
     return result
 

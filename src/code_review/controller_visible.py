@@ -168,7 +168,7 @@ def _impl_CodeReviewController__visual_diff_rows(self, file: DiffFile):
     if cached is not None and cached[0] is file:
         print("cache_hit=True")
         return cached[1], cached[2]
-    rows, owners = visual_rows(file, self._fit_diff_rows)
+    rows, owners = visual_rows(file)
     if len(cache) > 128:
         cache.clear()
     cache[file.path] = (file, rows, owners)

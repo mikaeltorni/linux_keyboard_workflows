@@ -3,7 +3,6 @@
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import replace
-from functools import partial
 from pathlib import Path
 
 from .models import ReviewWorkspace
@@ -76,7 +75,7 @@ def scan_patch_rows(review, generation):
                    if patch is not plan.patches[plan.index] and patch.changes is None}
     load = lambda key: load_patch(review.repository, pending[key].candidate)[1]
     for key, workspace in load_concurrently(tuple(pending), load, wanted):
-        details = file_deltas(workspace, partial(visual_rows, fit=review._fit_diff_rows))
+        details = file_deltas(workspace, visual_rows)
         with review._lock:
             if wanted() and plan is review._session_plan:
                 patch = pending[key]
