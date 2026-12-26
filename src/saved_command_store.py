@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import threading
 import time
 from dataclasses import asdict, dataclass
@@ -50,6 +51,11 @@ class SavedCommandStore(BaseComponent):
     """
 
     def __init__(self, path: Path | str, logger=None):
+        """Load the saved command list.
+        Parameters: self - store; path - command file; logger - service diagnostics.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} path={path} logger={type(logger).__name__}", file=sys.stderr)
         self.path = Path(path)
         self._lock = threading.RLock()
         self._commands = self._load()
@@ -59,6 +65,8 @@ class SavedCommandStore(BaseComponent):
             path=str(self.path),
             entries=len(self._commands),
         )
+
+        print(None, file=sys.stderr)
 
     def save(
         self,
@@ -70,23 +78,23 @@ class SavedCommandStore(BaseComponent):
     ) -> None:
         """Save or refresh one command without creating duplicate entries.
 
-        Args:
-            command: Non-empty shell command text to preserve verbatim except
-                for leading/trailing whitespace.
-            scope: ``"project"`` to require *project_path*, otherwise
-                ``"global"``.
-            project_path: Focused terminal cwd for a project command.
-            now: Optional timestamp injection for deterministic tests.
+        Parameters: self - store; command - private shell text; scope - global or project;
+            project_path - focused directory; now - optional Unix timestamp.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)} command=<private> scope={scope} "
+              f"project_path={project_path} now={now}", file=sys.stderr)
         normalized_command = command.strip()
         normalized_path = self._normalize_project_path(project_path)
         if not normalized_command or scope not in _SCOPES:
+            print(None, file=sys.stderr)
             return
         if scope == "project" and not normalized_path:
             self.logger.warn(
                 "saved_command_store.py_save_missing_project_path",
                 command_length=len(normalized_command),
             )
+            print(None, file=sys.stderr)
             return
         if scope == "global":
             normalized_path = None
@@ -118,18 +126,15 @@ class SavedCommandStore(BaseComponent):
             command_length=len(normalized_command),
         )
 
+        print(None, file=sys.stderr)
+
     def search(self, query: str, *, project_path: str | None) -> list[SavedCommand]:
         """Return commands visible to *project_path* matching a text fragment.
 
-        Args:
-            query: Case-insensitive substring filter. An empty string lists all
-                visible commands.
-            project_path: Focused terminal cwd. Global commands always match;
-                project commands must exactly match this normalized path.
-
-        Returns:
-            Commands ordered by most recent use, then newest save.
+        Parameters: self - store; query - private substring; project_path - focused directory.
+        Returns: visible matches ordered by last use then save time.
         """
+        print(f"self={object.__repr__(self)} query=<private> project_path={project_path}", file=sys.stderr)
         normalized_path = self._normalize_project_path(project_path)
         normalized_query = query.casefold()
         with self._lock:
@@ -142,7 +147,7 @@ class SavedCommandStore(BaseComponent):
                     or (normalized_path is not None and entry.project_path == normalized_path)
                 )
             ]
-        return sorted(
+        result = sorted(
             matches,
             key=lambda entry: (
                 entry.last_used_at is not None,
@@ -150,6 +155,9 @@ class SavedCommandStore(BaseComponent):
             ),
             reverse=True,
         )
+
+        print(f"result=<{len(result)} private commands>", file=sys.stderr)
+        return result
 
     def record_use(
         self,
@@ -161,12 +169,12 @@ class SavedCommandStore(BaseComponent):
     ) -> None:
         """Record that a saved command was selected from the search overlay.
 
-        Args:
-            command: Selected command text.
-            scope: Stored visibility scope for the command.
-            project_path: Stored project path when *scope* is ``"project"``.
-            now: Optional timestamp injection for deterministic tests.
+        Parameters: self - store; command - private shell text; scope - global or project;
+            project_path - focused directory; now - optional Unix timestamp.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)} command=<private> scope={scope} "
+              f"project_path={project_path} now={now}", file=sys.stderr)
         normalized_path = self._normalize_project_path(project_path)
         if scope == "global":
             normalized_path = None
@@ -192,7 +200,9 @@ class SavedCommandStore(BaseComponent):
                         project_path=normalized_path,
                         command_length=len(command),
                     )
+                    print(None, file=sys.stderr)
                     return
+        print(None, file=sys.stderr)
 
     def _load(self) -> list[SavedCommand]:
         """Load valid command entries, treating malformed runtime state as empty."""
