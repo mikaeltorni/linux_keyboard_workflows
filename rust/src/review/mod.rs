@@ -12,6 +12,7 @@ pub mod range;
 pub mod rows;
 pub mod sessions;
 pub mod snapshot;
+pub mod source;
 pub mod task_folder;
 pub mod untracked;
 

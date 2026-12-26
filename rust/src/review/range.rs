@@ -289,7 +289,7 @@ pub struct Local {
     /// Main checkout, with one character per byte.
     primary: String,
     branch: String,
-    base: String,
+    pub base: String,
     head: String,
     count: usize,
 }

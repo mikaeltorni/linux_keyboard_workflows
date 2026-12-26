@@ -291,6 +291,9 @@ fn answer(request: Request) -> Result<Value, String> {
         "review_match_title" => encode(review::sessions::match_title(&read(arguments)?)),
         "review_match_notes" => encode(review::sessions::match_notes(&read(arguments)?)),
         "review_task_folder" => encode(review::task_folder::find(&arguments["agent"])),
+        "review_source" => encode(review::source::context(&read(arguments)?)?),
+        "review_source_find" => encode(review::source::look_up(&read(arguments)?)),
+        "review_source_lines" => encode(review::source::lines(&read(arguments)?)),
         "review_snapshot" => encode(review::snapshot::hash(&read(arguments)?)?),
         "observe_model" => {
             let Pane { kind, text } = read(arguments)?;

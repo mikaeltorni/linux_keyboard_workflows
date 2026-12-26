@@ -34,7 +34,7 @@ fn printable(raw: &str) -> String {
 ///
 /// Parameters: character - the character to classify.
 /// Returns: false for controls, unassigned characters and every space but the plain one.
-fn is_printable(character: char) -> bool {
+pub fn is_printable(character: char) -> bool {
     trace!("title::is_printable: character={character:?}");
     let result = character == ' '
         || !matches!(
