@@ -13,6 +13,7 @@ pub mod merge;
 pub mod migrate;
 pub mod paths;
 pub mod registry;
+pub mod service;
 pub mod session;
 pub mod storage;
 pub mod store;
