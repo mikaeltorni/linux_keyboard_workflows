@@ -253,6 +253,11 @@ fn answer(request: Request) -> Result<Value, String> {
         }
         "parse_patch" => encode(review::patch::parse(&read::<Pane>(arguments)?.text)),
         "review_commit" => encode(review::commit::all(&read(arguments)?)?),
+        "review_edits" => encode(review::edits::find(&read(arguments)?)?),
+        "review_edits_capture" => encode(review::edits::capture(&read::<Pane>(arguments)?.text)?),
+        "review_edits_commit" => encode(review::edits::commit(&read(arguments)?)?),
+        "review_edits_commits" => encode(review::edits::commits(&read(arguments)?)?),
+        "review_edits_propose" => encode(review::edits::propose(&read(arguments)?)?),
         "review_decline" => encode(review::decline::file(&read(arguments)?)?),
         "review_worktrees" => encode(review::range::worktrees(&read(arguments)?)?),
         "review_start" => encode(review::range::start(&read(arguments)?)?),
