@@ -192,6 +192,9 @@ fn answer(request: Request) -> Result<Value, String> {
         "words" => encode(words::tokens(&words::normalize(&read::<Words>(arguments)?.text))),
         "wheel_direction" => hotkey::wheel::answer(arguments),
         "join_commands_for_paste" => hotkey::paste::answer(arguments),
+        "focused_launcher_argv" | "focused_prompt_history_validate" => {
+            hotkey::focused_launcher::answer(request.op.as_str(), arguments)
+        }
         "command_variable_payloads" | "command_variable_expand" => {
             command::variable::answer(request.op.as_str(), arguments)
         }
