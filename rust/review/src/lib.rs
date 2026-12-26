@@ -4,6 +4,7 @@
 //! interpreter lock and wait for the same state.
 
 mod checklist;
+mod device;
 mod keyboard;
 mod keymap;
 mod prompt;
@@ -331,6 +332,10 @@ fn visual_rows(file: &Bound<'_, PyAny>) -> PyResult<(Py<PyTuple>, Py<PyTuple>)> 
 fn keyboard_review(module: &Bound<'_, PyModule>) -> PyResult<()> {
     trace!("keyboard_review: parameters=module");
     module.add_class::<Reader>()?;
+    module.add_function(wrap_pyfunction!(device::device_score, module)?)?;
+    module.add_function(wrap_pyfunction!(device::merge_keys, module)?)?;
+    module.add_function(wrap_pyfunction!(device::section_keys, module)?)?;
+    module.add_function(wrap_pyfunction!(device::section_strokes, module)?)?;
     module.add_class::<keyboard::Translation>()?;
     module.add_function(wrap_pyfunction!(keymap::key_symbol, module)?)?;
     module.add_function(wrap_pyfunction!(keymap::parse_keymap, module)?)?;
