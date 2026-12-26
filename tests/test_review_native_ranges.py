@@ -3,7 +3,8 @@
 import os
 import subprocess
 
-from src.code_review.repository import GitReviewRepository
+from src.code_review.models import LocalRange
+from src.code_review.repository import GitReviewRepository, local_range
 
 
 def git(root, *arguments):
@@ -93,4 +94,31 @@ def test_primary_checkout_starts_at_its_upstream(tmp_path):
     git(tmp_path, "branch", "base", start)
     git(tmp_path, "branch", "--set-upstream-to", "base")
     assert repository._completion_base(tmp_path, "master", worktrees) == start
+    print(None)
+
+
+def test_local_range_needs_a_linked_checkout_with_commits(tmp_path):
+    """Pin only the commits made since a linked task branch was created.
+
+    Parameters: tmp_path - private folder.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    main, task = tmp_path / "app", tmp_path / os.fsdecode(b"task\xe9")
+    main.mkdir()
+    git(main, "init", "-b", "master")
+    git(main, "config", "user.name", "Test")
+    git(main, "config", "user.email", "test@example.com")
+    start = commit(main, "start")
+    git(main, "worktree", "add", "-b", "feature/task", str(task))
+    assert local_range(str(task)) is None
+    commit(task, "one")
+    head = commit(task, "two")
+    assert local_range(str(task)) == LocalRange(str(task), "app", "feature/task", start, head, 2)
+    assert local_range(str(main)) is None and local_range(str(tmp_path / "gone")) is None
+    git(task, "checkout", "--detach")
+    assert local_range(str(task)) is None
+    git(task, "checkout", "feature/task")
+    git(task, "reflog", "expire", "--expire=all", "feature/task")
+    assert local_range(str(task)) is None
     print(None)

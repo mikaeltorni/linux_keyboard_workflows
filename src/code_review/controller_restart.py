@@ -41,15 +41,14 @@ from ..overlay.notes_display import (
     text_display_width,
 )
 from . import editor_changes
-from .decline import decline_file
 from .progress import Totals, already_reviewed, external_summary, progress_row
 from .session_review import SessionReview
-from .local_range import LocalRange
+from .models import LocalRange
 from .checkout_loader import load_concurrently
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
 from .inline_delivery import reload_task
-from .target_resolver import target_resolver
+from .checkout_loader import target_resolver
 from .review_map import file_deltas, file_row, visual_rows
 from .worktree_scroll import SCROLL_BAR_CELLS
 from .worktree_sidebar import (
@@ -68,7 +67,7 @@ from .models import (
 )
 from .repository import CompletionReviewUnavailableError, GitReviewRepository, WorktreeChangedError
 from .sessions import match_note_ids_for_agent_title, match_sessions_for_title
-from .state import ReviewStateStore
+from .resume import ReviewStateStore
 from .resume import initial_target, matching_position, saved_positions
 
 from ..lazy_facade import facade_loader

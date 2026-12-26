@@ -6,7 +6,7 @@ from unittest.mock import Mock
 from evdev import ecodes
 import pytest
 
-from src.code_review.state import ReviewStateStore
+from src.code_review.resume import ReviewStateStore
 from src.overlay.notes_display import notes_overlay_markup
 from tests.test_acc_terminal_review import _git
 from tests.test_default_branch_review_support import deliveries

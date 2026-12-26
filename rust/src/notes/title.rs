@@ -4,7 +4,7 @@ use crate::trace;
 use unicode_properties::{GeneralCategory, GeneralCategoryGroup, UnicodeGeneralCategory};
 
 /// Worktree label Agent Command Center shows for a main checkout.
-const MAIN_CHECKOUT: &str = "no worktree";
+pub const MAIN_CHECKOUT: &str = "no worktree";
 /// Change types that a worktree folder name can contain.
 const CHANGE_TYPES: [&str; 11] = [
     "feat", "fix", "docs", "style", "refactor", "perf", "test", "build", "ci", "chore", "revert",
@@ -34,7 +34,7 @@ fn printable(raw: &str) -> String {
 ///
 /// Parameters: character - the character to classify.
 /// Returns: false for controls, unassigned characters and every space but the plain one.
-fn is_printable(character: char) -> bool {
+pub fn is_printable(character: char) -> bool {
     trace!("title::is_printable: character={character:?}");
     let result = character == ' '
         || !matches!(

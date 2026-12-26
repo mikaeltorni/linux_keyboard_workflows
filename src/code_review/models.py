@@ -105,6 +105,18 @@ class ReviewSession:
 
 
 @dataclass(frozen=True)
+class LocalRange:
+    """A pinned worktree range without any publication capability."""
+
+    repo_path: str
+    project_name: str
+    branch_name: str
+    review_base: str
+    review_head: str
+    count: int
+
+
+@dataclass(frozen=True)
 class ReviewPosition:
     """Persisted Cursor handoff selection plus reviewed files and seen pages."""
 

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from evdev import ecodes
 
-from .local_range import LocalRange
+from .models import LocalRange
 from ..notes.project_unpushed import push_session_review_candidate
 
 

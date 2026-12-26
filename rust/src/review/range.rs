@@ -16,12 +16,41 @@ pub struct Checkout {
     timeout: f64,
 }
 
+impl Checkout {
+    /// Describe a checkout.
+    ///
+    /// Parameters: root - folder; limit - longest wait for each Git command.
+    /// Returns: the request.
+    pub fn new(root: &Path, limit: Duration) -> Self {
+        trace!("Checkout::new: root={} limit={limit:?}", root.display());
+        let result = Self {
+            path: encode_path(root.as_os_str().as_bytes()),
+            timeout: limit.as_secs_f64(),
+        };
+        trace!("Checkout::new: result={result:?}");
+        result
+    }
+}
+
 /// A checkout and its branch.
 #[derive(Debug, Serialize)]
 pub struct Worktree {
     /// Folder, with one character per byte.
     path: String,
     branch: String,
+}
+
+impl Worktree {
+    /// Read the folder.
+    ///
+    /// Parameters: self - worktree.
+    /// Returns: its path.
+    pub fn folder(&self) -> PathBuf {
+        trace!("Worktree::folder: self={self:?}");
+        let result = decode_path(&self.path);
+        trace!("Worktree::folder: result={}", result.display());
+        result
+    }
 }
 
 /// A task whose first commit is wanted.
@@ -252,4 +281,46 @@ pub fn published(request: &Tip) -> Result<Option<Range>, String> {
     };
     trace!("range::published: result={result:?}");
     Ok(result)
+}
+
+/// A task's own commits, whether or not they were pushed.
+#[derive(Debug, Serialize)]
+pub struct Local {
+    /// Main checkout, with one character per byte.
+    primary: String,
+    branch: String,
+    pub base: String,
+    head: String,
+    count: usize,
+}
+
+/// Find the commits made in a linked worktree since its branch was created.
+///
+/// Parameters: request - worktree.
+/// Returns: the commits, or nothing when there are none or the start is unknown.
+pub fn local(request: &Checkout) -> Option<Local> {
+    trace!("range::local: request={request:?}");
+    let repository = Repository::new(request);
+    let git = |arguments: &[&str]| repository.word(arguments).ok().filter(|line| !line.is_empty());
+    let result = (|| {
+        if !repository.root.join(".git").is_file() {
+            return None;
+        }
+        let output = git::run(&repository.root, &["worktree", "list", "--porcelain", "-z"], repository.limit).ok()?;
+        let primary = output.split(|byte| *byte == 0).next()?.strip_prefix(b"worktree ")?;
+        let branch = git(&["branch", "--show-current"])?;
+        let head = git(&["rev-parse", "--verify", "HEAD^{commit}"])?;
+        let log = repository.lines(&["reflog", "show", "--format=%H%x09%gs", &format!("refs/heads/{branch}")]).ok()?;
+        let (base, action) = log.last()?.split_once('\t')?;
+        if primary == repository.root.as_os_str().as_bytes()
+            || !action.starts_with("branch: Created from ")
+            || git(&["merge-base", base, &head])? != base
+        {
+            return None;
+        }
+        let count = git(&["rev-list", "--count", &format!("{base}..{head}")])?.parse().ok().filter(|count| *count > 0)?;
+        Some(Local { primary: encode_path(primary), branch, base: base.to_owned(), head: head.clone(), count })
+    })();
+    trace!("range::local: result={result:?}");
+    result
 }

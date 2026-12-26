@@ -42,10 +42,9 @@ from ..overlay.notes_display import (
 )
 from . import editor_changes
 from .close_box import arm_anchor
-from .decline import decline_file
 from .progress import Totals, already_reviewed, external_summary, progress_row
 from .session_review import SessionReview
-from .local_range import LocalRange
+from .models import LocalRange
 from .session_completion import save_requests, SessionDelivery
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
@@ -63,7 +62,7 @@ from .models import (
 from .repository import CompletionReviewUnavailableError, GitReviewRepository, WorktreeChangedError
 from .sessions import match_note_ids_for_agent_title, match_sessions_for_title
 from .checkout_loader import load_patch, scan_patch_rows
-from .state import ReviewStateStore
+from .resume import ReviewStateStore
 from .resume import initial_target, matching_position, saved_positions
 
 from ..lazy_facade import facade_loader

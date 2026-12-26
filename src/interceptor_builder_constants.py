@@ -51,7 +51,7 @@ from .code_review.controller import CodeReviewController
 from .code_review.cursor import launch_cursor
 from .code_review.notes_completion import NotesCompletionService
 from .code_review.repository import GitReviewRepository
-from .code_review.state import ReviewStateStore
+from .code_review.resume import ReviewStateStore
 from .saved_command_store import SavedCommandStore
 from .notes.notes_store import NoteEntry, NotesStore
 from .notes.workspace_runtime import (

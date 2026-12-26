@@ -15,7 +15,7 @@ def test_changed_merge_offers_committed_review_before_push(deliveries, interleav
     from unittest.mock import Mock
     from evdev import ecodes
     from src.code_review.models import ReviewSession
-    from src.code_review.state import ReviewStateStore
+    from src.code_review.resume import ReviewStateStore
     from tests.test_code_review_controller import _controller
 
     primary, remote, earlier, _, base, earlier_merge, _ = deliveries

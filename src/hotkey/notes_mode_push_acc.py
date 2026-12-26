@@ -11,10 +11,10 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from threading import Lock
 from ..code_review.progress import ReviewPlan, patch_inventory, review_plan
-from ..code_review.local_range import LocalRange, local_range
+from ..code_review.repository import LocalRange, local_range
 from ..notes.stack_review_policy import stack_review_required
 from ..code_review.resume import saved_positions
-from ..code_review.state import ReviewStateStore
+from ..code_review.resume import ReviewStateStore
 from ..code_review.session_review import SessionPatch, SessionReview
 from ..agent_monitor.published_status import edited_worktrees, read_published_snapshot, snapshot_is_fresh
 from ..notes.git_scan_cache import scan_runner
@@ -119,7 +119,7 @@ def _impl_NotesPushMixin__session_ranges(self, paths, candidates):
     for path in paths:
         item = by_path.get(path)
         if item is None and len(paths) > 1:
-            item = _facade().local_range(path, scan_runner(self._unpushed_push_runner))
+            item = _facade().local_range(path)
         if item is None:
             continue
         if (getattr(item, "delivery_repo", "") or

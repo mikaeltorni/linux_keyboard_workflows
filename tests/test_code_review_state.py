@@ -4,7 +4,7 @@ import json
 
 from src.code_review.models import ReviewPosition
 from src.code_review.notes_completion import NotesCompletionService
-from src.code_review.state import ReviewStateStore
+from src.code_review.resume import ReviewStateStore
 from src.notes.notes_store import NotesStore
 
 

@@ -2,9 +2,12 @@
 
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from functools import partial
 from dataclasses import replace
 from pathlib import Path
+import subprocess
 
+from ..notes.git_scan_cache import scan_runner
 from .models import ReviewWorkspace
 from .progress import walkthrough_range
 from .review_map import file_deltas, visual_rows
@@ -84,3 +87,16 @@ def scan_patch_rows(review, generation):
                     patch.paths = tuple(file.path for file in workspace.files)
                 review._present()
     print(None)
+
+
+def target_resolver(build):
+    """Bind one load's target lookup to the answers background preparation already read.
+
+    Approval and publishing recheck their target with an uncached runner.
+    Parameters: build - session candidate builder accepting a Git runner.
+    Returns: a lookup taking checkout paths; create a new one for every load.
+    """
+    print(f"build={build}")
+    result = partial(build, runner=scan_runner(subprocess.run))
+    print(result)
+    return result

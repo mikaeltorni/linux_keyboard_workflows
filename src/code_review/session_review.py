@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .editor_changes import Snapshot
-from .local_range import LocalRange
+from .models import LocalRange
 from .models import ReviewPosition
 from .progress import FileDelta, Totals, already_reviewed
 from ..notes.project_unpushed import UnpushedPushCandidate

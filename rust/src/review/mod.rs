@@ -3,12 +3,17 @@ pub mod cells;
 pub mod changes;
 pub mod commit;
 pub mod decline;
+pub mod edits;
 pub mod git;
 pub mod inventory;
 pub mod patch;
+pub mod position;
 pub mod range;
 pub mod rows;
+pub mod sessions;
 pub mod snapshot;
+pub mod source;
+pub mod task_folder;
 pub mod untracked;
 
 use crate::trace;

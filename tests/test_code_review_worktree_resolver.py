@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 
-from src.code_review.worktree_resolver import ReviewWorktreeResolver
+from src.code_review.sessions import ReviewWorktreeResolver, build_review_sessions
 
 
 SESSION_ID = "019f4bc5-0bef-7e33-8749-dcadcaad549e"
@@ -167,3 +168,37 @@ def test_resolver_ignores_worktree_paths_from_prompts_and_tool_outputs(tmp_path)
     resolved = ReviewWorktreeResolver().resolve(_agent(root, codex_home))
 
     assert resolved == root.resolve()
+
+
+def test_unusual_folder_names_and_unfinished_lines(tmp_path):
+    """Find worktrees beside one that is not UTF-8, and wait for whole log lines.
+
+    Parameters: tmp_path - private folder.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    root, named = _repository_with_worktrees(tmp_path)
+    odd = tmp_path / os.fsdecode(b"caf\xe9")
+    _git(root, "worktree", "add", "-b", "odd", str(odd))
+    skill = tmp_path / "demo_feat-tabs"
+    _git(root, "worktree", "add", "-b", "tabs", str(skill))
+    resolver = ReviewWorktreeResolver()
+    titled = dict(token="c", kind="claude", project_path=str(root), review_window_title=f"Add tabs - {skill.name} [2]")
+    assert resolver.resolve(titled) == skill
+    log = tmp_path / "codex" / "sessions" / f"rollout-{SESSION_ID}.jsonl"
+    log.parent.mkdir(parents=True)
+    agent = dict(token="x", kind="codex", project_path=str(root), codex_home=str(tmp_path / "codex"),
+                 runtime_session_id=SESSION_ID)
+    line = _tool_call(odd)
+    log.write_text(_tool_call(named) + line[:-1])
+    assert resolver.resolve(agent) == named
+    with log.open("a") as stream:
+        stream.write("\n")
+    assert resolver.resolve(agent) == odd
+    log.write_text(_tool_call(named))
+    assert resolver.resolve(agent) == named
+    sessions = build_review_sessions(
+        [dict(agent, project_path=str(odd))], tmux_sessions=["m"], resolve_project_path=resolver.resolve,
+        registry=[dict(id="r", kind="codex", project_path=str(odd), tmux_name="m")])
+    assert sessions[0].source_project_path == str(odd) and sessions[0].project_name == odd.name
+    print(None)
