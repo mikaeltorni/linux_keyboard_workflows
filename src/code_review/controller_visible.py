@@ -6,6 +6,7 @@ monkeypatching the facade module keeps affecting callers.
 """
 from __future__ import annotations
 
+from .. import native
 import bisect
 from collections import deque
 from dataclasses import dataclass, replace
@@ -71,13 +72,7 @@ def _impl_CodeReviewController__visible_diff_rows(self):
     Returns: visible diff rows after accounting for the worktree header.
     """
     print(f"self={object.__repr__(self)}")
-    rows = _facade().visible_diff_rows_for_height(self._screen_height_px)
-    if self.workspace is None or self._push_review or self._multiple_cli_worktrees():
-        print(rows)
-        return rows
-    indicator_rows = len(self._review_worktree_indicator())
-    extra_rows = max(indicator_rows - 1, 0)
-    result = max(rows - extra_rows, 1)
+    result = native.review_module().visible_rows(self, _facade())
     print(result)
     return result
 

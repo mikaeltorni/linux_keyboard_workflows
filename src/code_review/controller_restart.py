@@ -6,6 +6,7 @@ monkeypatching the facade module keeps affecting callers.
 """
 from __future__ import annotations
 
+from .. import native
 import bisect
 from .progress import file_deltas
 from .session_review import session_worktree_features
@@ -395,23 +396,8 @@ def _impl_CodeReviewController__review_map_lines(self):
     Returns: formatted map rows aligned with the visible diff.
     """
     print(f"self={object.__repr__(self)}")
-    assert self.workspace is not None
-    files = self.workspace.files
-    notices = [
-        "After merging, the push patch differs from the task diff.",
-        "Check [push] to verify what will be published.",
-    ] if self.workspace.push_files else []
-    opened = {"files": files, "notices": notices, "first": self._file_number(0)[0] if files else 1}
-    if files and self._multiple_cli_worktrees():
-        result = self._cli_sidebar(opened)
-    else:
-        root = self.workspace.root
-        result = self.checklist.checkout(
-            self.reader, opened, root.name or self.workspace.branch or str(root),
-            session_worktree_features(self).get(str(root), "") if files else "",
-            (_facade().REVIEW_MAP_COLUMN_CHARS, self._visible_diff_rows()),
-        )
-    print(result)
+    result = native.review_module().map_lines(self, _facade(), session_worktree_features)
+    print(f"map_rows={len(result)}")
     return result
 
 
@@ -433,39 +419,9 @@ def _impl_CodeReviewController__review_worktree_indicator(self):
     Returns: wrapped rows naming the available worktrees.
     """
     print(f"self={object.__repr__(self)}")
-    assert self.workspace is not None
-    worktrees = self.workspace.worktrees
-    if not worktrees:
-        label = self.workspace.root.name or self.workspace.branch
-        print("indicator_rows=1")
-        return [f"Review worktree: {label}"]
-
-    labels = [item.path.name or item.branch or str(item.path) for item in worktrees]
-    if len(set(labels)) != len(labels):
-        labels = [f"{item.path.parent.name}/{item.path.name}" for item in worktrees]
-    labels = [self._short_review_path(label, width=32) for label in labels]
-    selected = min(max(self.worktree_index, 0), len(worktrees) - 1)
-    entries = [
-        f"▶ {label}" if index == selected else label
-        for index, label in enumerate(labels)
-    ]
-    prefix = f"Review worktrees {selected + 1}/{len(worktrees)}: "
-    rows: list[str] = []
-    current = prefix
-    for entry in entries:
-        separator = "" if current == prefix else " · "
-        if (
-            current != prefix
-            and len(current) + len(separator) + len(entry)
-            > _facade().REVIEW_WORKTREE_INDICATOR_WIDTH
-        ):
-            rows.append(current)
-            current = f"  {entry}"
-        else:
-            current += separator + entry
-    rows.append(current)
-    print(f"indicator_rows={len(rows)}")
-    return rows
+    result = native.review_module().worktree_indicator(self, _facade())
+    print(f"indicator_rows={len(result)}")
+    return result
 
 
 def _impl_CodeReviewController__select_push_candidate(self, candidate: UnpushedPushCandidate | LocalRange):

@@ -4,6 +4,7 @@ use keyboard_workflows::trace;
 use pyo3::prelude::*;
 use pyo3::types::{PyList, PyString};
 mod push;
+mod page;
 
 type Object<'py> = Bound<'py, PyAny>;
 type Lines<'py> = Bound<'py, PyList>;
@@ -317,6 +318,11 @@ fn render_review<'py>(
 /// Returns: None.
 pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     trace!("module=<keyboard_review>");
+    module.add_function(wrap_pyfunction!(page::visible_rows, module)?)?;
+    module.add_function(wrap_pyfunction!(page::fixed_page, module)?)?;
+    module.add_function(wrap_pyfunction!(page::mapped_page, module)?)?;
+    module.add_function(wrap_pyfunction!(page::map_lines, module)?)?;
+    module.add_function(wrap_pyfunction!(page::worktree_indicator, module)?)?;
     module.add_function(wrap_pyfunction!(render_review, module)?)?;
     module.add_function(wrap_pyfunction!(render_edits, module)?)?;
     module.add_function(wrap_pyfunction!(push::render_push, module)?)?;

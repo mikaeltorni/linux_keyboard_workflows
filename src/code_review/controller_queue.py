@@ -276,21 +276,9 @@ def _impl_CodeReviewController__render_fixed_page(self, file: DiffFile):
     Returns: padded rows with the selected line marked.
     """
     print(f"self={object.__repr__(self)} file=<private>")
-    page_size = self._visible_diff_rows()
-    rows, owners = self._visual_diff_rows(file)
-    start, end, _page, _page_count = self._page_metrics(file)
-    page = list(rows[start:end])
-    position = _facade().bisect.bisect_left(owners, self.line_index) if owners else 0
-    # A line begun on an earlier page is marked on the first row shown here.
-    position = max(position, start)
-    # The memoized rows carry the unselected caret; stamp the selected one
-    # on the selected line's first visual row (always on the current page).
-    if start <= position < end and page[position - start][:1] in _facade().REVIEW_ROW_MARKERS:
-        row = page[position - start]
-        page[position - start] = row[:1] + "▶ " + row[3:]
-    page.extend("" for _ in range(max(page_size - len(page), 0)))
-    print(f"page_rows={len(page)}")
-    return page
+    result = native.review_module().fixed_page(self, _facade(), file)
+    print(f"page_rows={len(result)}")
+    return result
 
 
 def _impl_CodeReviewController__render_page_with_map(self):
@@ -300,18 +288,7 @@ def _impl_CodeReviewController__render_page_with_map(self):
     Returns: paired diff and map rows.
     """
     print(f"self={object.__repr__(self)}")
-    file = self._file()
-    left = self._render_fixed_page(file)
-    right = self._review_map_lines()
-    rows, _owners = self._visual_diff_rows(file)
-    # A short last page keeps the same height as the first one.
-    height = min(len(left), max(1, len(rows), len(right) - 1))
-    result = [f"{self._file_page_header()} │ {right[0]}"]
-    for index, row in enumerate(left[:height]):
-        cell = right[index + 1] if index + 1 < len(right) else ""
-        # Rows from _render_fixed_page are already wrapped and padded.
-        code = row if row else " " * self.reader.DIFF_COLUMN_CHARS
-        result.append(f"{code} │ {cell}" if cell else code.rstrip())
+    result = native.review_module().mapped_page(self)
     print(f"page_rows={len(result)}")
     return result
 
