@@ -1,8 +1,11 @@
 """Discovery logic for pointer devices that expose vertical wheel events."""
 
+import sys
+
 from evdev import InputDevice, ecodes, list_devices
 
 from ..base_component import BaseComponent
+from ..native import review_module
 from ..service_console import show_message
 from .finder import is_own_relay_output
 
@@ -21,157 +24,60 @@ class PointerFinder(BaseComponent):
         self.log_entry("pointer_finder.py_PointerFinder.__init__")
 
     def find_pointers(self, exclude_paths: set[str] | None = None) -> list[InputDevice]:
-        """Detect and grab wheel-capable pointer devices.
-
-        Devices already monitored through another grab (for example a combo
-        keyboard/trackpad node returned by :class:`KeyboardFinder`) are skipped
-        via ``exclude_paths`` so the same ``/dev/input`` node is never opened
-        twice.
-
-        Foreign virtual relay outputs ARE eligible: when another program has
-        exclusively grabbed the physical mouse, its uinput node is the only
-        device still carrying wheel events, and only a grab (not a read-only
-        monitor) stops those events from scrolling the desktop behind the
-        § menu. Only this program's own uinput outputs are excluded, because
-        grabbing those would echo our own forwarded events back forever.
-
-        Args:
-            exclude_paths: Device paths to omit from discovery.
-
-        Returns:
-            Grabbed pointer devices reporting ``REL_WHEEL``, possibly empty.
+        """Grab current wheel devices including foreign relays.
+        Parameters: self - finder; exclude_paths - nodes already monitored as keyboards.
+        Returns: successfully grabbed pointers.
         """
-        self.log_entry(
-            "pointer_finder.py_find_pointers",
-            exclude_paths=sorted(exclude_paths or ()),
-        )
-        excluded = exclude_paths or set()
-        candidates: list[InputDevice] = []
-        for path in sorted(list_devices()):
-            if path in excluded:
-                continue
-            device = self._open_device(path)
-            if device is None:
-                continue
-            try:
-                rel_codes = device.capabilities().get(ecodes.EV_REL, [])
-            except OSError as error:
-                self.logger.warn(
-                    "pointer_finder.py_capability_probe_failed",
-                    path=path,
-                    error=str(error),
-                )
-                self._close_device(device)
-                continue
-            if ecodes.REL_WHEEL not in rel_codes:
-                self._close_device(device)
-                continue
-            if is_own_relay_output(device):
-                self.log_entry(
-                    "pointer_finder.py_ignore_own_relay_output",
-                    path=device.path,
-                    name=device.name,
-                    phys=device.phys,
-                )
-                self._close_device(device)
-                continue
-            candidates.append(device)
-
-        self._print_candidates(candidates)
-        grabbed = self._grab_devices(candidates)
-        self.log_entry(
-            "pointer_finder.py_find_pointers_selected",
-            selected_devices=[dev.path for dev in grabbed],
-        )
-        return grabbed
+        print(f"self={object.__repr__(self)} exclude_paths={exclude_paths}", file=sys.stderr)
+        result = self.find_pointers_at_paths(list_devices(), exclude_paths)
+        print(f"result=<{len(result)} devices>", file=sys.stderr)
+        return result
 
     def find_pointers_at_paths(
-        self,
-        paths: list[str],
-        exclude_paths: set[str] | None = None,
+        self, paths: list[str], exclude_paths: set[str] | None = None
     ) -> list[InputDevice]:
-        """Grab cached wheel-capable paths without re-scanning ``/dev/input``.
-
-        Args:
-            paths: Previously discovered pointer event-device paths.
-            exclude_paths: Keyboard paths that must not be opened twice.
-
-        Returns:
-            The currently available cached pointers that were grabbed.
+        """Grab wheel devices without repeating a global scan.
+        Parameters: self - finder; paths - cached nodes; exclude_paths - nodes already monitored.
+        Returns: successfully grabbed pointers.
         """
-        self.log_entry(
-            "pointer_finder.py_find_pointers_at_paths",
-            path_count=len(paths),
-        )
-        excluded = exclude_paths or set()
-        candidates: list[InputDevice] = []
-        for path in sorted(paths):
-            if path in excluded:
-                continue
-            device = self._open_device(path)
-            if device is None:
-                continue
-            try:
-                rel_codes = device.capabilities().get(ecodes.EV_REL, [])
-            except OSError as error:
-                self.logger.warn(
-                    "pointer_finder.py_cached_capability_probe_failed",
-                    path=path,
-                    error=str(error),
-                )
-                self._close_device(device)
-                continue
-            if ecodes.REL_WHEEL not in rel_codes or is_own_relay_output(device):
-                self._close_device(device)
-                continue
-            candidates.append(device)
-
+        print(f"self={object.__repr__(self)} paths={paths} exclude_paths={exclude_paths}", file=sys.stderr)
+        candidates = self._wheel_devices(paths, exclude_paths, False)
         self._print_candidates(candidates)
-        grabbed = self._grab_devices(candidates)
-        self.log_entry(
-            "pointer_finder.py_find_pointers_at_paths_selected",
-            selected_devices=[dev.path for dev in grabbed],
-        )
-        return grabbed
+        result = self._grab_devices(candidates)
+        print(f"result=<{len(result)} devices>", file=sys.stderr)
+        return result
 
     def discover_pointer_paths(self, exclude_paths: set[str] | None = None) -> list[str]:
-        """Return wheel-capable paths without grabbing or monitoring them.
-
-        Includes foreign virtual relay outputs (see :meth:`find_pointers`) so
-        a § menu still captures wheel events when the physical mouse is
-        exclusively owned by another relay.
-
-        Args:
-            exclude_paths: Keyboard paths that must not be considered pointers.
-
-        Returns:
-            Sorted current pointer paths suitable for later §-scoped capture.
+        """Cache wheel paths without grabbing any device.
+        Parameters: self - finder; exclude_paths - nodes already monitored.
+        Returns: eligible paths in sorted order.
         """
-        excluded = exclude_paths or set()
-        discovered: list[str] = []
-        for path in sorted(list_devices()):
-            if path in excluded:
-                continue
-            device = self._open_device(path)
-            if device is None:
-                continue
-            try:
-                rel_codes = device.capabilities().get(ecodes.EV_REL, [])
-                if ecodes.REL_WHEEL in rel_codes and not is_own_relay_output(device):
-                    discovered.append(path)
-            except OSError as error:
-                self.logger.warn(
-                    "pointer_finder.py_discovery_capability_probe_failed",
-                    path=path,
-                    error=str(error),
-                )
-            finally:
-                self._close_device(device)
-        self.logger.info(
-            "pointer_finder.py_discover_pointer_paths",
-            path_count=len(discovered),
+        print(f"self={object.__repr__(self)} exclude_paths={exclude_paths}", file=sys.stderr)
+        result = self._wheel_devices(list_devices(), exclude_paths, True)
+        print(result, file=sys.stderr)
+        return result
+
+    def _wheel_devices(self, paths, excluded, discover):
+        """Pass evdev operations to the native scanner.
+        Parameters: self - finder; paths - input nodes; excluded - monitored nodes; discover - close handles and return paths.
+        Returns: matching paths or open devices.
+        """
+        print(f"self={object.__repr__(self)} paths={paths} excluded={excluded} discover={discover}", file=sys.stderr)
+        result = review_module().wheel_devices(
+            paths, excluded or set(), (ecodes.EV_REL, ecodes.REL_WHEEL), discover,
+            self._open_device, self._close_device, is_own_relay_output, self._warn_probe,
         )
-        return discovered
+        print(f"result=<{len(result)} devices>", file=sys.stderr)
+        return result
+
+    def _warn_probe(self, path, error):
+        """Report a device lost during discovery.
+        Parameters: self - finder; path - device node; error - operating system error.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} path={path} error={error}", file=sys.stderr)
+        self.logger.warn("pointer_finder.py_capability_probe_failed", path=path, error=error)
+        print(None, file=sys.stderr)
 
     def _open_device(self, path: str) -> InputDevice | None:
         """Open an input device path, returning ``None`` when inaccessible."""

@@ -206,3 +206,27 @@ class TestPointerFinder:
         assert result == [free]
         busy.close.assert_called_once_with()
         free.grab.assert_called_once_with()
+
+
+def test_pointer_discovery_closes_failed_probes_and_never_grabs():
+    """Ensure an unplugged mouse cannot hide the next available wheel path.
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    from src.keyboard.pointer_finder import PointerFinder
+
+    gone, wheel = MagicMock(), MagicMock()
+    gone.capabilities.side_effect = OSError("removed")
+    wheel.capabilities.return_value = {ecodes.EV_REL: [ecodes.REL_WHEEL]}
+    finder = PointerFinder(logger=MagicMock())
+    with (
+        patch("src.keyboard.pointer_finder.list_devices", return_value=["c", "a", "b"]),
+        patch.object(finder, "_open_device", side_effect=[gone, wheel]) as opened,
+    ):
+        assert finder.discover_pointer_paths({"b"}) == ["c"]
+    assert [call.args[0] for call in opened.call_args_list] == ["a", "c"]
+    for device in (gone, wheel):
+        device.close.assert_called_once_with()
+        device.grab.assert_not_called()
+    print(None)
