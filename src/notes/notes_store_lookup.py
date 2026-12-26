@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sys
 from typing import Any, Iterable
 
 from .. import native
@@ -16,16 +15,14 @@ def find_note(values: Iterable[dict[str, Any]], note_id: str) -> NoteEntry | Non
     Parameters: values - raw note dictionaries of one collection; note_id - stable id to match.
     Returns: the note view, or None when no stored note has that id.
     """
-    print(f"values=<private> note_id={note_id!r}", file=sys.stderr)
+    # No trace: store edits call this under the lock and note text is private.
     for value in values:
         index = native.call(
             "notes_find",
             ids=[value["id"]],
             note_id=note_id,
+            quiet=True,
         )
         if index is not None:
-            result = _note_entry_from_value(value)
-            print(f"result_id={result.id}", file=sys.stderr)
-            return result
-    print("result_id=None", file=sys.stderr)
+            return _note_entry_from_value(value)
     return None

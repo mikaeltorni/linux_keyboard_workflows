@@ -68,3 +68,28 @@ def test_find_note_missing_id_exhausts_iterable_and_returns_none():
     assert find_note(rows(), "missing") is None
     assert consumed == ["first", "second"]
     print(None)
+
+
+def test_find_note_is_silent_for_matching_and_missing_lookup(capsys):
+    """Verify matching and missing lookups emit no output or row mutations.
+
+    Parameters: capsys - stdout/stderr capture fixture.
+    Returns: None.
+    """
+    print(f"capsys={capsys}")
+    rows = [_row("first"), _row("second")]
+    before = [dict(row) for row in rows]
+    capsys.readouterr()  # Drain test-setup diagnostics, not lookup operations.
+
+    matching = find_note(iter(rows), "first")
+    missing = find_note(iter(rows), "missing")
+    captured = capsys.readouterr()
+
+    assert matching is not None
+    assert matching.id == "first"
+    assert matching.text == "text-first"
+    assert missing is None
+    assert rows == before
+    assert captured.out == ""
+    assert captured.err == ""
+    print(None)
