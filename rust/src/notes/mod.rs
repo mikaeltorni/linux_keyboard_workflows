@@ -12,6 +12,7 @@ pub mod lock;
 pub mod merge;
 pub mod migrate;
 pub mod paths;
+pub mod recurrence;
 pub mod registry;
 pub mod service;
 pub mod session;

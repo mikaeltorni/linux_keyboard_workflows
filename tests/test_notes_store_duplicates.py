@@ -103,9 +103,25 @@ def test_add_succeeds_without_the_scorer(tmp_path, monkeypatch):
     """
     print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
     from unittest.mock import Mock
+    from src import native
+
+    real_call = native.call
+
+    def call(op, **kwargs):
+        """Fail only duplicate scoring and delegate every other native operation.
+
+        Parameters: op - native operation name; kwargs - operation arguments.
+        Returns: the real native result for non-scorer operations.
+        """
+        print(f"op={op} arguments={sorted(kwargs)}")
+        if op == "rank_similar":
+            raise OSError("missing scorer")
+        result = real_call(op, **kwargs)
+        print(f"result={type(result).__name__}")
+        return result
 
     scorer = Mock()
-    scorer.call.side_effect = OSError("missing scorer")
+    scorer.call.side_effect = call
     monkeypatch.setattr("src.notes.notes_store_normalize.native", scorer)
     store = _store(tmp_path)
     store.add("Renew my passport", detect_duplicates=True)
