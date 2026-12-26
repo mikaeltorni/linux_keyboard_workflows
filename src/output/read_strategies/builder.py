@@ -24,12 +24,12 @@ def _build(group, command_reader=None):
 class ClipboardReadStrategyBuilder(BaseComponent):
     """Expose the established builder methods as native strategy selections."""
 
-    build_all = partial(_build, "all")
-    _build_env_strategies = partial(_build, "env")
-    _build_wayland_strategies = partial(_build, "wayland")
-    _build_terminal_strategies = partial(_build, "terminal")
-    _build_macos_strategies = partial(_build, "macos")
-    _build_powershell_strategies = partial(_build, "powershell")
-    _build_termux_strategies = partial(_build, "termux")
-    _build_x11_strategies = partial(_build, "x11")
-    _build_toolkit_strategies = partial(_build, "toolkit")
+    build_all = staticmethod(partial(_build, "all"))
+    _build_env_strategies = staticmethod(partial(_build, "env"))
+    _build_wayland_strategies = staticmethod(partial(_build, "wayland"))
+    _build_terminal_strategies = staticmethod(partial(_build, "terminal"))
+    _build_macos_strategies = staticmethod(partial(_build, "macos"))
+    _build_powershell_strategies = staticmethod(partial(_build, "powershell"))
+    _build_termux_strategies = staticmethod(partial(_build, "termux"))
+    _build_x11_strategies = staticmethod(partial(_build, "x11"))
+    _build_toolkit_strategies = staticmethod(partial(_build, "toolkit"))

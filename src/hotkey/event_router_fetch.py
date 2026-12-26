@@ -5,68 +5,9 @@ imports keep working; cross-module lookups go through the facade so
 monkeypatching the facade module keeps affecting callers.
 """
 
-import os
-import shutil
-import subprocess
-import threading
-import time
-from dataclasses import dataclass, field
-from datetime import datetime, timezone, tzinfo
-from pathlib import Path
+from datetime import datetime, tzinfo
 from typing import Callable
-from evdev import InputEvent, ecodes
-from ..base_component import BaseComponent
-from ..command_usage_store import CommandUsageStore, format_relative_age
-from ..code_review.controller import CodeReviewController
-from ..saved_command_store import SavedCommandStore
 from ..hotkey_binding import HotkeyBinding
-from ..keyboard.translator import KeyTranslator
-from ..notes.notes_store import NotesStore
-from ..notes.sync_status import NotesSyncBadgeOverlay
-from ..overlay.overlay_protocol import NullOverlayController, OverlayController
-from ..overlay.history_code import CODE_ROW_START, render_history_lines
-from ..overlay.notes_display import (
-    HISTORY_FINISH_ROW_MARKER,
-    HISTORY_USER_ROW_MARKER,
-    PROMPT_HISTORY_COUNTER_ROW_MARKER,
-    format_history_timestamp_suffix,
-)
-from .bind_directory_mode import BindDirectoryModeController
-from . import notes_keymap
-from .api_command_executor import ApiCommandExecutor
-from .code_question import Question
-from .command_mode import CommandModeController
-from .focus_probe import (
-    FocusProbe, xprop_active_kitty_window_center, xprop_active_kitty_window_geometry, xprop_active_kitty_window_title,
-)
-from .focused_transfer_launcher import (
-    FocusedPromptCopyLauncher,
-    FocusedPromptHistoryLauncher,
-    FocusedTransferLauncher,
-    StoppedCodexBatchTransferLauncher,
-)
-from .modifier_tracker import ModifierTracker
-from .model_catalog import model_option_for
-from .notes_help import render_terminal_help_page
-from .notes_keymap import (
-    BIND_DIRECTORY_KEYCODE,
-    BRAIN_DUMP_GLOBAL_KEYCODE,
-    FOCUSED_CODEX_INSTANCE_KEYCODE,
-    FOCUSED_PROMPT_COPY_KEYCODE,
-    FOCUSED_PROMPT_HISTORY_KEYCODE,
-    FOCUSED_REVIEW_KEYCODE,
-    PROMPT_HISTORY_ARROW_DIRECTIONS,
-    PROMPT_HISTORY_MERGE_KEYCODE,
-    SECTION_WINDOW_NOTE_ACTION_KEYCODES,
-    FOCUSED_TRANSFER_KEYCODE,
-    STOPPED_BATCH_TRANSFER_KEYCODE,
-    HELP_KEYCODE,
-    WINDOW_NOTE_ACTION_KEYCODES,
-)
-from .notes_mode_codex_instance import focused_codex_tmux_name
-from .notes_mode import NotesModeController
-from .saved_command_search_mode import SavedCommandSearchModeController
-from .wheel_direction import WheelDirection, parse_wheel_direction
 
 from ..lazy_facade import facade_loader
 
@@ -159,21 +100,3 @@ def _format_history_timestamp(
     if local_at.year != local_now.year:
         date += f" {local_at.year}"
     return f"{date} {clock}"
-
-def _is_pointer_button_event(event: InputEvent) -> bool:
-    """Return True for a mouse/trackpad button event.
-
-    Button codes live in the ``BTN_*`` range (``EV_KEY`` type, codes 256-319),
-    which is disjoint from the ``KEY_*`` range the hotkey pipeline owns. They are
-    forwarded verbatim so clicks reach the desktop even while a § overlay (notes,
-    command capture, or bind-directory) owns the keyboard — the program is
-    keyboard-first, but the mouse must keep working while the interface is open.
-
-    Args:
-        event: The incoming evdev input event.
-
-    Returns:
-        True when ``event`` is a physical button press/release/autorepeat.
-    """
-    return event.type == _facade().ecodes.EV_KEY and _facade().ecodes.BTN_MISC <= event.code <= _facade().ecodes.BTN_TASK
-
