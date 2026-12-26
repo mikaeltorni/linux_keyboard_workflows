@@ -323,6 +323,7 @@ fn answer(request: Request) -> Result<Value, String> {
             overlay::badge::answer(request.op.as_str(), arguments)
         }
         "overlay_review_address" => overlay::review::answer(arguments),
+        "overlay_review_inset" => overlay::review::inset_answer(arguments),
         "activity_graph" => Ok(json!(read::<overlay::graph::Graph>(arguments)?.lines()?)),
         "recovered_launches" => Ok(read::<monitor::Launches>(arguments)?.recovered()),
         other => Err(format!("unknown operation {other}")),

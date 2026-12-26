@@ -1,14 +1,22 @@
 //! Pure helpers shared by the review overlay and its input listener.
 
+use super::decimal;
 use crate::trace;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{json, Number, Value};
 use sha2::{Digest, Sha256};
+use std::str::FromStr;
 
 /// Desktop runtime directory supplied by Python.
 #[derive(Deserialize)]
 struct Runtime {
     runtime: String,
+}
+
+/// Monitor dimension supplied as an arbitrary-precision JSON number.
+#[derive(Deserialize)]
+struct Inset {
+    pixels: Number,
 }
 
 /// Parse and derive the review listener's abstract socket address.
@@ -20,6 +28,18 @@ pub fn answer(arguments: Value) -> Result<Value, String> {
     let result = address(&request.runtime);
     trace!("review::answer: result=<private> chars={}", result.len());
     Ok(json!(result))
+}
+
+/// Compute a review inset without narrowing arbitrary-precision integers.
+/// Parameters: arguments - JSON object containing a numeric `pixels` field.
+/// Returns: the exact floor quotient as a JSON number or an invalid-request error.
+pub fn inset_answer(arguments: Value) -> Result<Value, String> {
+    trace!("review::inset_answer: arguments=<private>");
+    let request: Inset = serde_json::from_value(arguments).map_err(|error| error.to_string())?;
+    let result = decimal::review_inset(&request.pixels.to_string())?;
+    let result = Number::from_str(&result).map_err(|error| error.to_string())?;
+    trace!("review::inset_answer: result=<private>");
+    Ok(Value::Number(result))
 }
 
 /// Hash runtime path bytes into this desktop's abstract listener name.
@@ -40,8 +60,9 @@ fn address(runtime: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::answer;
-    use serde_json::json;
+    use super::{answer, inset_answer};
+    use serde_json::{json, Number, Value};
+    use std::str::FromStr;
 
     /// Check independently computed SHA-256 addresses and malformed input.
     /// Parameters: none.
@@ -64,5 +85,43 @@ mod tests {
             );
         }
         assert!(answer(json!({})).is_err());
+    }
+
+    /// Check arbitrary-precision Number text through the integration boundary.
+    /// Parameters: none.
+    /// Returns: None.
+    #[test]
+    fn computes_arbitrary_precision_review_insets() {
+        for (input, expected) in [
+            ("0", "0"),
+            ("25", "1"),
+            ("-26", "-1"),
+            (
+                "10000000000000000000000000000000000000007",
+                "200000000000000000000000000000000000000",
+            ),
+            (
+                "-10000000000000000000000000000000000000007",
+                "-200000000000000000000000000000000000000",
+            ),
+            (
+                "1461501637330902918203684832716283019655932542979",
+                "29230032746618058364073696654325660393118650860",
+            ),
+            (
+                "-1461501637330902918203684832716283019655932542979",
+                "-29230032746618058364073696654325660393118650860",
+            ),
+        ] {
+            let pixels = Number::from_str(input).unwrap();
+            let expected = Number::from_str(expected).unwrap();
+            assert_eq!(
+                inset_answer(json!({"pixels": pixels})).unwrap(),
+                Value::Number(expected),
+                "input={input}"
+            );
+        }
+        assert!(inset_answer(json!({})).is_err());
+        assert!(inset_answer(json!({"pixels": 1.5})).is_err());
     }
 }

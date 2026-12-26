@@ -31,7 +31,7 @@ def review_inset(pixels: int) -> int:
     Returns: space reserved on each opposite edge.
     """
     print(f"{pixels=}")
-    result = (pixels + 25) // 50
+    result = native.call("overlay_review_inset", quiet=True, pixels=pixels)
     print(result)
     return result
 
