@@ -411,8 +411,8 @@ configure_notes_overlay() {
   # shellcheck source=lib/vscode_install.sh
   source "$PROJECT_DIR/lib/vscode_install.sh"
   install_vscode_for_notes
-  if ! command -v cursor >/dev/null 2>&1; then
-    msg "WARN: Cursor CLI not found — code review remains available, but Enter/E editor handoff will report it until Cursor is installed"
+  if ! command -v grok-build >/dev/null 2>&1 && ! command -v cursor >/dev/null 2>&1; then
+    msg "WARN: neither grok-build nor cursor was found on PATH — code review remains available, but Enter/E editor handoff will fail until one is installed"
   fi
   if ! command -v kitty-terminal-description >/dev/null 2>&1; then
     msg "WARN: kitty-terminal-description not found — review acceptance and Goal refinement will fail closed until the shared OpenRouter/Qwen CLI is installed"
