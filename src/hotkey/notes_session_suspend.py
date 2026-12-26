@@ -39,6 +39,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .line_editor import LineEditor
+from .screen import Screen
+
+# Controller properties kept in its native screen, which is reused like an editor.
+_SCREEN_FIELDS = ("cursor", "revealed", "paginated", "_shift_select_anchor")
 
 # Injected collaborators and long-lived helpers. Restoring these would hand the
 # controller a stale store/overlay/service reference.
@@ -179,6 +183,9 @@ def capture_session(controller: Any) -> SessionSnapshot:
             continue
         if isinstance(value, LineEditor):
             editors[name] = (value.buffer, value.cursor)
+            continue
+        if isinstance(value, Screen):
+            attributes.update({key: getattr(controller, key) for key in _SCREEN_FIELDS})
             continue
         if callable(value):
             continue
