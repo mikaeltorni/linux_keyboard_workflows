@@ -2,6 +2,7 @@
 
 from evdev import ecodes
 
+from .. import native
 from ..key_routing import UNHANDLED
 from ..lazy_facade import facade_loader
 from ..overlay.review_button import review_frame
@@ -43,23 +44,6 @@ def render_confirmation(self) -> str:
     Returns: overlay text with its controls.
     """
     print(f"self={object.__repr__(self)}")
-    current, total = self._batch_position
-    candidates = [patch.candidate for patch in self._session_plan.patches]
-    targets = {}
-    for item in candidates:
-        targets.setdefault((item.project_name, item.display_target), []).append(item)
-    noun = "change" if len(candidates) == 1 else "changes"
-    lines = [
-        f"Queued review {current}/{total} · {len(candidates)} {noun} with no files left to review",
-        "Already skipped, submitted or without a diff. Pushing still needs your approval.",
-        "",
-    ]
-    for (project, target), items in targets.items():
-        heads = ", ".join(item.review_head[:8] for item in items[:4])
-        more = f" and {len(items) - 4} more" if len(items) > 4 else ""
-        lines.append(f"{project} → {target} · {heads}{more}")
-    if self._review_notice:
-        lines.extend(("", self._review_notice))
-    result = review_frame(lines, ["P / Enter = approve and push all · Esc end review"])
+    result = native.review_module().render_confirmation(self, review_frame)
     print(f"review_chars={len(result)}")
     return result
