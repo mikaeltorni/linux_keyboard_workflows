@@ -20,11 +20,13 @@ Usage example:
 
 from __future__ import annotations
 
+import sys
 import threading
 from typing import Callable
 
 from evdev import UInput
 
+from .. import native
 from ..base_component import BaseComponent
 from ..hotkey_binding import HotkeyBinding
 from ..keystroke_emitter import KeystrokeEmitter
@@ -40,14 +42,14 @@ ERROR_RGB = (150, 82, 12)
 
 
 def join_commands_for_paste(commands: list[str]) -> str:
-    """Join shell commands for uinput paste.
-
-    KeystrokeEmitter.type_text skips characters with no keymap (including
-    newlines), so multi-line blobs concatenate into one broken token. Chain
-    with `` && `` so every separator is typeable and the user can review
-    before pressing Enter.
+    """Join shell commands for uinput paste with a typeable separator.
+    Parameters: commands - private shell command strings.
+    Returns: commands separated by `` && ``, or an empty string for no commands.
     """
-    return " && ".join(commands)
+    print(f"commands=<private> count={len(commands)}", file=sys.stderr)
+    result = native.call("join_commands_for_paste", quiet=True, commands=commands)
+    print(f"result=<private> chars={len(result)}", file=sys.stderr)
+    return result
 
 
 class ApiCommandExecutor(BaseComponent):

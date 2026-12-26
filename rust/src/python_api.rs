@@ -190,6 +190,7 @@ fn answer(request: Request) -> Result<Value, String> {
         "rank_similar" => encode(similar::answer(&read(arguments)?)),
         "words" => encode(words::tokens(&words::normalize(&read::<Words>(arguments)?.text))),
         "wheel_direction" => hotkey::wheel::answer(arguments),
+        "join_commands_for_paste" => hotkey::paste::answer(arguments),
         "help_page" => encode(help::render(&read(arguments)?)),
         "capture_panes" => {
             let Capture { sessions, line_count } = read(arguments)?;
