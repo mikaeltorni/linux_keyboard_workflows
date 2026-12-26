@@ -350,3 +350,24 @@ class TestWaitForAllKeysReleased:
 
         mock_sleep.assert_not_called()
         mock_device.grab.assert_called_once()
+
+
+@pytest.mark.parametrize("name, path, ids, count, expected", [
+    ("AT Translated keyboard", "usb/input0", (2, 1), 71, 10),
+    ("Virtual KBD Consumer Control", "", (1, 1), 70, -6),
+    ("System Control", "usb/input1", (1, 2), 0, 1),
+    (None, None, (2, 1), 70, 0),
+])
+def test_keyboard_preference(name, path, ids, count, expected):
+    """Check how hardware and virtual devices rank at the key-count boundary.
+    Parameters: name - device label; path - physical port; ids - vendor and product; count - keys; expected - ranking.
+    Returns: None.
+    """
+    print(f"name={name} path={path} ids={ids} count={count} expected={expected}")
+    from src.keyboard.scorer import DeviceScorer
+
+    device = MagicMock()
+    device.name, device.phys = name, path
+    device.info.vendor, device.info.product = ids
+    assert DeviceScorer().score(device, list(range(count))) == expected
+    print(None)
