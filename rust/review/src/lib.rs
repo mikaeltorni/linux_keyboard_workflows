@@ -15,6 +15,7 @@ mod lookup;
 mod saved;
 mod prompt;
 mod routing;
+mod navigation;
 mod scope;
 mod session;
 
@@ -342,6 +343,7 @@ fn keyboard_review(module: &Bound<'_, PyModule>) -> PyResult<()> {
     trace!("keyboard_review: parameters=module");
     clipboard::register(module)?;
     scope::register(module)?;
+    navigation::register(module)?;
     session::register(module)?;
     module.add_class::<Reader>()?;
     module.add_function(wrap_pyfunction!(routing::route_review, module)?)?;
