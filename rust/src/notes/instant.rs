@@ -2,6 +2,7 @@
 
 use super::Outcome;
 use crate::trace;
+use serde_json::{json, Value};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const DAY: i64 = 86_400_000_000;
@@ -25,6 +26,33 @@ pub fn parse(value: &str) -> Outcome<Instant> {
     let offset = offset.ok_or("note timestamps must include a timezone")?;
     let result = Instant { utc: local - offset, offset };
     trace!("instant::parse: result={result:?}");
+    Ok(result)
+}
+
+/// Split a stored timestamp into constructor fields for the Python compatibility type.
+/// Parameters: arguments - object containing the stored timestamp text.
+/// Returns: local calendar fields and the UTC offset in microseconds.
+pub fn describe(arguments: Value) -> Outcome<Value> {
+    trace!("instant::describe: arguments=<timestamp>");
+    let value = arguments["value"]
+        .as_str()
+        .ok_or("note timestamp must be a string")?;
+    let moment = parse(value)?;
+    let local = moment.utc + moment.offset;
+    let (year, month, day) = civil(local.div_euclid(DAY));
+    let time = local.rem_euclid(DAY);
+    let seconds = time / 1_000_000;
+    let result = json!({
+        "year": year,
+        "month": month,
+        "day": day,
+        "hour": seconds / 3600,
+        "minute": seconds / 60 % 60,
+        "second": seconds % 60,
+        "microsecond": time % 1_000_000,
+        "offset": moment.offset,
+    });
+    trace!("instant::describe: result={result}");
     Ok(result)
 }
 

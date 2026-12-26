@@ -17,6 +17,7 @@ import pytest
 from src.notes.notes_store import (
     EventOccurrence,
     NotesStore,
+    RecurrenceRule,
     RECURRENCE_WEEKDAY_CODES,
     recurrence_label,
     recurrence_window_label,
@@ -133,6 +134,37 @@ def test_recurrence_label_renders_the_selected_weekdays():
     """The tab and hint lines share one human-readable rule label."""
     assert recurrence_label("weekly:MO,WE,FR") == "Mon, Wed, Fri"
     assert recurrence_label(None) == ""
+
+
+def test_recurrence_rule_compatibility_methods_use_the_native_calendar():
+    """Retained rule methods delegate canonical formatting and day matching.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    rule = RecurrenceRule(kind="monthly", monthdays=(31,))
+    assert rule.canonical() == "monthly:31"
+    assert rule.matches(date(2026, 3, 31)) is True
+    assert rule.matches(date(2026, 2, 28)) is False
+    print(None)
+
+
+def test_recurrence_rejects_non_integer_weekdays_without_changes(tmp_path):
+    """Native weekday validation rejects booleans, floats, and strings safely.
+
+    Parameters: tmp_path - isolated notes directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    store = _store(tmp_path)
+    store.add("standup", event_date=MONDAY)
+    store.update_recurrence_at(0, [0])
+    for bad in ([True], [1.0], ["1"]):
+        with pytest.raises(ValueError, match="weekdays"):
+            store.update_recurrence_at(0, bad)
+        assert store.read_entries_sorted()[0].recurrence == "weekly:MO"
+    print(None)
 
 
 def test_add_accepts_a_recurrence_rule(tmp_path):
