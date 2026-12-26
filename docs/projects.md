@@ -322,12 +322,14 @@ is the `MoveToMonitorN` numbering), falling back to `xrandr --current --query` o
 order, and can be forced with `KBW_PRIMARY_MONITOR`. Opening the
 notes UI re-checks the layout with one `xrandr --current --query` fingerprint
 and only re-probes when a screen was actually added, removed, moved, or
-re-primaried. An explicit monitor override skips all display probes. Avoid
-`--listmonitors`/`--listactivemonitors` here: NVIDIA still probes hardware with
-those flags even when `--current` is supplied. The test suite pins notes geometry
+re-primaried. An explicit monitor override skips all display probes.
+
+Avoid `--listmonitors`/`--listactivemonitors` here: NVIDIA still probes hardware with those flags even when `--current` is supplied.
+
+The test suite pins notes geometry
 and workspace discovery and rejects real `xrandr` subprocesses, so parallel
 agent test runs cannot repeatedly probe the operator's monitors. See the
-[2026-09-19 investigation](desktop-lag-2026-09-19.md) for measured evidence.
+[measured evidence](desktop-lag-2026-09-19.md).
 Re-focusing an already-open agent window keeps configured-only
 placement, so a window you moved by hand is never dragged back.
 

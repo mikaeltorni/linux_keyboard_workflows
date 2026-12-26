@@ -34,6 +34,7 @@ OWNED_PREFIXES = ("KBW_",)
 _OWNED_LITERAL = re.compile(
     r'"((?:%s)[A-Z0-9_]+)=?"' % "|".join(prefix for prefix in OWNED_PREFIXES)
 )
+_OWNED_NAME = re.compile(r"(?:%s)[A-Z0-9_]+=?" % "|".join(OWNED_PREFIXES))
 
 # ``${VAR}``/``$VAR``/``VAR=`` in shell wrappers and the installer.
 _OWNED_SHELL = re.compile(
@@ -43,8 +44,21 @@ _OWNED_SHELL = re.compile(
 
 
 def _python_sources() -> list[Path]:
-    """Return the shipped Python modules (tests and build output excluded)."""
-    return sorted(REPO_ROOT.joinpath("src").rglob("*.py"))
+    """Return shipped Python modules, including script entry points.
+
+    Parameters: none.
+    Returns: sorted Python source paths outside tests and build output.
+    """
+    print("parameters=none")
+    paths = [
+        path
+        for directory in ("src", "scripts")
+        for path in REPO_ROOT.joinpath(directory).rglob("*.py")
+        if REPO_ROOT.joinpath(directory).is_dir()
+    ]
+    result = sorted(paths)
+    print(f"result={result}")
+    return result
 
 
 def _shell_sources() -> list[Path]:
@@ -124,13 +138,27 @@ def _direct_environment_reads() -> set[str]:
 
 
 def _owned_names() -> set[str]:
-    """Return every phrase-automation-owned variable named in the source tree."""
+    """Return actual owned variables named by Python, Rust, and shell owners.
+
+    Parameters: none.
+    Returns: owned environment names, including real names ending in `_ENV`.
+    """
+    print("parameters=none")
     names: set[str] = set()
     for path in _python_sources():
-        names.update(_OWNED_LITERAL.findall(path.read_text(encoding="utf-8")))
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError):  # pragma: no cover - unreadable source
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                names.update(name.rstrip("=") for name in _OWNED_NAME.findall(node.value))
     for path in _shell_sources():
         names.update(_OWNED_SHELL.findall(path.read_text(encoding="utf-8")))
-    return {name for name in names if not name.endswith("_ENV")}
+    for path in REPO_ROOT.joinpath("rust").rglob("*.rs"):
+        names.update(_OWNED_LITERAL.findall(path.read_text(encoding="utf-8")))
+    print(f"result={sorted(names)}")
+    return names
 
 
 def test_every_directly_read_variable_is_documented():
@@ -171,6 +199,20 @@ def test_descriptions_are_non_empty_and_unique_names():
             assert name not in seen, f"{name} is listed in more than one section"
             seen.add(name)
     assert seen == set(ENVIRONMENT_VARIABLES)
+
+
+def test_reference_contains_the_audited_environment_inventory():
+    """The maintained reference includes every current owned variable.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    owned = {name for name in ENVIRONMENT_VARIABLES if name.startswith(OWNED_PREFIXES)}
+    expected = {"KBW_KITTY_CWD", "KBW_STARTUP_RESTORE", "KBW_OPENROUTER_SOURCE_ENV"}
+    assert expected <= set(ENVIRONMENT_VARIABLES)
+    assert (len(ENVIRONMENT_VARIABLES), len(owned)) == (85, 45)
+    print(None)
 
 
 def test_native_reference_lists_every_section(tmp_path):

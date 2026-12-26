@@ -92,6 +92,10 @@
         "description": "clipboard contents injected instead of reading the real clipboard (test and headless override)"
       },
       {
+        "name": "KBW_KITTY_CWD",
+        "description": "folder in which §ki, §km and §ks open (default: the active window's folder, then your home folder); a --cwd in the binding wins"
+      },
+      {
         "name": "KBW_DISABLE_OVERLAY",
         "description": "set to disable the GTK overlay window (headless, tests, or bare X sessions)"
       },
@@ -131,6 +135,10 @@
       {
         "name": "KBW_ACTIVE_WORKTREE",
         "description": "worktree path recorded in the tmux session environment and reused as the launch directory for terminal-launched prompts"
+      },
+      {
+        "name": "KBW_STARTUP_RESTORE",
+        "description": "set to 1 on a launched agent's environment to mark a startup-restore launch (read by the agent command center launcher)"
       },
       {
         "name": "ACC_FEATURE_KEY",
@@ -181,6 +189,10 @@
       {
         "name": "KBW_CONFIRM_KEY_LOGGING",
         "description": "set to 1 to accept the keystroke-logging component in an unattended install"
+      },
+      {
+        "name": "KBW_OPENROUTER_SOURCE_ENV",
+        "description": "source .env file the installer copies OPENROUTER_API_KEY from (default: the agent command center checkout's .env)"
       },
       {
         "name": "KBW_NOTIFICATION_RGB",

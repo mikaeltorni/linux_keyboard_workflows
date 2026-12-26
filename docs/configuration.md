@@ -199,7 +199,7 @@ notes (`§p…` family incl. `§pp`, `§pe`, `§pa`), worktree/task (`§tw`, `§
 (`§ac`), devbuild (`§d`), and more — run `pa ls` / read `default.json` for the
 full list.
 
-Environment variables: `pa env` prints all 82 documented variables (42 `KBW_*` variables plus OpenRouter, Trello, testing, and external-tool settings) used by the interceptor and its helpers, grouped by purpose, with an optional substring filter and `--json`; the machine-readable source is `rust/src/settings/environment.json`. The main groups:
+Environment variables: `pa env` prints all 85 documented variables (45 `KBW_*` variables plus OpenRouter, Trello, testing, and external-tool settings) used by the interceptor and its helpers, grouped by purpose, with an optional substring filter and `--json`; the machine-readable source is `rust/src/settings/environment.json`. The main groups:
 
 | Group | Examples (defaults) |
 | --- | --- |
