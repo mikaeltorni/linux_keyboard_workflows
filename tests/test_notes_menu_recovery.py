@@ -3,6 +3,7 @@
 import json
 import subprocess
 import threading
+import time
 from unittest.mock import Mock
 
 import pytest
@@ -11,6 +12,7 @@ from src.feature_flags import FeatureFlags, NOTES_OVERLAY
 from src.interceptor_builder import HotkeyInterceptorBuilder
 from src.notes.git_sync import NotesGitConfig
 from src.notes.notes_store import NotesStore
+from tests.notes_repository import NotesRepository, wait_for
 from tests.test_notes_mode_support_1 import _controller
 
 
@@ -53,14 +55,16 @@ def test_restart_defers_previous_session_until_menu_open(tmp_path, monkeypatch, 
     Returns: None
     """
     print(f"tmp_path={tmp_path} monkeypatch={monkeypatch} shutdown={shutdown}")
-    persisted = tmp_path / "notes.json"
+    repository = NotesRepository(tmp_path, monkeypatch)
+    persisted = repository.local / "notes.json"
     session = tmp_path / ".notes-session" / "notes.json"
     NotesStore(path=persisted).add("original")
     document = json.loads(persisted.read_text())
     document.update(version=999, future={"keep": True})
     persisted.write_text(json.dumps(document))
-    git = initialize_notes_repo(tmp_path)
-    config = NotesGitConfig("git", tmp_path, "owner/notes", True, True)
+    repository.git("commit", "-qa", "--amend", "-m", "Initial")
+    repository.git("push", "-qf")
+    config = repository.config()
     build, exits = managed_builder(monkeypatch, session, config)
     first = build()
     first.begin_sync_batch()
@@ -72,51 +76,45 @@ def test_restart_defers_previous_session_until_menu_open(tmp_path, monkeypatch, 
     second = build()
     assert "before restart" in second.read_newest_first()
     assert json.loads(session.read_text())["future"] == {"keep": True}
-    assert git("rev-list", "--count", "HEAD").strip() == "1"
-    pushes = []
-    pushed = threading.Event()
-    release = threading.Event()
+    assert repository.subjects() == []
+    started, finish = repository.pause_commits()
 
-    def runner(command, **kwargs):
-        """Pause recovery to expose writes from the new session and intercept network calls.
-        Parameters: command - Git or visibility command; kwargs - subprocess options.
-        Returns: completed command result.
+    def pushed(count):
+        """Wait until the remote has some later versions of the notes.
+
+        Parameters: count - expected number of versions after the first one.
+        Returns: the pushed documents as text, oldest first.
         """
-        print(f"command={command} kwargs={kwargs}")
-        assert threading.current_thread() is not threading.main_thread()
-        assert release.wait(5)
-        if command[0] == "gh" or command[:2] == ["git", "push"]:
-            result = subprocess.CompletedProcess(command, 0, "PRIVATE", "")
-            if command[0] == "git":
-                pushes.append(git("show", "HEAD:notes.json"))
-                pushed.set()
-        else:
-            result = subprocess.run(command, **kwargs)
-        print(f"returncode={result.returncode} output=<private>")
+        print(f"count={count}")
+        limit = time.monotonic() + 5
+        while len(commits := repository.remote_commits()) <= count:
+            assert time.monotonic() < limit, "the notes were not pushed"
+            time.sleep(0.01)
+        result = [repository.git("show", f"{commit}:notes.json") for commit in commits[1:]]
+        print(result)
         return result
 
-    second.sync.runner = runner
     second.add("background change")
-    assert git("rev-list", "--count", "HEAD").strip() == "1"
+    assert repository.subjects() == []
     controller, _, _ = _controller(tmp_path / "ui")
     controller.store = second
     controller.enter_view(from_top=True, paginated=False)
     second.add("after restart")
-    release.set()
-    assert pushed.wait(3)
+    wait_for(started)
+    finish.touch()
+    pushes = pushed(1)
     assert len(pushes) == 1 and "before restart" in pushes[0] and "urgent" in pushes[0]
     assert "after restart" not in pushes[0] and "background change" not in pushes[0]
     assert json.loads(pushes[0])["version"] == 999
-    pushed.clear()
     controller.reset()
-    assert pushed.wait(3)
+    pushes = pushed(2)
     assert len(pushes) == 2 and "after restart" in pushes[1] and "background change" in pushes[1]
-    assert git("rev-list", "--count", "HEAD").strip() == "3"
+    assert len(repository.subjects()) == 2
     clean = build()
-    clean.sync.runner = Mock(side_effect=AssertionError("unexpected clean commit"))
+    clean.sync._native = Mock(side_effect=AssertionError("unexpected clean commit"))
     clean.begin_sync_batch()
     clean.end_sync_batch()
-    clean.sync.runner.assert_not_called()
+    clean.sync._native.assert_not_called()
     print(None)
 
 
@@ -207,10 +205,10 @@ def test_restart_preserves_independent_changes(tmp_path, monkeypatch, local_edit
     if local_edit:
         expected.add("local")
     assert set(second.read_newest_first()) == expected
-    second.sync.runner = Mock(side_effect=AssertionError("automatic commits disabled"))
+    second.sync._native = Mock(side_effect=AssertionError("automatic commits disabled"))
     second.begin_sync_batch()
     second.end_sync_batch()
-    second.sync.runner.assert_not_called()
+    second.sync._native.assert_not_called()
     print(None)
 
 

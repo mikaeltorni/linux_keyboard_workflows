@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-from subprocess import CompletedProcess
 
 import pytest
 
@@ -15,21 +14,7 @@ from src.notes.sync_status import (
 )
 from src.overlay.overlay_protocol import NullOverlayController
 from src.overlay.sync_badge import SYNC_BADGE_MARKER, extract_sync_badge
-
-
-def _git_runner(*, branch="main", counts="0\t0", rev_list_ok=True):
-    """Fake subprocess runner returning canned git rev-parse/rev-list output."""
-
-    def fake_run(command, *, cwd=None, text=None, capture_output=None, check=None):
-        if "rev-parse" in command and "--abbrev-ref" in command:
-            return CompletedProcess(command, 0, stdout=f"{branch}\n", stderr="")
-        if "rev-list" in command and "--left-right" in command:
-            if not rev_list_ok:
-                return CompletedProcess(command, 1, stdout="", stderr="no ref")
-            return CompletedProcess(command, 0, stdout=f"{counts}\n", stderr="")
-        return CompletedProcess(command, 1, stdout="", stderr="unknown")
-
-    return fake_run
+from tests.notes_repository import NotesRepository
 
 
 def _git_config(repo_dir):
@@ -56,31 +41,47 @@ class _FakeTime:
 
 
 def test_sync_label_local_mode_returns_empty():
-    assert compute_sync_label(NotesGitConfig(mode="local"), runner=_git_runner()) == ""
+    assert compute_sync_label(NotesGitConfig(mode="local")) == ""
 
 
-@pytest.mark.parametrize(
-    "counts,expected",
-    [
-        ("0\t0", "synced"),
-        ("0\t3", "↑3"),
-        ("2\t0", "↓2"),
-        ("2\t3", "↑3↓2"),
-    ],
-)
-def test_sync_label_ahead_behind_diverged(counts, expected):
-    config = _git_config("/tmp/repo")
-    assert compute_sync_label(config, runner=_git_runner(counts=counts)) == expected
+@pytest.mark.parametrize(("behind", "ahead", "label"), [
+    (0, 0, "synced"), (0, 3, "↑3"), (2, 0, "↓2"), (2, 3, "↑3↓2"),
+])
+def test_label_counts_commits_on_each_side(tmp_path, monkeypatch, behind, ahead, label):
+    """The label compares the branch with its last fetched remote copy.
+
+    Parameters: tmp_path - empty folder; monkeypatch - environment override; behind - commits
+        only on the remote; ahead - commits only here; label - expected text.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch} behind={behind} ahead={ahead} label={label}")
+    repository = NotesRepository(tmp_path, monkeypatch)
+    base = repository.git("rev-parse", "HEAD")
+    for number in range(behind):
+        repository.git("commit", "-q", "--allow-empty", "-m", f"remote {number}")
+    repository.git("push", "-q")
+    repository.git("reset", "-q", "--hard", base)
+    for number in range(ahead):
+        repository.git("commit", "-q", "--allow-empty", "-m", f"local {number}")
+    assert compute_sync_label(repository.config()) == label
+    print(None)
 
 
-def test_sync_label_no_origin_ref_is_local():
-    config = _git_config("/tmp/repo")
-    assert compute_sync_label(config, runner=_git_runner(rev_list_ok=False)) == "local"
+@pytest.mark.parametrize("change", [
+    ("checkout", "-q", "--detach"), ("switch", "-q", "-c", "unpublished"),
+])
+def test_label_is_local_without_a_remote_copy(tmp_path, monkeypatch, change):
+    """A branch that was never published has nothing to compare.
 
-
-def test_sync_label_detached_head_is_local():
-    config = _git_config("/tmp/repo")
-    assert compute_sync_label(config, runner=_git_runner(branch="HEAD")) == "local"
+    Parameters: tmp_path - empty folder; monkeypatch - environment override;
+        change - Git operands that leave the published branch.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch} change={change}")
+    repository = NotesRepository(tmp_path, monkeypatch)
+    repository.git(*change)
+    assert compute_sync_label(repository.config()) == "local"
+    print(None)
 
 
 # --- format_sync_badge ---
@@ -148,15 +149,15 @@ def test_wrapper_inactive_with_null_inner_even_in_git_mode(tmp_path):
 
 
 def test_wrapper_injects_badge_into_update(tmp_path, monkeypatch):
-    notes = tmp_path / "notes.json"
-    notes.write_text("{}")
+    repository = NotesRepository(tmp_path, monkeypatch)
+    notes = repository.local / "notes.json"
     now = 1_000_000.0
     os.utime(notes, (now - 30, now - 30))  # 30s ago
     monkeypatch.setattr("src.notes.sync_status.time", _FakeTime(now))
 
     inner = _RecordingOverlay()
     wrapper = NotesSyncBadgeOverlay(
-        inner, config=_git_config(tmp_path), runner=_git_runner(counts="0\t0")
+        inner, config=repository.config()
     )
     wrapper.show("", centered=True)
     wrapper.update("body")
@@ -174,7 +175,7 @@ def test_wrapper_skips_injection_when_notes_file_missing(tmp_path, monkeypatch):
     monkeypatch.setattr("src.notes.sync_status.time", _FakeTime(1_000_000.0))
     inner = _RecordingOverlay()
     wrapper = NotesSyncBadgeOverlay(
-        inner, config=_git_config(tmp_path), runner=_git_runner()
+        inner, config=_git_config(tmp_path)
     )
     wrapper.update("body")
     # No notes.json -> empty badge -> text passes through unchanged.

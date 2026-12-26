@@ -2,11 +2,12 @@
 
 use super::super::{paths, text::strip};
 use crate::trace;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// Settings of a private notes repository.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Config {
     pub repo_dir: PathBuf,
     /// GitHub repository as OWNER/NAME.
@@ -14,6 +15,8 @@ pub struct Config {
     pub auto_commit: bool,
     pub auto_pull: bool,
     pub auto_push: bool,
+    /// Settings file, read again before every push.
+    pub config_path: Option<PathBuf>,
 }
 
 impl Config {
@@ -23,7 +26,18 @@ impl Config {
     /// Returns: the repository settings, or nothing when notes are stored locally.
     pub fn load() -> Option<Self> {
         trace!("Config::load: parameters=none");
-        let values = values(&path());
+        let result = Self::read(&path());
+        trace!("Config::load: result={result:?}");
+        result
+    }
+
+    /// Read one settings file.
+    ///
+    /// Parameters: path - settings file.
+    /// Returns: the repository settings, or nothing when notes are stored locally.
+    pub fn read(path: &Path) -> Option<Self> {
+        trace!("Config::read: path={}", path.display());
+        let values = values(path);
         let text = |key: &str| values.get(key).cloned().unwrap_or_default();
         let enabled = |key: &str| text(key).to_lowercase() == "true";
         let repo_dir = paths::expand_user(Path::new(&text("repo_dir")));
@@ -37,8 +51,27 @@ impl Config {
             auto_commit: enabled("auto_commit"),
             auto_pull: enabled("auto_pull"),
             auto_push: enabled("auto_commit") && enabled("auto_push"),
+            config_path: Some(path.to_owned()),
         });
-        trace!("Config::load: result={result:?}");
+        trace!("Config::read: result={result:?}");
+        result
+    }
+
+    /// Find where pushes may go right now, because `pa ap` may have changed that.
+    ///
+    /// Parameters: self - settings read earlier.
+    /// Returns: the GitHub repository to verify; nothing when pushes are off, or when the file
+    /// cannot be read or names another folder.
+    pub fn push_slug(&self) -> Option<String> {
+        trace!("Config::push_slug: self={self:?}");
+        let now = match &self.config_path {
+            Some(path) => Self::read(path),
+            None => Some(self.clone()),
+        };
+        let result = now
+            .filter(|now| now.auto_push && now.repo_dir == self.repo_dir)
+            .map(|now| now.repo_slug);
+        trace!("Config::push_slug: result={result:?}");
         result
     }
 }
