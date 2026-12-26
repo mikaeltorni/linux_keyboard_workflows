@@ -22,48 +22,24 @@ Components:
 
 from __future__ import annotations
 
+from .. import native
+
 
 def escape_overlay_text(text: str) -> str:
     """Encode ``text`` so it occupies a single protocol line.
-
-    Args:
-        text: The raw payload, which may contain newlines or backslashes.
-
-    Returns:
-        The payload with backslashes and newlines escaped so it contains no
-        literal newline and decodes losslessly via :func:`unescape_overlay_text`.
+    Parameters: text - raw payload, which may contain newlines or backslashes.
+    Returns: the payload with backslashes and newlines escaped for one line.
     """
-    return text.replace("\\", "\\\\").replace("\n", "\\n")
+    # No trace: this runs on the grabbed input thread; quiet native calls stay silent.
+    return native.call("overlay_escape", quiet=True, text=text)
 
 
 def unescape_overlay_text(text: str) -> str:
     """Decode a payload produced by :func:`escape_overlay_text`.
 
-    A small left-to-right scan is used (rather than chained ``str.replace``
-    calls) so the two escape sequences cannot interfere with one another.
-
-    Args:
-        text: The escaped payload received on a single protocol line.
-
-    Returns:
-        The original text with ``\\n`` restored to newlines and ``\\\\`` to
-        single backslashes.
+    Unknown escape pairs and trailing backslashes remain unchanged.
+    Parameters: text - escaped payload received on a single protocol line.
+    Returns: the original text with recognized backslash escapes decoded.
     """
-    result: list[str] = []
-    index = 0
-    length = len(text)
-    while index < length:
-        char = text[index]
-        if char == "\\" and index + 1 < length:
-            nextc = text[index + 1]
-            if nextc == "n":
-                result.append("\n")
-                index += 2
-                continue
-            if nextc == "\\":
-                result.append("\\")
-                index += 2
-                continue
-        result.append(char)
-        index += 1
-    return "".join(result)
+    # No trace: this runs on the grabbed input thread; quiet native calls stay silent.
+    return native.call("overlay_unescape", quiet=True, text=text)
