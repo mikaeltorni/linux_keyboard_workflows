@@ -6,6 +6,7 @@ import random
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -259,7 +260,7 @@ def test_validation_accepts_and_refuses_the_same_documents(tmp_path):
 
 
 def test_timestamps_parse_like_python(tmp_path):
-    """Compare thousands of valid and damaged ISO timestamps.
+    """Compare native parsing with the independent standard-library ISO parser.
 
     Parameters: tmp_path - isolated folder.
     Returns: None.
@@ -284,12 +285,14 @@ def test_timestamps_parse_like_python(tmp_path):
         values.append("".join(text)[: chance.randint(5, 40)])
     source = tmp_path / "values.json"
     source.write_text(json.dumps(values), encoding="utf-8")
-    epoch = _parse_datetime("1970-01-01T00:00+00:00")
-    microsecond = (epoch.resolution)
+    epoch = datetime.fromisoformat("1970-01-01T00:00+00:00")
+    microsecond = epoch.resolution
     different, valid = [], 0
     for value, actual in zip(values, native("instants", source)["ok"], strict=True):
         try:
-            moment = _parse_datetime(value)
+            moment = datetime.fromisoformat(value)
+            if moment.tzinfo is None:
+                raise ValueError("note timestamps must include a timezone")
             expected = [(moment.replace(tzinfo=None) - epoch.replace(tzinfo=None) - moment.utcoffset()) // microsecond,
                         moment.utcoffset() // microsecond]
         except ValueError:
@@ -299,6 +302,31 @@ def test_timestamps_parse_like_python(tmp_path):
             different.append((value, expected, actual))
     assert different[:20] == []
     assert valid > 1000
+    print(None)
+
+
+def test_python_datetime_wrapper_matches_standard_library():
+    """Verify native constructor fields preserve local time and offset exactly.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    values = (
+        "2030-W05-4T10:30:59.123456+02:30",
+        "2028-02-29 23:59:59.999999-05:00",
+        "0001-01-01T00:00+00:00",
+        "9999-12-31T23:59:59.999999+02:00",
+    )
+    for value in values:
+        expected = datetime.fromisoformat(value)
+        actual = _parse_datetime(value)
+        assert (actual.replace(tzinfo=None), actual.utcoffset()) == (
+            expected.replace(tzinfo=None),
+            expected.utcoffset(),
+        )
+    with pytest.raises(ValueError, match="timezone"):
+        _parse_datetime("2030-01-01T10:00:00")
     print(None)
 
 

@@ -197,10 +197,27 @@ def _project_from_value(value: dict[str, Any]) -> ProjectEntry:
     )
 
 def _parse_datetime(value: str) -> datetime:
-    parsed = _facade().datetime.fromisoformat(value)
-    if parsed.tzinfo is None:
-        raise ValueError("note timestamps must include a timezone")
-    return parsed
+    """Construct a timezone-aware datetime from native parsed calendar fields.
+
+    Parameters: value - stored ISO 8601 timestamp with a UTC offset.
+    Returns: the corresponding timezone-aware datetime.
+    Raises: ValueError when the native parser rejects the timestamp.
+    """
+    print(f"value={value!r}", file=sys.stderr)
+    fields = native.call("notes_instant", value=value)
+    offset = _facade().timedelta(microseconds=fields["offset"])
+    result = _facade().datetime(
+        fields["year"],
+        fields["month"],
+        fields["day"],
+        fields["hour"],
+        fields["minute"],
+        fields["second"],
+        fields["microsecond"],
+        tzinfo=_facade().timezone(offset),
+    )
+    print(result, file=sys.stderr)
+    return result
 
 def _parse_recurrence_rule(value: str) -> RecurrenceRule:
     """Parse a supported rule through the native recurrence owner.
