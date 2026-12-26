@@ -196,6 +196,9 @@ fn answer(request: Request) -> Result<Value, String> {
         }
         "plain_pane" => encode(panes::styling::plain(&read::<Pane>(arguments)?.text)),
         "read_pane" => encode(panes::facts::read(&read::<Pane>(arguments)?.text)),
+        "notes_load" => notes::service::load(arguments),
+        "notes_save" => notes::service::save(arguments),
+        "notes_validate" => notes::service::check(arguments),
         "merge_notes" => {
             let Merge { mut target, source } = read(arguments)?;
             let changed = notes::merge::documents(&mut target, &source);
@@ -315,7 +318,7 @@ fn answer(request: Request) -> Result<Value, String> {
         "recovered_launches" => Ok(read::<monitor::Launches>(arguments)?.recovered()),
         other => Err(format!("unknown operation {other}")),
     };
-    trace!("python_api::answer: result={result:?}");
+    trace!("python_api::answer: result=<private> success={}", result.is_ok());
     result
 }
 

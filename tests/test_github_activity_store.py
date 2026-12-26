@@ -12,10 +12,15 @@ from src.notes.notes_store import (
 
 
 def test_activity_entries_preserve_existing_additive_data(tmp_path) -> None:
+    """Check that activity writes retain unrelated fields.
+    Parameters: tmp_path - isolated notes folder.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
     path = tmp_path / "notes.json"
     store = NotesStore(path=path)
     store.read_entries_sorted()
-    document = json.loads(path.read_text()) if path.exists() else store._legacy_document()
+    document = json.loads(path.read_text()) if path.exists() else store._read_document()
     document["future_top_level"] = {"keep": True}
     document["github_activity"] = [
         {
@@ -46,12 +51,18 @@ def test_activity_entries_preserve_existing_additive_data(tmp_path) -> None:
     assert saved["github_activity"][0]["future_field"] == "keep me"
     assert [entry.kind for entry in store.read_github_activity()] == ["starred", "forked"]
     assert store.read_github_activity()[-1].username == "alice"
+    print(None)
 
 
 def test_activity_snapshot_is_persisted_without_dropping_unknown_fields(tmp_path) -> None:
+    """Check that activity writes retain unrelated fields.
+    Parameters: tmp_path - isolated notes folder.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
     path = tmp_path / "notes.json"
     store = NotesStore(path=path)
-    document = store._legacy_document()
+    document = store._read_document()
     document["github_activity_snapshots"] = {
         "owner/repo": {
             "stars": {"alice": "t1"},
@@ -79,6 +90,7 @@ def test_activity_snapshot_is_persisted_without_dropping_unknown_fields(tmp_path
             "forks": {"dave": "t3"},
         }
     }
+    print(None)
 
 
 def test_activity_poll_uses_normal_notes_sync(tmp_path) -> None:

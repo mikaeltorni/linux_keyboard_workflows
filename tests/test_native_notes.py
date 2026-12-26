@@ -185,6 +185,7 @@ def test_damaged_files_are_refused_and_kept(tmp_path, payload):
     print(f"tmp_path={tmp_path} payload=<{len(payload)} bytes>")
     old, new = pair(tmp_path, payload)
     assert "error" in python_read(old)
+    assert old.read_bytes() == payload
     for command in ("read", "rewrite", "append"):
         assert "error" in native(command, new, "1")
     assert new.read_bytes() == payload
