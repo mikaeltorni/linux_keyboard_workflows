@@ -5,6 +5,8 @@ from unittest.mock import MagicMock
 import pytest
 from evdev import ecodes as key
 
+from src.keyboard.translator import KeyTranslator
+from tests.test_command_mode_shift import _enter_command_mode, _make_router
 from tests.test_event_router_notes_support import SECTION, _event, _router, _wheel_event
 
 
@@ -49,6 +51,37 @@ def test_desktop_shortcuts_keep_overlay_open(tmp_path, surface, first, second):
         assert router.in_notes_mode and router._notes.cursor == cursor
     else:
         assert router._context.active and not router.buffer
+    print(None)
+
+
+@pytest.mark.parametrize("first,second", [
+    (key.KEY_LEFTSHIFT, key.KEY_LEFTMETA),
+    (key.KEY_LEFTMETA, key.KEY_LEFTSHIFT),
+], ids=["shift-first", "super-first"])
+def test_command_overlay_desktop_chord_preserves_input_state(first, second):
+    """Forward a desktop chord without editing or closing command entry.
+    Parameters: first - first modifier pressed; second - second modifier pressed.
+    Returns: None.
+    """
+    print(f"first={first} second={second}")
+    router = _make_router(KeyTranslator())
+    _enter_command_mode(router)
+    for code in (key.KEY_L, key.KEY_S):
+        assert router.route(_event(code, 1)) == (False, None, None)
+    assert router._command_mode.buffer == "ls"
+    overlay_calls = list(router.overlay.calls)
+    sequence = [
+        (first, 1), (second, 1), (key.KEY_S, 1), (key.KEY_S, 2),
+        (key.KEY_S, 0), (second, 0), (first, 0),
+    ]
+    for code, value in sequence:
+        decision = router.route(_event(code, value))
+        assert decision == (True, None, None), (first, second, code, value, decision)
+        assert router._command_mode.buffer == "ls"
+        assert router._command_mode.active
+        assert router.overlay.calls == overlay_calls
+    assert router.consume_submitted_command() is None
+    assert not router._modifiers.forwarded_down
     print(None)
 
 

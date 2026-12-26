@@ -242,15 +242,20 @@ class TestCommandModeShift:
 
         assert router.consume_submitted_command() == "Ls"
 
-    def test_shift_press_itself_adds_nothing(self):
-        """Shift presses must be swallowed without touching the buffer."""
+    def test_shift_press_is_forwarded_without_touching_buffer(self):
+        """Forward Shift while keeping command entry empty and unsubmitted.
+        Parameters: self - test case.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         translator = KeyTranslator()
         router = _make_router(translator)
         _enter_command_mode(router)
 
-        forward, binding, flush = router.route(_event(ecodes.KEY_LEFTSHIFT, 1))
-        assert forward is False and binding is None and flush is None
-        router.route(_event(ecodes.KEY_LEFTSHIFT, 0))
-        router.route(_event(ecodes.KEY_ENTER, 1))
-        # Empty buffer -> Enter cancels, nothing submitted.
+        assert router.route(_event(ecodes.KEY_LEFTSHIFT, 1)) == (True, None, None)
+        assert router.route(_event(ecodes.KEY_LEFTSHIFT, 0)) == (True, None, None)
+        assert router._command_mode.buffer == ""
+        assert router.route(_event(ecodes.KEY_ENTER, 1)) == (False, None, None)
         assert router.consume_submitted_command() is None
+        assert not router._modifiers.forwarded_down
+        print(None)
