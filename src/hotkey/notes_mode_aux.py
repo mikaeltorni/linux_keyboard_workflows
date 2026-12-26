@@ -594,9 +594,6 @@ def _impl_NotesModeController_reset(self, *, force: bool=False):
     self.in_progress_entries = []
     self.scheduled_entries = []
     self.blocked_entries = []
-    # Lists were zeroed without going through _reload_active_lists, so
-    # drop the cached navigation order to avoid a stale index set.
-    self._navigation_indices_cache = None
     self._project_completion_cache = None
     self._project_completion_file_token = None
     self._chain_pick = None

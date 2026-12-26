@@ -25,13 +25,13 @@ def test_selection_methods_live_in_the_selection_mixin() -> None:
     controller = notes_mode.NotesModeController
 
     assert issubclass(controller, selection.NotesSelectionMixin)
-    assert "_navigation_indices" in selection.NotesSelectionMixin.__dict__
+    assert "_navigation_order" in selection.NotesSelectionMixin.__dict__
 
     stragglers = [
         name
         for name in SELECTION_METHODS
         if inspect.getmodule(getattr(controller, name))
-        is not (binding if name == "_navigation_indices" else selection)
+        is not (binding if name == "_navigation_order" else selection)
     ]
     assert not stragglers, f"selection methods left in notes_mode: {stragglers}"
 

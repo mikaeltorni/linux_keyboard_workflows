@@ -415,7 +415,6 @@ class NotesViewsMixin:
             ]
             self.notes = [entry.text for entry in self.entries]
             self.revealed = len(self.notes)
-            self._navigation_indices_cache = None
         if is_history or self.list_kind == "daily":
             index = next(
                 (
@@ -622,9 +621,6 @@ class NotesViewsMixin:
         # bound workspace's own list, so no browse filter may hide them.
         self.entries = self.entries + self._trello_entries()
         self._sync_combined_notes()
-        # The active navigation order depends on the rebuilt lists above;
-        # drop the cached order so the next keypress rebuilds it once.
-        self._navigation_indices_cache = None
         # The completion footer is derived from the same document, so a list
         # reload is the boundary at which locally-triggered note mutations make
         # a previously rendered snapshot stale.

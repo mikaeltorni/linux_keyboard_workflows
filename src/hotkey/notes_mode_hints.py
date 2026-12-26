@@ -728,12 +728,7 @@ class NotesHintsMixin:
             The inclusive start and exclusive end indices into ``self.notes``.
         """
         budget = self._max_visible_rows - self._event_timeline_line_count()
-        window = min(self.revealed, max(budget, 1))
-        if window <= 0:
-            return 0, 0
-        start = self.cursor - window // 2
-        start = max(0, min(start, self.revealed - window))
-        return start, start + window
+        return self._screen.viewport(budget)
 
     def _resolve_char(
         self, keycode: int, shift_down: set[int], caps_lock: bool = False

@@ -8,9 +8,7 @@ and the shift-range / marked-note bookkeeping shared by bulk actions.
 
 from __future__ import annotations
 
-import math
-import re
-import time
+from functools import cached_property
 
 from ..hotkey_binding import (
     HotkeyBinding,
@@ -24,9 +22,10 @@ from ..notes.notes_store import (
 )
 from .notes_mode_constants import (
     NAV_JUMP_SIZE,
-    PAGE_SIZE,
     RouteDecision,
 )
+
+from .screen import Screen
 
 
 class NotesSelectionMixin:
@@ -36,6 +35,88 @@ class NotesSelectionMixin:
     relies on controller state (``self.store``, ``self.cursor``, ``self.marked``)
     rather than owning it, so the mixin stays free of its own constructor.
     """
+
+    @cached_property
+    def _screen(self) -> Screen:
+        """Create the native screen on first use.
+
+        Parameters: self - the controller.
+        Returns: the screen.
+        """
+        return Screen()
+
+    @property
+    def cursor(self) -> int:
+        """Read the highlighted row.
+
+        Parameters: self - the controller.
+        Returns: the row.
+        """
+        return self._screen.cursor
+
+    @cursor.setter
+    def cursor(self, row: int) -> None:
+        """Highlight a row.
+
+        Parameters: self - the controller; row - the row.
+        Returns: None.
+        """
+        self._screen.cursor = row
+
+    @property
+    def revealed(self) -> int:
+        """Read how many rows are shown so far.
+
+        Parameters: self - the controller.
+        Returns: the number of rows.
+        """
+        return self._screen.revealed
+
+    @revealed.setter
+    def revealed(self, rows: int) -> None:
+        """Choose how many rows are shown.
+
+        Parameters: self - the controller; rows - the number of rows.
+        Returns: None.
+        """
+        self._screen.revealed = rows
+
+    @property
+    def paginated(self) -> bool:
+        """Report whether the list starts with one page.
+
+        Parameters: self - the controller.
+        Returns: True when it does.
+        """
+        return bool(self._screen.paginated)
+
+    @paginated.setter
+    def paginated(self, paginated: bool) -> None:
+        """Choose whether the list starts with one page.
+
+        Parameters: self - the controller; paginated - whether it does.
+        Returns: None.
+        """
+        self._screen.paginated = paginated
+
+    @property
+    def _shift_select_anchor(self) -> int | None:
+        """Read the row where the Shift selection began.
+
+        Parameters: self - the controller.
+        Returns: the row, or None without a selection.
+        """
+        anchor = self._screen.anchor
+        return None if anchor < 0 else anchor
+
+    @_shift_select_anchor.setter
+    def _shift_select_anchor(self, row: int | None) -> None:
+        """Set or clear the row where the Shift selection began.
+
+        Parameters: self - the controller; row - the row, or None to clear it.
+        Returns: None.
+        """
+        self._screen.anchor = -1 if row is None else row
 
     def _sync_combined_notes(self) -> None:
         """Rebuild the unified browse list (in progress / scheduled / todo / blocked)."""
@@ -52,47 +133,62 @@ class NotesSelectionMixin:
             return self.entries
         return getattr(self, f"{section}_entries")
 
-    def _section_bounds(self) -> list[tuple[str, int, int]]:
-        """Return ``(name, start, end)`` unified-index bounds per section.
+    def _list_screen(self) -> Screen:
+        """Update the native screen with the current section sizes.
 
-        ``end`` is exclusive. Bounds follow :attr:`_SECTION_ORDER`, so all
-        cursor/section math stays correct if sections are added or reordered.
+        Parameters: self - the controller.
+        Returns: the screen, ready to locate rows.
         """
-        bounds: list[tuple[str, int, int]] = []
-        start = 0
-        for name in self._SECTION_ORDER:
-            end = start + len(self._section_entries(name))
-            bounds.append((name, start, end))
-            start = end
-        return bounds
+        screen = self._screen
+        screen.total = len(self.notes)
+        screen.in_progress = len(self.in_progress_entries)
+        screen.scheduled = len(self.scheduled_entries)
+        screen.todo = len(self.entries)
+        screen.blocked = len(self.blocked_entries)
+        return screen
+
+    def _moving_screen(self) -> Screen:
+        """Update the native screen for a key press that moves the cursor.
+
+        Parameters: self - the controller.
+        Returns: the screen, with the order in which the arrow keys visit rows.
+        """
+        screen = self._list_screen()
+        active = self.list_kind == "active"
+        screen.set_order(self._navigation_order() if active else None)
+        return screen
 
     def _section_for_index(self, index: int) -> str:
-        """Return which block a unified browse-list index falls in."""
-        bounds = self._section_bounds()
-        for name, start, end in bounds:
-            if index < end:
-                return name
-        return bounds[-1][0]
+        """Find the section of a row in the unified list.
+
+        Parameters: self - the controller; index - the row.
+        Returns: the section name; the last one when the row is past the end.
+        """
+        return self._SECTION_ORDER[self._list_screen().locate(index)[0]]
 
     def _cursor_section(self) -> str:
         """Return which block the cursor sits in (in_progress / scheduled / todo / blocked)."""
         return self._section_for_index(self.cursor)
 
     def _section_local_index(self) -> int:
-        """Return the cursor index within the active block's entry list."""
-        for name, start, end in self._section_bounds():
-            if self.cursor < end:
-                return self.cursor - start
-        return self.cursor - start
+        """Find the cursor's position inside its section.
+
+        Parameters: self - the controller.
+        Returns: the position.
+        """
+        return self._list_screen().locate(self.cursor)[1]
 
     def _entry_at_unified_index(self, index: int) -> NoteEntry | None:
-        """Return the note entry at a unified browse-list index, if any."""
+        """Read the note on a row of the unified list.
+
+        Parameters: self - the controller; index - the row.
+        Returns: the note, or None when the row does not exist.
+        """
         if index < 0:
             return None
-        for name, start, end in self._section_bounds():
-            if index < end:
-                return self._section_entries(name)[index - start]
-        return None
+        section, offset = self._list_screen().locate(index)
+        entries = self._section_entries(self._SECTION_ORDER[section])
+        return entries[offset] if offset < len(entries) else None
 
     def _store_for_section(self, section: str) -> NotesStore:
         """Return the backing store for an active-list block."""
@@ -127,51 +223,25 @@ class NotesSelectionMixin:
         return local_index
 
     def _store_index(self, index: int) -> int:
-        """Translate a unified display index into the store's sorted index.
+        """Translate a unified row into its position in the store's sorted list.
 
-        The browse list may be narrowed by project/tag filters or daily-task
-        exclusion, so positions in the combined display do not match
-        :meth:`NotesStore.read_entries_sorted` positions. Store ``*_at``
-        mutations must use the store's own index or they hit the wrong note.
+        Filters can hide notes, so the two positions differ. Changes to a store
+        must use the store's own position or they hit the wrong note.
 
-        Args:
-            index: Index of the note in the unified (possibly filtered) list.
-
-        Returns:
-            The matching index in the unfiltered sorted store listing.
+        Parameters: self - the controller; index - the row.
+        Returns: the position in the unfiltered store listing.
         """
-        for name, start, end in self._section_bounds():
-            if index < end:
-                return self._store_index_for_section(name, index - start)
-        return self._store_index_for_section(self._SECTION_ORDER[-1], index - start)
+        section, offset = self._list_screen().locate(index)
+        return self._store_index_for_section(self._SECTION_ORDER[section], offset)
 
     def _keep_cursor_in_section(self, section: str, local_index: int) -> None:
-        """Re-anchor the cursor to ``local_index`` within ``section`` after a reload.
+        """Put the cursor back inside a section after the list changed.
 
-        Args:
-            section: The block the cursor sat in before the mutation.
-            local_index: The cursor's row offset within that block.
+        Parameters: self - the controller; section - its name; local_index - the row inside it.
+        Returns: None.
         """
-        section_lengths = (
-            ("in_progress", len(self.in_progress_entries)),
-            ("scheduled", len(self.scheduled_entries)),
-            ("todo", len(self.entries)),
-            ("blocked", len(self.blocked_entries)),
-        )
-        start = 0
-        for name, length in section_lengths:
-            if name == section:
-                if length:
-                    self.cursor = start + min(local_index, length - 1)
-                else:
-                    # The block emptied; clamp to the nearest remaining row.
-                    total = len(self.notes)
-                    self.cursor = min(self.cursor, total - 1) if total else 0
-                self.revealed = max(
-                    self.revealed, min(self.cursor + 1, len(self.notes))
-                )
-                return
-            start += length
+        if section in self._SECTION_ORDER:
+            self._list_screen().keep(self._SECTION_ORDER.index(section), local_index)
 
     def _select_history(self) -> RouteDecision:
         """Paste a previously used note again, keeping it in the history.
@@ -202,143 +272,41 @@ class NotesSelectionMixin:
         return False, binding, None
 
     def _move_up(self) -> None:
-        """Move the selection up, wrapping to the bottom when leaving the top."""
+        """Move up one row, wrapping to the bottom.
+
+        Parameters: self - the controller.
+        Returns: None.
+        """
         self.multiline_expanded = False
-        navigation = (
-            self._navigation_indices()
-            if self.list_kind == "active"
-            else list(range(len(self.notes)))
-        )
-        if not navigation:
-            return
-        try:
-            position = navigation.index(self.cursor)
-        except ValueError:
-            position = 0
-        if position <= 0:
-            self.cursor = navigation[-1]
-            self.revealed = len(self.notes)
-            return
-        self.cursor = navigation[position - 1]
+        self._moving_screen().step(-1, wrap=True)
 
     def _move_down(self) -> None:
-        """Advance the selection, revealing another page at the boundary.
+        """Move down one row, revealing the next page before wrapping to the top.
 
-        Wrapping to the top happens once the last row is both reached and
-        revealed, so paginated lists still expand page-by-page before the
-        final wrap.
+        Parameters: self - the controller.
+        Returns: None.
         """
         self.multiline_expanded = False
-        total = len(self.notes)
-        if total == 0:
-            return
-        navigation = (
-            self._navigation_indices()
-            if self.list_kind == "active"
-            else list(range(total))
-        )
-        if not navigation:
-            return
-        try:
-            position = navigation.index(self.cursor)
-        except ValueError:
-            position = 0
-        if position >= len(navigation) - 1 and self.revealed >= total:
-            self.cursor = navigation[0]
-            self.revealed = min(PAGE_SIZE, total) if self.paginated else total
-            return
-        target = navigation[min(position + 1, len(navigation) - 1)]
-        if target >= self.revealed and self.revealed < total:
-            self.revealed = min(total, self.revealed + PAGE_SIZE)
-        self.cursor = min(target, total - 1, max(self.revealed - 1, 0))
+        self._moving_screen().step(1, wrap=True)
 
     def _jump(self, direction: int, count: int = NAV_JUMP_SIZE) -> None:
-        """Move the selection ``count`` rows without wrapping (Ctrl+↑/↓).
+        """Move several rows, stopping at the ends of the list.
 
-        Steps through :meth:`_move_up`/:meth:`_move_down` so pagination
-        reveals behave exactly as with single-row moves, but stops at the
-        list edges instead of wrapping so a big jump never overshoots past
-        the top or bottom.
-
-        Args:
-            direction: ``-1`` to jump up, ``1`` to jump down.
-            count: Maximum number of rows to move.
+        Parameters: self - the controller; direction - -1 for up, 1 for down; count - rows to move.
+        Returns: None.
         """
-        step = self._move_up if direction < 0 else self._move_down
-        for _ in range(count):
-            navigation = (
-                self._navigation_indices()
-                if self.list_kind == "active"
-                else list(range(len(self.notes)))
-            )
-            if not navigation:
-                return
-            try:
-                position = navigation.index(self.cursor)
-            except ValueError:
-                position = 0
-            if direction < 0 and position <= 0:
-                return
-            if (
-                direction > 0
-                and position >= len(navigation) - 1
-                and self.revealed >= len(self.notes)
-            ):
-                return
-            step()
+        if self._moving_screen().step(direction * count, wrap=False):
+            self.multiline_expanded = False
 
     def _jump_to_section_edge(self, direction: int) -> None:
-        """Jump to the top/bottom of the cursor's section (Ctrl+Shift+↑/↓).
+        """Jump to the edge of the cursor's section, then of the next one.
 
-        Up moves to the first row of the current section; pressing it again at
-        that edge crosses into the first row of the previous section. Down
-        mirrors this with last rows and the next section. Section membership is
-        looked up per navigation row via :meth:`_section_for_index`, so the jump
-        keeps working unchanged when a new section is added to
-        :attr:`_SECTION_ORDER` — every row follows its section's displayed
-        position, including chained tasks in the Blocked section.
-
-        Args:
-            direction: ``-1`` to jump up, ``1`` to jump down.
+        Parameters: self - the controller; direction - -1 for up, 1 for down.
+        Returns: None.
         """
-        total = len(self.notes)
-        if total == 0:
-            return
-        self.multiline_expanded = False
-        navigation = (
-            self._navigation_indices()
-            if self.list_kind == "active"
-            else list(range(total))
-        )
-        if not navigation:
-            return
-        sections = [self._section_for_index(index) for index in navigation]
-        try:
-            position = navigation.index(self.cursor)
-        except ValueError:
-            position = 0
-        current = sections[position]
-        if direction < 0:
-            edge = sections.index(current)
-            if position > edge:
-                target = edge
-            elif position == 0:
-                return
-            else:
-                target = sections.index(sections[position - 1])
-        else:
-            edge = len(sections) - 1 - sections[::-1].index(current)
-            if position < edge:
-                target = edge
-            elif position >= len(sections) - 1:
-                return
-            else:
-                nxt = sections[position + 1]
-                target = len(sections) - 1 - sections[::-1].index(nxt)
-        index = navigation[target]
-        if index >= self.revealed:
-            self.revealed = min(total, index + 1)
-        self.cursor = index
+        if self.notes:
+            self.multiline_expanded = False
+            self._moving_screen().section_edge(up=direction < 0)
 
     def _toggle_mark(self) -> RouteDecision:
         """Toggle the spacebar multi-select mark on the highlighted note.
@@ -378,85 +346,37 @@ class NotesSelectionMixin:
         return False, None, None
 
     def _shift_select_move(self, direction: int) -> RouteDecision:
-        """Grow or shrink the Shift+↑/↓ range selection on the active list.
+        """Grow or shrink the Shift selection by one row.
 
-        The first Shift+arrow press anchors the range on the highlighted row;
-        each further press while Shift stays held moves the cursor one row and
-        re-marks every note between the anchor and the cursor — selecting
-        more, or less when stepping back toward the anchor. The range is
-        merged into the regular spacebar marks, so every multi-note action
-        (Enter send-to-agent, project tagging, →/f done) sees one selection.
+        The first press anchors the range on the highlighted row. The range joins
+        the spacebar marks, so every action on several notes sees one selection.
 
-        Args:
-            direction: ``-1`` for Shift+↑, ``1`` for Shift+↓.
-
-        Returns:
-            A swallow decision; the list re-renders with the range updated.
+        Parameters: self - the controller; direction - -1 for up, 1 for down.
+        Returns: a decision that swallows the key.
         """
-        if not self.notes:
-            return False, None, None
-        if self._cursor_section() == "scheduled":
+        if self.notes and self._cursor_section() == "scheduled":
             self.logger.info("notes_mode.py:scheduled_shift_select_noop")
-            return False, None, None
-        navigation = self._multi_select_navigation()
-        if not navigation:
-            return False, None, None
-        if self._shift_select_anchor is None:
-            self._shift_select_anchor = min(self.cursor, len(self.notes) - 1)
-        # Step without wrapping so the range never inverts across the list
-        # edge (a wrap would silently flip which side of the anchor grows).
-        try:
-            position = navigation.index(self.cursor)
-        except ValueError:
-            return False, None, None
-        if direction < 0:
-            if position > 0:
-                self.cursor = navigation[position - 1]
-        elif position < len(navigation) - 1:
-            target = navigation[position + 1]
-            if target >= self.revealed and self.revealed < len(self.notes):
-                self.revealed = min(len(self.notes), self.revealed + PAGE_SIZE)
-            self.cursor = min(
-                target, len(self.notes) - 1, max(self.revealed - 1, 0)
-            )
-        self.expanded = False
-        self.multiline_expanded = False
-        self._refresh_shift_range()
-        self.overlay.update(self._render_view())
+        elif rows := self._moving_screen().select(up=direction < 0):
+            self.expanded = False
+            self.multiline_expanded = False
+            self._mark_shift_range(rows)
+            self.overlay.update(self._render_view())
         return False, None, None
 
-    def _refresh_shift_range(self) -> None:
-        """Re-mark every note between the Shift-select anchor and the cursor.
+    def _mark_shift_range(self, rows: list[int]) -> None:
+        """Mark the notes of the Shift selection.
 
-        Only the ids owned by the current range are replaced, so independent
-        spacebar marks (and earlier committed ranges) survive shrinking.
-        Scheduled rows are excluded: their actions are time-based and never
-        apply to a multi-selection.
+        Only marks from the current range are replaced, so spacebar marks and
+        earlier ranges survive when it shrinks.
+
+        Parameters: self - the controller; rows - the selected rows.
+        Returns: None.
         """
-        anchor = self._shift_select_anchor
-        if anchor is None:
-            return
-        navigation = self._multi_select_navigation()
-        if not navigation or not self.notes:
-            return
-        try:
-            start = navigation.index(min(anchor, len(self.notes) - 1))
-        except ValueError:
-            start = 0
-        try:
-            end = navigation.index(min(self.cursor, len(self.notes) - 1))
-        except ValueError:
-            end = start
-        low, high = (start, end) if start <= end else (end, start)
-        new_ids: set[str] = set()
-        for nav_position in range(low, high + 1):
-            index = navigation[nav_position]
-            entry = self._entry_at_unified_index(index)
-            if entry is not None:
-                new_ids.add(entry.id)
+        entries = map(self._entry_at_unified_index, rows)
+        selected = {entry.id for entry in entries if entry is not None}
         self._marked_ids -= self._shift_range_ids
-        self._shift_range_ids = new_ids
-        self._marked_ids |= new_ids
+        self._shift_range_ids = selected
+        self._marked_ids |= selected
         self.log_entry(
             "notes_mode.py__shift_select_range",
             anchor=self._shift_select_anchor,
@@ -464,16 +384,6 @@ class NotesSelectionMixin:
             selected=len(self._marked_ids),
         )
 
-    def _multi_select_navigation(self) -> list[int]:
-        """Return active-list navigation rows eligible for multi-selection."""
-        navigation = self._navigation_indices()
-        scheduled_start = self._in_progress_count()
-        scheduled_end = scheduled_start + self._scheduled_count()
-        return [
-            index
-            for index in navigation
-            if not scheduled_start <= index < scheduled_end
-        ]
 
     def _clear_multi_select(self) -> None:
         """Drop every mark plus the Shift-select anchor/range bookkeeping."""
@@ -729,16 +639,10 @@ class NotesSelectionMixin:
                 return blocked_start + index
         return None
 
-    def _navigation_indices(self) -> list[int]:
-        """Return active-row indices in the same flat order as the rendered sections.
+    def _navigation_order(self) -> list[int] | None:
+        """Choose the order in which the arrow keys visit the active list.
 
-        Chained tasks stay in the blocked collection for workflow safety and
-        appear in the Blocked table, so navigation follows the unified section
-        order instead of walking a parent/child tree. The list is cached because
-        Up/Down invoke this method on every keypress; the cache is invalidated
-        whenever the active lists change.
+        Parameters: self - the controller.
+        Returns: None, meaning top to bottom.
         """
-        if self._navigation_indices_cache is not None:
-            return self._navigation_indices_cache
-        self._navigation_indices_cache = list(range(len(self.notes)))
-        return self._navigation_indices_cache
+        return None
