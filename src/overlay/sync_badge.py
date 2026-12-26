@@ -1,19 +1,8 @@
 """Marker-based transport for the notes sync-status badge.
 
-The notes sync indicator (sync state vs ``origin/<current-branch>`` plus a
-compact "last edited" age) is produced in the interceptor process and rendered
-as a separate italic label in the top-right corner of the GTK overlay window.
-Because the overlay helper runs in its own process and shares a single
-``UPDATE`` command line with the main overlay text, the badge rides inside that
-payload as a private-use marker prefix on its own first line. The GTK window
-extracts it before the normal notes-markup pass so the rendering helpers in
-:mod:`notes_display` never need to know about it.
-
-The marker is a single Unicode private-use character (``\\ue007``) that never
-appears in real note text, survives the :mod:`text_protocol` backslash/newline
-escape unchanged, and is stripped before markup so it is never shown. It is
-deliberately chosen above the row/tag markers in :mod:`notes_display`
-(``\\ue000``-``\\ue006``) so it never collides with them.
+The badge rides inside the normal overlay ``UPDATE`` payload as a private-use
+marker line so it can cross the helper-process boundary without a new protocol
+command. The GTK window extracts it before the normal notes-markup pass.
 
 Components:
     - SYNC_BADGE_MARKER: The private-use prefix identifying a badge line.
@@ -23,47 +12,26 @@ Components:
 
 from __future__ import annotations
 
-# Private-use marker that prefixes the badge line. Chosen to never collide with
-# real note text or the row/tag markers in ``notes_display`` (e000-e006).
-SYNC_BADGE_MARKER = "\ue007"
+from .. import native
+
+# Native owns the marker so transport and compatibility imports cannot drift.
+SYNC_BADGE_MARKER = native.call("overlay_badge_marker", quiet=True)
 
 
 def inject_sync_badge(text: str, badge: str) -> str:
-    """Prepend a badge line to ``text`` so it travels in one ``UPDATE`` payload.
-
-    The badge occupies its own first line: ``<marker><badge>\\n<text>``. An empty
-    badge is a no-op so callers can pass through unconditionally.
-
-    Args:
-        text: The original overlay payload (may be empty or multi-line).
-        badge: The badge string to show in the corner (e.g. ``synced 3h``).
-
-    Returns:
-        ``text`` unchanged when ``badge`` is empty, otherwise the badge line
-        followed by ``text``.
+    """Prepend a nonempty badge line to ``text`` for one ``UPDATE`` payload.
+    Parameters: text - original overlay payload; badge - private status text.
+    Returns: ``text`` unchanged for an empty badge, otherwise the marked badge line and text.
     """
-    if not badge:
-        return text
-    return f"{SYNC_BADGE_MARKER}{badge}\n{text}"
+    # No trace: this can run on the grabbed input thread.
+    return native.call("overlay_badge_inject", quiet=True, text=text, badge=badge)
 
 
 def extract_sync_badge(text: str) -> tuple[str | None, str]:
     """Remove a leading badge line injected by :func:`inject_sync_badge`.
-
-    Args:
-        text: An overlay payload that may start with a badge line.
-
-    Returns:
-        ``(badge, remainder)`` where ``badge`` is the extracted badge string
-        (or ``None`` when the payload carries no badge line) and ``remainder``
-        is the original payload with the badge line removed. A marker followed
-        immediately by a newline yields an empty-string badge, which callers
-        treat as "no badge".
+    Parameters: text - overlay payload that may start with a badge line.
+    Returns: ``(badge, remainder)``; badge is ``None`` when no marker is present.
     """
-    if not text or not text.startswith(SYNC_BADGE_MARKER):
-        return None, text
-    start = len(SYNC_BADGE_MARKER)
-    newline = text.find("\n", start)
-    if newline == -1:
-        return text[start:], ""
-    return text[start:newline], text[newline + 1 :]
+    # No trace: this can run on the grabbed input thread.
+    badge, remainder = native.call("overlay_badge_extract", quiet=True, text=text)
+    return badge, remainder

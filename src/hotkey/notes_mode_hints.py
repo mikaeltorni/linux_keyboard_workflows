@@ -18,6 +18,7 @@ import os
 import re
 import subprocess
 
+from ..native import review_module
 from ..notes.notes_store import (
     NoteEntry,
     recurrence_label,
@@ -733,26 +734,9 @@ class NotesHintsMixin:
     def _resolve_char(
         self, keycode: int, shift_down: set[int], caps_lock: bool = False
     ) -> str | None:
-        """Resolve the character for a keycode given Shift and Caps Lock state.
-
-        Mirrors the command overlay so composed notes honour shifted symbols and
-        Caps Lock the same way the command overlay does.
-
-        Args:
-            keycode: The pressed evdev key code to resolve.
-            shift_down: The set of Shift key codes currently held.
-            caps_lock: Whether Caps Lock is toggled on.
-
-        Returns:
-            The resolved character, or ``None`` when the key produces no text.
+        """Translate a key using the command editor's Shift and Caps Lock rules.
+        Parameters: self - notes controller; keycode - key; shift_down - held shifts; caps_lock - Caps Lock flag.
+        Returns: text ready for insertion or None.
         """
-        base = self.translator.keycode_to_char(keycode)
-        shifted = self.translator.keycode_to_shifted_char(keycode)
-
-        if caps_lock and base is not None and base.isalpha():
-            upper = shifted if shifted is not None else base.upper()
-            return base if shift_down else upper
-
-        if shift_down and shifted:
-            return shifted
-        return base
+        # This runs on the grabbed input thread. The native operation traces metadata only.
+        return review_module().command_character(self.translator, keycode, bool(shift_down), caps_lock)
