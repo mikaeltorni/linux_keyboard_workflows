@@ -5,68 +5,8 @@ imports keep working; cross-module lookups go through the facade so
 monkeypatching the facade module keeps affecting callers.
 """
 
-import os
-import shutil
-import subprocess
-import threading
-import time
-from dataclasses import dataclass, field
-from datetime import datetime, timezone, tzinfo
-from pathlib import Path
-from typing import Callable
-from evdev import InputEvent, ecodes
-from ..base_component import BaseComponent
-from ..command_usage_store import CommandUsageStore, format_relative_age
-from ..code_review.controller import CodeReviewController
-from ..saved_command_store import SavedCommandStore
-from ..hotkey_binding import HotkeyBinding
-from ..keyboard.translator import KeyTranslator
-from ..notes.notes_store import NotesStore
-from ..notes.sync_status import NotesSyncBadgeOverlay
-from ..overlay.overlay_protocol import NullOverlayController, OverlayController
-from ..overlay.history_code import CODE_ROW_START, render_history_lines
-from ..overlay.notes_display import (
-    HISTORY_FINISH_ROW_MARKER,
-    HISTORY_USER_ROW_MARKER,
-    PROMPT_HISTORY_COUNTER_ROW_MARKER,
-    format_history_timestamp_suffix,
-)
-from .bind_directory_mode import BindDirectoryModeController
-from . import notes_keymap
-from .api_command_executor import ApiCommandExecutor
-from .code_question import Question
-from .command_mode import CommandModeController
-from .focus_probe import (
-    FocusProbe, xprop_active_kitty_window_center, xprop_active_kitty_window_geometry, xprop_active_kitty_window_title,
-)
-from .focused_transfer_launcher import (
-    FocusedPromptCopyLauncher,
-    FocusedPromptHistoryLauncher,
-    FocusedTransferLauncher,
-    StoppedCodexBatchTransferLauncher,
-)
-from .modifier_tracker import ModifierTracker
-from .model_catalog import model_option_for
-from .notes_help import render_terminal_help_page
-from .notes_keymap import (
-    BIND_DIRECTORY_KEYCODE,
-    BRAIN_DUMP_GLOBAL_KEYCODE,
-    FOCUSED_CODEX_INSTANCE_KEYCODE,
-    FOCUSED_PROMPT_COPY_KEYCODE,
-    FOCUSED_PROMPT_HISTORY_KEYCODE,
-    FOCUSED_REVIEW_KEYCODE,
-    PROMPT_HISTORY_ARROW_DIRECTIONS,
-    PROMPT_HISTORY_MERGE_KEYCODE,
-    SECTION_WINDOW_NOTE_ACTION_KEYCODES,
-    FOCUSED_TRANSFER_KEYCODE,
-    STOPPED_BATCH_TRANSFER_KEYCODE,
-    HELP_KEYCODE,
-    WINDOW_NOTE_ACTION_KEYCODES,
-)
-from .notes_mode_codex_instance import focused_codex_tmux_name
-from .notes_mode import NotesModeController
-from .saved_command_search_mode import SavedCommandSearchModeController
-from .wheel_direction import WheelDirection, parse_wheel_direction
+from evdev import InputEvent
+from .wheel_direction import WheelDirection
 
 from ..lazy_facade import facade_loader
 
@@ -424,7 +364,7 @@ def _impl_EventRouter__maybe_open_todo_quick_compose(self):
     return self._notes.enter_todo_quick_compose()
 
 
-def _impl_EventRouter__maybe_open_global_brain_dump(self, event: InputEvent):
+def _impl_EventRouter__open_global_brain_dump(self):
     """Open the brain dump capture on the global ``Alt+Shift+Left`` chord.
 
     This is the only notes entry point that needs no § prefix and no open
@@ -437,21 +377,10 @@ def _impl_EventRouter__maybe_open_global_brain_dump(self, event: InputEvent):
     Any § capture in progress is abandoned, mirroring
     :meth:`_maybe_open_todo_quick_compose`.
 
-    Args:
-        event: The evdev key event being routed.
-
-    Returns:
-        A decision swallowing the chord when the brain dump opened, else
-        ``None`` so routing continues.
+    Parameters: self - router with notes.
+    Returns: a decision swallowing the chord when the brain dump opened, else
+    ``None`` so routing continues.
     """
-    if (
-        self._notes is None
-        or event.value != 1
-        or event.code != _facade().BRAIN_DUMP_GLOBAL_KEYCODE
-        or not self._modifiers.alt_pressed
-        or not self._modifiers.shift_down
-    ):
-        return None
     self.log_entry("event_router.py__maybe_open_global_brain_dump")
     self._context.active = False
     self._context.buffer = ""
@@ -490,7 +419,7 @@ def _impl_EventRouter__maybe_handle_queued_review_hint(self, event: InputEvent):
     return result
 
 
-def _impl_EventRouter__maybe_handle_console_function_key(self, event: InputEvent):
+def _impl_EventRouter__run_console_function_key(self, event: InputEvent, action: str):
     """Dispatch the console action for the hovered or focused agent.
 
     The keys that act directly on the focused console used to require the
@@ -500,7 +429,7 @@ def _impl_EventRouter__maybe_handle_console_function_key(self, event: InputEvent
     F-key keeps its old flush behavior) and leaves Ctrl/Alt/Shift chords
     to the app. Super is accepted while a taskbar tile is hovered.
 
-    Parameters: self - router, event - observed key event.
+    Parameters: self - router, event - observed key event, action - mapped console command.
     Returns: routing decision or None to continue dispatch.
 
     Keep stdout silent on the input thread to avoid blocking device forwarding.
@@ -508,19 +437,7 @@ def _impl_EventRouter__maybe_handle_console_function_key(self, event: InputEvent
     # No synchronous print here: this runs on the evdev input thread, where
     # a blocking stdout write would freeze the whole desktop input path.
     self.log_verbose("event_router.py__maybe_handle_console_function_key", event=event)
-    if event.value != 1 or self._context.active:
-        return None
-    action = _facade().notes_keymap.console_function_key_action(event.code)
-    if action is None:
-        return None
     target = self._acc_hover_target if _facade().time.monotonic() < self._acc_hover_expiry else {}
-    if (
-        self._modifiers.ctrl_pressed
-        or self._modifiers.alt_pressed
-        or self._modifiers.shift_down
-        or (self._modifiers.meta_pressed and not target)
-    ):
-        return None
     self.log_entry(
         "event_router.py_console_function_key",
         action=action,
@@ -559,5 +476,3 @@ def _impl_EventRouter__maybe_handle_console_function_key(self, event: InputEvent
         result=result,
     )
     return (False, None, None) if result is None and target else result
-
-

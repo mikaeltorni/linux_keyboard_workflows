@@ -5,88 +5,12 @@ imports keep working; cross-module lookups go through the facade so
 monkeypatching the facade module keeps affecting callers.
 """
 
-import os
-import shutil
-import subprocess
-import threading
-import time
-from dataclasses import dataclass, field
-from datetime import datetime, timezone, tzinfo
-from pathlib import Path
-from typing import Callable
-from evdev import InputEvent, ecodes
-from ..base_component import BaseComponent
-from ..command_usage_store import CommandUsageStore, format_relative_age
-from ..code_review.controller import CodeReviewController
-from ..saved_command_store import SavedCommandStore
-from ..hotkey_binding import HotkeyBinding
-from ..keyboard.translator import KeyTranslator
-from ..notes.notes_store import NotesStore
-from ..notes.sync_status import NotesSyncBadgeOverlay
-from ..overlay.overlay_protocol import NullOverlayController, OverlayController
-from ..overlay.history_code import CODE_ROW_START, render_history_lines
-from ..overlay.notes_display import (
-    HISTORY_FINISH_ROW_MARKER,
-    HISTORY_USER_ROW_MARKER,
-    PROMPT_HISTORY_COUNTER_ROW_MARKER,
-    format_history_timestamp_suffix,
-)
-from .bind_directory_mode import BindDirectoryModeController
-from . import notes_keymap
-from .api_command_executor import ApiCommandExecutor
-from .code_question import Question
-from .command_mode import CommandModeController
-from .focus_probe import (
-    FocusProbe, xprop_active_kitty_window_center, xprop_active_kitty_window_geometry, xprop_active_kitty_window_title,
-)
-from .focused_transfer_launcher import (
-    FocusedPromptCopyLauncher,
-    FocusedPromptHistoryLauncher,
-    FocusedTransferLauncher,
-    StoppedCodexBatchTransferLauncher,
-)
-from .modifier_tracker import ModifierTracker
-from .model_catalog import model_option_for
-from .notes_help import render_terminal_help_page
-from .notes_keymap import (
-    BIND_DIRECTORY_KEYCODE,
-    BRAIN_DUMP_GLOBAL_KEYCODE,
-    FOCUSED_CODEX_INSTANCE_KEYCODE,
-    FOCUSED_PROMPT_COPY_KEYCODE,
-    FOCUSED_PROMPT_HISTORY_KEYCODE,
-    FOCUSED_REVIEW_KEYCODE,
-    PROMPT_HISTORY_ARROW_DIRECTIONS,
-    PROMPT_HISTORY_MERGE_KEYCODE,
-    SECTION_WINDOW_NOTE_ACTION_KEYCODES,
-    FOCUSED_TRANSFER_KEYCODE,
-    STOPPED_BATCH_TRANSFER_KEYCODE,
-    HELP_KEYCODE,
-    WINDOW_NOTE_ACTION_KEYCODES,
-)
-from .notes_mode_codex_instance import focused_codex_tmux_name
-from .notes_mode import NotesModeController
-from .saved_command_search_mode import SavedCommandSearchModeController
-from .wheel_direction import WheelDirection, parse_wheel_direction
+from evdev import InputEvent
+from .wheel_direction import WheelDirection
 
 from ..lazy_facade import facade_loader
 
 _facade = facade_loader(__package__, "event_router")
-
-
-def _impl_EventRouter__maybe_start_capture(self, event: InputEvent):
-    """Start capture when a section trigger is pressed and capture is inactive.
-
-    Args:
-        event: The evdev key event to inspect.
-
-    Returns:
-        A decision tuple when capture starts, else ``None``.
-    """
-    if self._context.active or event.value != 1:
-        return None
-    if self._is_section_trigger(event):
-        return self._start_capture(event.code)
-    return None
 
 
 def _impl_EventRouter__handle_wheel_event(self, direction: WheelDirection):
@@ -242,37 +166,21 @@ def _impl_EventRouter__maybe_open_review_for_kitty_title(self, keycode: int, tar
     return decision
 
 
-def _impl_EventRouter__handle_focused_prompt_copy_confirmation(self, event: InputEvent):
-    """Resolve or cancel the selected-agent prompt-copy confirmation.
+def _impl_EventRouter__settle_focused_prompt_copy(self, confirmed: bool):
+    """Copy the selected agent's prompt, or drop the request.
 
-    Parameters: self - key router; event - incoming keyboard event.
-    Returns: the input decision, or None without a pending confirmation.
+    Parameters: self - router with a pending copy; confirmed - whether to copy.
+    Returns: the decision that swallows the key.
     """
-    title = self._pending_focused_prompt_copy_title
-    if title is None:
-        return None
-    if event.value == 0 and self._modifiers.is_forwarded_down(event.code):
-        return self._forward(event)
-    if event.code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER) and event.value == 1:
-        self._pending_focused_prompt_copy_title = None
-        self._hide_focused_prompt_copy_popup()
-        self.log_entry(
-            "event_router.py__confirm_focused_prompt_copy",
-            title=title,
-        )
-        session_id = self._pending_prompt_copy_session_id
-        self._pending_prompt_copy_session_id = ""
-        if session_id:
-            self._focused_prompt_copy_launcher.confirm(title, session_id=session_id)
-        else:
-            self._focused_prompt_copy_launcher.confirm(title)
-        return False, None, None
-    if event.code == _facade().ecodes.KEY_ESC and event.value == 1:
-        self._pending_focused_prompt_copy_title = None
-        self._pending_prompt_copy_session_id = ""
-        self._hide_focused_prompt_copy_popup()
-        self.log_entry("event_router.py__cancel_focused_prompt_copy")
-        return False, None, None
+    title, session_id = self._pending_focused_prompt_copy_title, self._pending_prompt_copy_session_id
+    self._pending_focused_prompt_copy_title = None
+    self._pending_prompt_copy_session_id = ""
+    self._hide_focused_prompt_copy_popup()
+    self.log_entry("event_router.py_settle_focused_prompt_copy", title=title, confirmed=confirmed)
+    if confirmed and session_id:
+        self._focused_prompt_copy_launcher.confirm(title, session_id=session_id)
+    elif confirmed:
+        self._focused_prompt_copy_launcher.confirm(title)
     return False, None, None
 
 
@@ -461,66 +369,9 @@ def _impl_EventRouter__handle_enter(self, event: InputEvent):
     return self._forward(event)
 
 
-def _impl_EventRouter__handle_backspace(self, event: InputEvent):
-    """Forward Backspace key events immediately to avoid swallowed deletion.
-
-    Args:
-        event: The Backspace key event to forward.
-
-    Returns:
-        A decision tuple forwarding Backspace after cancelling capture.
-    """
-    if self._context.active:
-        self._reset()
-    return self._forward(event)
-
-
-def _impl_EventRouter__is_enter_keycode(self, keycode: int):
-    """Return True when the provided keycode represents either Enter key.
-
-    Args:
-        keycode: The evdev key code to test.
-
-    Returns:
-        ``True`` for the main or keypad Enter key codes.
-    """
-    return keycode in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER)
-
-
-def _impl_EventRouter__is_backspace_keycode(self, keycode: int):
-    """Return True when the provided keycode represents Backspace.
-
-    Args:
-        keycode: The evdev key code to test.
-
-    Returns:
-        ``True`` for the Backspace key code.
-    """
-    return keycode == _facade().ecodes.KEY_BACKSPACE
-
-
 def _impl_EventRouter_in_review_mode(self):
     """Return whether the worktree code-review overlay is active."""
     return self._review is not None and self._review.active
-
-
-def _impl_EventRouter__is_section_trigger(self, event: InputEvent):
-    """Return whether an event's key is a configured § trigger.
-
-    Matches either a configured section keycode or a key whose translated
-    character is one of the configured section characters, so layouts that
-    move § keep working.
-
-    Args:
-        event: The evdev key event to inspect.
-
-    Returns:
-        ``True`` when the event's key opens a § capture.
-    """
-    if event.code in self.section_keycodes:
-        return True
-    char = self.translator.keycode_to_char(event.code)
-    return bool(char and char in self.section_chars)
 
 
 def _impl_EventRouter__is_section_keycode(self, keycode: int):
@@ -533,5 +384,3 @@ def _impl_EventRouter__is_section_keycode(self, keycode: int):
         ``True`` when the code is one of the configured section key codes.
     """
     return keycode in self.section_keycodes
-
-

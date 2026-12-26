@@ -5,68 +5,9 @@ imports keep working; cross-module lookups go through the facade so
 monkeypatching the facade module keeps affecting callers.
 """
 
-import os
-import shutil
-import subprocess
-import threading
-import time
-from dataclasses import dataclass, field
-from datetime import datetime, timezone, tzinfo
-from pathlib import Path
 from typing import Callable
-from evdev import InputEvent, ecodes
-from ..base_component import BaseComponent
-from ..command_usage_store import CommandUsageStore, format_relative_age
-from ..code_review.controller import CodeReviewController
-from ..saved_command_store import SavedCommandStore
+from evdev import InputEvent
 from ..hotkey_binding import HotkeyBinding
-from ..keyboard.translator import KeyTranslator
-from ..notes.notes_store import NotesStore
-from ..notes.sync_status import NotesSyncBadgeOverlay
-from ..overlay.overlay_protocol import NullOverlayController, OverlayController
-from ..overlay.history_code import CODE_ROW_START, render_history_lines
-from ..overlay.notes_display import (
-    HISTORY_FINISH_ROW_MARKER,
-    HISTORY_USER_ROW_MARKER,
-    PROMPT_HISTORY_COUNTER_ROW_MARKER,
-    format_history_timestamp_suffix,
-)
-from .bind_directory_mode import BindDirectoryModeController
-from . import notes_keymap
-from .api_command_executor import ApiCommandExecutor
-from .code_question import Question
-from .command_mode import CommandModeController
-from .focus_probe import (
-    FocusProbe, xprop_active_kitty_window_center, xprop_active_kitty_window_geometry, xprop_active_kitty_window_title,
-)
-from .focused_transfer_launcher import (
-    FocusedPromptCopyLauncher,
-    FocusedPromptHistoryLauncher,
-    FocusedTransferLauncher,
-    StoppedCodexBatchTransferLauncher,
-)
-from .modifier_tracker import ModifierTracker
-from .model_catalog import model_option_for
-from .notes_help import render_terminal_help_page
-from .notes_keymap import (
-    BIND_DIRECTORY_KEYCODE,
-    BRAIN_DUMP_GLOBAL_KEYCODE,
-    FOCUSED_CODEX_INSTANCE_KEYCODE,
-    FOCUSED_PROMPT_COPY_KEYCODE,
-    FOCUSED_PROMPT_HISTORY_KEYCODE,
-    FOCUSED_REVIEW_KEYCODE,
-    PROMPT_HISTORY_ARROW_DIRECTIONS,
-    PROMPT_HISTORY_MERGE_KEYCODE,
-    SECTION_WINDOW_NOTE_ACTION_KEYCODES,
-    FOCUSED_TRANSFER_KEYCODE,
-    STOPPED_BATCH_TRANSFER_KEYCODE,
-    HELP_KEYCODE,
-    WINDOW_NOTE_ACTION_KEYCODES,
-)
-from .notes_mode_codex_instance import focused_codex_tmux_name
-from .notes_mode import NotesModeController
-from .saved_command_search_mode import SavedCommandSearchModeController
-from .wheel_direction import WheelDirection, parse_wheel_direction
 
 from ..lazy_facade import facade_loader
 
@@ -142,200 +83,18 @@ def _impl_EventRouter__forward(self, event: InputEvent):
     return True, None, None
 
 
-def _impl_EventRouter__handle_desktop_section_shortcut(self, event: InputEvent):
-    """Pass Super- or left-Alt-modified section triggers to the desktop.
+def _impl_EventRouter__capture_character(self, keycode: int):
+    """Add a key's character to the capture and act on the matches.
 
-    Args:
-        event: Incoming key event after modifier state has been observed.
-
-    A forwarded section key remains forwarded until its release, even if
-    the desktop modifier is released first. Both configured keycodes and
-    layout-translated section characters use the normal capture predicate.
-    Other Super and Alt chords, including Notes model slots, retain routing.
+    Parameters: self - router; keycode - the captured key.
+    Returns: a decision that completes a binding, flushes the captured keys or waits.
     """
-    if not (self._modifiers.meta_pressed
-            or _facade().ecodes.KEY_LEFTALT in self._modifiers.alt_down
-            or self._modifiers.is_forwarded_down(event.code)):
-        return None
-    if not self._is_section_trigger(event):
-        return None
-    if event.value == 1:
-        self.log_entry("event_router.py_desktop_section_passthrough", keycode=event.code)
-    return self._forward(event)
-
-
-def _impl_EventRouter__handle_ctrl_section_shortcut(self, event: InputEvent):
-    """Handle Ctrl+section combinations that should cancel or suppress capture.
-
-    Args:
-        event: The evdev key event to inspect.
-
-    Returns:
-        ``None`` to continue the pipeline, or a decision tuple that cancels
-        any active capture when Ctrl+section is pressed.
-    """
-    if event.value != 1 or not self._is_section_keycode(event.code):
-        return None
-    # Ctrl+section always cancels: it suppresses a capture-in-progress and is
-    # a no-op suppression otherwise, so only the Ctrl state needs checking.
-    if self._modifiers.ctrl_pressed:
-        self.log_entry("event_router.py__handle_ctrl_section_shortcut", event=event)
-        self._reset()
-        return False, None, None
-    return None
-
-
-def _impl_EventRouter__handle_enter_event(self, event: InputEvent):
-    """Handle Enter key events with early return semantics.
-
-    Args:
-        event: The evdev key event to inspect.
-
-    Returns:
-        A decision tuple when the event is an Enter key, else ``None``.
-    """
-    if self._is_enter_keycode(event.code):
-        return self._handle_enter(event)
-    return None
-
-
-def _impl_EventRouter__handle_backspace_event(self, event: InputEvent):
-    """Forward Backspace immediately and cancel any active hotkey capture.
-
-    Backspace is handled here, before the captured-event dispatcher, so a
-    plain deletion is never swallowed. Archiving the focused console's
-    task moved off §+Backspace to the bare F11 function key (see
-    :meth:`_maybe_handle_console_function_key`).
-
-    Args:
-        event: The evdev key event to inspect.
-
-    Returns:
-        A decision tuple when the event is Backspace, else ``None``.
-    """
-    if self._is_backspace_keycode(event.code):
-        return self._handle_backspace(event)
-    return None
-
-
-def _impl_EventRouter__handle_captured_event(self, event: InputEvent):
-    """Process captured events while a sequence is active.
-
-    Args:
-        event: The evdev key event to fold into the active capture buffer.
-
-    Returns:
-        A decision tuple: complete a binding, flush captured codes when no
-        binding matches, or swallow the event while waiting for more input.
-    """
-    self.log_verbose("event_router.py__handle_captured_event", event=event)
-    if event.value != 1:
-        # Always release keys that were already pressed into the OS (e.g. a
-        # modifier held across the section-trigger press); otherwise their
-        # release is swallowed and the modifier stays stuck down.
-        if self._modifiers.is_forwarded_down(event.code):
-            return self._forward(event)
-        # Also forward releases of held Ctrl/Shift modifiers that were observed
-        # but not explicitly forwarded before capture started, so they don't stay
-        # stuck down and cause unintended modifier behavior in subsequent keys.
-        if event.code == _facade().ecodes.KEY_LEFTCTRL or event.code == _facade().ecodes.KEY_RIGHTCTRL:
-            self._modifiers.ctrl_down.discard(event.code)
-            self._modifiers.ctrl_pressed = bool(self._modifiers.ctrl_down)
-            if event.code == _facade().ecodes.KEY_LEFTCTRL:
-                self._modifiers.left_ctrl_pressed = (
-                    _facade().ecodes.KEY_LEFTCTRL in self._modifiers.ctrl_down
-                )
-            return self._forward(event)
-        if event.code == _facade().ecodes.KEY_LEFTSHIFT or event.code == _facade().ecodes.KEY_RIGHTSHIFT:
-            self._modifiers.shift_down.discard(event.code)
-            return self._forward(event)
-        return False, None, None
-
-    # Modifier presses during capture are swallowed so chords such as
-    # Ctrl+Left (quick-add in progress) can follow § without flushing first.
-    if event.value == 1 and event.code in (
-        _facade().ecodes.KEY_LEFTCTRL,
-        _facade().ecodes.KEY_RIGHTCTRL,
-        _facade().ecodes.KEY_LEFTSHIFT,
-        _facade().ecodes.KEY_RIGHTSHIFT,
-        _facade().ecodes.KEY_LEFTALT,
-        _facade().ecodes.KEY_RIGHTALT,
-    ):
-        return False, None, None
-
-    # Esc cancels an in-progress capture silently. Without this the Esc
-    # press has no character, falls through to the flush path below, and
-    # the flush replays the captured § trigger — typing a literal § (plus
-    # a synthetic Esc) into the focused app on every cancel.
-    if event.value == 1 and event.code == _facade().ecodes.KEY_ESC:
-        self.log_entry("event_router.py__captured_esc_cancel", event=event)
-        self._reset()
-        return False, None, None
-
-    # Pressing the section trigger again mid-capture restarts the capture
-    # with an empty buffer instead of being folded into it as a '§'
-    # character. Previously the '§' matched no binding prefix, so a double
-    # tap flushed [§, §] and typed two literal § characters into the app.
-    if event.value == 1 and self._is_section_keycode(event.code):
-        self.log_entry("event_router.py__captured_section_restart", event=event)
-        self._reset()
-        return self._start_capture(event.code)
-
-    # Ctrl+Left opens the amber quick-add compose editor at any point after
-    # § (empty buffer or mid-sequence). Plain Left still opens the blue
-    # compose editor via the notes and suggestion navigators below.
-    if (
-        event.value == 1
-        and self._modifiers.ctrl_pressed
-        and event.code == _facade().ecodes.KEY_LEFT
-    ):
-        quick_decision = self._maybe_open_todo_quick_compose()
-        if quick_decision is not None:
-            return quick_decision
-
-    review_decision = self._maybe_open_review(event.code)
-    if review_decision is not None:
-        return review_decision
-
-    prompt_copy_confirmation = self._handle_focused_prompt_copy_confirmation(event)
-    if prompt_copy_confirmation is not None:
-        return prompt_copy_confirmation
-
-    # Directly after the § prefix (empty buffer), a §-scoped window-action
-    # key acts on the note linked to the focused kitty console. Only the
-    # keys in SECTION_WINDOW_NOTE_ACTION_KEYCODES (Home) remain §-bound;
-    # F11/F12 archive/delete are bare function keys now. It falls through
-    # when no in-progress note is resolved, so the notes openers below
-    # keep their keys.
-    if event.code in _facade().SECTION_WINDOW_NOTE_ACTION_KEYCODES:
-        window_action_decision = self._maybe_run_window_note_action(event.code)
-        if window_action_decision is not None:
-            return window_action_decision
-
-    # Directly after the § prefix (empty buffer), an arrow/Home key opens the
-    # notes overlay instead of being treated as a (charless) sequence key.
-    section_help_decision = self._maybe_open_section_help(event.code)
-    if section_help_decision is not None:
-        return section_help_decision
-
-    notes_decision = self._maybe_open_notes(event.code)
-    if notes_decision is not None:
-        return notes_decision
-
-    # Mid-sequence arrows drive the live suggestion list (e.g. §c cd dirs)
-    # rather than flushing: Up/Down move the highlight, Right selects it,
-    # and Left starts a new note. Only fires with a non-empty buffer so the
-    # bare §+arrow notes openers above stay reachable.
-    nav_decision = self._maybe_navigate_suggestions(event.code)
-    if nav_decision is not None:
-        return nav_decision
-
-    char = self.translator.keycode_to_char(event.code)
-    self._context.captured_keycodes.append(event.code)
+    char = self.translator.keycode_to_char(keycode)
+    self._context.captured_keycodes.append(keycode)
     if not char:
         self.log_entry(
             "event_router.py_empty_buffer_charless_flush",
-            keycode=event.code,
+            keycode=keycode,
         )
         return self._flush_captured()
 
@@ -371,34 +130,6 @@ def _impl_EventRouter__handle_captured_event(self, event: InputEvent):
         return self._complete_sequence(exact_matches[0])
 
     return False, None, None
-
-
-def _impl_EventRouter__dismiss_review_result_for_section(self, event: InputEvent):
-    """Close a background F4 result card when § is pressed on top of it.
-
-    The completed F4 card is informational only, yet it owns the shared
-    overlay surface and its passthrough forwards every key to the focused
-    app. Without this, pressing § while the card is up typed a literal §
-    into that app and the notes menu could not be opened at all until the
-    auto-close timer expired.
-
-    Args:
-        event: The evdev key event seen while the result card is visible.
-
-    Returns:
-        ``True`` when the event was a § trigger press and the card was
-        dismissed, so the caller must continue with normal § handling;
-        ``False`` when the event should keep passing through untouched.
-    """
-    review = self._review
-    if review is None or event.value != 1 or not self._is_section_trigger(event):
-        return False
-    self.log_entry(
-        "event_router.py__dismiss_review_result_for_section",
-        keycode=event.code,
-    )
-    review.close()
-    return True
 
 
 def _impl_EventRouter__arm_focused_prompt_copy(self, title: str, *, session_id: str=''):
@@ -611,5 +342,3 @@ def _impl_EventRouter__flush_captured(self):
     )
     self._reset()
     return False, None, captured if captured else None
-
-
