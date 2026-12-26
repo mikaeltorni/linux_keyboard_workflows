@@ -47,7 +47,7 @@ from ..notes.repo_clone_menu import (
     format_clone_fetch_progress_line,
     format_clone_row_label,
     format_git_progress_bar,
-    read_owner_repo_cache,
+    read_stored_repos,
 )
 from ..notes.worktree_transfer import (
     context_fill_bar,

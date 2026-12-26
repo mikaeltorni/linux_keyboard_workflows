@@ -10,7 +10,6 @@ from src.notes.project_export import (
     ProjectExportCompressResult,
     ProjectExportCompressService,
     collect_project_entries,
-    count_project_notes,
     count_project_notes_by_status,
     format_project_export,
 )
@@ -108,7 +107,6 @@ def test_collect_skips_none_stores_and_empty_sections(tmp_path):
     sections = collect_project_entries(project.id, passed)
 
     assert [label for label, _ in sections] == ["Todo", "Done"]
-    assert count_project_notes(project.id, passed) == 2
 
 
 def test_count_by_status_returns_ordered_nonempty_labels(tmp_path):
@@ -126,7 +124,7 @@ def test_count_by_status_returns_ordered_nonempty_labels(tmp_path):
     # Store order preserved, statuses without tagged notes omitted entirely.
     assert counts == [("Todo", 2), ("In progress", 1), ("Done", 1)]
     # The breakdown must always add up to the headline total.
-    assert sum(count for _, count in counts) == count_project_notes(project.id, stores)
+    assert sum(count for _, count in counts) == 4
 
 
 def test_count_by_status_empty_project(tmp_path):

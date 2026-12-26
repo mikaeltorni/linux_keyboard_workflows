@@ -149,8 +149,6 @@ def _visibility_runner(
     gh_ok: bool = True,
     log_lines: str = "abc1234\tfeat one\n",
     upstream_counts: str = "0\t1",
-    push_ok: bool = True,
-    push_calls: list | None = None,
 ):
     """Injectable runner covering gh visibility, identity, log, and git push."""
 
@@ -166,10 +164,6 @@ def _visibility_runner(
         timeout=None,
     ):
         cmd = list(command)
-        if push_calls is not None and cmd[:2] == ["git", "push"]:
-            push_calls.append({"cwd": cwd, "command": cmd})
-            code = 0 if push_ok else 1
-            return CompletedProcess(cmd, code, stdout="", stderr="err" if not push_ok else "")
         if "remote" in cmd and "get-url" in cmd:
             name = Path(cwd).name if cwd else "repo"
             return CompletedProcess(
@@ -238,7 +232,7 @@ def _coordinator_controller(tmp_path, *, runner, coordinator, confirm=None):
 
 
 
-def _mixed_visibility_runner(push_calls: list):
+def _mixed_visibility_runner():
     """Runner where repo ``priv`` is PRIVATE and repo ``pub`` is PUBLIC."""
 
     github_stub.set_visibility("pub*=PUBLIC mystery=NONE *=PRIVATE")
@@ -246,9 +240,6 @@ def _mixed_visibility_runner(push_calls: list):
     def fake(command, *, cwd=None, **kwargs):
         cmd = list(command)
         name = Path(cwd).name if cwd else "repo"
-        if cmd[:2] == ["git", "push"]:
-            push_calls.append({"cwd": cwd, "command": cmd})
-            return CompletedProcess(cmd, 0, stdout="", stderr="")
         if "remote" in cmd and "get-url" in cmd:
             return CompletedProcess(
                 cmd, 0, stdout=f"git@github.com:acme/{name}.git\n", stderr=""

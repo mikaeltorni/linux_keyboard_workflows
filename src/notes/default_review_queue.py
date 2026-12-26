@@ -612,38 +612,6 @@ def advance_review_push_queue(
     return ""
 
 
-def earlier_delivery_review(
-    candidate: UnpushedPushCandidate, *, runner=subprocess.run,
-) -> UnpushedPushCandidate | None:
-    """Open the earliest unreviewed delivery in its worktree when available.
-
-    Parameters: candidate - current reviewed or in-progress delivery; runner - Git runner.
-    Returns: the earliest preceding unreviewed range, or None when no such range exists.
-    """
-    print(f"candidate={candidate} runner={runner}")
-    default = read_default_branch(candidate.delivery_repo, runner=runner)
-    if not default or (default.remote, default.ref, default.fingerprint) != (
-        candidate.push_remote, candidate.push_ref, candidate.review_remote_fingerprint,
-    ):
-        print(None)
-        return None
-    deliveries = default_deliveries(default, runner=runner)
-    if candidate.delivery_head:
-        deliveries = tuple((parent, commit) for parent, commit in deliveries
-                           if commit != candidate.delivery_head
-                           and is_ancestor(default.path, commit, candidate.delivery_head, runner=runner))
-    missing = missing_default_reviews(default, deliveries[-1][1], runner=runner) if deliveries else ()
-    if not missing:
-        print(None)
-        return None
-    tip = missing[0]
-    parent = next(before for before, after in deliveries if after == tip)
-    path, branch = delivery_checkout(default, tip, runner=runner)
-    result = build_delivery_candidate(default, path, branch, parent, tip, True, runner=runner)
-    print(result)
-    return result
-
-
 def delivery_checkout(default: DefaultBranch, tip: str, *, runner) -> tuple[str, str]:
     """Resolve a live linked worktree by the exact commit a merge integrated.
 

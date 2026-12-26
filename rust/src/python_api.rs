@@ -5,7 +5,7 @@
 
 use crate::phrase;
 use crate::shortcuts::{bind, listing, load::Source, sequence, Binding};
-use crate::{help, monitor, notes, overlay, panes, project, review, similar, trace};
+use crate::{clones, help, jobs, monitor, notes, overlay, panes, project, review, similar, trace};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -102,12 +102,57 @@ struct Words {
     text: String,
 }
 
+/// Projects of the notes.
+#[derive(Deserialize)]
+struct Projects {
+    projects: Vec<project::overview::Project>,
+}
+
 /// A project whose outgoing branches are wanted.
 #[derive(Deserialize)]
 struct PushTargets {
     path: PathBuf,
     limit: usize,
     session_branch: Option<String>,
+}
+
+/// A running job.
+#[derive(Deserialize)]
+struct Job {
+    job: u64,
+}
+
+/// The saved owners of the clone menu and a change to them.
+#[derive(Deserialize)]
+struct Owners {
+    change: clones::owners::Change,
+    owner: String,
+}
+
+/// Owners whose repositories are wanted.
+#[derive(Deserialize)]
+struct CloneList {
+    owners: Vec<String>,
+    #[serde(default)]
+    refresh: bool,
+    #[serde(default)]
+    now: f64,
+}
+
+/// Repositories to match with local folders.
+#[derive(Deserialize)]
+struct CloneRows {
+    repos: Vec<clones::remote::Repo>,
+    root: PathBuf,
+    projects: Vec<clones::local::Project>,
+    now: f64,
+}
+
+/// Repositories chosen for cloning.
+#[derive(Deserialize)]
+struct ClonePlan {
+    choices: Vec<clones::local::Choice>,
+    root: PathBuf,
 }
 
 /// Run the operation a request names.
@@ -152,6 +197,30 @@ fn answer(request: Request) -> Result<Value, String> {
             encode(project::commits::recent(&path, limit))
         }
         "newest_commit" => encode(project::commits::newest(&read::<Checkout>(arguments)?.path)),
+        "job_next" => encode(jobs::next(read::<Job>(arguments)?.job)?),
+        "clone_owners" => {
+            let Owners { change, owner } = read(arguments)?;
+            encode(clones::owners::update(change, &owner)?)
+        }
+        "clone_owner" => encode(clones::owners::normalize(&read::<Words>(arguments)?.text)),
+        "clone_names" => encode(clones::names::suggest(&read::<Words>(arguments)?.text)),
+        "clone_stored" => encode(clones::remote::stored(&read::<CloneList>(arguments)?.owners)),
+        "clone_list" => {
+            let CloneList { owners, refresh, now } = read(arguments)?;
+            encode(jobs::start(move |progress| encode(clones::remote::list(&owners, refresh, now, progress))))
+        }
+        "clone_rows" => {
+            let CloneRows { repos, root, projects, now } = read(arguments)?;
+            encode(clones::local::rows(repos, &root, &projects, now))
+        }
+        "clone_plan" => {
+            let ClonePlan { choices, root } = read(arguments)?;
+            encode(clones::local::plan(choices, &root))
+        }
+        "clone_run" => {
+            let item: clones::local::Item = read(arguments)?;
+            encode(jobs::start(move |progress| encode(clones::run::clone(&item, progress))))
+        }
         "github_slug" => encode(project::github::slug(&read::<Words>(arguments)?.text)),
         "github_origin" => encode(project::github::origin(&read::<Folder>(arguments)?.path)),
         "github_stats" => encode(project::github::stats(&read::<Folder>(arguments)?.path)?),
@@ -166,6 +235,10 @@ fn answer(request: Request) -> Result<Value, String> {
             let PushRemote { path, branch, remotes } = read(arguments)?;
             encode(project::targets::push_remote(&path, &branch, &remotes))
         }
+        "push_overview" => {
+            encode(project::overview::list(&read::<Projects>(arguments)?.projects))
+        }
+        "push_run" => encode(project::push::run(&read(arguments)?)),
         "push_targets" => {
             let PushTargets { path, limit, session_branch } = read(arguments)?;
             encode(project::targets::list(&path, limit, session_branch.as_deref()))
@@ -179,6 +252,14 @@ fn answer(request: Request) -> Result<Value, String> {
             encode(project::changes::summary(&path, quick))
         }
         "parse_patch" => encode(review::patch::parse(&read::<Pane>(arguments)?.text)),
+        "review_commit" => encode(review::commit::all(&read(arguments)?)?),
+        "review_decline" => encode(review::decline::file(&read(arguments)?)?),
+        "review_worktrees" => encode(review::range::worktrees(&read(arguments)?)?),
+        "review_start" => encode(review::range::start(&read(arguments)?)?),
+        "review_published_ref" => encode(review::range::published_ref(&read(arguments)?)?),
+        "review_published_range" => encode(review::range::published(&read(arguments)?)?),
+        "review_inventory" => encode(review::inventory::measure(&read(arguments)?)?),
+        "review_rows" => encode(review::rows::lay_out(&read(arguments)?)?),
         "review_files" => encode(review::changes::files(&read(arguments)?)?),
         "review_patch" => encode(review::changes::text(&read(arguments)?)?),
         "review_snapshot" => encode(review::snapshot::hash(&read(arguments)?)?),

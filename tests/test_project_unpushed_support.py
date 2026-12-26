@@ -29,7 +29,6 @@ from src.notes.project_unpushed import (
     compute_local_only_count,
     compute_off_main_count,
     compute_unpushed_count,
-    format_public_push_preview,
     format_push_result_body,
     list_unpushed_commits,
     list_local_branch_push_targets,

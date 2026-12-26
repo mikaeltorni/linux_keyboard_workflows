@@ -5,6 +5,8 @@ import os
 import shutil
 
 from tests import github_stub
+from tests.git_push_stub import RecordedPushes
+from tests.test_unpushed_push_hotkey_support import _outgoing_repo
 from tests.test_project_unpushed_support import *  # noqa: F401,F403
 from tests.test_project_unpushed_support import _candidate, _init_local_branch_repo, _init_repo_with_upstream, _visibility_only_runner  # noqa: F401
 
@@ -250,10 +252,9 @@ def test_branch_behind_existing_target_is_blocked_before_runner(tmp_path):
     candidate = next(item for item in plan.candidates if item.branch_name == "side")
     assert candidate.behind == 1
 
-    calls = []
+    calls = RecordedPushes()
     results = push_unpushed_repos(
-        [candidate], runner=lambda command, **kwargs: calls.append(command)
-    )
+        [candidate])
 
     assert calls == []
     assert results[0][0] == candidate.push_key
@@ -264,19 +265,12 @@ def test_branch_behind_existing_target_is_blocked_before_runner(tmp_path):
 
 
 def test_branch_push_uses_explicit_remote_and_remote_ref_without_real_push(tmp_path):
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    calls = []
-
-    def runner(command, **kwargs):
-        if command[:2] == ["git", "push"]:
-            calls.append(command)
-            return CompletedProcess(command, 0, stdout="", stderr="")
-        if command[:3] == ["git", "rev-parse", "--verify"]:
-            return CompletedProcess(command, 0, stdout="abc1234\n", stderr="")
-        return CompletedProcess(command, 0, stdout="", stderr="")
+    (tmp_path / "app").mkdir()
+    _outgoing_repo(tmp_path / "app", "feature/change")
+    calls = RecordedPushes()
 
     candidate = UnpushedPushCandidate(
-        repo_path=str(tmp_path),
+        repo_path=str(tmp_path / "app"),
         project_name="Demo",
         identity="acme/demo",
         count=1,
@@ -288,9 +282,9 @@ def test_branch_push_uses_explicit_remote_and_remote_ref_without_real_push(tmp_p
         set_upstream=True,
     )
 
-    result, = push_unpushed_repos([candidate], runner=runner)
+    result, = push_unpushed_repos([candidate])
 
-    assert calls == [[
+    assert [call["command"] for call in calls] == [[
         "git", "push", "--set-upstream", "origin",
         "refs/heads/feature/change:refs/heads/feature/change",
     ]]
@@ -308,13 +302,7 @@ def test_branch_push_allows_selected_inactive_local_branch(tmp_path):
     subprocess.run(
         ["git", "switch", "main"], cwd=repo, check=True, capture_output=True
     )
-    push_calls = []
-
-    def runner(command, **kwargs):
-        if list(command)[:2] == ["git", "push"]:
-            push_calls.append(list(command))
-            return CompletedProcess(command, 0, stdout="", stderr="")
-        return subprocess.run(command, **kwargs)
+    push_calls = RecordedPushes()
 
     candidate = UnpushedPushCandidate(
         repo_path=str(repo),
@@ -329,9 +317,9 @@ def test_branch_push_allows_selected_inactive_local_branch(tmp_path):
         set_upstream=True,
     )
 
-    result, = push_unpushed_repos([candidate], runner=runner)
+    result, = push_unpushed_repos([candidate])
 
-    assert push_calls == [[
+    assert [call["command"] for call in push_calls] == [[
         "git", "push", "--set-upstream", "origin",
         "refs/heads/side:refs/heads/side",
     ]]
@@ -354,13 +342,7 @@ def test_branch_push_blocks_selected_branch_checked_out_in_linked_worktree(tmp_p
         ["git", "worktree", "add", str(linked), "side"],
         cwd=repo, check=True, capture_output=True,
     )
-    push_calls = []
-
-    def runner(command, **kwargs):
-        if list(command)[:2] == ["git", "push"]:
-            push_calls.append(list(command))
-            return CompletedProcess(command, 0, stdout="", stderr="")
-        return subprocess.run(command, **kwargs)
+    push_calls = RecordedPushes()
 
     candidate = UnpushedPushCandidate(
         repo_path=str(repo),
@@ -374,7 +356,7 @@ def test_branch_push_blocks_selected_branch_checked_out_in_linked_worktree(tmp_p
         push_ref="refs/heads/side",
     )
 
-    result, = push_unpushed_repos([candidate], runner=runner)
+    result, = push_unpushed_repos([candidate])
 
     assert push_calls == []
     assert result[0] == candidate.push_key
@@ -386,14 +368,7 @@ def test_branch_push_blocks_selected_branch_checked_out_in_linked_worktree(tmp_p
 
 def test_branch_push_rejects_candidate_when_local_branch_disappears(tmp_path):
     (tmp_path / ".git").mkdir()
-    push_calls = []
-
-    def runner(command, **kwargs):
-        if command[:3] == ["git", "rev-parse", "--verify"]:
-            return CompletedProcess(command, 1, stdout="", stderr="missing ref")
-        if command[:2] == ["git", "push"]:
-            push_calls.append(command)
-        return CompletedProcess(command, 0, stdout="", stderr="")
+    push_calls = RecordedPushes()
 
     candidate = UnpushedPushCandidate(
         repo_path=str(tmp_path),
@@ -407,7 +382,7 @@ def test_branch_push_rejects_candidate_when_local_branch_disappears(tmp_path):
         push_ref="refs/heads/feature/change",
     )
 
-    result, = push_unpushed_repos([candidate], runner=runner)
+    result, = push_unpushed_repos([candidate])
 
     assert push_calls == []
     assert result[0] == candidate.push_key
@@ -417,20 +392,13 @@ def test_branch_push_rejects_candidate_when_local_branch_disappears(tmp_path):
 
 
 
-def test_branch_push_fails_closed_when_worktree_state_is_unavailable(tmp_path):
-    (tmp_path / ".git").mkdir()
-    push_calls = []
-
-    def runner(command, **kwargs):
-        if command[:3] == ["git", "rev-parse", "--verify"]:
-            return CompletedProcess(command, 0, stdout="abc1234\n", stderr="")
-        if command[:2] == ["git", "push"]:
-            push_calls.append(command)
-            return CompletedProcess(command, 0, stdout="", stderr="")
-        return CompletedProcess(command, 1, stdout="", stderr="unexpected")
+def test_branch_push_fails_closed_when_worktree_state_is_unavailable(tmp_path, monkeypatch):
+    (tmp_path / "app").mkdir()
+    _outgoing_repo(tmp_path / "app", "feature/change")
+    push_calls = RecordedPushes()
 
     candidate = UnpushedPushCandidate(
-        repo_path=str(tmp_path),
+        repo_path=str(tmp_path / "app"),
         project_name="Demo",
         identity="acme/demo",
         count=1,
@@ -441,7 +409,13 @@ def test_branch_push_fails_closed_when_worktree_state_is_unavailable(tmp_path):
         push_ref="refs/heads/feature/change",
     )
 
-    result, = push_unpushed_repos([candidate], runner=runner)
+    shim = tmp_path / "bin" / "git"
+    shim.parent.mkdir()
+    shim.write_text(f'#!/bin/bash\ncase " $* " in *" worktree "*) exit 1 ;; esac\nexec {shutil.which("git")} "$@"\n')
+    shim.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{shim.parent}{os.pathsep}{os.environ['PATH']}")
+
+    result, = push_unpushed_repos([candidate])
 
     assert push_calls == []
     assert result[0] == candidate.push_key
@@ -452,19 +426,12 @@ def test_branch_push_fails_closed_when_worktree_state_is_unavailable(tmp_path):
 
 
 def test_branch_push_requires_an_explicit_remote_target(tmp_path):
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    push_calls = []
-
-    def runner(command, **kwargs):
-        if command[:3] == ["git", "rev-parse", "--verify"]:
-            return CompletedProcess(command, 0, stdout="abc1234\n", stderr="")
-        if command[:2] == ["git", "push"]:
-            push_calls.append(command)
-            return CompletedProcess(command, 0, stdout="", stderr="")
-        return CompletedProcess(command, 1, stdout="", stderr="unexpected")
+    (tmp_path / "app").mkdir()
+    _outgoing_repo(tmp_path / "app", "feature/change")
+    push_calls = RecordedPushes()
 
     candidate = UnpushedPushCandidate(
-        repo_path=str(tmp_path),
+        repo_path=str(tmp_path / "app"),
         project_name="Demo",
         identity="acme/demo",
         count=1,
@@ -473,7 +440,7 @@ def test_branch_push_requires_an_explicit_remote_target(tmp_path):
         branch_name="feature/change",
     )
 
-    result, = push_unpushed_repos([candidate], runner=runner)
+    result, = push_unpushed_repos([candidate])
 
     assert push_calls == []
     assert result[0] == candidate.push_key

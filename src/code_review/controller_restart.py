@@ -254,7 +254,7 @@ def _impl_CodeReviewController__scan_scope_files(self, scope: CompletionScope, p
         pending, lambda path: self._load_selected_review(path, True, required),
         lambda: scope is self._scope and self.active,
     ):
-        changes = file_deltas(workspace, partial(visual_rows, fit=self._fit_diff_rows))
+        changes = file_deltas(workspace, visual_rows)
         with self._lock:
             if scope is self._scope and self.active and path not in scope.files:
                 scope.index(path, workspace, changes)

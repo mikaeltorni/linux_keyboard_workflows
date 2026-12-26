@@ -1,6 +1,7 @@
 """Tests for test_project_unpushed: push scenarios (moved from tests/test_project_unpushed.py)."""
 from __future__ import annotations
 
+from tests.git_push_stub import RecordedPushes
 from tests.test_project_unpushed_support import *  # noqa: F401,F403
 from tests.test_project_unpushed_support import _candidate, _init_local_branch_repo, _init_repo_with_upstream, _visibility_only_runner  # noqa: F401
 
@@ -20,13 +21,7 @@ def test_push_rejects_candidate_from_linked_worktree(tmp_path):
         ["git", "worktree", "add", str(linked), "side"],
         cwd=repo, check=True, capture_output=True,
     )
-    push_calls = []
-
-    def runner(command, **kwargs):
-        if list(command)[:2] == ["git", "push"]:
-            push_calls.append(list(command))
-            return CompletedProcess(command, 0, stdout="", stderr="")
-        return subprocess.run(command, **kwargs)
+    push_calls = RecordedPushes()
 
     candidate = UnpushedPushCandidate(
         repo_path=str(linked),
@@ -37,7 +32,7 @@ def test_push_rejects_candidate_from_linked_worktree(tmp_path):
         commits=(UnpushedCommit("abc1234", "worktree commit"),),
     )
 
-    result, = push_unpushed_repos([candidate], runner=runner)
+    result, = push_unpushed_repos([candidate])
 
     assert push_calls == []
     assert result[0] == candidate.push_key
@@ -51,19 +46,8 @@ def test_push_unpushed_repos_invokes_git_push(tmp_path):
     repo = tmp_path / "r"
     repo.mkdir()
     (repo / ".git").mkdir()
-    calls: list[list[str]] = []
+    calls = RecordedPushes()
 
-    def runner(
-        command,
-        *,
-        cwd=None,
-        text=None,
-        capture_output=None,
-        check=None,
-        timeout=None,
-    ):
-        calls.append(list(command))
-        return CompletedProcess(command, 0, stdout="", stderr="")
 
     candidate = UnpushedPushCandidate(
         repo_path=str(repo),
@@ -73,6 +57,6 @@ def test_push_unpushed_repos_invokes_git_push(tmp_path):
         visibility="private",
         commits=(UnpushedCommit("abc", "msg"),),
     )
-    results = push_unpushed_repos([candidate], runner=runner)
+    results = push_unpushed_repos([candidate])
     assert results == [(str(repo), True, "ok")]
-    assert ["git", "push"] in calls
+    assert [call["command"] for call in calls] == [["git", "push"]]

@@ -74,10 +74,6 @@ def _tmux_active_project_dir() -> Path | None:
     """Return the worktree used as the launch directory for agent terminals."""
     return _facade()._tmux_environment_dir("KBW_ACTIVE_WORKTREE")
 
-def _tmux_interceptor_project_dir() -> Path | None:
-    """Return the service checkout that owns the desktop interceptor."""
-    return _facade()._tmux_environment_dir("KBW_PROJECT_DIR")
-
 def resolve_project_dir(project_dir: Path | None = None) -> Path:
     """Resolve the Phrase Automation root used by terminal bridge commands.
 

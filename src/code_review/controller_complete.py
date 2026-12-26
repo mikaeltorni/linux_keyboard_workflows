@@ -285,49 +285,6 @@ def _impl_CodeReviewController__file(self):
     return self.workspace.files[self.file_index]
 
 
-def _impl_CodeReviewController__fit_diff_rows(self, lines: tuple[DiffLine, ...]):
-    """Fit one file to the diff column with indented continuation segments.
-    Parameters: self - review renderer; lines - logical lines in the private patch.
-    Returns: padded visual rows paired with their source line indices.
-    """
-    print(f"self={object.__repr__(self)} lines={len(lines)}")
-    segments: list[str] = []
-    owners: list[int] = []
-    for index, line in enumerate(lines):
-        row = self._render_diff_line(line, selected=False)
-        marker = row[:1] if row[:1] in _facade().REVIEW_ROW_MARKERS else ""
-        body = (row[1:] if marker else row).expandtabs(4)
-        width = _facade().text_display_width(body)
-        if width <= _facade().REVIEW_DIFF_COLUMN_CHARS:
-            segments.append(marker + body + " " * (_facade().REVIEW_DIFF_COLUMN_CHARS - width))
-            owners.append(index)
-            continue
-        remaining = body
-        continuation = False
-        while remaining:
-            indent = ("\t" * _facade().REVIEW_WRAP_TABS).expandtabs(4) if continuation else ""
-            budget = _facade().REVIEW_DIFF_COLUMN_CHARS - len(indent)
-            cut = _facade().display_width_cut(remaining, budget)
-            if cut < len(remaining):
-                # Reserve one cell for the continuation ellipsis and prefer a
-                # space boundary so words are not split when avoidable.
-                cut = _facade().display_width_cut(remaining, budget - 1)
-                boundary = remaining.rfind(" ", max(0, cut - 40), cut)
-                if boundary > 0:
-                    cut = boundary
-            chunk = remaining[:cut].rstrip() or remaining[:cut]
-            if cut < len(remaining):
-                chunk += "…"
-            remaining = remaining[cut:].lstrip()
-            segment_width = _facade().text_display_width(indent + chunk)
-            segments.append(marker + indent + chunk + " " * (_facade().REVIEW_DIFF_COLUMN_CHARS - segment_width))
-            owners.append(index)
-            continuation = True
-    result = tuple(segments), tuple(owners)
-    print(f"visual_rows={len(segments)} source_indices={len(owners)}")
-    return result
-
-
 def _impl_CodeReviewController__file_page_header(self):
     """Return the file/page/line status row shared by review variants.
 

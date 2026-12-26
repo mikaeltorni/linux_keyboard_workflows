@@ -130,7 +130,6 @@ from ..notes.project_unpushed import (
     UnpushedPushCandidate,
     build_unpushed_push_plan,
     compute_off_main_count,
-    format_public_push_preview,
     format_push_result_body,
     push_unpushed_repos,
 )
@@ -158,7 +157,7 @@ from ..notes.repo_clone_menu import (
     plan_clones,
     read_favourite_owners,
     read_last_owner,
-    read_owner_repo_cache,
+    read_stored_repos,
     remove_favourite_owner,
     suggest_project_label,
     suggest_project_name,

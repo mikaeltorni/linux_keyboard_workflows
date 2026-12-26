@@ -14,7 +14,6 @@ code (and :func:`card_id_for` in particular) can tell them apart from real,
 persisted notes.
 
 * :func:`snapshot_for_workspace` — non-blocking cached read used while rendering.
-* :func:`refresh_now` — blocking refresh used right after the picker binds a board.
 * :func:`entries_for_snapshot` — cards → ephemeral notes, Done list excluded.
 * :func:`push_note` / :func:`complete_card` — the write path back to Trello.
 """
@@ -182,13 +181,6 @@ def fetch_snapshot(
         fetched_at=time.monotonic(),
         status=STATUS_OK,
     )
-
-
-def refresh_now(
-    binding: TrelloBinding, client: TrelloClient | None = None
-) -> BoardSnapshot:
-    """Fetch and cache a snapshot synchronously (used after binding a board)."""
-    return _store(fetch_snapshot(binding, client=client))
 
 
 def _refresh_in_background(binding: TrelloBinding) -> None:
