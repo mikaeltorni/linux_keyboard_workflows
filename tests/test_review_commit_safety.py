@@ -6,7 +6,6 @@ import subprocess
 
 import pytest
 
-from src.code_review.decline import decline_file
 from src.code_review.editor_changes import Snapshot
 from src.code_review.models import DiffFile, ReviewWorkspace
 from src.code_review.repository import GitReviewError, GitReviewRepository, WorktreeChangedError
@@ -173,7 +172,7 @@ def test_decline_reverses_only_the_file(repo, kind):
     (repo / "caf other.txt").write_text("staged\n")
     git(repo, "add", "caf other.txt")
     (repo / "untracked").write_text("mine")
-    decline_file(workspace, before, DiffFile(path=new, old_path=old, status="renamed" if kind == "rename" else "modified", lines=()))
+    GitReviewRepository().decline(workspace, before, DiffFile(path=new, old_path=old, status="renamed" if kind == "rename" else "modified", lines=()))
     assert (repo / old).read_bytes() == original
     assert kind != "rename" or not (repo / new).exists()
     assert git(repo, "diff", base, "HEAD") == b""
@@ -203,6 +202,6 @@ def test_decline_failure_changes_nothing(repo, problem):
         hook.chmod(0o755)
     head, status, text = head_of(repo), git(repo, "status", "--porcelain"), (repo / "text.txt").read_text()
     with pytest.raises(GitReviewError):
-        decline_file(workspace, before, DiffFile(path="text.txt", old_path="text.txt", status="modified", lines=()))
+        GitReviewRepository().decline(workspace, before, DiffFile(path="text.txt", old_path="text.txt", status="modified", lines=()))
     assert (head_of(repo), git(repo, "status", "--porcelain"), (repo / "text.txt").read_text()) == (head, status, text)
     print(None)

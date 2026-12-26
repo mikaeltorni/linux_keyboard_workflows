@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from .local_range import local_range
+from .repository import local_range
 from .location import require_file
 
 PRIVATE = re.compile(
@@ -95,7 +95,7 @@ def working_delta(root, workspace):
     print(f"{root=} {workspace=}")
     base = workspace.review_base if workspace else ""
     if not base:
-        task = local_range(str(root), subprocess.run)
+        task = local_range(str(root))
         base = task.review_base if task else "HEAD"
     exists = subprocess.run(["git", "rev-parse", "--verify", "--quiet", base + "^{commit}"],
                             cwd=root, capture_output=True, timeout=5).returncode == 0

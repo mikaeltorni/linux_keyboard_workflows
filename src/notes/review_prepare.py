@@ -7,7 +7,7 @@ from tempfile import NamedTemporaryFile
 import threading
 
 from ..agent_monitor.published_status import edited_worktrees, published_snapshot_path
-from ..code_review.local_range import local_range
+from ..code_review.repository import local_range
 from ..code_review.progress import already_reviewed, patch_inventory, review_plan
 from ..code_review.session_review import SessionPatch
 from ..service_console import show_message
@@ -54,7 +54,7 @@ def prepare_session(row, runner) -> list:
         if item is None and len(paths) > 1:
             # F3 keeps published files available as read-only context in a
             # mixed session. They no longer contribute to the pending totals.
-            item = local_range(path, runner)
+            item = local_range(path)
             if item and not _run_git(runner, path, [
                 "rev-list", "--max-count=1", item.review_head, "--not", "--remotes",
             ]):

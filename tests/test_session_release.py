@@ -6,7 +6,7 @@ import subprocess
 import pytest
 from evdev import ecodes
 
-from src.code_review.local_range import local_range
+from src.code_review.repository import local_range
 from src.code_review.progress import patch_inventory
 from src.code_review.repository import GitReviewRepository
 from tests.test_acc_terminal_review import _git
@@ -52,7 +52,7 @@ def test_session_release(deliveries, tmp_path, kind):
     expected = {"mixed": ["local"], "unknown": ["vendor"]}.get(kind, [])
     review, overlay, _, _, _, completed = _controller(tmp_path)
     review.repository = GitReviewRepository()
-    candidate = local_range(str(task), subprocess.run)
+    candidate = local_range(str(task))
     review.open_for_unpushed_project(candidate, on_push=pytest.fail, on_reviewed=pytest.fail, on_close=lambda: None)
     assert [file.path for file in review.workspace.files] == expected
     stats, paths = patch_inventory(candidate, subprocess.run)

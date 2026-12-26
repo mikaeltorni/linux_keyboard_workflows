@@ -257,6 +257,7 @@ fn answer(request: Request) -> Result<Value, String> {
         "review_worktrees" => encode(review::range::worktrees(&read(arguments)?)?),
         "review_start" => encode(review::range::start(&read(arguments)?)?),
         "review_published_ref" => encode(review::range::published_ref(&read(arguments)?)?),
+        "review_local_range" => encode(review::range::local(&read(arguments)?)),
         "review_published_range" => encode(review::range::published(&read(arguments)?)?),
         "review_inventory" => encode(review::inventory::measure(&read(arguments)?)?),
         "review_positions" => encode(review::position::list(&read(arguments)?)),

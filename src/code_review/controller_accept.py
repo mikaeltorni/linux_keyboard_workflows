@@ -41,14 +41,13 @@ from ..overlay.notes_display import (
     text_display_width,
 )
 from . import editor_changes
-from .decline import decline_file
 from .progress import Totals, already_reviewed, external_summary, progress_row
 from .session_review import SessionReview
-from .local_range import LocalRange
+from .models import LocalRange
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
 from .inline_delivery import reload_task, review_changed, reviewed_changes, submit_delivery
-from .target_resolver import target_resolver
+from .checkout_loader import target_resolver
 from .review_map import file_deltas
 from .session_completion import confirm_local_commit
 from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows

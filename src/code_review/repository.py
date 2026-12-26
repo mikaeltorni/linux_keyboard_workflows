@@ -10,13 +10,17 @@ from functools import lru_cache, partial
 import os
 from pathlib import Path
 import subprocess
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .. import native
 from ..notes.release_imports import session_range
-from .models import DiffFile, DiffLine, ReviewWorkspace, WorktreeInfo
+from .models import DiffFile, DiffLine, LocalRange, ReviewWorkspace, WorktreeInfo
 from ..notes.default_review_queue import reviewed_task_base
 from ..notes.project_unpushed import session_branch_start
+
+if TYPE_CHECKING:
+    from .editor_changes import Snapshot
+
 
 class GitReviewError(RuntimeError):
     """Raised when a bounded Git review operation cannot be completed."""
@@ -378,15 +382,21 @@ class GitReviewRepository:
         print(reply["commit"])
         return reply["commit"]
 
-    def decline(self, workspace: ReviewWorkspace, head: str, paths: tuple[str, ...]) -> None:
-        """Reverse one reviewed file with a new commit.
-        Parameters: self - review repository; workspace - displayed range; head - commit shown;
-            paths - the file, after its old name when renamed.
+    def decline(self, workspace: ReviewWorkspace, before: Snapshot, file: DiffFile) -> None:
+        """Reverse one reviewed file with a new commit, undoing a failed one.
+
+        Parameters: self - review repository; workspace - displayed range;
+            before - loaded checkout; file - confirmed file.
         Returns: None.
         """
-        print(f"{self=} root={workspace.root} {head=} {paths=}")
+        print(f"{self=} workspace={workspace.root} {before=} file={file.path}")
+        if not workspace.review_base or workspace.viewing_published or not before.branch or before.branch != workspace.branch:
+            raise GitReviewError("Open the committed change on its checked-out branch")
+        if before.root != workspace.root:
+            raise GitReviewError("The checkout changed. Reopen review.")
+        paths = (file.old_path, file.path) if file.status == "renamed" else (file.path,)
         self._native(
-            "review_decline", root=_wire(workspace.root), branch=workspace.branch, head=head,
+            "review_decline", root=_wire(workspace.root), branch=workspace.branch, head=before.head,
             base=workspace.review_base, snapshot=workspace.snapshot, paths=[_wire(path) for path in paths],
         )
         print(None)
@@ -473,4 +483,20 @@ def parse_unified_diff(patch: str) -> tuple[DiffFile, ...]:
     print(f"patch={len(patch)} chars")
     result = _diff_files(native.call("parse_patch", text=patch))
     print(f"result={len(result)} files")
+    return result
+
+
+def local_range(path: str) -> LocalRange | None:
+    """Find the task commits of a linked worktree, whether or not they were pushed.
+
+    Parameters: path - checkout.
+    Returns: the range, or None without commits or a recorded start.
+    """
+    print(f"path={path}")
+    found = native.call("review_local_range", path=_wire(path), timeout=5)
+    result = None
+    if found:
+        primary = os.fsdecode(found["primary"].encode("latin-1"))
+        result = LocalRange(path, Path(primary).name, found["branch"], found["base"], found["head"], found["count"])
+    print(result)
     return result

@@ -41,14 +41,13 @@ from ..overlay.notes_display import (
     text_display_width,
 )
 from . import editor_changes
-from .decline import decline_file
 from .progress import Totals, already_reviewed, external_summary, progress_row
 from .session_review import SessionReview
-from .local_range import LocalRange
+from .models import LocalRange
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
 from .inline_delivery import delivery_diff, is_push_copy
-from .target_resolver import target_resolver
+from .checkout_loader import target_resolver
 from .review_map import sibling_rows
 from .worktree_scroll import requested_offset
 from .worktree_sidebar import (
@@ -465,7 +464,7 @@ def _impl_CodeReviewController__commit_decline(self, generation: int, workspace:
     """
     print(f"{self=} {generation=} workspace={workspace.root} {before=} file={file.path}")
     try:
-        _facade().decline_file(workspace, before, file)
+        _facade().GitReviewRepository(timeout=60).decline(workspace, before, file)
     except Exception as error:
         self._editor_error(generation, RuntimeError(f"Cannot decline {file.path}: {error}"))
     else:
