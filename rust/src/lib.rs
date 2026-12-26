@@ -2,6 +2,7 @@
 
 pub mod delivery;
 pub mod archive;
+pub mod clipboard;
 pub mod clones;
 pub mod command;
 pub mod done;

@@ -4,6 +4,7 @@
 //! interpreter lock and wait for the same state.
 
 mod checklist;
+mod clipboard;
 mod prompt;
 
 use keyboard_workflows::review::reading::{Layout, Reading, Saved};
@@ -328,6 +329,7 @@ fn visual_rows(file: &Bound<'_, PyAny>) -> PyResult<(Py<PyTuple>, Py<PyTuple>)> 
 #[pymodule]
 fn keyboard_review(module: &Bound<'_, PyModule>) -> PyResult<()> {
     trace!("keyboard_review: parameters=module");
+    clipboard::register(module)?;
     module.add_class::<Reader>()?;
     module.add_class::<checklist::Checklist>()?;
     module.add_function(wrap_pyfunction!(prompt::empty_review, module)?)?;
