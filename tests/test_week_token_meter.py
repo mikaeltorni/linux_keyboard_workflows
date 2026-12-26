@@ -96,7 +96,7 @@ def test_partial_meter_pixels_are_anchored_to_the_bottom_edge():
 
 def test_weekly_headers_are_plain_and_meter_regions_only_cover_token_fields():
     from src.overlay.commit_graph import COMMIT_GRID_TOKEN_WIDTH
-    from src.overlay.notes_display import COMMIT_CELL_MARKER
+    from tests.overlay_colors import COMMIT_CELL_MARKER
     lines = _commit_graph_lines({"2026-09-06": 4},
         star_counts={"2026-09-06": 2},
         token_counts={"2026-09-06": 1_000_000, "2026-08-30": 100_000},

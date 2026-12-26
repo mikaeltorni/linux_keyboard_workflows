@@ -193,7 +193,6 @@ def test_project_menu_draws_a_graph_only_for_the_hovered_project(tmp_path):
     from src.overlay.commit_graph import (
         COMMIT_GRAPH_BASE_HEX,
         COMMIT_GRID_LINES,
-        COMMIT_GRID_ROWS,
     )
     from src.overlay.notes_display import (
         COMMIT_GRAPH_GRID_CHARS,
@@ -217,7 +216,7 @@ def test_project_menu_draws_a_graph_only_for_the_hovered_project(tmp_path):
 
     # One grid in the whole menu, and it belongs to the hovered first row.
     # Only the seven weekday rows carry cells; the week-number header does not.
-    assert sum(1 for line in rendered if _is_grid_row(line)) == COMMIT_GRID_ROWS
+    assert sum(1 for line in rendered if _is_grid_row(line)) == 7
     assert beta_at == alpha_at + 1 + COMMIT_GRID_LINES
     grid = plains[alpha_at + 1: alpha_at + 1 + COMMIT_GRID_LINES]
     # Counts sit centred inside painted squares, so leading blanks belong to
@@ -244,7 +243,6 @@ def test_project_menu_draws_a_graph_only_for_the_hovered_project(tmp_path):
 
 def test_project_menu_commit_graph_follows_the_cursor(tmp_path):
     """Moving the selection moves the grid instead of adding a second one."""
-    from src.overlay.commit_graph import COMMIT_GRID_ROWS
     from src.overlay.notes_display import (
         format_notes_overlay_text,
         notes_overlay_markup,
@@ -265,13 +263,13 @@ def test_project_menu_commit_graph_follows_the_cursor(tmp_path):
     alpha_at = next(i for i, plain in enumerate(plains) if "Alpha" in plain)
     beta_at = next(i for i, plain in enumerate(plains) if "Beta" in plain)
 
-    assert sum(1 for line in rendered if _is_grid_row(line)) == COMMIT_GRID_ROWS
+    assert sum(1 for line in rendered if _is_grid_row(line)) == 7
     assert not _is_grid_row(rendered[alpha_at + 1])
     # The hovered row is followed by the week-number header, then its cells.
     assert not _is_grid_row(rendered[beta_at + 1])
     assert all(
         _is_grid_row(line)
-        for line in rendered[beta_at + 2: beta_at + 2 + COMMIT_GRID_ROWS]
+        for line in rendered[beta_at + 2: beta_at + 2 + 7]
     )
 
 
@@ -307,10 +305,10 @@ def test_project_menu_rows_without_counts_render_exactly_as_before(tmp_path):
     plains = [notes_overlay_markup(line)[0] for line in rendered]
 
     # Exactly one grid was added: only the warm, visible, repo-tagged project.
-    from src.overlay.commit_graph import COMMIT_GRID_LINES, COMMIT_GRID_ROWS
+    from src.overlay.commit_graph import COMMIT_GRID_LINES
 
     assert len(rendered) == len(baseline) + COMMIT_GRID_LINES
-    assert sum(1 for line in rendered if _is_grid_row(line)) == COMMIT_GRID_ROWS
+    assert sum(1 for line in rendered if _is_grid_row(line)) == 7
     # The unchanged rows are followed by whatever followed them before.
     for name in ("Cold", "NoRepo", "Hushed"):
         at = next(i for i, plain in enumerate(plains) if name in plain)

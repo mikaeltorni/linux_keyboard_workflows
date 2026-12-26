@@ -27,7 +27,6 @@ from ..notes.project_unpushed import (
 )
 from ..notes.job_panel import JobCoordinator
 from ..notes.job_queue import KIND_TASK_COMPLETE, KIND_REPO_PUSH
-from ..notes.stack_review_policy import stack_review_required
 from ..overlay.review_button import (
     CODE_REVIEW_OVERLAY_COLOR, DECLINE_BUTTON, EDITOR_BUTTON, REVIEW_FOOTER,
     review_frame, review_inset,
@@ -45,10 +44,9 @@ from . import editor_changes
 from .progress import Totals, already_reviewed, external_summary, progress_row
 from .session_review import SessionReview
 from .models import LocalRange
+from .. import native
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
-from .worktree_scroll import scroll_worktrees
-from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
 from .models import (
@@ -66,17 +64,17 @@ from .resume import initial_target, matching_position, saved_positions
 
 from .controller_WindowNoteActionSpec import WindowNoteActionSpec
 from .controller_accept import _impl_CodeReviewController__accept, _impl_CodeReviewController__advance_completed_worktree, _impl_CodeReviewController__advance_or_accept, _impl_CodeReviewController__advance_settled_workspace, _impl_CodeReviewController__apply_confirmed_note, _impl_CodeReviewController__apply_load_error, _impl_CodeReviewController__apply_review_refresh, _impl_CodeReviewController__apply_vibe_complete_result, _impl_CodeReviewController__apply_workspace
-from .controller_apply import _impl_CodeReviewController__apply_accept_error, _impl_CodeReviewController__apply_accept_pending, _impl_CodeReviewController__apply_accept_success, _impl_CodeReviewController__approve_edits, _impl_CodeReviewController__approved_close_delivery, _impl_CodeReviewController__auto_close_vibe_result, _impl_CodeReviewController__block_unpushed_push, _impl_CodeReviewController__can_decline, _impl_CodeReviewController__can_suspend_for_editor, _impl_CodeReviewController__cancel_vibe_result_timer, _impl_CodeReviewController__check_push_approval, _impl_CodeReviewController__cli_sidebar, _impl_CodeReviewController__close_confirmation_text, _impl_CodeReviewController__commit_decline, _impl_CodeReviewController__commit_edits, _impl_CodeReviewController__complete_scoped_session, _impl_CodeReviewController_close, _impl_CodeReviewController_close_session
+from .controller_apply import _impl_CodeReviewController__apply_accept_error, _impl_CodeReviewController__apply_accept_pending, _impl_CodeReviewController__apply_accept_success, _impl_CodeReviewController__approve_edits, _impl_CodeReviewController__approved_close_delivery, _impl_CodeReviewController__auto_close_vibe_result, _impl_CodeReviewController__block_unpushed_push, _impl_CodeReviewController__can_decline, _impl_CodeReviewController__can_suspend_for_editor, _impl_CodeReviewController__cancel_vibe_result_timer, _impl_CodeReviewController__check_push_approval, _impl_CodeReviewController__cli_sidebar, _impl_CodeReviewController__worktree_selection, _impl_CodeReviewController__close_confirmation_text, _impl_CodeReviewController__commit_decline, _impl_CodeReviewController__commit_edits, _impl_CodeReviewController__complete_scoped_session, _impl_CodeReviewController_close, _impl_CodeReviewController_close_session
 from .controller_classify import _classify_vibe, _display_title_for_confirm, _session_requires_stack_review, _session_vibe_keys, _vibe_and_skipped, visible_diff_rows_for_height
 from .controller_complete import _impl_CodeReviewController__complete_pending_note, _impl_CodeReviewController__continue_scoped_worktree_review, _impl_CodeReviewController__current_file_pages_complete, _impl_CodeReviewController__editor_error, _impl_CodeReviewController__file, _impl_CodeReviewController__file_controls, _impl_CodeReviewController__file_page_header, _impl_CodeReviewController__final_review_push_candidate, _impl_CodeReviewController__focus_agent, _impl_CodeReviewController__handle_vibe_complete_confirm_key, _impl_CodeReviewController_focus_queued_review, _impl_CodeReviewController_handle_key
-from .controller_constants import DIFF_ROW_PIXELS, FAST_SCROLL_LINES, MAX_VISIBLE_DIFF_ROWS, REVIEW_CHROME_ROWS, REVIEW_DIFF_COLUMN_CHARS, REVIEW_MAP_COLUMN_CHARS, REVIEW_NAVIGATION, REVIEW_PADDING_PX, REVIEW_ROW_MARKERS, REVIEW_WORKTREE_INDICATOR_WIDTH, RouteDecision, VIBE_ARCHIVE_OVERLAY_COLOR, VIBE_COMPLETE_OVERLAY_COLOR, VIBE_COMPLETE_RESULT_HIDE_SECONDS, VIBE_DELETE_OVERLAY_COLOR, VIBE_TODO_OVERLAY_COLOR, WINDOW_ACTION_ARCHIVE, WINDOW_ACTION_COMPLETE, WINDOW_ACTION_DELETE, WINDOW_ACTION_TODO, WINDOW_NOTE_ACTION_SPECS
+from .controller_constants import DIFF_ROW_PIXELS, FAST_SCROLL_LINES, MAX_VISIBLE_DIFF_ROWS, REVIEW_CHROME_ROWS, REVIEW_MAP_COLUMN_CHARS, REVIEW_NAVIGATION, REVIEW_PADDING_PX, REVIEW_ROW_MARKERS, REVIEW_WORKTREE_INDICATOR_WIDTH, RouteDecision, VIBE_ARCHIVE_OVERLAY_COLOR, VIBE_COMPLETE_OVERLAY_COLOR, VIBE_COMPLETE_RESULT_HIDE_SECONDS, VIBE_DELETE_OVERLAY_COLOR, VIBE_TODO_OVERLAY_COLOR, WINDOW_ACTION_ARCHIVE, WINDOW_ACTION_COMPLETE, WINDOW_ACTION_DELETE, WINDOW_ACTION_TODO, WINDOW_NOTE_ACTION_SPECS
 from .controller_handle import _impl_CodeReviewController__handle_empty_review, _impl_CodeReviewController__handle_pending_completion_key, _impl_CodeReviewController__inspect_return, _impl_CodeReviewController__jump_hunk, _impl_CodeReviewController__jump_page, _impl_CodeReviewController__jump_to_agent, _impl_CodeReviewController__load_push_candidate, _impl_CodeReviewController__load_selected_review, _impl_CodeReviewController__log, _impl_CodeReviewController__mark_current_page_visited, _impl_CodeReviewController__multiple_cli_worktrees, _impl_CodeReviewController__navigation_hint, _impl_CodeReviewController__next_subject, _impl_CodeReviewController__note_ids_for_title, _impl_CodeReviewController__notify_unpushed_reviewed, _impl_CodeReviewController_handle_queued_review_hint, _impl_CodeReviewController_input_passthrough, _impl_CodeReviewController_open, _impl_CodeReviewController_open_for_note, _impl_CodeReviewController_open_for_unpushed_project
 from .controller_open import _impl_CodeReviewController__open_page, _impl_CodeReviewController__open_close_side_review, _impl_CodeReviewController__open_cursor, _impl_CodeReviewController__open_queued_review, _impl_CodeReviewController__open_scoped, _impl_CodeReviewController__page_count, _impl_CodeReviewController__page_metrics, _impl_CodeReviewController__position, _impl_CodeReviewController__prepare_global_review, _impl_CodeReviewController__prepare_note_review, _impl_CodeReviewController__prepare_open_requests, _impl_CodeReviewController__prepare_title_review, _impl_CodeReviewController_open_editor, _impl_CodeReviewController_open_for_title, _impl_CodeReviewController_open_for_title_action, _impl_CodeReviewController_open_located_line
 from .controller_prepare import _impl_CodeReviewController__prepare_window_action, _impl_CodeReviewController__present, _impl_CodeReviewController__presentation_loop, _impl_CodeReviewController__probe_review_target, _impl_CodeReviewController__push_from_close_confirmation, _impl_CodeReviewController__push_review_ready, _impl_CodeReviewController__queue_initial_load, _impl_CodeReviewController__queue_load, _impl_CodeReviewController__queue_note_completion, _impl_CodeReviewController__queue_open, _impl_CodeReviewController__queue_side_push, _impl_CodeReviewController__queue_unpushed_load
 from .controller_queue import _impl_CodeReviewController__read_close_box_anchor, _impl_CodeReviewController__queue_presentation, _impl_CodeReviewController__read_focused_window_center, _impl_CodeReviewController__read_vibe_project_names, _impl_CodeReviewController__record_delivery_review, _impl_CodeReviewController__redirect_saved_changes, _impl_CodeReviewController__remember_scoped_review, _impl_CodeReviewController__render, _impl_CodeReviewController__render_edits, _impl_CodeReviewController__render_fixed_page, _impl_CodeReviewController__render_page_with_map, _impl_CodeReviewController__render_unpushed_review, _impl_CodeReviewController__request_unpushed_push, _impl_CodeReviewController_refresh_queued_review_hint, _impl_CodeReviewController_request_decline
 from .controller_restart import _impl_CodeReviewController__restart_full_review, _impl_CodeReviewController__restore_file_position, _impl_CodeReviewController__review_action_hint, _impl_CodeReviewController__review_map_lines, _impl_CodeReviewController__review_worktree_indicator, _impl_CodeReviewController__run_window_action, _impl_CodeReviewController__save_batch_request, _impl_CodeReviewController__save_position_worker, _impl_CodeReviewController__scan_scope_files, _impl_CodeReviewController__schedule_vibe_result_auto_close, _impl_CodeReviewController__select_push_candidate, _impl_CodeReviewController__selected_line, _impl_CodeReviewController__sessions_for_title_notes, _impl_CodeReviewController__sessions_for_tmux, _impl_CodeReviewController__short_review_path, _impl_CodeReviewController__show_global_review, _impl_CodeReviewController_return_to_review, _impl_CodeReviewController_set_session_provider
 from .controller_show import _impl_CodeReviewController__show_edits, _impl_CodeReviewController__show_next_unvisited_page, _impl_CodeReviewController__side_push_hint, _impl_CodeReviewController__skip_review, _impl_CodeReviewController__stage_current_review, _impl_CodeReviewController__standalone_sidebar, _impl_CodeReviewController__start_side_push, _impl_CodeReviewController__submit, _impl_CodeReviewController__summary_step, _impl_CodeReviewController__suspend_for_editor, _impl_CodeReviewController__switch_file, _impl_CodeReviewController__switch_session, _impl_CodeReviewController__switch_worktree, _impl_CodeReviewController__task_review_worktrees, _impl_CodeReviewController__verify_push, _impl_CodeReviewController__vibe_confirm_matched_sessions
-from .controller_visible import _impl_CodeReviewController__visible_diff_rows, _impl_CodeReviewController__visited_page_summary, _impl_CodeReviewController__visual_diff_rows, _impl_CodeReviewController__warm_visual_cache, _impl_CodeReviewController__window_action_allows_push, _impl_CodeReviewController__window_action_callable, _impl_CodeReviewController__worktree_branch, _impl_CodeReviewController__worktree_path
+from .controller_visible import _impl_CodeReviewController__visible_diff_rows, _impl_CodeReviewController__visual_diff_rows, _impl_CodeReviewController__warm_visual_cache, _impl_CodeReviewController__window_action_allows_push, _impl_CodeReviewController__window_action_callable, _impl_CodeReviewController__worktree_branch, _impl_CodeReviewController__worktree_path
 
 
 
@@ -244,22 +242,13 @@ class CodeReviewController:
         self.session_index = 0
         self.workspace: ReviewWorkspace | None = None
         self.worktree_index = 0
-        self.file_index = 0
-        self.line_index = 0
-        self.reviewed_files: set[str] = set()
         # Zero-based pages that were actually displayed for each file. Kept
         # separate from ``reviewed_files`` because a file earns its check only
         # after all of its pages have been seen and the user presses Right.
-        self.visited_pages: dict[str, set[int]] = {}
-        # Last page opened by a page key as (path, line, page); one long line can fill several pages.
-        self._opened_page: tuple[str, int, int] = ("", 0, 0)
-        # First visible worktree list row, and the selection it was scrolled for.
-        self._sidebar_offset = 0
-        self._sidebar_scrolled_for: tuple | None = None
-        # Memoized wrapped visual rows for the current workspace, keyed by
-        # file path; entries keep strong refs to the workspace and file so a
-        # reused object id can never serve stale segments.
-        self._visual_cache: tuple[object | None, dict[str, tuple[DiffFile, tuple[str, ...], tuple[int, ...]]]] = (None, {})
+        # Owns the selected file and line, seen pages, reviewed files and laid out rows.
+        self.reader = native.review_module().Reader()
+        # Draws the review map and keeps where its worktree list was scrolled.
+        self.checklist = native.review_module().Checklist()
         self._review_notice = ""
         self.confirm_accept = False
         # Scoped opens (F4 on a focused kitty window, Right from the notes
@@ -337,6 +326,50 @@ class CodeReviewController:
         ).start()
         print(None)
 
+    @property
+    def file_index(self):
+        """Read the selected file number.
+
+        Parameters: self - review controller.
+        Returns: the selected file number.
+        """
+        result = self.reader.file_index
+        print(f"file_index={result}")
+        return result
+
+    @property
+    def line_index(self):
+        """Read the selected diff line number.
+
+        Parameters: self - review controller.
+        Returns: the selected diff line number.
+        """
+        result = self.reader.line_index
+        print(f"line_index={result}")
+        return result
+
+    @property
+    def reviewed_files(self):
+        """Read the names of the reviewed files.
+
+        Parameters: self - review controller.
+        Returns: the names of the reviewed files.
+        """
+        result = self.reader.reviewed_files
+        print(f"reviewed_files={result}")
+        return result
+
+    @property
+    def visited_pages(self):
+        """Read the displayed pages of each file.
+
+        Parameters: self - review controller.
+        Returns: the displayed pages of each file.
+        """
+        result = self.reader.visited_pages
+        print(f"visited_pages={result}")
+        return result
+
     def _probe_review_target(self):
         return _impl_CodeReviewController__probe_review_target(self)
     def _visible_diff_rows(self):
@@ -404,12 +437,17 @@ class CodeReviewController:
     def _cancel_vibe_result_timer(self):
         return _impl_CodeReviewController__cancel_vibe_result_timer(self)
     def scroll_worktrees(self, direction: str) -> bool:
-        """Scroll the worktree list beside the diff.
+        """Scroll the worktree list without changing the selected checkout or file.
+
         Parameters: self - review controller; direction - wheel direction, "up" or "down".
         Returns: whether a worktree list was there to scroll.
         """
         print(f"self={object.__repr__(self)} direction={direction}")
-        result = scroll_worktrees(self, direction)
+        with self._lock:
+            result = bool(self.active and not self._vibe_confirm_ui and self._multiple_cli_worktrees())
+            if result:
+                self.checklist.scroll(direction == "down", self._worktree_selection())
+                self._present()
         print(result)
         return result
 
@@ -626,11 +664,10 @@ class CodeReviewController:
     @staticmethod
     def _short_review_path(path: str, *, width: int=28):
         return _impl_CodeReviewController__short_review_path(path, width=width)
-    @staticmethod
-    def _visited_page_summary(visited: set[int], page_count: int):
-        return _impl_CodeReviewController__visited_page_summary(visited, page_count)
-    def _cli_sidebar(self, active_rows: list[str] | None=None):
-        return _impl_CodeReviewController__cli_sidebar(self, active_rows)
+    def _worktree_selection(self):
+        return _impl_CodeReviewController__worktree_selection(self)
+    def _cli_sidebar(self, opened: dict | None = None):
+        return _impl_CodeReviewController__cli_sidebar(self, opened)
     def _standalone_sidebar(self):
         return _impl_CodeReviewController__standalone_sidebar(self)
     def _review_map_lines(self):

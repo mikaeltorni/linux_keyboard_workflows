@@ -1,0 +1,18 @@
+[package]
+name = "keyboard-review"
+version = "0.1.0"
+edition = "2021"
+description = "Live review objects for the Python service of Linux Keyboard Workflows"
+license = "MIT"
+publish = false
+
+# Separate from the main crate, whose command-line tools must not need Python.
+[lib]
+name = "keyboard_review"
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+keyboard-workflows = { path = ".." }
+pyo3 = { version = "0.24.1", features = ["extension-module", "abi3-py312"] }

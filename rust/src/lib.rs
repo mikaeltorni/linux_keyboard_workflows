@@ -1,5 +1,6 @@
 //! Native parts of Linux Keyboard Workflows, shared by its executables.
 
+pub mod delivery;
 pub mod archive;
 pub mod clones;
 pub mod command;
@@ -10,7 +11,9 @@ pub mod hotkey;
 pub mod indicator;
 pub mod jobs;
 pub mod launcher;
+pub mod monitor;
 pub mod notes;
+pub mod overlay;
 pub mod panes;
 pub mod phrase;
 pub mod project;

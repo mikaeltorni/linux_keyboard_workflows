@@ -6,7 +6,6 @@ from evdev import ecodes
 import pytest
 
 from src.code_review.controller_constants import REVIEW_MAP_COLUMN_CHARS
-from src.code_review.worktree_scroll import scroll_bar
 from src.overlay.notes_display import notes_overlay_markup, text_display_width
 from tests.test_code_review_controller_support import _controller, _workspace
 from tests.test_event_router_notes_support import _event, _router, _wheel_event
@@ -123,24 +122,6 @@ def test_other_wheel_steps_still_reach_the_diff(tmp_path, monkeypatch, count, mo
     _wheel(router, -1, modifier)
     ctrl = modifier == ecodes.KEY_LEFTCTRL
     assert keys == [(ecodes.KEY_DOWN, {"shift_down": not ctrl, "ctrl_down": ctrl, "alt_down": False})]
-    print(None)
-
-
-@pytest.mark.parametrize("total, height", [(11, 10), (241, 77), (5000, 40)])
-def test_scroll_bar_tracks_the_visible_part(total, height):
-    """Keep the thumb proportional, whole and at an end only when the list is.
-    Parameters: total - all list rows; height - visible rows.
-    Returns: None.
-    """
-    print(f"total={total} height={height}")
-    starts = []
-    for offset in range(total - height + 1):
-        bar = "".join(scroll_bar(offset, total, height))
-        assert len(bar) == height
-        assert bar.strip("│") == "█" * max(1, height * height // total)
-        starts.append(bar.index("█"))
-    assert starts == sorted(starts)
-    assert starts[0] == 0 and bar.endswith("█")
     print(None)
 
 

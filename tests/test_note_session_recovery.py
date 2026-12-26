@@ -7,8 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from src.agent_monitor.handoff_notes import HandoffNote, handoff_notes_from_stores
-from src.agent_monitor.runner import AgentMonitorRunner
-from src.agent_monitor.model_probe import ObservedAgentModel
+from tests.agent_monitor_harness import make_runner
 from src.agent_monitor.tracker_state import registry_rows_with_phrase_automation_link
 
 
@@ -38,11 +37,10 @@ def recovery_inputs():
 
 
 def refresh(runner, notes, registry, *, live=True, agents=None):
-    runner._update_attachable_session_ids(
-        agents or [], registry, registry_rows_with_phrase_automation_link(registry),
+    runner.look(
+        agents or [], registry,
         {"acc-codex-saved"} if live else set(), handoff_notes=notes,
         tmux_titles={"acc-codex-saved": TITLE} if live else {},
-        tmux_models={"acc-codex-saved": ObservedAgentModel("codex", "gpt-test", "gpt-test")} if live else {},
     )
 
 
@@ -51,7 +49,7 @@ def test_original_titled_note_can_attach_or_restore_without_store_edits(live):
     notes, registry = recovery_inputs()
     before = deepcopy(registry)
     synced = []
-    runner = AgentMonitorRunner(logger=MagicMock(), sync_note_task=lambda *args: synced.append(args))
+    runner = make_runner(logger=MagicMock(), sync_note_task=lambda *args: synced.append(args))
     refresh(runner, notes, registry, live=live)
     assert runner.get_attachable_session_id("original") == "saved-session"
     assert runner.get_attachable_session_id("duplicate") == "saved-session"
@@ -60,7 +58,7 @@ def test_original_titled_note_can_attach_or_restore_without_store_edits(live):
     # Reopening aliases must not copy titles onto the duplicate or rewrite notes.
     assert synced == []
     # Fresh app processes must recover the same link, without an in-memory cache.
-    restarted = AgentMonitorRunner(logger=MagicMock())
+    restarted = make_runner(logger=MagicMock())
     refresh(restarted, notes, registry, live=live)
     assert restarted.get_attachable_session_id("original") == "saved-session"
 
@@ -85,7 +83,7 @@ def test_recovery_never_borrows_an_unrelated_session(mismatch):
         row["launch_env"]["KBW_NOTES_FILE"] = "/other-notes.json"
     elif mismatch == "embedded_prompt":
         row["launch_command"] = ["codex", "Discuss this old request: " + PROMPT]
-    runner = AgentMonitorRunner(logger=MagicMock())
+    runner = make_runner(logger=MagicMock())
     refresh(runner, notes, registry)
     assert runner.get_attachable_session_id("original") is None
     assert runner.get_attachable_session_id("duplicate") == "saved-session"
@@ -98,7 +96,7 @@ def test_recovery_refuses_ambiguous_titles(duplicate):
         notes.append(replace(notes[0], note_id="other-original"))
     else:
         registry.append({**registry[0], "id": "other-session", "tmux_name": "acc-codex-other"})
-    runner = AgentMonitorRunner(logger=MagicMock())
+    runner = make_runner(logger=MagicMock())
     refresh(runner, notes, registry)
     assert runner.get_attachable_session_id("original") is None
 
@@ -108,7 +106,7 @@ def test_saved_identity_beats_an_unrelated_live_project_fallback():
     # A sole unrelated agent must not win merely by sharing a repository.
     registry.append({"id": "wrong-session", "kind": "codex", "tmux_name": "acc-codex-other", "launch_env": {"ACC_FEATURE_KEY": "other"}})
     agents = [{"kind": "codex", "feature_key": "other", "cwd": "/project", "active_turn": True}]
-    runner = AgentMonitorRunner(logger=MagicMock())
+    runner = make_runner(logger=MagicMock())
     refresh(runner, notes, registry, agents=agents)
     assert runner.get_attachable_session_id("original") == "saved-session"
 
@@ -131,7 +129,7 @@ def test_alias_survives_archived_duplicate_without_synchronizing_metadata(unlink
     notes = notes[:1]
     if unlinked:
         registry[0]["launch_env"] = {}
-    runner = AgentMonitorRunner(logger=MagicMock(), sync_note_task=MagicMock(), sync_note_model=MagicMock())
+    runner = make_runner(logger=MagicMock(), sync_note_task=MagicMock(), sync_note_model=MagicMock())
     refresh(runner, notes, registry)
     assert runner.get_attachable_session_id("original") == "saved-session"
     runner._sync_note_task.assert_not_called()
@@ -141,14 +139,14 @@ def test_alias_survives_archived_duplicate_without_synchronizing_metadata(unlink
 def test_recovered_link_diagnostics_only_log_changes():
     notes, registry = recovery_inputs()
     logger = MagicMock()
-    runner = AgentMonitorRunner(logger=logger)
+    runner = make_runner(logger=logger)
     refresh(runner, notes, registry)
     refresh(runner, notes, registry)
-    events = [call for call in logger.info.call_args_list if call.args[0].endswith(":session_aliases_recovered")]
+    events = [call for call in logger.info.call_args_list if call.args[0].endswith(":recovered_changed")]
     assert len(events) == 1
-    assert events[0].kwargs["aliases"] == {"original": "saved-session"}
+    assert events[0].kwargs["changed"] == {"original": "saved-session"}
     assert not any(
-        call.args[0].endswith(":shared_session_titles_skipped")
+        call.args[0].endswith(":shared_changed")
         for call in logger.warn.call_args_list
     )
 
@@ -158,7 +156,7 @@ def test_unresolved_saved_title_cannot_fall_back_to_a_foreign_project_agent():
     registry[0]["summary"] = "Different title"
     registry.append({"id": "wrong-session", "kind": "codex", "tmux_name": "acc-codex-other", "launch_env": {"ACC_FEATURE_KEY": "other"}})
     agents = [{"kind": "codex", "feature_key": "other", "cwd": "/project", "active_turn": True}]
-    runner = AgentMonitorRunner(logger=MagicMock())
+    runner = make_runner(logger=MagicMock())
     refresh(runner, notes[:1], registry, agents=agents)
     assert runner.get_attachable_session_id("original") is None
 

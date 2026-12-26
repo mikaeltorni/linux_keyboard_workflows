@@ -16,9 +16,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.agent_monitor.mapper import map_tracker_agents_to_note_statuses
-from src.agent_monitor.published_status import merge_published_statuses, statuses_from_published_snapshot
-from src.agent_monitor.stale_pane import pane_has_active_goal
+from tests.agent_monitor_harness import map_tracker_agents_to_note_statuses
+from tests.agent_monitor_harness import statuses_from_published_snapshot
+from tests.agent_monitor_harness import pane_has_active_goal
 from src.agent_monitor.status import AgentRunPhase, AgentRunStatus
 from src.agent_monitor.status_prefix import (
     GOAL_TIMER_PHASE_KEY,
@@ -135,24 +135,13 @@ def test_mapper_leaves_a_plain_run_without_the_goal_flag():
     assert statuses["note-plain"].goal_active is False
 
 
-def test_published_rows_inherit_the_locally_detected_goal_flag():
-    """A locally detected Claude flag still survives an older ACC snapshot."""
-    local = {"n1": _status(AgentRunPhase.RUNNING, started_at=NOW, goal_active=True)}
-    published = {"n1": _status(AgentRunPhase.ATTN, started_at=NOW)}
-
-    merged = merge_published_statuses(local, published)
-
-    assert merged["n1"].phase is AgentRunPhase.ATTN
-    assert merged["n1"].goal_active is True
-
-
 def test_acc_goal_flag_reaches_phrase_automation_timer():
     """A Codex goal in ACC's snapshot colors the notes timer purple."""
     row = {"note_id": "n1", "kind": "codex", "phase": "RUNNING",
            "last_activity_at": NOW.isoformat(), "run_started_at": NOW.isoformat(),
            "run_active": True, "goal_active": True}
     published = statuses_from_published_snapshot({"entries": [row]}, now=NOW)
-    merged = merge_published_statuses({}, published)
+    merged = published
     assert merged["n1"].goal_active is True
 
 

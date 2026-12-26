@@ -12,7 +12,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from src.agent_monitor.runner import AgentMonitorRunner
+from tests.agent_monitor_harness import make_runner
 from src.agent_monitor.status import AgentRunPhase
 
 
@@ -48,14 +48,13 @@ def _write_snapshot(state_dir: Path, note_id: str, phase: str, now: datetime) ->
 
 def _runner(state_dir: Path) -> AgentMonitorRunner:
     """Build a runner with no tmux/tracker input beyond the published snapshot."""
-    return AgentMonitorRunner(
+    return make_runner(
         read_state=lambda: {"agents": {}},
         read_registry=lambda: [],
         read_handoff_notes=lambda: [],
         list_tmux_sessions=lambda: [],
         list_tmux_window_titles=lambda: {},
         capture_pane_tail=lambda _s: None,
-        history_size_for=lambda _s: None,
         state_dir=state_dir,
         poll_seconds=0.2,
     )
@@ -63,10 +62,7 @@ def _runner(state_dir: Path) -> AgentMonitorRunner:
 
 def test_sticky_phase_survives_runner_restart(tmp_path: Path, monkeypatch):
     """A remembered INTERRUPTED badge is replayed after the monitor restarts."""
-    journal = tmp_path / "agent-phase-memory.json"
-    monkeypatch.setattr(
-        "src.agent_monitor.phase_memory.default_phase_memory_path", lambda: journal
-    )
+    journal = tmp_path / "memory.json"
     now = _now()
     note_id = "note-sticky"
 
@@ -84,10 +80,7 @@ def test_sticky_phase_survives_runner_restart(tmp_path: Path, monkeypatch):
 
 def test_sticky_phase_is_dropped_for_a_new_run(tmp_path: Path, monkeypatch):
     """A different run token clears the memory instead of mislabeling the run."""
-    journal = tmp_path / "agent-phase-memory.json"
-    monkeypatch.setattr(
-        "src.agent_monitor.phase_memory.default_phase_memory_path", lambda: journal
-    )
+    journal = tmp_path / "memory.json"
     now = _now()
     note_id = "note-restarted"
 

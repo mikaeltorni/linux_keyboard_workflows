@@ -16,6 +16,7 @@ from ..agent_monitor.tracker_state import (
     REGISTRY_RELATIVE,
     default_state_dir,
 )
+from .. import native
 from .default_branch_review import (
     DefaultBranch,
     approval_prefix,
@@ -24,16 +25,14 @@ from .default_branch_review import (
     default_deliveries,
     is_ancestor,
     is_default_diverged,
-    missing_default_reviews,
-    publish_reviewed_prefix,
     read_default_branch,
-    record_default_review,
     review_targets,
+    reviewed_range,
 )
 from .project_worktrees import list_worktree_records
 from .running_review_filter import exclude_running_tips, live_published_sessions
 from .skipped_reviews import skipped_deliveries
-from .queue_walkthrough import unchanged_delivery, with_walkthrough
+from .queue_walkthrough import with_walkthrough
 from .job_queue import BackgroundJob, KIND_REPO_PUSH, STATUS_FAILED, STATUS_QUEUED
 from .project_unpushed import UnpushedPushCandidate, _run_git
 
@@ -370,30 +369,11 @@ def request_review_push(
     Returns: a status message, or raises when the request could not be saved.
     """
     print(f"candidate={candidate} publish={publish} runner={runner}")
-    default = read_default_branch(candidate.delivery_repo, runner=runner)
-    if not default or (default.remote, default.ref, default.fingerprint) != (
-        candidate.push_remote, candidate.push_ref, candidate.review_remote_fingerprint,
-    ):
-        raise RuntimeError("The default push destination changed. Open REVIEW again.")
-    if candidate.delivery_head:
-        if not record_default_review(candidate, runner=runner):
-            if is_ancestor(default.path, candidate.delivery_head, default.published, runner=runner):
-                result = "Already published"
-                print(result)
-                return result
-            raise RuntimeError("The reviewed delivery changed. Open REVIEW again.")
-        suffix = f"merged/{candidate.delivery_head}"
-    else:
-        if not candidate.review_base or not candidate.review_head or not is_ancestor(
-            default.path, candidate.review_base, candidate.review_head, runner=runner,
-        ):
-            raise RuntimeError("This worktree has no verifiable committed review.")
-        suffix = f"worktree/{candidate.review_base}/{candidate.review_head}"
-    ref = f"{request_prefix(default)}{suffix}"
-    _run_git(runner, default.path, ["update-ref", ref, candidate.review_head])
-    if _run_git(runner, default.path, ["rev-parse", "--verify", ref]) != candidate.review_head:
-        raise RuntimeError("Git could not save the push request.")
-    result = advance_saved_submission(candidate, runner=runner, publish=publish)
+    try:
+        saved = native.call("delivery_save", reviewed=reviewed_range(candidate))
+    except ValueError as error:
+        raise RuntimeError(str(error)) from error
+    result = advance_saved_submission(candidate, runner=runner, publish=publish) if saved else "Already published"
     print(result)
     return result
 
@@ -438,56 +418,6 @@ def request_prefix(default: DefaultBranch) -> str:
     return result
 
 
-def queued_deliveries(
-    default: DefaultBranch, deliveries: tuple[tuple[str, str], ...], *, runner, allowed: tuple[str, ...] | None = None,
-) -> dict[str, list[tuple[str, str]]]:
-    """Resolve pending refs to unchanged integration patches and prune obsolete refs.
-
-    Parameters: default - pinned default branch; deliveries - ordered parent and tip pairs;
-        runner - Git subprocess runner; allowed - optional request heads in this batch.
-    Returns: integration tip to pending ref and object-id pairs.
-    """
-    print(f"default={default} deliveries={deliveries} runner={runner} allowed={allowed}")
-    git = partial(_run_git, runner, default.path)
-    prefix = request_prefix(default)
-    refs = git(["for-each-ref", "--format=%(refname) %(objectname)", prefix])
-    diverged = is_default_diverged(default, runner=runner)
-    mapped: dict[str, list[tuple[str, str]]] = {}
-    for line in refs.splitlines():
-        ref, _, request_head = line.partition(" ")
-        parts = ref.removeprefix(prefix).split("/")
-        if allowed is not None and request_head not in allowed:
-            continue
-        if not request_head or parts[-1] != request_head:
-            continue
-        if is_ancestor(default.path, request_head, default.published, runner=runner):
-            git(["update-ref", "-d", ref, request_head])
-            continue
-        if len(parts) == 2 and parts[0] == "merged":
-            if not diverged and not is_ancestor(default.path, request_head, default.head, runner=runner):
-                git(["update-ref", "-d", ref, request_head])
-                continue
-            mapped.setdefault(request_head, []).append((ref, request_head))
-        if len(parts) == 3 and parts[0] == "worktree":
-            for parent, commit in deliveries:
-                if not is_ancestor(default.path, request_head, commit, runner=runner):
-                    continue
-                missing = missing_default_reviews(default, commit, runner=runner)
-                if missing is not None and commit in missing and unchanged_delivery(
-                    default.path, parts[1], request_head, parent, commit, runner=runner,
-                ):
-                    candidate = build_delivery_candidate(
-                        default, default.path, default.branch, parent, commit, True, runner=runner,
-                    )
-                    if candidate and record_default_review(candidate, runner=runner):
-                        missing = tuple(item for item in missing if item != commit)
-                if missing is not None and commit not in missing:
-                    mapped.setdefault(commit, []).append((ref, request_head))
-                break
-    print(mapped)
-    return mapped
-
-
 def reviewed_task_base(primary: str, base: str, head: str, *, runner) -> str:
     """Advance the close diff only through verified reviews of this task.
 
@@ -496,71 +426,9 @@ def reviewed_task_base(primary: str, base: str, head: str, *, runner) -> str:
     Returns: last covered task revision, or the original baseline without proof.
     """
     print(f"primary={primary} base={base} head={head} runner={runner}")
-    git = partial(_run_git, runner, primary)
-    if not git(["for-each-ref", "--count=1", "--format=%(refname)", "refs/acc/review", REQUESTS_REF]):
-        print(base)
-        return base
-    default = read_default_branch(primary, runner=runner)
-    if default is None:
-        print(base)
-        return base
-
-    # A queue review may have shown each merge separately, interleaved
-    # with deliveries from other worktrees. Match by parent, never by title.
-    approved = approved_default_reviews(default, runner=runner)
-    task = git(["rev-list", "--first-parent", "--reverse", f"{base}..{head}"]).splitlines()
-    positions = {revision: index for index, revision in enumerate(task)}
-    covered = base
-    if approved and task:
-        # Start before the task, since an earlier approved merge may already be published.
-        history = git(["rev-list", "--first-parent", "--reverse", "--parents",
-                       f"{base}..{default.head}"])
-        for line in history.splitlines():
-            fields = line.split()
-            if len(fields) not in (2, 3):
-                continue
-            tip, parent = fields[:2]
-            revision = fields[2] if len(fields) == 3 else tip
-            if tip not in approved or positions.get(revision, -1) <= positions.get(covered, -1):
-                continue
-            if unchanged_delivery(primary, covered, revision, parent, tip, runner=runner):
-                covered = revision
-                if covered == head:
-                    break
-
-    # Before merge a saved request pins the exact reviewed worktree range.
-    if covered != head:
-        ref = f"{request_prefix(default)}worktree/{covered}/{head}"
-        if git(["rev-parse", "--verify", ref]) == head:
-            covered = head
-    print(covered)
-    return covered
-
-
-def _ready_delivery_tip(
-    default: DefaultBranch,
-    deliveries: tuple[tuple[str, str], ...],
-    queued: dict[str, list[tuple[str, str]]],
-    *,
-    runner,
-) -> str:
-    """Return the furthest queued integration tip whose prefix is fully reviewed.
-
-    Parameters: default - pinned default branch; deliveries - oldest-first parent/tip pairs;
-        queued - integration tip to pending ref pairs; runner - Git subprocess runner.
-    Returns: ready commit id, or an empty string when blocked.
-    """
-    print(f"default={default} deliveries={deliveries} queued={queued} runner={runner}")
-    tip = ""
-    for _, commit in deliveries:
-        if commit not in queued:
-            continue
-        if missing_default_reviews(default, commit, runner=runner) == ():
-            tip = commit
-        else:
-            break
-    print(tip)
-    return tip
+    result = native.call("delivery_base", primary=str(primary), base=base, tip=head)
+    print(result)
+    return result
 
 
 def advance_review_push_queue(
@@ -572,44 +440,11 @@ def advance_review_push_queue(
     Returns: published integration commit, or an empty string while waiting or blocked by divergence.
     """
     print(f"primary={primary} runner={runner} allowed={allowed}")
-    git = partial(_run_git, runner, primary)
-    pending = git(["for-each-ref", "--count=1", "--format=%(refname)", REQUESTS_REF])
-    default = read_default_branch(primary, runner=runner) if pending else None
-    if default is None:
-        print("")
-        return ""
-    if is_default_diverged(default, runner=runner):
-        queued_deliveries(default, (), runner=runner, allowed=allowed)
-        print("")
-        return ""
-    deliveries = default_deliveries(default, runner=runner)
-    queued = queued_deliveries(default, deliveries, runner=runner, allowed=allowed)
-    tip = _ready_delivery_tip(default, deliveries, queued, runner=runner)
-    if not tip:
-        print("")
-        return ""
-    succeeded, _detail = publish_reviewed_prefix(default, tip, runner=runner)
-    if not succeeded:
-        refreshed = read_default_branch(primary, runner=runner)
-        if refreshed is not None and refreshed.published != default.published:
-            default = refreshed
-            if is_default_diverged(default, runner=runner):
-                queued_deliveries(default, (), runner=runner, allowed=allowed)
-                print("")
-                return ""
-            deliveries = default_deliveries(default, runner=runner)
-            queued = queued_deliveries(default, deliveries, runner=runner, allowed=allowed)
-            tip = _ready_delivery_tip(default, deliveries, queued, runner=runner)
-            succeeded = bool(tip) and publish_reviewed_prefix(default, tip, runner=runner)[0]
-    if succeeded and tip:
-        for commit, refs in queued.items():
-            if is_ancestor(default.path, commit, tip, runner=runner):
-                for ref, request_head in refs:
-                    git(["update-ref", "-d", ref, request_head])
-        print(tip)
-        return tip
-    print("")
-    return ""
+    heads = None if allowed is None else list(allowed)
+    published = native.call("delivery_advance", primary=str(primary), allowed=heads)
+    result = published or ""
+    print(result)
+    return result
 
 
 def delivery_checkout(default: DefaultBranch, tip: str, *, runner) -> tuple[str, str]:
@@ -641,45 +476,10 @@ def _pending_review_state(primary: str, *, runner) -> tuple[DefaultBranch | None
     Returns: the destination, saved request heads, and blockers in delivery order.
     """
     print(f"primary={primary} runner={runner}")
-    git = partial(_run_git, runner, primary)
-    pending = git(["for-each-ref", "--count=1", "--format=%(refname)", REQUESTS_REF])
-    default = read_default_branch(primary, runner=runner) if pending else None
-    if default is None:
-        result = (None, (), ())
-        print(result)
-        return result
-
-    diverged = is_default_diverged(default, runner=runner)
-    prefix = request_prefix(default)
-    refs = git(["for-each-ref", "--format=%(refname) %(objectname)", prefix])
-    requests = set()
-    merged = set()
-    worktree_heads = set()
-    for line in refs.splitlines():
-        ref, _, oid = line.partition(" ")
-        parts = ref.removeprefix(prefix).split("/")
-        if not oid or parts[-1] != oid or is_ancestor(primary, oid, default.published, runner=runner):
-            continue
-        if len(parts) == 2 and parts[0] == "merged":
-            if not diverged and not is_ancestor(primary, oid, default.head, runner=runner):
-                continue
-            merged.add(oid)
-            requests.add(oid)
-        elif len(parts) == 3 and parts[0] == "worktree":
-            worktree_heads.add(oid)
-            requests.add(oid)
-
-    deliveries = () if diverged else default_deliveries(default, runner=runner)
-    blockers = ()
-    for _, tip in deliveries:
-        landed = {head for head in worktree_heads if is_ancestor(primary, head, tip, runner=runner)}
-        worktree_heads.difference_update(landed)
-        if tip not in merged and not landed:
-            continue
-        missing = missing_default_reviews(default, tip, runner=runner)
-        if missing is not None:
-            blockers = missing
-    result = (default, tuple(sorted(requests)), blockers)
+    state = native.call("delivery_pending", primary=str(primary))
+    result = (None, (), ())
+    if state:
+        result = (DefaultBranch.load(state["place"]), tuple(state["requests"]), tuple(state["blockers"]))
     print(result)
     return result
 
@@ -904,17 +704,6 @@ def clear_failed_review_push_requests(primary: str, *, runner=subprocess.run) ->
     Returns: True when one or more failed push request refs were deleted, else False.
     """
     print(f"primary={primary} runner={runner}")
-    git = partial(_run_git, runner, primary)
-    pending = git(["for-each-ref", "--count=1", "--format=%(refname)", REQUESTS_REF])
-    default = read_default_branch(primary, runner=runner) if pending else None
-    cleared = False
-    if default is not None and is_default_diverged(default, runner=runner):
-        prefix = request_prefix(default)
-        refs = git(["for-each-ref", "--format=%(refname) %(objectname)", prefix])
-        for line in refs.splitlines():
-            ref, _, oid = line.partition(" ")
-            if ref and oid:
-                git(["update-ref", "-d", ref, oid])
-                cleared = True
-    print(cleared)
-    return cleared
+    result = native.call("delivery_clear", primary=str(primary))
+    print(result)
+    return result

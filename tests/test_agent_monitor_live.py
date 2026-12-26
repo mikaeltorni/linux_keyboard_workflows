@@ -1,9 +1,9 @@
 """Tests for test_agent_monitor: live scenarios (moved from tests/test_agent_monitor.py)."""
 from __future__ import annotations
 
-from src.agent_monitor.stale_pane import live_text_box_present
+from tests.agent_monitor_harness import live_text_box_present
 from tests.test_agent_monitor_support import *  # noqa: F401,F403
-from tests.test_agent_monitor_support import _apostrophe_bug_agents_and_notes, _clear_attention_pulses, _hex_rgb  # noqa: F401
+from tests.test_agent_monitor_support import _apostrophe_bug_agents_and_notes, _hex_rgb  # noqa: F401
 
 
 

@@ -33,14 +33,13 @@ Components:
 from __future__ import annotations
 
 import os
-import subprocess
 import time
 from pathlib import Path
-from typing import Callable
 
 from ..command_usage_store import format_relative_age
 from ..overlay.overlay_protocol import NullOverlayController, OverlayController
 from ..overlay.sync_badge import SYNC_BADGE_MARKER, inject_sync_badge
+from .. import native
 from .git_sync import NotesGitConfig
 
 # Re-compute the (local) Git ahead/behind label at most this often during a
@@ -50,41 +49,13 @@ from .git_sync import NotesGitConfig
 _SYNC_LABEL_TTL_SECONDS = 30.0
 
 
-def _run_git(
-    runner: Callable[..., subprocess.CompletedProcess[str]],
-    repo_dir: str,
-    args: list[str],
-) -> str:
-    """Run a Git command in ``repo_dir`` and return stripped stdout, or ``""``.
-
-    Any failure (non-zero exit, missing repo, exception) resolves to an empty
-    string so sync status is strictly best-effort and never breaks notes.
-    """
-    try:
-        result = runner(
-            ["git", *args],
-            cwd=repo_dir,
-            text=True,
-            capture_output=True,
-            check=False,
-        )
-    except Exception:
-        return ""
-    if result.returncode != 0:
-        return ""
-    return (result.stdout or "").strip()
-
-
 def compute_sync_label(
     config: NotesGitConfig,
-    *,
-    runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
 ) -> str:
     """Return the sync label comparing ``HEAD`` to ``origin/<current-branch>``.
 
     Args:
         config: Resolved notes Git configuration; local mode yields ``""``.
-        runner: Subprocess runner (injectable for tests).
 
     Returns:
         One of ``synced`` / ``↑N`` / ``↓N`` / ``↑N↓M`` / ``local``, or ``""``
@@ -92,26 +63,11 @@ def compute_sync_label(
     """
     if config.mode != "git" or config.repo_dir is None:
         return ""
-    repo_dir = str(config.repo_dir)
-    branch = _run_git(runner, repo_dir, ["rev-parse", "--abbrev-ref", "HEAD"])
-    if not branch or branch == "HEAD":
-        # Detached HEAD or unreadable repo: no branch to compare against.
+    counts = native.call("sync_distance", path=str(config.repo_dir))
+    if counts is None:
+        # Detached HEAD, or no origin/<branch> yet (never pushed): nothing to compare.
         return "local"
-    counts = _run_git(
-        runner,
-        repo_dir,
-        ["rev-list", "--left-right", "--count", f"origin/{branch}...HEAD"],
-    )
-    if not counts:
-        # No origin/<branch> remote-tracking ref yet (never pushed/fetched).
-        return "local"
-    parts = counts.split()
-    if len(parts) != 2:
-        return "local"
-    try:
-        behind, ahead = int(parts[0]), int(parts[1])
-    except ValueError:
-        return "local"
+    behind, ahead = counts
     if ahead == 0 and behind == 0:
         return "synced"
     if ahead > 0 and behind == 0:
@@ -125,7 +81,6 @@ def format_sync_badge(
     config: NotesGitConfig,
     *,
     now: float | None = None,
-    runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
     label: str | None = None,
 ) -> str:
     """Return the full ``"<label> <age>"`` badge, or ``""`` when unavailable.
@@ -139,7 +94,6 @@ def format_sync_badge(
     Args:
         config: Resolved notes Git configuration; local mode yields ``""``.
         now: Current Unix time (injectable for tests); defaults to ``time.time``.
-        runner: Subprocess runner forwarded to :func:`compute_sync_label`.
         label: Precomputed sync label; when ``None`` it is computed via Git.
             Lets the overlay wrapper cache the (slightly costlier) Git lookup
             and reuse it across many quick updates.
@@ -157,7 +111,7 @@ def format_sync_badge(
     current = time.time() if now is None else float(now)
     age = format_relative_age(max(current - mtime, 0.0))
     if label is None:
-        label = compute_sync_label(config, runner=runner)
+        label = compute_sync_label(config)
     return f"{label} {age}" if label else age
 
 
@@ -184,7 +138,6 @@ class NotesSyncBadgeOverlay(OverlayController):
         *,
         config: NotesGitConfig | None = None,
         logger=None,
-        runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
     ):
         """Wrap ``inner`` with sync-badge injection.
 
@@ -193,12 +146,10 @@ class NotesSyncBadgeOverlay(OverlayController):
             config: Resolved notes Git configuration; defaults to
                 :meth:`NotesGitConfig.load` (reads the installer-owned conf).
             logger: Debug logger forwarded to the base component.
-            runner: Subprocess runner used for Git lookups (injectable).
         """
         super().__init__(logger)
         self._inner = inner
         self._config = config if config is not None else NotesGitConfig.load()
-        self._runner = runner
         # Cached sync label (``None`` until the first computation) and the time
         # it was computed, so the Git lookup is throttled across updates.
         self._label: str | None = None
@@ -226,7 +177,7 @@ class NotesSyncBadgeOverlay(OverlayController):
         """Recompute the cached sync label if the TTL has elapsed."""
         now = time.time()
         if self._label is None or (now - self._label_at) > _SYNC_LABEL_TTL_SECONDS:
-            self._label = compute_sync_label(self._config, runner=self._runner)
+            self._label = compute_sync_label(self._config)
             self._label_at = now
 
     def _badge(self) -> str:
@@ -236,7 +187,6 @@ class NotesSyncBadgeOverlay(OverlayController):
         self._refresh_label()
         return format_sync_badge(
             self._config,
-            runner=self._runner,
             label=self._label,
         )
 

@@ -71,13 +71,14 @@ from .notes_mode import NotesModeController
 from .saved_command_search_mode import SavedCommandSearchModeController
 from .wheel_direction import WheelDirection, parse_wheel_direction
 
+from .key_router import route_event
 from .event_router_RouteContext import RouteContext
-from .event_router_aligned import _impl_EventRouter__aligned_suggestion_lines, _impl_EventRouter__arm_focused_prompt_copy, _impl_EventRouter__build_focused_prompt_history, _impl_EventRouter__close_focused_prompt_history, _impl_EventRouter__complete_sequence, _impl_EventRouter__dismiss_review_result_for_section, _impl_EventRouter__displayed_suggestions, _impl_EventRouter__flush_captured, _impl_EventRouter__forward, _impl_EventRouter__handle_backspace_event, _impl_EventRouter__handle_captured_event, _impl_EventRouter__handle_ctrl_section_shortcut, _impl_EventRouter__handle_desktop_section_shortcut, _impl_EventRouter__handle_enter_event, _impl_EventRouter_attach_external_edit_wakeup, _impl_EventRouter_buffer, _impl_EventRouter_clear_failed_jobs, _impl_EventRouter_consume_submitted_command, _impl_EventRouter_drain_agent_monitor_refresh, _impl_EventRouter_drain_api_command, _impl_EventRouter_drain_external_edit_completion, _impl_EventRouter_finish_api_command_overlay
+from .event_router_aligned import _impl_EventRouter__aligned_suggestion_lines, _impl_EventRouter__arm_focused_prompt_copy, _impl_EventRouter__build_focused_prompt_history, _impl_EventRouter__close_focused_prompt_history, _impl_EventRouter__complete_sequence, _impl_EventRouter__displayed_suggestions, _impl_EventRouter__flush_captured, _impl_EventRouter__forward, _impl_EventRouter__capture_character, _impl_EventRouter_attach_external_edit_wakeup, _impl_EventRouter_buffer, _impl_EventRouter_clear_failed_jobs, _impl_EventRouter_consume_submitted_command, _impl_EventRouter_drain_agent_monitor_refresh, _impl_EventRouter_drain_api_command, _impl_EventRouter_drain_external_edit_completion, _impl_EventRouter_finish_api_command_overlay
 from .event_router_constants import _PROMPT_HISTORY_PAGE_ROWS, _PROMPT_HISTORY_WIDTH
-from .event_router_fetch import _format_history_timestamp, _is_acc_worktree_list_binding, _is_pointer_button_event, fetch_acc_worktree_list
-from .event_router_handle import _impl_EventRouter__handle_backspace, _impl_EventRouter__handle_enter, _impl_EventRouter__handle_focused_prompt_copy_confirmation, _impl_EventRouter__handle_focused_prompt_history, _impl_EventRouter__handle_section_help, _impl_EventRouter__handle_wheel_event, _impl_EventRouter__hide_focused_prompt_copy_popup, _impl_EventRouter__is_backspace_keycode, _impl_EventRouter__is_enter_keycode, _impl_EventRouter__is_section_keycode, _impl_EventRouter__is_section_trigger, _impl_EventRouter__jump_focused_prompt_history, _impl_EventRouter__matching_bindings, _impl_EventRouter__maybe_launch_focused_prompt_copy, _impl_EventRouter__maybe_open_notes_wheel, _impl_EventRouter__maybe_open_review, _impl_EventRouter__maybe_open_review_for_kitty_title, _impl_EventRouter__maybe_start_capture, _impl_EventRouter_in_bind_directory_mode, _impl_EventRouter_in_command_mode, _impl_EventRouter_in_notes_mode, _impl_EventRouter_in_review_mode, _impl_EventRouter_in_saved_command_search_mode, _impl_EventRouter_in_section_help_mode
-from .event_router_maybe import _impl_EventRouter__maybe_handle_console_function_key, _impl_EventRouter__maybe_handle_queued_review_hint, _impl_EventRouter__maybe_launch_focused_prompt_history, _impl_EventRouter__maybe_launch_focused_transfer, _impl_EventRouter__maybe_launch_stopped_batch_transfer, _impl_EventRouter__maybe_navigate_suggestions, _impl_EventRouter__maybe_navigate_suggestions_wheel, _impl_EventRouter__maybe_open_bind_directory, _impl_EventRouter__maybe_open_codex_instance, _impl_EventRouter__maybe_open_global_brain_dump, _impl_EventRouter__maybe_open_notes, _impl_EventRouter__maybe_open_section_help, _impl_EventRouter__maybe_open_todo_quick_compose, _impl_EventRouter__maybe_run_window_note_action
-from .event_router_open import _impl_EventRouter__open_compose_from_capture, _impl_EventRouter__queue_section_help_update, _impl_EventRouter__render_focused_prompt_history, _impl_EventRouter__render_overlay, _impl_EventRouter__reset, _impl_EventRouter__review_input_passthrough, _impl_EventRouter__route_review, _impl_EventRouter_open_acc_session_close, _impl_EventRouter_open_acc_session_review, _impl_EventRouter_open_queued_push_review, _impl_EventRouter_queue_github_activity_poll_complete, _impl_EventRouter_request_agent_monitor_refresh, _impl_EventRouter_request_focused_note_refresh, _impl_EventRouter_reset_after_input_loss, _impl_EventRouter_route
+from .event_router_fetch import _format_history_timestamp, _is_acc_worktree_list_binding, fetch_acc_worktree_list
+from .event_router_handle import _impl_EventRouter__handle_enter, _impl_EventRouter__settle_focused_prompt_copy, _impl_EventRouter__handle_focused_prompt_history, _impl_EventRouter__handle_section_help, _impl_EventRouter__handle_wheel_event, _impl_EventRouter__hide_focused_prompt_copy_popup, _impl_EventRouter__is_section_keycode, _impl_EventRouter__jump_focused_prompt_history, _impl_EventRouter__matching_bindings, _impl_EventRouter__maybe_launch_focused_prompt_copy, _impl_EventRouter__maybe_open_notes_wheel, _impl_EventRouter__maybe_open_review, _impl_EventRouter__maybe_open_review_for_kitty_title, _impl_EventRouter_in_bind_directory_mode, _impl_EventRouter_in_command_mode, _impl_EventRouter_in_notes_mode, _impl_EventRouter_in_review_mode, _impl_EventRouter_in_saved_command_search_mode, _impl_EventRouter_in_section_help_mode
+from .event_router_maybe import _impl_EventRouter__run_console_function_key, _impl_EventRouter__maybe_handle_queued_review_hint, _impl_EventRouter__maybe_launch_focused_prompt_history, _impl_EventRouter__maybe_launch_focused_transfer, _impl_EventRouter__maybe_launch_stopped_batch_transfer, _impl_EventRouter__maybe_navigate_suggestions, _impl_EventRouter__maybe_navigate_suggestions_wheel, _impl_EventRouter__maybe_open_bind_directory, _impl_EventRouter__maybe_open_codex_instance, _impl_EventRouter__open_global_brain_dump, _impl_EventRouter__maybe_open_notes, _impl_EventRouter__maybe_open_section_help, _impl_EventRouter__maybe_open_todo_quick_compose, _impl_EventRouter__maybe_run_window_note_action
+from .event_router_open import _impl_EventRouter__open_compose_from_capture, _impl_EventRouter__queue_section_help_update, _impl_EventRouter__render_focused_prompt_history, _impl_EventRouter__render_overlay, _impl_EventRouter__reset, _impl_EventRouter__review_input_passthrough, _impl_EventRouter_open_acc_session_close, _impl_EventRouter_open_acc_session_review, _impl_EventRouter_open_queued_push_review, _impl_EventRouter_queue_github_activity_poll_complete, _impl_EventRouter_request_agent_monitor_refresh, _impl_EventRouter_request_focused_note_refresh, _impl_EventRouter_reset_after_input_loss
 from .event_router_run import _impl_EventRouter__scroll_focused_prompt_history, _impl_EventRouter__section_help_row_budget, _impl_EventRouter__show_acc_worktrees, _impl_EventRouter__show_focused_prompt_history, _impl_EventRouter__sort_by_recency, _impl_EventRouter__start_capture, _impl_EventRouter__suggestion_age, _impl_EventRouter__suggestion_description, _impl_EventRouter__toggle_focused_prompt_history_merge, _impl_EventRouter_run_due_schedules, _impl_EventRouter_set_acc_completion_poller, _impl_EventRouter_set_acc_hover_target, _impl_EventRouter_set_agent_model_provider, _impl_EventRouter_set_agent_session_provider, _impl_EventRouter_set_agent_status_provider, _impl_EventRouter_set_agent_title_provider, _impl_EventRouter_set_api_command_executor, _impl_EventRouter_set_api_command_status, _impl_EventRouter_set_auto_shutdown_controller, _impl_EventRouter_set_focused_note_id_provider, _impl_EventRouter_set_github_activity_refresh, _impl_EventRouter_set_live_tmux_provider, _impl_EventRouter_set_reset_schedule_provider, _impl_EventRouter_set_review_session_provider, _impl_EventRouter_update_acc_completion_alerts, _impl_EventRouter_update_section_keycodes, _impl_EventRouter_wheel_capture_active
 
 
@@ -352,28 +353,12 @@ character translation to the provided KeyTranslator."""
         return _impl_EventRouter_request_agent_monitor_refresh(self)
     def drain_agent_monitor_refresh(self):
         return _impl_EventRouter_drain_agent_monitor_refresh(self)
-    def route(self, event: InputEvent):
-        return _impl_EventRouter_route(self, event)
-    def _route_review(self, event):
-        return _impl_EventRouter__route_review(self, event)
+    route = route_event
     def _forward(self, event: InputEvent):
         return _impl_EventRouter__forward(self, event)
-    def _handle_desktop_section_shortcut(self, event: InputEvent):
-        return _impl_EventRouter__handle_desktop_section_shortcut(self, event)
-    def _handle_ctrl_section_shortcut(self, event: InputEvent):
-        return _impl_EventRouter__handle_ctrl_section_shortcut(self, event)
-    def _handle_enter_event(self, event: InputEvent):
-        return _impl_EventRouter__handle_enter_event(self, event)
-    def _handle_backspace_event(self, event: InputEvent):
-        return _impl_EventRouter__handle_backspace_event(self, event)
-    def _maybe_start_capture(self, event: InputEvent):
-        return _impl_EventRouter__maybe_start_capture(self, event)
-    def _handle_captured_event(self, event: InputEvent):
-        return _impl_EventRouter__handle_captured_event(self, event)
+    _capture_character = _impl_EventRouter__capture_character
     def _review_input_passthrough(self):
         return _impl_EventRouter__review_input_passthrough(self)
-    def _dismiss_review_result_for_section(self, event: InputEvent):
-        return _impl_EventRouter__dismiss_review_result_for_section(self, event)
     def _handle_wheel_event(self, direction: WheelDirection):
         return _impl_EventRouter__handle_wheel_event(self, direction)
     def _maybe_open_notes_wheel(self, direction: WheelDirection):
@@ -382,8 +367,7 @@ character translation to the provided KeyTranslator."""
         return _impl_EventRouter__maybe_open_review(self, keycode)
     def _maybe_open_review_for_kitty_title(self, keycode: int, target: dict[str, str] | None=None):
         return _impl_EventRouter__maybe_open_review_for_kitty_title(self, keycode, target)
-    def _handle_focused_prompt_copy_confirmation(self, event: InputEvent):
-        return _impl_EventRouter__handle_focused_prompt_copy_confirmation(self, event)
+    _settle_focused_prompt_copy = _impl_EventRouter__settle_focused_prompt_copy
     def _hide_focused_prompt_copy_popup(self):
         return _impl_EventRouter__hide_focused_prompt_copy_popup(self)
     def _arm_focused_prompt_copy(self, title: str, *, session_id: str=''):
@@ -436,12 +420,10 @@ character translation to the provided KeyTranslator."""
         return _impl_EventRouter__open_compose_from_capture(self)
     def _maybe_open_todo_quick_compose(self):
         return _impl_EventRouter__maybe_open_todo_quick_compose(self)
-    def _maybe_open_global_brain_dump(self, event: InputEvent):
-        return _impl_EventRouter__maybe_open_global_brain_dump(self, event)
+    _open_global_brain_dump = _impl_EventRouter__open_global_brain_dump
     def _maybe_handle_queued_review_hint(self, event: InputEvent):
         return _impl_EventRouter__maybe_handle_queued_review_hint(self, event)
-    def _maybe_handle_console_function_key(self, event: InputEvent):
-        return _impl_EventRouter__maybe_handle_console_function_key(self, event)
+    _maybe_handle_console_function_key = _impl_EventRouter__run_console_function_key
     def _displayed_suggestions(self):
         return _impl_EventRouter__displayed_suggestions(self)
     def _start_capture(self, keycode: int):
@@ -500,16 +482,8 @@ character translation to the provided KeyTranslator."""
         return _impl_EventRouter__reset(self)
     def _handle_enter(self, event: InputEvent):
         return _impl_EventRouter__handle_enter(self, event)
-    def _handle_backspace(self, event: InputEvent):
-        return _impl_EventRouter__handle_backspace(self, event)
-    def _is_enter_keycode(self, keycode: int):
-        return _impl_EventRouter__is_enter_keycode(self, keycode)
-    def _is_backspace_keycode(self, keycode: int):
-        return _impl_EventRouter__is_backspace_keycode(self, keycode)
     @property
     def in_review_mode(self):
         return _impl_EventRouter_in_review_mode(self)
-    def _is_section_trigger(self, event: InputEvent):
-        return _impl_EventRouter__is_section_trigger(self, event)
     def _is_section_keycode(self, keycode: int):
         return _impl_EventRouter__is_section_keycode(self, keycode)

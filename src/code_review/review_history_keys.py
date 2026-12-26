@@ -36,7 +36,7 @@ def toggle_published_history(self, key):
             viewing_published=not key.preview,
         )
         self._warm_visual_cache()
-        self.file_index = self.line_index = 0
+        self.reader.select(0)
         self._present()
         print(False, None, None)
         return False, None, None

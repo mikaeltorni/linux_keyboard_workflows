@@ -1,7 +1,7 @@
 from copy import deepcopy
 from datetime import datetime, timezone
 import pytest
-from src.agent_monitor.published_status import statuses_from_published_snapshot, merge_published_statuses
+from tests.agent_monitor_harness import statuses_from_published_snapshot
 from src.agent_monitor.status_prefix import format_agent_status_badge, format_agent_status_badge_parts, format_agent_status_prefix
 
 NOW = datetime(2026, 10, 7, 12, 2, 5, tzinfo=timezone.utc)
@@ -12,7 +12,7 @@ def test_published_estimate_reaches_all_notes_badges_without_writes(label):
         "last_activity_at": NOW.isoformat(), "run_started_at": "2026-10-07T12:00:00Z",
         "task_time_estimate": {"status": "estimated", "label": label}}}}
     original = deepcopy(snapshot)
-    statuses = merge_published_statuses({}, statuses_from_published_snapshot(snapshot, now=NOW))
+    statuses = statuses_from_published_snapshot(snapshot, now=NOW)
     status = statuses["note"]
     assert format_agent_status_badge(status, now=NOW) == (f"2:05 · {label} — 0s ago", "RUNNING")
     assert format_agent_status_prefix(status, now=NOW) == f"[2:05 · {label} — 0s ago] "

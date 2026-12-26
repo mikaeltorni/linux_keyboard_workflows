@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from tests.test_agent_monitor_support import *  # noqa: F401,F403
-from tests.test_agent_monitor_support import _apostrophe_bug_agents_and_notes, _clear_attention_pulses, _hex_rgb  # noqa: F401
-
+from tests.test_agent_monitor_support import _apostrophe_bug_agents_and_notes, _hex_rgb  # noqa: F401
+from tests.agent_monitor_harness import TmuxPaneActivityState, update_tmux_pane_activity
 
 
 def test_update_tmux_pane_activity_detects_new_pane_text():
@@ -24,8 +24,6 @@ def test_update_tmux_pane_activity_detects_new_pane_text():
         history_size_for=lambda _session: 11,
     )
     assert second["acc-codex-demo"] == NOW + timedelta(seconds=4)
-
-
 
 
 def test_update_tmux_pane_activity_ignores_status_only_repaint():
@@ -56,8 +54,6 @@ def test_update_tmux_pane_activity_ignores_status_only_repaint():
     assert second == {}
 
 
-
-
 def test_update_tmux_pane_activity_ignores_selection_repaint():
     """Clicking a Grok pane must not flip a DONE agent back to RUNNING."""
     state = TmuxPaneActivityState()
@@ -79,8 +75,6 @@ def test_update_tmux_pane_activity_ignores_selection_repaint():
     )
 
     assert after_click == {}
-
-
 
 
 def test_update_tmux_pane_activity_still_sees_real_output_after_selection():
@@ -112,8 +106,6 @@ def test_update_tmux_pane_activity_still_sees_real_output_after_selection():
     assert after_write == {session: NOW + timedelta(seconds=30)}
 
 
-
-
 def test_update_tmux_pane_activity_ignores_text_box_draft_typing():
     """Typing into the agent input box must not report a pane write."""
     state = TmuxPaneActivityState()
@@ -138,59 +130,17 @@ def test_update_tmux_pane_activity_ignores_text_box_draft_typing():
     assert second == {}
 
 
+def test_update_tmux_pane_activity_prunes_dead_sessions() -> None:
+    """What a terminal wrote must not outlive it, since names come and go all day.
 
-
-def test_update_tmux_pane_activity_prunes_dead_sessions():
-    """Fingerprints for ended sessions must not accumulate across polls.
-
-    The monitor polls several times per second for the whole agent fleet, so a
-    per-session record that is never dropped grows without bound over a long
-    uptime as short-lived ``acc-*`` sessions come and go.
+    Parameters: none.
+    Returns: None.
     """
+    print("parameters=none")
     state = TmuxPaneActivityState()
-    update_tmux_pane_activity(
-        ["acc-claude-old"],
-        state=state,
-        capture_pane_tail=lambda _session: "hello",
-        history_size_for=lambda _session: 1,
-    )
-    assert "acc-claude-old" in state.by_session
-
-    update_tmux_pane_activity(
-        ["acc-claude-new"],
-        state=state,
-        capture_pane_tail=lambda _session: "hello",
-        history_size_for=lambda _session: 1,
-    )
-    assert "acc-claude-old" not in state.by_session
-    assert "acc-claude-new" in state.by_session
-
-
-
-
-def test_update_tmux_pane_activity_uses_one_batched_history_lookup(monkeypatch):
-    """The per-session history probe must not spawn one subprocess per session."""
-    from src.agent_monitor import tmux_activity
-
-    calls = {"count": 0}
-
-    def fake_sizes() -> dict[str, int]:
-        calls["count"] += 1
-        return {"acc-a": 1, "acc-b": 2, "acc-c": 3}
-
-    monkeypatch.setattr(tmux_activity, "default_tmux_history_sizes", fake_sizes)
-    state = TmuxPaneActivityState()
-
-    update_tmux_pane_activity(
-        ["acc-a", "acc-b", "acc-c"],
-        state=state,
-        capture_pane_tail=lambda _session: "hello",
-    )
-
-    assert calls["count"] == 1
-    assert state.by_session["acc-a"]["history_size"] == 1
-    assert state.by_session["acc-c"]["history_size"] == 3
-
-    # No live sessions must not touch tmux at all.
-    update_tmux_pane_activity([], state=state, capture_pane_tail=lambda _session: "hello")
-    assert calls["count"] == 1
+    state.look({"acc-old": "one"}, NOW)
+    assert state.look({"acc-old": "two"}, NOW)["writes"]
+    assert state.look({"acc-new": "hello"}, NOW)["writes"] == {}
+    # The same name later is a new terminal, so its first text is not a write.
+    assert state.look({"acc-old": "three"}, NOW)["writes"] == {}
+    print(None)

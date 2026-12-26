@@ -2,7 +2,7 @@
 
 The agent monitor already fingerprints each live ``acc-*`` tmux pane every poll
 and reports the instant of each session's last genuine write (see
-:mod:`.tmux_activity`). This module rides on that signal: the operator arms a
+:mod:`.runner`). This module rides on that signal: the operator arms a
 shutdown from the notes overlay (a single hotkey), a big countdown appears
 pinned at the top of the notes menu, and once no agent session has printed new
 output for a configured idle window the shutdown command fires exactly once.
@@ -471,7 +471,7 @@ class AutoShutdownController(BaseComponent):
                 size and not a count of busy agents.
             last_writes: Session name → instant of that session's last detected
                 pane write, as produced by
-                :func:`.tmux_activity.update_tmux_pane_activity`. Sessions with
+                :mod:`.runner`. Sessions with
                 no recorded write yet are simply absent.
             working_sessions: Names among ``live_sessions`` that are still
                 printing, using the same recency rule the notes list applies to

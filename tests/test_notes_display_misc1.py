@@ -341,18 +341,6 @@ def test_overdue_expanded_continuation_stays_red():
 
 
 
-def test_lighten_hex_color_blends_toward_white():
-    assert lighten_hex_color("000000", 0.0) == "000000"
-    assert lighten_hex_color("000000", 1.0) == "ffffff"
-    assert lighten_hex_color("cc3d3d", 0.0) == "cc3d3d"
-    mid = lighten_hex_color("cc3d3d", 0.5)
-    assert mid == "e69e9e"
-    # Invalid tokens pass through lowercased so markup never raises.
-    assert lighten_hex_color("zz", 0.5) == "zz"
-
-
-
-
 def test_priority_markers_become_escaped_colored_markup():
     for priority, color in PRIORITY_TEXT_COLORS.items():
         marked = f"{PRIORITY_ROW_MARKERS[priority]}▶ prioritized <note>"

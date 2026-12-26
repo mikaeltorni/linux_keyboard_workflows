@@ -2,30 +2,35 @@
 from __future__ import annotations
 
 from tests.test_agent_monitor_support import *  # noqa: F401,F403
-from tests.test_agent_monitor_support import _apostrophe_bug_agents_and_notes, _clear_attention_pulses, _hex_rgb  # noqa: F401
+from tests.test_agent_monitor_support import _apostrophe_bug_agents_and_notes, _hex_rgb  # noqa: F401
+from tests.agent_monitor_harness import DEFAULT_IDLE_DONE_THRESHOLD_SECONDS
+from tests.agent_monitor_harness import (
+    TmuxPaneActivityState,
+    active_handoff_agents_by_note_id,
+    contested_handoff_note_ids,
+    make_runner,
+    map_tracker_agents_to_note_statuses,
+    resolve_last_activity_at,
+    update_tmux_pane_activity,
+)
 
 
+def test_shipped_monitor_poll_and_idle_thresholds_are_responsive_and_bounded() -> None:
+    """Shipped defaults must repaint promptly without redundant subsecond work.
 
-def test_shipped_monitor_poll_and_idle_thresholds_are_responsive_and_bounded():
-    """Shipped defaults must repaint promptly without redundant subsecond work."""
-    assert DEFAULT_POLL_SECONDS <= 1.0
-    assert MIN_POLL_SECONDS <= 0.5
-    assert DEFAULT_POLL_SECONDS >= MIN_POLL_SECONDS
-    assert DEFAULT_PANE_POLL_SECONDS >= MIN_PANE_POLL_SECONDS
-    assert DEFAULT_PANE_POLL_SECONDS >= DEFAULT_POLL_SECONDS
-    assert DEFAULT_IDLE_DONE_THRESHOLD_SECONDS <= 1.0
-    assert DEFAULT_IDLE_DONE_THRESHOLD_SECONDS > 0.0
-    runner = AgentMonitorRunner()
-    assert runner._poll_seconds == max(DEFAULT_POLL_SECONDS, MIN_POLL_SECONDS)
-    assert runner._idle_done_threshold_seconds == DEFAULT_IDLE_DONE_THRESHOLD_SECONDS
-    # Floor rejects values below MIN so custom settings cannot restore 4 Hz
-    # mapping and overlay churn.
-    fast = AgentMonitorRunner(poll_seconds=0.01)
-    assert fast._poll_seconds == MIN_POLL_SECONDS
-    assert fast._pane_poll_seconds == DEFAULT_PANE_POLL_SECONDS
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    assert MIN_POLL_SECONDS <= DEFAULT_POLL_SECONDS <= 1.0
+    assert 0.0 < DEFAULT_IDLE_DONE_THRESHOLD_SECONDS <= 1.0
+    runner = make_runner()
+    assert runner._poll_seconds == DEFAULT_POLL_SECONDS
+    assert runner._settings["idle_seconds"] == DEFAULT_IDLE_DONE_THRESHOLD_SECONDS
+    # Floor rejects values below MIN so custom settings cannot cause overlay churn.
+    assert make_runner(poll_seconds=0.01)._poll_seconds == MIN_POLL_SECONDS
     assert AGENT_PHASE_BADGE_COLORS["DRAFT"] == "84c32f"
-
-
+    print(None)
 
 
 def test_meaningful_pane_lines_excludes_agent_runtime_and_limit_chrome():
@@ -39,8 +44,6 @@ Implement the monitor fix\n
 """
 
     assert meaningful_pane_lines(pane) == ["Implement the monitor fix"]
-
-
 
 
 @pytest.mark.parametrize("percent,limit", [(25, "weekly"), (50, "5h")])
@@ -60,15 +63,12 @@ def test_codex_rate_limit_headsup_refreshes_note_agent_activity(percent, limit):
             state=state,
             now=NOW + timedelta(seconds=seconds),
             capture_pane_tail=lambda _session: pane,
-            history_size_for=lambda _session: 10 + seconds,
         )
 
     assert observe(initial, 0) == {}
     assert observe(f"Agent finished the requested edit\n{notice}\n› \n", 30) == {
         session: NOW + timedelta(seconds=30)
     }
-
-
 
 
 def test_meaningful_pane_lines_ignore_selection_border_chrome():
@@ -81,8 +81,6 @@ def test_meaningful_pane_lines_ignore_selection_border_chrome():
     assert "Merged as eec9720 and the app was reloaded." in meaningful_pane_lines(
         GROK_MESSAGE_SELECTED
     )
-
-
 
 
 def test_meaningful_pane_lines_drop_keybinding_legends():
@@ -99,8 +97,6 @@ def test_meaningful_pane_lines_drop_keybinding_legends():
     ]
 
 
-
-
 def test_one_live_agent_is_never_claimed_by_several_notes():
     """Duplicate prompts must not all inherit the same run (title leak bug)."""
     _project, agents, notes = _apostrophe_bug_agents_and_notes()
@@ -113,8 +109,6 @@ def test_one_live_agent_is_never_claimed_by_several_notes():
     )
 
     assert matched == {}
-
-
 
 
 def test_contested_handoff_claims_are_reported_for_logging():
@@ -136,8 +130,6 @@ def test_contested_handoff_claims_are_reported_for_logging():
     }
 
 
-
-
 def test_contested_notes_get_no_agent_status_snapshot():
     """The status mapper inherits the same one-owner rule."""
     _project, agents, notes = _apostrophe_bug_agents_and_notes()
@@ -153,8 +145,6 @@ def test_contested_notes_get_no_agent_status_snapshot():
     assert mapped == {}
 
 
-
-
 def test_handoff_notes_keep_the_persisted_note_text(tmp_path):
     """The live handoff builder supplies text for exact prompt correlation."""
     from src.notes.notes_store import NotesStore
@@ -168,8 +158,6 @@ def test_handoff_notes_keep_the_persisted_note_text(tmp_path):
 
     assert len(handoffs) == 1
     assert handoffs[0].text == "monitor this exact prompt"
-
-
 
 
 def test_map_tracker_agents_uses_tmux_pane_write_for_last_activity():
@@ -204,8 +192,6 @@ def test_map_tracker_agents_uses_tmux_pane_write_for_last_activity():
     assert prefix == "[1:00:00 — 4s ago] "
 
 
-
-
 def test_agent_phase_badge_colors_green_yellow_red():
     """Keep public badge colors consistent across blocked and live phases.
 
@@ -232,8 +218,6 @@ def test_agent_phase_badge_colors_green_yellow_red():
     print(None)
 
 
-
-
 def test_draft_phase_color_is_between_running_yellow_and_done_green():
     """DRAFT sits on the yellow→green axis between RUNNING and DONE."""
     running = _hex_rgb(AGENT_PHASE_BADGE_COLORS["RUNNING"])
@@ -245,17 +229,11 @@ def test_draft_phase_color_is_between_running_yellow_and_done_green():
     assert min(running[1], done[1]) - 5 <= draft[1] <= max(running[1], done[1]) + 5
 
 
-
-
 def test_strip_live_text_box_draft_normalizes_empty_and_typed_boxes():
     empty = "output\n› \n  gpt · Context 10% left\n"
     typed = "output\n› hello world\n  gpt · Context 10% left\n"
     assert strip_live_text_box_draft(empty) == strip_live_text_box_draft(typed)
-    assert pane_write_fingerprint(history_size=1, pane_text=empty) == pane_write_fingerprint(
-        history_size=1, pane_text=typed
-    )
-
-
+    assert pane_write_fingerprint(empty) == pane_write_fingerprint(typed)
 
 
 def test_map_tracker_agents_empty_text_box_idle_reports_done():
@@ -280,8 +258,6 @@ def test_map_tracker_agents_empty_text_box_idle_reports_done():
     assert mapped["empty-box"].phase == AgentRunPhase.DONE
 
 
-
-
 def test_map_tracker_agents_nonempty_text_box_idle_reports_draft():
     agents = [
         {
@@ -304,8 +280,6 @@ def test_map_tracker_agents_nonempty_text_box_idle_reports_draft():
     assert mapped["draft-box"].phase == AgentRunPhase.DRAFT
     prefix = format_agent_status_prefix(mapped["draft-box"], now=NOW)
     assert prefix.startswith("[DRAFT — ")
-
-
 
 
 def test_map_tracker_agents_draft_for_claude_and_plain_prompt_markers():
@@ -340,8 +314,6 @@ def test_map_tracker_agents_draft_for_claude_and_plain_prompt_markers():
         assert mapped[note_id].phase == AgentRunPhase.DRAFT, note_id
 
 
-
-
 def test_map_tracker_agents_fresh_agent_output_stays_running_despite_draft():
     """Genuine pane activity wins over a non-empty draft box."""
     agents = [
@@ -368,8 +340,6 @@ def test_map_tracker_agents_fresh_agent_output_stays_running_despite_draft():
     assert mapped["running-draft"].phase == AgentRunPhase.RUNNING
 
 
-
-
 def test_map_tracker_agents_idle_alive_run_reports_done():
     agents = [
         {
@@ -387,8 +357,6 @@ def test_map_tracker_agents_idle_alive_run_reports_done():
         idle_done_threshold_seconds=DEFAULT_IDLE_DONE_THRESHOLD_SECONDS,
     )
     assert mapped["idle-note"].phase == AgentRunPhase.DONE
-
-
 
 
 def test_map_tracker_agents_fresh_pane_write_reports_running():
@@ -410,8 +378,6 @@ def test_map_tracker_agents_fresh_pane_write_reports_running():
     assert mapped["fresh-note"].phase == AgentRunPhase.RUNNING
 
 
-
-
 def test_map_tracker_agents_acc_interrupted_phase_reports_interrupted():
     agents = [
         {
@@ -431,8 +397,6 @@ def test_map_tracker_agents_acc_interrupted_phase_reports_interrupted():
         now=NOW,
     )
     assert mapped["interrupted-note"].phase == AgentRunPhase.INTERRUPTED
-
-
 
 
 def test_map_tracker_agents_interrupted_pane_fallback_reports_interrupted():
@@ -457,8 +421,6 @@ def test_map_tracker_agents_interrupted_pane_fallback_reports_interrupted():
         now=NOW,
     )
     assert mapped["pane-interrupted"].phase == AgentRunPhase.INTERRUPTED
-
-
 
 
 def test_map_tracker_agents_historical_interrupted_pane_does_not_report_interrupted():
@@ -493,8 +455,6 @@ def test_map_tracker_agents_historical_interrupted_pane_does_not_report_interrup
     assert mapped["recovered-note"].phase == AgentRunPhase.RUNNING
 
 
-
-
 def test_map_tracker_agents_acc_stopped_phase_reports_stopped():
     agents = [
         {
@@ -516,26 +476,20 @@ def test_map_tracker_agents_acc_stopped_phase_reports_stopped():
     assert mapped["stopped-note"].phase == AgentRunPhase.STOPPED
 
 
-
-
 def test_stale_pane_message_ignores_chat_bullet_reason_lines():
-    from src.agent_monitor.stale_pane import stale_pane_message
+    from tests.agent_monitor_harness import stale_pane_message
 
     assert stale_pane_message("• Reason: ❯ 1. Stop and wait for limit to reset") is None
 
 
-
-
 def test_stale_pane_message_ignores_numbered_test_excerpt_lines():
-    from src.agent_monitor.stale_pane import stale_pane_message
+    from tests.agent_monitor_harness import stale_pane_message
 
     assert stale_pane_message('19          "Please stop and wait for limit to reset now"') is None
 
 
-
-
 def test_stale_pane_message_ignores_long_prompt_lines_that_quote_phrases():
-    from src.agent_monitor.stale_pane import stale_pane_message
+    from tests.agent_monitor_harness import stale_pane_message
 
     long_prompt = (
         "Fix stale like \"Selected model is at capacity\", or "
@@ -543,8 +497,6 @@ def test_stale_pane_message_ignores_long_prompt_lines_that_quote_phrases():
         + ("x" * 200)
     )
     assert stale_pane_message(long_prompt) is None
-
-
 
 
 def test_map_tracker_agents_stopped_precedence_over_idle_done():
@@ -564,8 +516,6 @@ def test_map_tracker_agents_stopped_precedence_over_idle_done():
         now=NOW,
     )
     assert mapped["blocked-idle"].phase == AgentRunPhase.STOPPED
-
-
 
 
 def test_map_tracker_agents_running_with_recent_activity_within_idle_window():
@@ -600,8 +550,6 @@ def test_map_tracker_agents_running_with_recent_activity_within_idle_window():
     print(None)
 
 
-
-
 def test_map_tracker_agents_attention_overrides_running():
     agents = [
         {
@@ -620,8 +568,6 @@ def test_map_tracker_agents_attention_overrides_running():
     assert mapped["n2"].phase == AgentRunPhase.ATTN
 
 
-
-
 def test_map_tracker_agents_reprompt_refreshes_last_activity():
     first_started = NOW - timedelta(hours=2)
     reprompted = NOW - timedelta(seconds=30)
@@ -637,8 +583,6 @@ def test_map_tracker_agents_reprompt_refreshes_last_activity():
     mapped = map_tracker_agents_to_note_statuses([agent], now=NOW)
     prefix = format_agent_status_prefix(mapped["n3"], now=NOW)
     assert "30s ago" in prefix
-
-
 
 
 def test_map_tracker_agents_project_path_fallback_without_handoff_env():
@@ -674,8 +618,6 @@ def test_map_tracker_agents_project_path_fallback_without_handoff_env():
     assert prefix == "[DONE — 8s ago] "
 
 
-
-
 def test_map_tracker_agents_registry_tmux_fallback_for_codex_instance():
     registry = [
         {
@@ -699,8 +641,6 @@ def test_map_tracker_agents_registry_tmux_fallback_for_codex_instance():
     assert mapped["n4"].kind == "codex"
 
 
-
-
 def test_map_tracker_agents_multi_kind_concurrent():
     agents = [
         {
@@ -720,73 +660,3 @@ def test_map_tracker_agents_multi_kind_concurrent():
     ]
     mapped = map_tracker_agents_to_note_statuses(agents, now=NOW)
     assert set(mapped) == {"codex-note", "cline-note"}
-
-
-
-
-def test_attention_event_classification_borrowed_from_tts_taxonomy():
-    assert is_idle_claude_notification("Notification", "Agent waiting for your input")
-    assert not is_claude_attention_event("Notification", "Agent waiting for your input")
-    assert is_claude_attention_event("PermissionRequest", "")
-    assert is_grok_attention_event("approval_required")
-    assert classify_attention_payload(
-        {"hookName": "tool_call", "tool_call": {"name": "ask_question"}}
-    )
-    assert classify_attention_payload({"hook_event_name": "PermissionRequest"})
-
-
-
-
-def test_cline_tool_call_log_line_alone_is_not_attention():
-    """Incomplete notify.log payload must not classify until clarify pairs."""
-    payload = payload_from_notify_log_line(
-        "[notify] Cline event=tool_call project=demo"
-    )
-    assert payload == {"hookName": "tool_call", "project": "demo"}
-    assert not classify_attention_payload(payload)
-    completed = synthesize_cline_clarify_payload(payload)
-    assert classify_attention_payload(completed)
-
-
-
-
-def test_old_notify_log_events_do_not_become_fresh_attention_on_restart(
-    tmp_path, pulses_path
-):
-    """Replaying an old log must not make finished notes orange at poll time."""
-    log_path = tmp_path / "notify.log"
-    old_at = NOW - timedelta(days=22)
-    log_path.write_text(
-        f"{old_at.astimezone().strftime('%Y-%m-%d %H:%M:%S')} INFO "
-        "[tts_announcements] [notify] Claude event=PermissionRequest "
-        "project=demo cwd=/proj/demo\n",
-        encoding="utf-8",
-    )
-    agents = [
-        {
-            "phrase_automation_note_id": "finished-note",
-            "cwd": "/proj/demo",
-            "token": "tok-1",
-            "kind": "claude",
-        }
-    ]
-    tail = NotifyLogTailState()
-    ingest_attention_from_notify_logs(
-        agents, state=tail, now=NOW, log_paths=[log_path], pulses_path=pulses_path
-    )
-    assert "finished-note" not in active_attention_note_ids(
-        now=NOW, pulses_path=pulses_path
-    )
-
-    with log_path.open("a", encoding="utf-8") as handle:
-        handle.write(
-            f"{NOW.astimezone().strftime('%Y-%m-%d %H:%M:%S')} INFO "
-            "[tts_announcements] [notify] Claude event=PermissionRequest "
-            "project=demo cwd=/proj/demo\n"
-        )
-    ingest_attention_from_notify_logs(
-        agents, state=tail, now=NOW, log_paths=[log_path], pulses_path=pulses_path
-    )
-    assert "finished-note" in active_attention_note_ids(
-        now=NOW, pulses_path=pulses_path
-    )

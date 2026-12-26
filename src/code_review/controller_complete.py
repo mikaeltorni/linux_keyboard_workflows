@@ -26,7 +26,6 @@ from ..notes.project_unpushed import (
 )
 from ..notes.job_panel import JobCoordinator
 from ..notes.job_queue import KIND_TASK_COMPLETE, KIND_REPO_PUSH
-from ..notes.stack_review_policy import stack_review_required
 from ..overlay.review_button import (
     CODE_REVIEW_OVERLAY_COLOR, DECLINE_BUTTON, EDITOR_BUTTON, REVIEW_FOOTER,
     review_frame, review_inset,
@@ -47,7 +46,6 @@ from .models import LocalRange
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
 from .inline_delivery import is_push_copy
-from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
 from .models import (
@@ -203,8 +201,7 @@ def _impl_CodeReviewController__continue_scoped_worktree_review(self, session: R
     self._remember_scoped_review(self._position())
     self.confirm_accept = False
     self.sessions[self.session_index] = _facade().replace(session, project_path=next_path)
-    self.reviewed_files.clear()
-    self.visited_pages.clear()
+    self.reader.clear()
     self.loading = True
     self.workspace = None
     self.message = f"Loading next edited worktree: {next_path}"
@@ -271,12 +268,18 @@ def _impl_CodeReviewController__editor_error(self, generation: int, error: Excep
 
 
 def _impl_CodeReviewController__current_file_pages_complete(self):
-    """Return whether every page of the selected file has been displayed."""
-    if self.workspace is None or not self.workspace.files:
-        return False
-    file = self._file()
-    expected = set(range(self._page_count(file)))
-    return expected.issubset(self.visited_pages.get(file.path, set()))
+    """Check whether every page of the selected file has been displayed.
+
+    Parameters: self - review controller.
+    Returns: whether the file was seen completely.
+    """
+    print(f"self={object.__repr__(self)}")
+    result = bool(
+        self.workspace is not None and self.workspace.files
+        and self.reader.unseen(self._file(), self._visible_diff_rows()) is None
+    )
+    print(result)
+    return result
 
 
 def _impl_CodeReviewController__file(self):
@@ -295,7 +298,7 @@ def _impl_CodeReviewController__file_page_header(self):
     _start, _end, page, page_count = self._page_metrics(file)
     line_count = len(file.lines)
     line = min(self.line_index + 1, line_count) if line_count else 0
-    reviewed = " · reviewed ✓" if file.path in self.reviewed_files else ""
+    reviewed = " · reviewed ✓" if self.reader.is_reviewed(file.path) else ""
     status = " · DELETED" if file.status == "deleted" else ""
     assert self.workspace is not None
     name = f"{file.path}   +{file.additions} -{file.deletions}{status}{reviewed}"
@@ -304,10 +307,10 @@ def _impl_CodeReviewController__file_page_header(self):
         f"file {number}/{total} · "
         f"page {page + 1}/{page_count} · line {line}/{line_count}"
     )
-    gap = _facade().REVIEW_DIFF_COLUMN_CHARS - _facade().text_display_width(name + position)
+    gap = self.reader.DIFF_COLUMN_CHARS - _facade().text_display_width(name + position)
     if gap < 2:
         name += "\n"
-        gap = _facade().REVIEW_DIFF_COLUMN_CHARS - _facade().text_display_width(position)
+        gap = self.reader.DIFF_COLUMN_CHARS - _facade().text_display_width(position)
     result = name + " " * gap + _facade().format_review_map_text(position)
     print(result)
     return result

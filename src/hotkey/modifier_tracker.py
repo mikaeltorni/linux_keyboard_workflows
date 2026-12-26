@@ -1,177 +1,310 @@
-"""Track held modifier keys and keys forwarded to the OS during capture.
+"""Held and forwarded keys, kept by native code.
 
-This module provides ModifierTracker, which isolates the modifier bookkeeping
-the event-routing pipeline depends on:
+The rules live in ``rust/src/hotkey/router.rs``. Python owns the memory, so
+reading a modifier is a plain field access; only a key event makes a call.
 
-    - Whether Ctrl or Alt is currently held (used by capture shortcuts and the
-      inline notes metadata editor).
-    - Which Shift keys are held (used to resolve shifted characters while
-      typing into the command overlay).
-    - Which keycodes have been forwarded to the OS and not yet released, so a
-      modifier held across a section-trigger press never gets stuck down when
-      its release arrives mid-capture.
-
-Modules:
-    - ModifierTracker: Mutable held-key and forwarded-key state.
+Components:
+    - KeyState: the memory shared with Rust.
+    - ForwardedKeys: the keys that the desktop still holds, as a set.
+    - ModifierTracker: held modifiers and the native routing calls.
 """
+
+from __future__ import annotations
+
+import ctypes
+from collections.abc import MutableSet
+from functools import lru_cache
 
 from evdev import InputEvent, ecodes
 
 from ..base_component import BaseComponent
+from ..native import LIBRARY
 
-_CTRL_KEYCODES = (ecodes.KEY_LEFTCTRL, ecodes.KEY_RIGHTCTRL)
-_ALT_KEYCODES = (ecodes.KEY_LEFTALT, ecodes.KEY_RIGHTALT)
-_SHIFT_KEYCODES = (ecodes.KEY_LEFTSHIFT, ecodes.KEY_RIGHTSHIFT)
-# The Super/Meta ("Windows") keys. Tracked so the notes inline editor can use
-# Ctrl+Super+digit for agent-preset (model) slots, which stays typing-safe: unlike
-# Shift+digit it never has to double as a symbol (! @ # …) in the text editor.
-_META_KEYCODES = (ecodes.KEY_LEFTMETA, ecodes.KEY_RIGHTMETA)
+
+def _pair(left: int, right: int) -> tuple[frozenset[int], ...]:
+    """List the held keys for each value of a modifier field.
+
+    Parameters: left - the key of bit 0; right - the key of bit 1.
+    Returns: four sets, indexed by the field's value.
+    """
+    return frozenset(), frozenset({left}), frozenset({right}), frozenset({left, right})
+
+
+_CTRL = _pair(ecodes.KEY_LEFTCTRL, ecodes.KEY_RIGHTCTRL)
+_ALT = _pair(ecodes.KEY_LEFTALT, ecodes.KEY_RIGHTALT)
+_META = _pair(ecodes.KEY_LEFTMETA, ecodes.KEY_RIGHTMETA)
+_SHIFT = _pair(ecodes.KEY_LEFTSHIFT, ecodes.KEY_RIGHTSHIFT)
+
+
+class KeyState(ctypes.Structure):
+    """Key state. The fields match the Rust ``KeyState`` in order."""
+
+    _fields_ = [
+        ("forwarded", ctypes.c_uint64 * 12),
+        ("ctrl", ctypes.c_uint8),
+        ("alt", ctypes.c_uint8),
+        ("meta", ctypes.c_uint8),
+        ("shift", ctypes.c_uint8),
+        ("caps_lock", ctypes.c_uint8),
+    ]
+
+
+class ForwardedKeys(MutableSet):
+    """The keys whose press reached the desktop and whose release did not."""
+
+    def __init__(self, state: KeyState) -> None:
+        """Read and change the keys of one state.
+
+        Parameters: self - the set; state - the shared memory.
+        Returns: None.
+        """
+        self._state = state
+
+    @classmethod
+    def _from_iterable(cls, keys) -> set[int]:
+        """Build the result of a set operation as an ordinary set.
+
+        Parameters: cls - this class; keys - the resulting keys.
+        Returns: the keys.
+        """
+        return set(keys)
+
+    def __contains__(self, key: object) -> bool:
+        """Report whether the desktop holds a key.
+
+        Parameters: self - the set; key - the key code.
+        Returns: whether it is held.
+        """
+        return 0 <= key < 768 and bool(self._state.forwarded[key >> 6] >> (key & 63) & 1)
+
+    def __iter__(self):
+        """List the held keys.
+
+        Parameters: self - the set.
+        Returns: an iterator over key codes.
+        """
+        return (key for key in range(768) if key in self)
+
+    def __len__(self) -> int:
+        """Count the held keys.
+
+        Parameters: self - the set.
+        Returns: the count.
+        """
+        return sum(word.bit_count() for word in self._state.forwarded)
+
+    def add(self, key: int) -> None:
+        """Record a forwarded press.
+
+        Parameters: self - the set; key - the key code.
+        Returns: None.
+        """
+        _library().kbw_keys_forwarded(self._state, key, 1)
+
+    def discard(self, key: int) -> None:
+        """Record a forwarded release.
+
+        Parameters: self - the set; key - the key code.
+        Returns: None.
+        """
+        _library().kbw_keys_forwarded(self._state, key, 0)
 
 
 class ModifierTracker(BaseComponent):
-    """Tracks held Ctrl/Alt/Shift keys and keycodes forwarded to the OS.
+    """Held modifiers and the native calls that route a key.
 
-    The tracker is intentionally state-only: it observes events and answers
-    queries, but never makes routing decisions. EventRouter owns the policy and
-    delegates the bookkeeping here.
-
-    Attributes:
-        ctrl_pressed: True while a Ctrl key is held down.
-        ctrl_down: The individual Ctrl keycodes currently held.
-        left_ctrl_pressed: True while Left Ctrl is held.
-        alt_pressed: True while an Alt key is held down.
-        alt_down: The individual Alt keycodes currently held.
-        meta_pressed: True while a Super/Meta key is held down.
-        meta_down: The individual Super/Meta keycodes currently held.
-        shift_down: Currently held Shift key codes.
-        caps_lock: True while Caps Lock is toggled on, so letters typed into the
-            command overlay come out uppercase without holding Shift. Tracked by
-            toggling on each Caps Lock press observed during a session.
-        forwarded_down: Keycodes whose press was forwarded to the OS and not yet
-            released; their releases must always be forwarded so held modifiers
-            never get stuck down across a section-trigger press.
+    Every method runs on the grabbed input thread, so none of them prints.
     """
 
     def __init__(self, logger=None) -> None:
-        """Initialize an empty tracker with no held or forwarded keys.
+        """Start with no key held.
 
-        Args:
-            logger: Debug logger instance used for entry logs.
+        Parameters: self - the tracker; logger - optional debug logger.
+        Returns: None.
         """
-        self.ctrl_pressed: bool = False
-        self.ctrl_down: set[int] = set()
-        self.left_ctrl_pressed: bool = False
-        self.alt_pressed: bool = False
-        self.alt_down: set[int] = set()
-        self.meta_pressed: bool = False
-        self.meta_down: set[int] = set()
-        self.shift_down: set[int] = set()
-        self.caps_lock: bool = False
-        self.forwarded_down: set[int] = set()
+        self.state = KeyState()
+        self.forwarded_down = ForwardedKeys(self.state)
+        self._native = _library()
         super().__init__(logger)
         self.log_entry("modifier_tracker.py_ModifierTracker.__init__")
 
     def observe(self, event: InputEvent) -> None:
-        """Update Ctrl/Alt/Shift held-state from an incoming key event.
+        """Record a modifier press or release. Repeats change nothing.
 
-        Args:
-            event: evdev input event whose code/value updates modifier state.
-                Press (value 1) and release (value 0) toggle held-state;
-                autorepeat (value 2) is ignored so held keys stay held.
+        Parameters: self - the tracker; event - the key event.
+        Returns: None.
         """
-        self.log_verbose("modifier_tracker.py_observe", event=event)
-        if event.code in _CTRL_KEYCODES:
-            if event.value == 1:
-                self.ctrl_down.add(event.code)
-                self.ctrl_pressed = True
-                if event.code == ecodes.KEY_LEFTCTRL:
-                    self.left_ctrl_pressed = True
-            elif event.value == 0:
-                self.ctrl_down.discard(event.code)
-                self.ctrl_pressed = bool(self.ctrl_down)
-                if event.code == ecodes.KEY_LEFTCTRL:
-                    self.left_ctrl_pressed = ecodes.KEY_LEFTCTRL in self.ctrl_down
-        elif event.code in _ALT_KEYCODES:
-            if event.value == 1:
-                self.alt_down.add(event.code)
-                self.alt_pressed = True
-            elif event.value == 0:
-                self.alt_down.discard(event.code)
-                self.alt_pressed = bool(self.alt_down)
-        elif event.code in _META_KEYCODES:
-            if event.value == 1:
-                self.meta_down.add(event.code)
-                self.meta_pressed = True
-            elif event.value == 0:
-                self.meta_down.discard(event.code)
-                self.meta_pressed = bool(self.meta_down)
-        elif event.code in _SHIFT_KEYCODES:
-            if event.value == 1:
-                self.shift_down.add(event.code)
-            elif event.value == 0:
-                self.shift_down.discard(event.code)
-        elif event.code == ecodes.KEY_CAPSLOCK and event.value == 1:
-            # Caps Lock is a latch: each fresh press flips the state. Autorepeat
-            # (value 2) and release (value 0) leave it unchanged.
-            self.caps_lock = not self.caps_lock
+        self._native.kbw_keys_observe(self.state, event.code, event.value)
 
     def note_forwarded(self, event: InputEvent) -> None:
-        """Record that a key event was forwarded to the OS.
+        """Record that a press or release reached the desktop.
 
-        A forwarded press is remembered as held; its matching release clears the
-        record. Autorepeat events leave the set unchanged.
-
-        Args:
-            event: The event being forwarded to the OS.
+        Parameters: self - the tracker; event - the forwarded key event.
+        Returns: None.
         """
-        self.log_verbose("modifier_tracker.py_note_forwarded", event=event)
-        if event.value == 1:
-            self.forwarded_down.add(event.code)
-        elif event.value == 0:
-            self.forwarded_down.discard(event.code)
+        self._native.kbw_keys_forwarded(self.state, event.code, event.value)
+
+    def begin(self, event: InputEvent, modes: int) -> int:
+        """Record an event and settle it when the desktop owns it.
+
+        Parameters: self - the tracker; event - the key event; modes - open modes.
+        Returns: the number of the next step.
+        """
+        return self._native.kbw_keys_begin(self.state, event.type, event.code, event.value, modes)
+
+    def route(self, event: InputEvent, modes: int, stage: int) -> int:
+        """Choose who handles a key that the desktop does not own.
+
+        Parameters: self - the tracker; event - the key event; modes - open modes;
+        stage - where to resume, 0 for a new key.
+        Returns: the number of the next step.
+        """
+        return self._native.kbw_keys_route(self.state, event.code, event.value, modes, stage)
 
     def is_forwarded_down(self, keycode: int) -> bool:
-        """Return True when the keycode's forwarded press has not been released.
+        """Report whether the desktop still holds a key.
 
-        Args:
-            keycode: evdev key code to query.
-
-        Returns:
-            ``True`` when the keycode's forwarded press has not yet been released.
+        Parameters: self - the tracker; keycode - the key.
+        Returns: whether it is held.
         """
         return keycode in self.forwarded_down
 
     def reset_after_input_loss(self) -> None:
-        """Clear held-key state that cannot survive an evdev device replacement.
+        """Release every key after a keyboard was replaced.
 
-        Caps Lock is intentionally preserved because it is a desktop latch, not
-        a physically held key. The interceptor registers a fresh LED-state
-        reader for the replacement devices before emitting text.
+        Caps Lock is a latch in the desktop, so it keeps its state.
+
+        Parameters: self - the tracker.
+        Returns: None.
         """
         self.log_entry(
             "modifier_tracker.py_reset_after_input_loss",
             forwarded_count=len(self.forwarded_down),
         )
-        self.ctrl_pressed = False
-        self.ctrl_down.clear()
-        self.left_ctrl_pressed = False
-        self.alt_pressed = False
-        self.alt_down.clear()
-        self.meta_pressed = False
-        self.meta_down.clear()
-        self.shift_down.clear()
-        self.forwarded_down.clear()
+        caps_lock = self.state.caps_lock
+        ctypes.memset(ctypes.byref(self.state), 0, ctypes.sizeof(self.state))
+        self.state.caps_lock = caps_lock
+
+    @property
+    def ctrl_down(self) -> frozenset[int]:
+        """List the held Ctrl keys.
+
+        Parameters: self - the tracker.
+        Returns: their key codes.
+        """
+        return _CTRL[self.state.ctrl]
+
+    @property
+    def ctrl_pressed(self) -> bool:
+        """Report whether a Ctrl key is held.
+
+        Parameters: self - the tracker.
+        Returns: whether one is held.
+        """
+        return self.state.ctrl != 0
+
+    @property
+    def alt_down(self) -> frozenset[int]:
+        """List the held Alt keys.
+
+        Parameters: self - the tracker.
+        Returns: their key codes.
+        """
+        return _ALT[self.state.alt]
+
+    @property
+    def alt_pressed(self) -> bool:
+        """Report whether a Alt key is held.
+
+        Parameters: self - the tracker.
+        Returns: whether one is held.
+        """
+        return self.state.alt != 0
+
+    @property
+    def meta_down(self) -> frozenset[int]:
+        """List the held Super keys.
+
+        Parameters: self - the tracker.
+        Returns: their key codes.
+        """
+        return _META[self.state.meta]
+
+    @property
+    def meta_pressed(self) -> bool:
+        """Report whether a Super key is held.
+
+        Parameters: self - the tracker.
+        Returns: whether one is held.
+        """
+        return self.state.meta != 0
+
+    @property
+    def shift_down(self) -> frozenset[int]:
+        """List the held Shift keys.
+
+        Parameters: self - the tracker.
+        Returns: their key codes.
+        """
+        return _SHIFT[self.state.shift]
+
+    @property
+    def left_ctrl_pressed(self) -> bool:
+        """Report whether Left Ctrl is held.
+
+        Parameters: self - the tracker.
+        Returns: whether Left Ctrl is held.
+        """
+        return self.state.ctrl & 1 != 0
 
     @property
     def right_ctrl_pressed(self) -> bool:
-        """Return whether the Right Ctrl key is held.
+        """Report whether Right Ctrl is held.
 
-        Parameters: self - modifier state tracker.
-        Returns: whether Right Ctrl is among the held keys.
+        Parameters: self - the tracker.
+        Returns: whether Right Ctrl is held.
         """
-        return ecodes.KEY_RIGHTCTRL in self.ctrl_down
+        return self.state.ctrl & 2 != 0
 
     @property
     def left_alt_pressed(self) -> bool:
-        """Return whether Left Alt is held for the workspace assignment chord."""
-        return ecodes.KEY_LEFTALT in self.alt_down
+        """Report whether Left Alt is held.
+
+        Parameters: self - the tracker.
+        Returns: whether Left Alt is held.
+        """
+        return self.state.alt & 1 != 0
+
+    @property
+    def caps_lock(self) -> bool:
+        """Report whether Caps Lock is on.
+
+        Parameters: self - the tracker.
+        Returns: whether Caps Lock is on.
+        """
+        return self.state.caps_lock != 0
+
+
+@lru_cache(maxsize=1)
+def _library() -> ctypes.PyDLL:
+    """Load the native routing functions once.
+
+    Parameters: None.
+    Returns: the library with its functions declared; raises RuntimeError when
+    the library was built from another layout.
+    """
+    library = ctypes.PyDLL(str(LIBRARY))
+    state = ctypes.POINTER(KeyState)
+    code, value, modes = ctypes.c_uint16, ctypes.c_int32, ctypes.c_uint32
+    for name, result, arguments in (
+        ("size", ctypes.c_size_t, ()),
+        ("observe", None, (state, code, value)),
+        ("forwarded", None, (state, code, value)),
+        ("begin", ctypes.c_uint8, (state, ctypes.c_uint16, code, value, modes)),
+        ("route", ctypes.c_uint8, (state, code, value, modes, ctypes.c_uint8)),
+    ):
+        function = getattr(library, f"kbw_keys_{name}")
+        function.restype, function.argtypes = result, arguments
+    if library.kbw_keys_size() != ctypes.sizeof(KeyState):
+        raise RuntimeError(f"{LIBRARY} does not match src/hotkey/modifier_tracker.py; rebuild it")
+    return library

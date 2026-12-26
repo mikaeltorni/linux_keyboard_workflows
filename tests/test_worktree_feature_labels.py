@@ -7,7 +7,6 @@ import pytest
 
 from src.agent_monitor.published_status import published_worktree_features
 from src.code_review.session_review import SessionPatch, SessionReview
-from src.code_review.worktree_sidebar import worktree_rows
 from src.overlay.notes_display import format_notes_overlay_text
 from tests.test_code_review_controller_support import _controller, _workspace
 from tests.test_queued_session_review import completed_cli, deliveries, private_state
@@ -60,22 +59,6 @@ def test_single_worktree_names_its_feature(tmp_path):
     print(f"tmp_path={tmp_path}")
     _, overlay = _open_labelled(tmp_path, ["app/export"])
     assert "Feature: app/export" in overlay.last_text()
-    print(None)
-
-
-def test_selected_file_stays_visible_below_a_feature(tmp_path):
-    """Count the feature row when following the selected file in a short list.
-
-    Parameters: tmp_path - isolated checkout paths.
-    Returns: None.
-    """
-    print(f"tmp_path={tmp_path}")
-    paths = (tmp_path / "one", tmp_path / "two")
-    files = [f"file-{index}" for index in range(12)]
-    for focus in range(len(files)):
-        rows, _ = worktree_rows(paths, 0, 40, 5, {}, files, {}, set(), focus=focus,
-                                features={paths[0]: "app/export"})
-        assert any(files[focus] in row.split() or row.startswith(files[focus]) for row in rows), focus
     print(None)
 
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from subprocess import CompletedProcess
 from unittest.mock import MagicMock
 
 import pytest
@@ -13,6 +12,7 @@ from src.notes.git_sync import (
     NotesGitSync,
     notes_git_config_path,
 )
+from tests.notes_repository import NotesRepository
 from tests.native_tools import run_pa
 
 
@@ -155,49 +155,28 @@ def test_ap_is_registered_as_machine_command():
 
 
 def test_sync_re_reads_auto_push_from_conf(tmp_path, monkeypatch):
-    """After ``pa ap`` flips conf, the next commit push decision follows it.
+    """After ``pa ap`` changes the settings, the next commit follows them.
 
-    Uses a real NotesGitSync with a config_path so live re-read is exercised,
-    not a hand-rolled should_push helper.
+    Parameters: tmp_path - empty folder; monkeypatch - environment override.
+    Returns: None.
     """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    repository = NotesRepository(tmp_path, monkeypatch)
     conf = tmp_path / "notes-git.conf"
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    (repo / ".git").mkdir()
     conf.write_text(
-        f"mode=git\nrepo_dir={repo}\nrepo_slug=owner/notes\n"
+        f"mode=git\nrepo_dir={repository.local}\nrepo_slug=owner/notes\n"
         "auto_commit=true\nauto_push=false\n",
         encoding="utf-8",
     )
     monkeypatch.setenv("KBW_NOTES_GIT_CONFIG", str(conf))
-
     config = NotesGitConfig.load(conf)
     assert config.auto_push is False
     assert config.config_path == conf
-
-    calls: list[list[str]] = []
-
-    def run(command, **_kwargs):
-        calls.append(list(command))
-        if command[:3] == ["gh", "repo", "view"]:
-            return CompletedProcess(command, 0, stdout="PRIVATE\n", stderr="")
-        if command[:4] == ["git", "diff", "--cached", "--quiet"]:
-            return CompletedProcess(command, 1, stdout="", stderr="")
-        return CompletedProcess(command, 0, stdout="", stderr="")
-
-    sync = NotesGitSync(config, runner=run)
-
-    # Conf still false → no push
-    assert sync.record_change("first") is True
-    assert not any(c[:2] == ["git", "push"] for c in calls)
-
-    # Live flip without rebuilding NotesGitSync
-    _pa(tmp_path, conf, "ap", "on")
-    calls.clear()
-    assert sync.record_change("second") is True
-    assert any(c[:2] == ["git", "push"] for c in calls)
-
-    _pa(tmp_path, conf, "ap", "off")
-    calls.clear()
-    assert sync.record_change("third") is True
-    assert not any(c[:2] == ["git", "push"] for c in calls)
+    sync = NotesGitSync(config)
+    for mode, pushed in ((None, False), ("on", True), ("off", False)):
+        if mode:
+            _pa(tmp_path, conf, "ap", mode)
+        repository.write(f"task {mode}")
+        assert sync.record_change(f"Change {mode}") is True
+        assert repository.published() is pushed
+    print(None)

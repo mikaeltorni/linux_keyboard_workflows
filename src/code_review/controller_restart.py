@@ -7,6 +7,8 @@ monkeypatching the facade module keeps affecting callers.
 from __future__ import annotations
 
 import bisect
+from .progress import file_deltas
+from .session_review import session_worktree_features
 from collections import deque
 from dataclasses import dataclass, replace
 from functools import partial
@@ -26,7 +28,6 @@ from ..notes.project_unpushed import (
 )
 from ..notes.job_panel import JobCoordinator
 from ..notes.job_queue import KIND_TASK_COMPLETE, KIND_REPO_PUSH
-from ..notes.stack_review_policy import stack_review_required
 from ..overlay.review_button import (
     CODE_REVIEW_OVERLAY_COLOR, DECLINE_BUTTON, EDITOR_BUTTON, REVIEW_FOOTER,
     review_frame, review_inset,
@@ -49,12 +50,6 @@ from .completion_scope import CompletionScope, SummaryAction, advance_summary, c
 from .dismissed_merge import apply_close_dismissal
 from .inline_delivery import reload_task
 from .checkout_loader import target_resolver
-from .review_map import file_deltas, file_row, visual_rows
-from .worktree_scroll import SCROLL_BAR_CELLS
-from .worktree_sidebar import (
-    close_prompt, empty_review_frame, format_worktree_row, presentation_style, session_worktree_features,
-    worktree_rows,
-)
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
 from .models import (
@@ -124,8 +119,7 @@ def _impl_CodeReviewController__show_global_review(self, generation: int, *, all
         self._required_close = False
         self._completion_on_close = None
         self.pending_completion = None
-        self.reviewed_files.clear()
-        self.visited_pages.clear()
+        self.reader.clear()
         self._review_notice = ""
         self._vibe_confirm_ui = False
         self._vibe_confirm_center = None
@@ -253,7 +247,7 @@ def _impl_CodeReviewController__scan_scope_files(self, scope: CompletionScope, p
         pending, lambda path: self._load_selected_review(path, True, required),
         lambda: scope is self._scope and self.active,
     ):
-        changes = file_deltas(workspace, visual_rows)
+        changes = file_deltas(workspace)
         with self._lock:
             if scope is self._scope and self.active and path not in scope.files:
                 scope.index(path, workspace, changes)
@@ -267,48 +261,21 @@ def _impl_CodeReviewController__scan_scope_files(self, scope: CompletionScope, p
 
 def _impl_CodeReviewController__restore_file_position(self, workspace: ReviewWorkspace, restore: ReviewPosition):
     """Restore file checks, valid pages and cursor for the matching snapshot.
+
     Parameters: self - review controller; workspace - loaded patch; restore - verified cursor.
     Returns: None.
     """
     print(f"self={object.__repr__(self)} workspace={workspace.root} restore={restore}")
-    if restore.mode and restore.page_size != self._visible_diff_rows():
-        restore = _facade().replace(restore, visited_pages=())
+    size = self._visible_diff_rows()
+    visited = () if restore.mode and restore.page_size != size else restore.visited_pages
     if restore.mode:
         self.confirm_accept = bool(workspace.files) and all(
             file.path in restore.reviewed_files for file in workspace.files
         )
-    self.reviewed_files = set(restore.reviewed_files)
-    restored_pages = {path: set(pages) for path, pages in restore.visited_pages}
-    self.visited_pages = {
-        file.path: {
-            page
-            for page in restored_pages.get(file.path, set())
-            if 0 <= page < self._page_count(file)
-        }
-        for file in workspace.files
-        if file.path in restored_pages
-    }
-    # Positions saved before page tracking only carried a reviewed
-    # file set. Treat those files as fully seen so the additive
-    # state format never revokes an earlier completed review.
-    for file in workspace.files:
-        if (
-            file.path in self.reviewed_files
-            and file.path not in self.visited_pages
-        ):
-            self.visited_pages[file.path] = set(
-                range(self._page_count(file))
-            )
-    file_index = next(
-        (i for i, item in enumerate(workspace.files) if item.path == restore.file_path),
-        None,
+    self.reader.restore(
+        workspace.files, restore.file_path, max(restore.line_index, 0),
+        restore.reviewed_files, visited, size,
     )
-    if file_index is not None:
-        self.file_index = file_index
-        self.line_index = min(
-            restore.line_index,
-            max(len(workspace.files[file_index].lines) - 1, 0),
-        )
     print(None)
 
 
@@ -356,8 +323,7 @@ def _impl_CodeReviewController__restart_full_review(self, generation: int, befor
         self._edits = None
         self.active = self.loading = True
         self.accepting = self.confirm_accept = self._push_review_notified = False
-        self.reviewed_files.clear()
-        self.visited_pages.clear()
+        self.reader.clear()
         self._review_notice = ""
         self.message = "Refreshing full review…"
         self._present(reopen=True)
@@ -420,75 +386,31 @@ def _impl_CodeReviewController__short_review_path(path: str, *, width: int=28):
     return f"…{tail}"
 
 
-def _review_map_row(self, index: int, number: int, grouped: bool) -> str:
-    """Build one file's review map row.
-    Parameters: self - active review; index - file position; number - displayed file number;
-        grouped - whether the row is in the scrollable multi-worktree sidebar.
-    Returns: a formatted row with the file's changes and page coverage.
-    """
-    print(f"self={object.__repr__(self)} index={index} number={number} grouped={grouped}")
-    file = self.workspace.files[index]
-    visited = self.visited_pages.get(file.path, set())
-    page_count = self._page_count(file)
-    width = _facade().REVIEW_MAP_COLUMN_CHARS - (SCROLL_BAR_CELLS if grouped else 0)
-    result = file_row(self, file, file.path, number, page_count, visited,
-                      file.path in self.reviewed_files, index == self.file_index, width)
-    print(result)
-    return result
 
 
 def _impl_CodeReviewController__review_map_lines(self):
-    """Build independently colored file/page coverage cells for this page.
+    """Build independently colored file and page coverage cells for this page.
 
-    Parameters: self - active review and its page coverage.
+    Parameters: self - active review controller.
     Returns: formatted map rows aligned with the visible diff.
     """
     print(f"self={object.__repr__(self)}")
     assert self.workspace is not None
     files = self.workspace.files
-    grouped = self._multiple_cli_worktrees()
-    page_size = self._visible_diff_rows()
-    done = sum(file.path in self.reviewed_files for file in files)
-    lines = [_facade().format_review_map_text(
-        f"REVIEW MAP   ✓ {done}/{len(files)} reviewed    ● seen  ○ unseen"
-    )]
-    if not files:
-        print(lines)
-        return lines
-    notices = ()
-    if self.workspace.push_files:
-        notices = (
-            _facade().format_review_map_text("After merging, the push patch differs from the task diff."),
-            _facade().format_review_map_text("Check [push] to verify what will be published."),
+    notices = [
+        "After merging, the push patch differs from the task diff.",
+        "Check [push] to verify what will be published.",
+    ] if self.workspace.push_files else []
+    opened = {"files": files, "notices": notices, "first": self._file_number(0)[0] if files else 1}
+    if files and self._multiple_cli_worktrees():
+        result = self._cli_sidebar(opened)
+    else:
+        root = self.workspace.root
+        result = self.checklist.checkout(
+            self.reader, opened, root.name or self.workspace.branch or str(root),
+            session_worktree_features(self).get(str(root), "") if files else "",
+            (_facade().REVIEW_MAP_COLUMN_CHARS, self._visible_diff_rows()),
         )
-    if grouped:
-        # The list scrolls over every file, so only its visible rows are built.
-        first, _ = self._file_number(0)
-        active = [*notices, *(partial(_review_map_row, self, index, first + index, True) for index in range(len(files)))]
-        result = self._cli_sidebar(active)
-        print(result)
-        return result
-    label = self.workspace.root.name or self.workspace.branch or str(self.workspace.root)
-    lines.append(format_worktree_row(
-        label, _facade().REVIEW_MAP_COLUMN_CHARS, selected=True, complete=done == len(files),
-    ))
-    feature = session_worktree_features(self).get(str(self.workspace.root))
-    if feature:
-        lines.append(_facade().format_review_map_text(f"    Feature: {feature}"))
-    lines.extend(notices)
-    slots = max(page_size - len(lines) - 2, 1)
-    start = min(
-        max(self.file_index - slots // 2, 0),
-        max(len(files) - slots, 0),
-    )
-    end = min(start + slots, len(files))
-    if start:
-        lines.append(_facade().format_review_map_text(f"    ↑ {start} files"))
-    first, _ = self._file_number(start)
-    lines.extend(_review_map_row(self, index, first + index - start, False) for index in range(start, end))
-    if end < len(files):
-        lines.append(_facade().format_review_map_text(f"    ↓ {len(files) - end} files"))
-    result = lines[:page_size]
     print(result)
     return result
 
@@ -549,7 +471,7 @@ def _impl_CodeReviewController__select_push_candidate(self, candidate: UnpushedP
     self._push_candidate = candidate
     self._subject_page = 0
     self._subject_pages = []
-    width = _facade().REVIEW_DIFF_COLUMN_CHARS - 32
+    width = self.reader.DIFF_COLUMN_CHARS - 32
     for item in (() if isinstance(candidate, _facade().LocalRange) else candidate.commits):
         text = f"{item.sha} {item.subject}"
         self._subject_pages.extend(text[i:i + width] for i in range(0, len(text), width))

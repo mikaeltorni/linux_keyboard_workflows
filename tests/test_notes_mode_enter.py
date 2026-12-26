@@ -8,6 +8,7 @@ from tests.test_notes_mode_support_2 import *  # noqa: F401,F403
 from tests.test_notes_mode_support_2 import _ClipboardManagerSpy, _PasteClipboardSpy, _ReadableClipboard, _arm_paste, _await_commit_log, _ca_effort_labels, _chronotype_sorted_controller, _color_hex, _commit_log_fixture, _complete_default_handoff, _completion_gauge_in_overlay, _compose_send_controller, _configured_controller, _copy_notifier, _cycle, _dispatch_ready_note, _dispatch_run_controller, _done_note_ready_for_continue, _enable_workspace_filter, _event_day, _full_release_browse_move, _git_repo_with_shared_worktree, _handoff_controller, _park_and_resume_on, _picker_controller, _press_ctrl_w, _project_menu_dispatch_controller, _project_with_repo, _recurring_controller, _refined_note, _reopen_on, _retry_ready_controller, _rule_editor, _select_note, _settle_dispatch_run, _shutdown_controller, _tag_filter_setup, _wait_browse_move_cooldown, _wait_for_copy, _wait_for_paste_footer, _wait_for_paste_prompt, _wait_for_pending_paste, _week_label, _weekdays_in_shown_month, _workspace_filter_setup  # noqa: F401
 from tests.test_notes_mode_support_3 import *  # noqa: F401,F403
 from tests.test_notes_mode_support_3 import _StubDatePhraseService, _autopush_footer_controller, _open_event_popup, _workspace_top_setup  # noqa: F401
+from tests.agent_monitor_harness import make_runner
 
 
 
@@ -555,9 +556,9 @@ def test_enter_on_recovered_duplicate_link_queues_attach_without_editing_notes(t
             "KBW_NOTES_FILE": str(store.path),
         },
     }]
-    monitor = AgentMonitorRunner(logger=MagicMock())
-    monitor._update_attachable_session_ids(
-        [], registry, registry, {"acc-codex-saved"} if live else set(),
+    monitor = make_runner(logger=MagicMock())
+    monitor.look(
+        [], registry, {"acc-codex-saved"} if live else set(),
         handoff_notes=[HandoffNote(entry.id, str(store.path), "/project", prompt, title)],
     )
     controller.set_agent_session_provider(monitor.get_attachable_session_id)

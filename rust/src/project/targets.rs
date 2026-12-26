@@ -2,6 +2,7 @@
 //!
 //! Only local tracking refs are read. Nothing is fetched, changed or pushed.
 
+use crate::delivery::pinned;
 use super::{query, worktrees};
 use crate::trace;
 use serde::Serialize;
@@ -10,7 +11,7 @@ use std::path::Path;
 
 /// Fields read for every branch, separated by tabs.
 const REF_FORMAT: &str = "--format=%(refname)%09%(objectname)%09%(symref)%09%(symref:short)\
-%09%(upstream)%09%(upstream:short)%09%(upstream:remotename)%09%(upstream:remoteref)";
+%09%(upstream)%09%(upstream:short)%09%(upstream:remotename)%09%(upstream:remoteref)%09%(HEAD)";
 
 /// One outgoing commit.
 #[derive(Serialize, Debug, PartialEq)]
@@ -22,16 +23,19 @@ pub struct Commit {
 /// One local branch and its push destination.
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Target {
-    branch_name: String,
-    remote_name: String,
-    remote_ref: String,
+    pub branch_name: String,
+    pub remote_name: String,
+    pub remote_ref: String,
     /// Ref the outgoing commits are compared with, when there is one.
-    review_base: Option<String>,
+    pub review_base: Option<String>,
     ahead: u64,
-    behind: u64,
+    pub behind: u64,
     set_upstream: bool,
     /// Outgoing commits, oldest first.
     commits: Vec<Commit>,
+    /// Full ID of the review base, or its name when it is not a listed ref.
+    #[serde(skip)]
+    pub base_id: Option<String>,
 }
 
 /// One branch, local or remote-tracking.
@@ -43,6 +47,8 @@ struct Branch {
     upstream_short: String,
     upstream_remote: String,
     upstream_ref: String,
+    /// Whether the examined checkout has this branch checked out.
+    is_current: bool,
 }
 
 /// A ref to compare with: its full name for Git and its name for the user.
@@ -53,7 +59,7 @@ struct Base {
 }
 
 /// What one repository looks like before its branches are examined.
-struct Repository<'a> {
+pub struct Repository<'a> {
     folder: &'a Path,
     remotes: BTreeSet<String>,
     settings: HashMap<String, String>,
@@ -70,7 +76,7 @@ struct Repository<'a> {
 /// Parameters: setting - reads one Git setting; branch - branch name;
 /// remotes - known remotes.
 /// Returns: the remote, or nothing when the choice is unclear.
-fn choose_remote(
+pub fn choose_remote(
     setting: impl Fn(&str) -> Option<String>,
     branch: &str,
     remotes: &BTreeSet<String>,
@@ -96,7 +102,7 @@ fn choose_remote(
 ///
 /// Parameters: folder - project folder.
 /// Returns: the last value of every setting; names are as Git prints them.
-fn settings(folder: &Path) -> HashMap<String, String> {
+pub fn settings(folder: &Path) -> HashMap<String, String> {
     trace!("targets::settings: folder={}", folder.display());
     let text = query(folder, &["config", "--null", "--list"]).unwrap_or_default();
     let result: HashMap<String, String> = text
@@ -106,6 +112,21 @@ fn settings(folder: &Path) -> HashMap<String, String> {
         .collect();
     // Settings can hold credentials, so only their number is traced.
     trace!("targets::settings: length={}", result.len());
+    result
+}
+
+/// List the remotes of a repository, as `git remote` does, without another Git process.
+///
+/// Parameters: settings - all Git settings.
+/// Returns: remote names.
+pub fn remotes(settings: &HashMap<String, String>) -> BTreeSet<String> {
+    trace!("targets::remotes: length={}", settings.len());
+    let result = settings
+        .keys()
+        .filter_map(|key| key.strip_prefix("remote.")?.rsplit_once('.'))
+        .map(|(name, _)| name.to_owned())
+        .collect();
+    trace!("targets::remotes: result={result:?}");
     result
 }
 
@@ -127,10 +148,10 @@ impl<'a> Repository<'a> {
     ///
     /// Parameters: folder - project folder.
     /// Returns: the repository, or nothing without a readable one with remotes.
-    fn read(folder: &'a Path) -> Option<Self> {
+    pub fn read(folder: &'a Path) -> Option<Self> {
         trace!("targets::read: folder={}", folder.display());
-        let remotes: BTreeSet<String> =
-            query(folder, &["remote"])?.lines().map(str::to_owned).collect();
+        let settings = settings(folder);
+        let remotes = remotes(&settings);
         if remotes.is_empty() {
             trace!("targets::read: result=None");
             return None;
@@ -150,14 +171,59 @@ impl<'a> Repository<'a> {
                     upstream_short: next(),
                     upstream_remote: next(),
                     upstream_ref: next(),
+                    is_current: next() == "*",
                 };
                 (name, branch)
             })
             .collect();
         let result =
-            Self { folder, remotes, settings: settings(folder), refs, merged: HashMap::new() };
+            Self { folder, remotes, settings, refs, merged: HashMap::new() };
         trace!("targets::read: refs={}", result.refs.len());
         Some(result)
+    }
+
+    /// Name the branch that is checked out here.
+    ///
+    /// Parameters: self - repository.
+    /// Returns: the branch name and its commit, or nothing when HEAD is detached.
+    pub fn current(&self) -> Option<(String, String)> {
+        trace!("targets::current: folder={}", self.folder.display());
+        let result = self.refs.iter().find(|(_, branch)| branch.is_current).and_then(|(full, branch)| {
+            Some((full.strip_prefix("refs/heads/")?.to_owned(), branch.object.clone()))
+        });
+        trace!("targets::current: result={result:?}");
+        result
+    }
+
+    /// Exclude what the remotes have, by commit ID so that the answer can be kept.
+    ///
+    /// Parameters: self - repository; tip - revision to list.
+    /// Returns: the revisions for Git.
+    fn unpublished(&self, tip: &str) -> Vec<String> {
+        trace!("targets::unpublished: tip={tip}");
+        let remote = self.refs.iter().filter(|(name, _)| name.starts_with("refs/remotes/"));
+        let known: BTreeSet<&String> = remote.map(|(_, branch)| &branch.object).collect();
+        let mut result = vec![tip.to_owned()];
+        if !known.is_empty() {
+            result.push("--not".to_owned());
+            result.extend(known.into_iter().cloned());
+        }
+        trace!("targets::unpublished: length={}", result.len());
+        result
+    }
+
+    /// Tell whether a commit is missing from every remote-tracking branch.
+    ///
+    /// Parameters: self - repository; tip - full commit ID.
+    /// Returns: whether it is unpublished; false when Git cannot tell.
+    pub fn is_unpublished(&self, tip: &str) -> bool {
+        trace!("targets::is_unpublished: tip={tip}");
+        let range = self.unpublished(tip);
+        let mut arguments = vec!["rev-list", "--max-count=1"];
+        arguments.extend(range.iter().map(String::as_str));
+        let result = history(self.folder, &arguments).is_some_and(|id| !id.is_empty());
+        trace!("targets::is_unpublished: result={result}");
+        result
     }
 
     /// Tell whether a ref exists.
@@ -229,7 +295,7 @@ impl<'a> Repository<'a> {
     /// to list; alone - whether this is the only branch examined.
     /// Returns: the target, or nothing when there is nothing to push or the
     /// destination is unclear.
-    fn target(&mut self, name: &str, limit: usize, alone: bool) -> Option<Target> {
+    pub fn target(&mut self, name: &str, limit: usize, alone: bool) -> Option<Target> {
         trace!("targets::target: self name={name} limit={limit} alone={alone}");
         let local = format!("refs/heads/{name}");
         let remote = choose_remote(|key| self.settings.get(key).cloned(), name, &self.remotes)?;
@@ -264,21 +330,24 @@ impl<'a> Repository<'a> {
                 return None;
             }
         }
-        let range: Vec<String> = match &base {
-            Some(base) => vec![format!("{}..{local}", base.full)],
-            None => vec![local.clone(), "--not".to_owned(), "--remotes".to_owned()],
+        let base_id = base
+            .as_ref()
+            .map(|base| self.refs.get(&base.full).map_or(base.full.clone(), |known| known.object.clone()));
+        let range: Vec<String> = match &base_id {
+            Some(base) => vec![format!("{base}..{object}")],
+            None => self.unpublished(&object),
         };
-        let (behind, ahead) = match &base {
+        let (behind, ahead) = match &base_id {
             Some(base) if pushed => {
-                let both = format!("{}...{local}", base.full);
-                let text = query(self.folder, &["rev-list", "--left-right", "--count", &both])?;
+                let both = format!("{base}...{object}");
+                let text = history(self.folder, &["rev-list", "--left-right", "--count", &both])?;
                 let (behind, ahead) = text.split_once('\t')?;
                 (behind.parse().ok()?, ahead.parse().ok()?)
             }
             _ => {
                 let mut arguments = vec!["rev-list", "--count"];
                 arguments.extend(range.iter().map(String::as_str));
-                (0, query(self.folder, &arguments)?.parse().ok()?)
+                (0, history(self.folder, &arguments)?.parse().ok()?)
             }
         };
         if ahead == 0 {
@@ -294,10 +363,22 @@ impl<'a> Repository<'a> {
             behind,
             set_upstream,
             commits: outgoing(self.folder, &range, limit),
+            base_id,
         };
         trace!("targets::target: result={result:?}");
         Some(result)
     }
+}
+
+/// Read history, reusing an answer that full commit IDs decide.
+///
+/// Parameters: folder - checkout; arguments - Git operands.
+/// Returns: Git's answer, or nothing when it failed.
+pub fn history(folder: &Path, arguments: &[&str]) -> Option<String> {
+    trace!("targets::history: folder={} arguments={arguments:?}", folder.display());
+    let result = pinned::answer(&folder.to_string_lossy(), arguments, || query(folder, arguments));
+    trace!("targets::history: result={:?}", result.as_ref().map(String::len));
+    result
 }
 
 /// List the newest outgoing commits.
@@ -310,7 +391,7 @@ fn outgoing(folder: &Path, range: &[String], limit: usize) -> Vec<Commit> {
     let count = format!("--max-count={}", limit.max(1));
     let mut arguments = vec!["log", &count, "--format=%h%x09%s"];
     arguments.extend(range.iter().map(String::as_str));
-    let mut result: Vec<Commit> = query(folder, &arguments)
+    let mut result: Vec<Commit> = history(folder, &arguments)
         .unwrap_or_default()
         .lines()
         .filter(|line| !line.is_empty())
@@ -401,6 +482,19 @@ mod tests {
         assert_eq!(subjects, ["First", "Second"]);
         assert_eq!(list(&folder, 5, Some("merged")), []);
         trace!("finds_outgoing_branches: result=()");
+    }
+
+    /// Find remote names in settings, including names with dots.
+    ///
+    /// Parameters: none.
+    /// Returns: nothing.
+    #[test]
+    fn lists_remotes() {
+        trace!("lists_remotes: parameters=none");
+        let keys = ["remote.origin.url", "remote.origin.fetch", "remote.a.b.url", "remote.pushdefault", "user.name"];
+        let settings = keys.map(|key| (key.to_owned(), String::new())).into();
+        assert_eq!(remotes(&settings), BTreeSet::from(["a.b".to_owned(), "origin".to_owned()]));
+        trace!("lists_remotes: result=()");
     }
 
     /// Follow the configured remote, and refuse an unclear one.

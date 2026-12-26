@@ -7,6 +7,7 @@ monkeypatching the facade module keeps affecting callers.
 from __future__ import annotations
 
 import bisect
+from .progress import file_deltas
 from collections import deque
 from dataclasses import dataclass, replace
 from functools import partial
@@ -26,7 +27,6 @@ from ..notes.project_unpushed import (
 )
 from ..notes.job_panel import JobCoordinator
 from ..notes.job_queue import KIND_TASK_COMPLETE, KIND_REPO_PUSH
-from ..notes.stack_review_policy import stack_review_required
 from ..overlay.review_button import (
     CODE_REVIEW_OVERLAY_COLOR, DECLINE_BUTTON, EDITOR_BUTTON, REVIEW_FOOTER,
     review_frame, review_inset,
@@ -48,9 +48,7 @@ from .completion_scope import CompletionScope, SummaryAction, advance_summary, c
 from .dismissed_merge import apply_close_dismissal
 from .inline_delivery import reload_task, review_changed, reviewed_changes, submit_delivery
 from .checkout_loader import target_resolver
-from .review_map import file_deltas
 from .session_completion import confirm_local_commit
-from .worktree_sidebar import close_prompt, empty_review_frame, presentation_style, worktree_rows
 from .commit_message import OpenRouterCommitMessageGenerator
 from .review_monitor import ReviewTarget, probe_review_target
 from .models import (
@@ -176,15 +174,14 @@ def _impl_CodeReviewController__apply_workspace(self, generation: int, requested
         if self._completion_review and self._scope is not None:
             if requested in self._scope.published and workspace.files:
                 self._accepted_worktrees.discard(str(requested))
-            self._scope.index(requested, workspace, file_deltas(workspace, self._visual_diff_rows))
+            self._scope.index(requested, workspace, file_deltas(workspace))
         self.loading = False
         self.message = ""
         self.worktree_index = next(
             (i for i, item in enumerate(workspace.worktrees) if item.path == requested),
             next((i for i, item in enumerate(workspace.worktrees) if item.path == workspace.root), 0),
         )
-        self.file_index = 0
-        self.line_index = 0
+        self.reader.select(0)
         if (self._required_close and self._completion_review and _facade().settled(workspace)
                 and self._advance_settled_workspace(workspace, push_candidate, continue_published, selected)):
             print(None)
@@ -192,7 +189,7 @@ def _impl_CodeReviewController__apply_workspace(self, generation: int, requested
         if self._push_review and self._session_plan:
             patch = self._session_plan.patches[self._session_plan.index]
             if patch.candidate == self._push_candidate:
-                patch.changes = file_deltas(workspace, self._visual_diff_rows)
+                patch.changes = file_deltas(workspace)
                 if patch.position:
                     restore = _facade().matching_position((patch.position,), workspace)
                 self.confirm_accept = patch.ready and restore is not None
@@ -209,7 +206,7 @@ def _impl_CodeReviewController__apply_workspace(self, generation: int, requested
             self._restore_file_position(workspace, restore)
         # A matching Git approval survives a missing or partial cursor cache.
         if self._push_review and _facade().already_reviewed(self._push_candidate):
-            self.reviewed_files = {file.path for file in workspace.files}
+            self.reader.approve_only([file.path for file in workspace.files])
             self.confirm_accept = True
             self.message = "Already reviewed · confirm publication"
         self._mark_current_page_visited()
@@ -335,11 +332,11 @@ def _impl_CodeReviewController__advance_or_accept(self):
         return
 
     current = self._file()
-    self.reviewed_files.add(current.path)
+    self.reader.approve(current.path)
     self._log("file_reviewed", path=current.path, push_review=self._push_review)
     files = self.workspace.files
     indices = (*range(self.file_index + 1, len(files)), *range(self.file_index))
-    next_file = next((index for index in indices if files[index].path not in self.reviewed_files), None)
+    next_file = next((index for index in indices if not self.reader.is_reviewed(files[index].path)), None)
     if next_file is None:
         self.confirm_accept = True
         if self._advance_completed_worktree(automatic=True):
@@ -348,8 +345,7 @@ def _impl_CodeReviewController__advance_or_accept(self):
         if self._push_review and not self._edits:
             self._check_push_approval(push=False)
     else:
-        self.file_index = next_file
-        self.line_index = 0
+        self.reader.select(next_file)
         self._mark_current_page_visited()
     self._present()
     print(None)
@@ -512,11 +508,9 @@ def _impl_CodeReviewController__apply_review_refresh(self, root: Path, workspace
         self.accepting = False
         self.loading = False
         self.confirm_accept = False
-        self.reviewed_files.clear()
-        self.visited_pages.clear()
+        self.reader.clear()
         self._review_notice = ""
-        self.file_index = 0
-        self.line_index = 0
+        self.reader.select(0)
         self.worktree_index = next(
             (i for i, item in enumerate(workspace.worktrees) if item.path == root),
             0,

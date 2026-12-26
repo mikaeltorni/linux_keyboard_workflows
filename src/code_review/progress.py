@@ -247,3 +247,16 @@ def committed_progress(candidate, workspace, reviewed, following, width):
     lines.append(REVIEW_HUNK_ROW_MARKER + progress_row(iter(workspace.files), reviewed, width, count, following))
     print(lines)
     return lines
+
+
+def file_deltas(workspace):
+    """Keep row counts and changes without retaining sibling diff content.
+    Parameters: workspace - loaded checkout.
+    Returns: display and progress metadata in file order.
+    """
+    print(f"workspace={workspace.root if workspace else None}")
+    files = (workspace.files or workspace.published_files or workspace.approved_files) if workspace else ()
+    result = tuple(FileDelta((workspace.root, f.path), f.additions, f.deletions, f.binary, len(native.review_module().visual_rows(f)[0]))
+                   for f in files)
+    print(result)
+    return result

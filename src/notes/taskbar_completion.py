@@ -6,7 +6,7 @@ from pathlib import Path
 import socket
 
 from ..agent_monitor.handoff_notes import handoff_notes_from_stores
-from ..agent_monitor.mapper import titled_registry_entries_by_note_id
+from ..agent_monitor.launches import recovered_registry_entries_by_note_id
 from ..agent_monitor.tracker_state import phrase_automation_link_from_registry, read_session_registry
 from ..code_review.notes_completion import NotesCompletionService
 from .git_sync import NotesGitConfig
@@ -38,7 +38,7 @@ def resolve_registered_task(entry, rows, note_id, notes_file, logger):
             raise ValueError("The active notes document is unavailable")
         source = _linked_in_progress_store(target_file, logger)
         candidates = handoff_notes_from_stores(source, source)
-        recovered = titled_registry_entries_by_note_id(rows, candidates)
+        _, recovered = recovered_registry_entries_by_note_id(rows, candidates)
         matches = [candidate_id for candidate_id, row in recovered.items() if row.get("id") == entry["id"]]
         if len(matches) != 1:
             raise ValueError("Selected ACC session has no unambiguous matching in-progress task")

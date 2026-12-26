@@ -1,5 +1,6 @@
 """Load several review checkouts at once without sharing controller state."""
 
+from .progress import file_deltas
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from functools import partial
@@ -10,7 +11,6 @@ import subprocess
 from ..notes.git_scan_cache import scan_runner
 from .models import ReviewWorkspace
 from .progress import walkthrough_range
-from .review_map import file_deltas, visual_rows
 
 # Each load mostly waits on Git subprocesses; the bound keeps disk and CPU use fair.
 MAX_CHECKOUT_LOADERS = 8
@@ -78,7 +78,7 @@ def scan_patch_rows(review, generation):
                    if patch is not plan.patches[plan.index] and patch.changes is None}
     load = lambda key: load_patch(review.repository, pending[key].candidate)[1]
     for key, workspace in load_concurrently(tuple(pending), load, wanted):
-        details = file_deltas(workspace, visual_rows)
+        details = file_deltas(workspace)
         with review._lock:
             if wanted() and plan is review._session_plan:
                 patch = pending[key]

@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import date
 from html import escape
 from typing import Callable, Sequence
+from .. import native
 from ..command_usage_store import format_relative_age
 from ..debug_logger import get_logger
 from .review_button import REVIEW_FOOTER
@@ -26,18 +27,9 @@ from .commit_graph import (
     COMMIT_GRID_CELL_WIDTH,
     COMMIT_GRID_LINES,
     COMMIT_GRID_TOKEN_WIDTH,
-    commit_grid_week_fills,
-    commit_grid_week_token_fills,
-    commit_grid_week_totals,
     COMMIT_GRID_STAR_DIGITS,
     COMMIT_GRID_STAR_LEFT_PAD,
-    COMMIT_GRID_FUTURE_GLYPH,
-    COMMIT_GRID_LABEL_HEX,
     COMMIT_GRID_LABEL_STRIDE,
-    COMMIT_GRID_LABEL_WIDTH,
-    commit_grid_cells,
-    commit_grid_week_labels,
-    commit_grid_weekday_labels,
 )
 
 from ..lazy_facade import facade_loader
@@ -83,31 +75,6 @@ def commit_graph_payload(
         print(result)
     return result
 
-def commit_cell_token(
-    hex_color: str, alpha: int, label: str, *, week_fill: float | None = None
-) -> str:
-    """Return the wire token for one coloured grid cell.
-
-    Args:
-        hex_color: Six-digit fill colour without a leading ``#``.
-        alpha: Pango 16-bit opacity (clamped to ``0..65535``).
-        week_fill: Optional vertical fraction of the weekly meter for this row.
-        label: The cell's own text (its commit count, or the idle block),
-            padded or trimmed to :data:`COMMIT_GRID_CELL_WIDTH` so the token
-            stays fixed-width.
-
-    Returns:
-        ``COMMIT_CELL_MARKER + RRGGBB + AAAAA + label`` -- a fixed-width token
-        the markup pass swaps for one coloured cell.
-    """
-    opacity = max(0, min(int(alpha), 65535))
-    text = label[:_facade()._COMMIT_CELL_LABEL_LEN].ljust(_facade()._COMMIT_CELL_LABEL_LEN)
-    token = f"{_facade().COMMIT_CELL_MARKER}{hex_color}{opacity:0{_facade()._COMMIT_CELL_ALPHA_LEN}d}{text}"
-    if week_fill is not None:
-        # Preserve tiny positive values across the fixed-width wire protocol.
-        fill = max(1, round(week_fill * 65535)) if week_fill > 0 else 0
-        token = f"{_facade().WEEK_TOKEN_FILL_MARKER}{min(fill, 65535):05d}" + token
-    return token
 
 def commit_graph_row_payload(
     day_counts: dict[str, int],
@@ -281,7 +248,7 @@ def _commit_graph_lines(
     end_date: date,
     weeks: int = COMMIT_GRAPH_WEEKS,
 ) -> list[str]:
-    """Return the labelled grid as wire lines of :func:`commit_cell_token` cells.
+    """Return the labelled grid as lines with paint marks, drawn by the native library.
 
     The first line is the week-number header and the rest are the weekday rows,
     each opening with its ``Sun``..``Sat`` caption -- so a rendered graph is
@@ -299,75 +266,16 @@ def _commit_graph_lines(
     Returns: header and weekday grid lines with styled day cells ordered by losses, gains, commits, tokens and agent time.
     """
     print(f"day_counts={day_counts} star_counts={star_counts} token_counts={token_counts} loss_counts={loss_counts} runtime_cells={runtime_cells} end_date={end_date} weeks={weeks}")
-    runtime_cells = runtime_cells or {}
-    timer_width = _facade()._runtime_lane_width(runtime_cells)
-    loss_width = _facade()._STAR_LOSS_LANE_WIDTH if loss_counts else 0
-    rows = _facade().commit_grid_cells(
-        day_counts, star_counts=star_counts, token_counts=token_counts,
-        weeks=weeks, end_date=end_date
+    timers = {
+        day: {"label": cell.label, "color": cell.color, "seconds": cell.seconds, "estimated": cell.estimated}
+        for day, cell in (runtime_cells or {}).items()
+    }
+    result = native.call(
+        "activity_graph", days=day_counts, stars=star_counts or {}, tokens=token_counts,
+        losses=loss_counts or {}, timers=timers, weeks=weeks, end=end_date.isoformat(),
     )
-    if not rows:
-        print([])
-        return []
-    gutter = " " * _facade().COMMIT_GRID_CELL_GUTTER
-    captions = _facade().commit_grid_weekday_labels()
-    week_captions = _facade().commit_grid_week_labels(
-        weeks=weeks, end_date=end_date, token_counts=token_counts
-    )
-    week_seconds = _facade().commit_grid_week_totals(
-        {day: cell.seconds for day, cell in runtime_cells.items() if cell.seconds},
-        weeks=weeks, end_date=end_date,
-    )
-    if any(week_seconds):
-        estimates = _facade().commit_grid_week_totals(
-            {day: 1 for day, cell in runtime_cells.items() if cell.seconds and cell.estimated},
-            weeks=weeks, end_date=end_date,
-        )
-        week_captions = [
-            f"{'  '.join(caption.split())}  {_facade()._weekly_runtime_label(seconds, bool(estimated))}"
-            for caption, seconds, estimated in zip(week_captions, week_seconds, estimates)
-        ]
-    time_fills = _facade().commit_grid_week_fills(week_seconds)
-    # The header's own caption cell is blank: the column exists to keep the
-    # week numbers over the cells they belong to, not to name the axis twice.
-    lines: list[str] = [
-        " " * _facade().COMMIT_GRID_LABEL_WIDTH + gutter + gutter.join(
-            caption.ljust(_facade().COMMIT_GRID_CELL_WIDTH + timer_width + loss_width) for caption in week_captions
-        )
-    ]
-    fills = _facade().commit_grid_week_token_fills(
-        token_counts or {}, weeks=weeks, end_date=end_date
-    )
-    for row_index, (caption, row) in enumerate(zip(captions, rows)):
-        lines.append(
-            caption
-            + gutter
-            # The gutter ships as plain spaces between the tokens: painting it
-            # would merge neighbouring squares back into one coloured band.
-            + gutter.join(
-                # Opacity, not the label, says whether a cell is painted: an
-                # idle day's label is blank too, but its faint square is what
-                # keeps the grid readable as a grid.
-                (
-                    _facade()._star_loss_lane(loss_counts.get(cell.day, 0) if cell.day <= end_date.isoformat() else 0)
-                    if loss_counts else ""
-                ) + (
-                    cell.glyph
-                    if cell.alpha <= 0 and not token_counts
-                    else _facade().commit_cell_token(
-                        cell.hex_color, cell.alpha, cell.glyph,
-                        week_fill=fills[row_index][column] if token_counts else None,
-                    )
-                )
-                + (_facade()._runtime_lane(
-                    runtime_cells.get(cell.day) if cell.day <= end_date.isoformat() else None,
-                    timer_width, time_fills[row_index][column],
-                ) if runtime_cells else "")
-                for column, cell in enumerate(row)
-            )
-        )
-    print(lines)
-    return lines
+    print(result)
+    return result
 
 def _compose_completion_footer_with_graph(
     repacked: list[str],
@@ -455,11 +363,6 @@ def collapsed_multiline_row_needs_expand(row: str) -> bool:
     _, body = _facade()._split_row_marker(row)
     return body.endswith(_facade().COLLAPSED_MULTILINE_SUFFIX)
 
-def _colored(escaped: str, color: str | None) -> str:
-    """Wrap already-escaped text in a Pango color span, or return it unchanged."""
-    if not color:
-        return escaped
-    return f'<span foreground="{color}">{escaped}</span>'
 
 def content_needs_horizontal_scroll(content_width_px: int, monitor_width_px: int) -> bool:
     """Return whether the label is wider than the monitor viewport."""
@@ -489,4 +392,3 @@ def clamp_overlay_x(
     x = int(center_x) - width // 2
     max_x = min_x + monitor_w - width
     return max(min_x, min(x, max_x))
-
