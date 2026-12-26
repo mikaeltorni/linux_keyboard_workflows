@@ -1,4 +1,6 @@
 //! Runs one program with a time limit.
+pub mod variable;
+
 use crate::trace;
 use std::ffi::OsStr;
 use std::fmt::Debug;
