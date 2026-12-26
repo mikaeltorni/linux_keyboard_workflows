@@ -62,10 +62,8 @@ from .resume import ReviewStateStore
 from .resume import initial_target, matching_position, saved_positions
 
 from ..lazy_facade import facade_loader
-from ..key_routing import UNHANDLED, route_key
-from .review_keys import (
-    HISTORY_KEY_HANDLERS, PROMPT_KEY_HANDLERS, REVIEW_KEY_HANDLERS, ReviewKeyPress,
-)
+from .. import native
+from . import review_keys
 
 _facade = facade_loader(__package__, "controller")
 
@@ -126,20 +124,11 @@ def _impl_CodeReviewController_handle_key(self, code: int, *, ctrl_down: bool=Fa
         f"self={object.__repr__(self)} code={code} ctrl_down={ctrl_down} "
         f"alt_down={alt_down} shift_down={shift_down}"
     )
-    key = ReviewKeyPress(code, ctrl_down, alt_down, shift_down)
+    key = review_keys.ReviewKeyPress(code, ctrl_down, alt_down, shift_down)
     with self._lock:
-        decision = route_key(self, PROMPT_KEY_HANDLERS, key, default=UNHANDLED)
-        if decision is not UNHANDLED:
-            return decision
-        workspace = self.workspace
-        key = key._replace(preview=bool(workspace and workspace.viewing_published))
-        decision = route_key(self, HISTORY_KEY_HANDLERS, key, default=UNHANDLED)
-        if decision is not UNHANDLED:
-            return decision
-        ordered_candidate = (
-            self._push_candidate if self._push_review else self._final_review_push_candidate()
-        )
-        return route_key(self, REVIEW_KEY_HANDLERS, key._replace(ordered_candidate=ordered_candidate))
+        decision = native.review_module().route_review(self, key, review_keys)
+    print(f"decision={decision}")
+    return decision
 
 
 def _impl_CodeReviewController_focus_queued_review(self, candidate: UnpushedPushCandidate):
