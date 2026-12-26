@@ -428,11 +428,16 @@ def _impl_CodeReviewController__review_action_hint(self):
 
 
 def _impl_CodeReviewController__review_worktree_indicator(self):
-    """Name every checkout in the review scope and mark the active one."""
+    """Name every checkout in the review scope and mark the active one.
+    Parameters: self - review controller.
+    Returns: wrapped rows naming the available worktrees.
+    """
+    print(f"self={object.__repr__(self)}")
     assert self.workspace is not None
     worktrees = self.workspace.worktrees
     if not worktrees:
         label = self.workspace.root.name or self.workspace.branch
+        print("indicator_rows=1")
         return [f"Review worktree: {label}"]
 
     labels = [item.path.name or item.branch or str(item.path) for item in worktrees]
@@ -459,6 +464,7 @@ def _impl_CodeReviewController__review_worktree_indicator(self):
         else:
             current += separator + entry
     rows.append(current)
+    print(f"indicator_rows={len(rows)}")
     return rows
 
 

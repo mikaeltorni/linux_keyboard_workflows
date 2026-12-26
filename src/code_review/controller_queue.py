@@ -271,7 +271,11 @@ def _impl_CodeReviewController_request_decline(self):
 
 
 def _impl_CodeReviewController__render_fixed_page(self, file: DiffFile):
-    """Render one complete page of wrapped diff rows and pad it to full height."""
+    """Render one complete page of wrapped diff rows and pad it to full height.
+    Parameters: self - review controller; file - selected diff file.
+    Returns: padded rows with the selected line marked.
+    """
+    print(f"self={object.__repr__(self)} file=<private>")
     page_size = self._visible_diff_rows()
     rows, owners = self._visual_diff_rows(file)
     start, end, _page, _page_count = self._page_metrics(file)
@@ -285,6 +289,7 @@ def _impl_CodeReviewController__render_fixed_page(self, file: DiffFile):
         row = page[position - start]
         page[position - start] = row[:1] + "▶ " + row[3:]
     page.extend("" for _ in range(max(page_size - len(page), 0)))
+    print(f"page_rows={len(page)}")
     return page
 
 
