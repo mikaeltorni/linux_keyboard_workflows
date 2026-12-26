@@ -16,7 +16,7 @@
       },
       {
         "name": "KBW_COMPONENTS_FILE",
-        "description": "installer-managed feature-flag document listing enabled components (default: the packaged enabled_features path)"
+        "description": "installer-managed feature-flag document listing enabled components (default: ~/.config/phrase-automation/enabled_features)"
       },
       {
         "name": "KBW_NOTES_FILE",
@@ -192,7 +192,7 @@
       },
       {
         "name": "KBW_KEY_LOGGING_EXPLICIT_SELECTION",
-        "description": "set to 1 when the key-logging component was explicitly selected, so an unattended run does not prompt again (default 0)"
+        "description": "internal flag set to 1 only for an explicit key_logging selection so an unattended run does not prompt again (default 0); use --select key_logging or KBW_CONFIRM_KEY_LOGGING=1 rather than setting it manually"
       }
     ]
   },

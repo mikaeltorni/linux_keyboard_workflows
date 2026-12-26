@@ -490,7 +490,9 @@ Paused and completed goals use the regular task timer.
   in its assigned workspace; its tmux session remains alive and can be
   reopened when the task is un-benched.
 - Live In Progress rows also show the linked ACC session's generated Kitty
-  title (`🪟 …`) beside the agent status.
+  title (`🪟 …`) beside the agent status. Display titles are sanitized to one line
+  and truncated to 255 Unicode code points in Notes rows and corner toasts; this
+  display limit does not rewrite the note's task text.
 - GPT model choices include GPT-6.3 Astra (low through max), GPT-6.2 Sol and
   GPT-6.2 Astra (low through ultra), legacy GPT-6.1 Sol (low through max),
   GPT-6.1 Terra, GPT-6 Luna, and GPT-6 Astra. Select a model and reasoning

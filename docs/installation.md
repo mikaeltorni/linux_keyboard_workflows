@@ -7,9 +7,10 @@ Requirements in detail, component choices, and every installer option.
 ## System packages and prerequisites
 
 - **Agent Command Center:** the installer checks for its worktree lag API before it changes anything. It looks in `~/.local/bin` first, then in `ACC_DIR/scripts`. Both repositories can be cloned without signing in to GitHub.
-- **Native tools (required):** the installer builds the Rust programs in `rust/` before it changes anything. It uses `cargo` when you have it, and otherwise downloads a checksum-pinned `rustup` and adds a minimal Rust toolchain under `~/.cargo` and `~/.rustup`, without `sudo`. The build needs a C linker (`gcc`). If the build fails, the installer stops with an error; an existing installation and its running service stay as they were. Fix the reported problem and run the installer again.
+- **Native tools (required):** the installer installs a missing C linker and bootstraps a checksum-pinned minimal Rust toolchain when needed, then builds the Rust workspace before component configuration. If build or publication fails, the installer stops before component configuration or service restart; prerequisite packages, a bootstrapped toolchain, and artifacts already published during that attempt can remain. For a manual build, run `bash scripts/build_rust_tools.sh`.
 - **Overlays:** `python3-gi`, `python3-gi-cairo`, `gir1.2-gtk-3.0`, `x11-utils`, and `x11-xserver-utils`.
 - **Sound effects:** `ffmpeg`.
+- **Archive commands:** `7z` (`p7zip-full`) is required for `pa fast-archive*`; install it separately because no component installs it.
 - **Kitty overlays:** `kitty`.
 - **Clipboard name transforms:** `wl-clipboard` and `xclip`. Clipboard hotkeys accept `wl-clipboard`, `xclip`, or `xsel`, and fall back to GTK or Tk when available.
 
@@ -42,12 +43,15 @@ See the [MT Stack linked projects](https://github.com/mikaeltorni/mt_stack#linke
 
 ## Run
 
+For a manual run from a fresh checkout, first run `bash scripts/build_rust_tools.sh`, then `uv run python main.py`. The build publishes the required native libraries, `pa`, setup/job helpers, clipboard-clone helper, and kitty launcher symlinks in `dist/`.
+
 ```bash
+bash scripts/build_rust_tools.sh
 uv run python main.py
 ```
 
-The interceptor automatically scans available `/dev/input/event*` devices, prints the ranked keyboard candidates, and grabs the most suitable one. You may need `sudo` or udev rules to access `/dev/input/event*`.
-It also inspects the chosen keyboard for section/backtick key codes (e.g., `KEY_GRAVE`, `KEY_102ND`, `KEY_BACKSLASH`) using your active keymap (characters like `` ` ``, `~`, and `§`). Layout-aware checks prevent ordinary layout keys such as Nordic `<`/`>` from being treated as section hotkeys.
+The interceptor automatically scans available `/dev/input/event*` devices, prints the ranked keyboard candidates, and grabs every suitable candidate in ranked order. Scores affect order and diagnostics only, and input topology is checked every 100 ms. You may need `sudo` or udev rules to access `/dev/input/event*`.
+It also inspects each grabbed keyboard for section/backtick key codes (e.g., `KEY_GRAVE`, `KEY_102ND`, `KEY_BACKSLASH`) using your active keymap (characters like `` ` ``, `~`, and `§`). Layout-aware checks prevent ordinary layout keys such as Nordic `<`/`>` from being treated as section hotkeys.
 
 ## Component selection
 

@@ -685,7 +685,7 @@ prepare_native_tools() {
   msg "Building native tools..."
   install_native_linker
   if ! dist="$(run_as_target bash "$PROJECT_DIR/scripts/build_rust_tools.sh")"; then
-    msg "ERROR: the native tools could not be built, so nothing was installed. An existing installation and its running service are unchanged. Fix the build error above, then rerun install.sh."
+    msg "ERROR: the native tools could not be built. The installer stopped before component configuration or service restart; prerequisite packages, a bootstrapped Rust toolchain, and artifacts already published during this attempt may remain. Fix the build error above, then rerun install.sh."
     printf '1\n' >&2
     return 1
   fi

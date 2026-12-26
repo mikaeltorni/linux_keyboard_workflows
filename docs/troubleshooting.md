@@ -15,14 +15,16 @@ The log is `.log/phrase_automation.log` in the checkout. The service start-up lo
 | --- | --- |
 | The installer stops at the Agent Command Center check | Install [Linux Agent Command Center](https://github.com/mikaeltorni/linux_agent_command_center) first. If its checkout is not in `~/projects/linux_agent_command_center`, run `ACC_DIR=/path/to/checkout bash install.sh`. |
 | The installer lists skipped steps | Those steps need root. Run `sudo bash install.sh`, then log out and back in. See [what needs sudo](installation.md#what-needs-sudo). |
-| Nothing happens when you press `s` | Check the service status. If the log says `/dev/uinput` is not writable, run the `sudo` command it prints, log out and back in, then restart the service. |
+| Nothing happens when you press `§` | Check the service status. If the log says `/dev/uinput` is not writable, run the `sudo` command it prints, log out and back in, then restart the service. |
 | Shortcuts work but no overlay appears | Check that `sequence_overlay` is installed and that `KBW_DISABLE_OVERLAY` is not set. The overlay needs the GTK packages listed in [system packages by component](installation.md#system-packages-by-component). |
 | `pa: command not found` | Check that `~/.local/bin` is in your `PATH`, then open a new terminal. |
-| `sac` says there is no key | Put `OPENROUTER_API_KEY=your-key` in `.env` in the checkout and restart the service. |
+| `§ac` says there is no key | Put `OPENROUTER_API_KEY=your-key` in `.env` in the checkout and restart the service. |
 | A changed setting has no effect | Restart the service. Check that service settings are in `~/.config/phrase-automation/env`; the service does not read `~/.bashrc`. |
 | The service did not update itself | It skips the update when the checkout has uncommitted changes, is not on a branch, or has no network. Commit or remove your changes, then restart. |
 | Code review opens on the wrong monitor | Set `KBW_REVIEW_MONITOR` to `vertical` or `primary` in `~/.config/phrase-automation/env` and restart the service. |
-| `Enter` or `E` in code review does not open an editor | Install the Cursor command-line launcher, `cursor`. The installer does not install it. |
+| `Enter` or `E` in code review does not open an editor | Install `grok-build` (preferred) or `cursor` on `PATH`. The installer does not install either. |
+| A native library or launcher is missing | Run `bash scripts/build_rust_tools.sh` with Rust and a C linker, or rerun `bash install.sh --default`; keep the generated `dist/` artifacts and launcher symlinks. |
+| `pa fast-archive*` reports that `7z` is missing | Install `p7zip-full` (for example, `sudo apt install p7zip-full`) and ensure `7z` is on `PATH`. |
 
 Restart the service with:
 
