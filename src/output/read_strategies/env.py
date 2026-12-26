@@ -1,19 +1,4 @@
-"""Environment variable-based clipboard read strategies."""
+"""Public env reader factory."""
+from .builder import ClipboardReadStrategyBuilder
 
-import os
-
-
-def build_strategies():  # noqa: ANN202
-    """Return clipboard read strategies sourced from environment variables.
-
-    Returns:
-        List of ClipboardReadStrategy instances.
-    """
-    from . import ClipboardReadStrategy  # noqa: F811
-
-    return [
-        ClipboardReadStrategy(
-            "env",
-            lambda: os.environ.get("KBW_CLIPBOARD", "").strip() or None,
-        )
-    ]
+build_strategies = ClipboardReadStrategyBuilder._build_env_strategies
