@@ -189,13 +189,13 @@ def test_behind_update_callback_repaints_only_the_active_browse_list(
     monkeypatch.setattr(threading, "Timer", _FakeTimer)
     controller = _controller(tmp_path, ["alpha task"])
     controller.active = False
-    controller._on_worktree_behind_update()
+    controller._on_browse_git_cache_update()
     assert controller.overlay.texts == []
     assert scheduled == []
     controller.active = True
     controller.mode = "view"
     controller.list_kind = "active"
-    controller._on_worktree_behind_update()
+    controller._on_browse_git_cache_update()
     assert len(scheduled) == 1
     controller._browse_git_repaint_last_update_at = 0.0
     scheduled[0].target()

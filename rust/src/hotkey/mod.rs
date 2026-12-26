@@ -1,0 +1,9 @@
+//! State and rules of the `hotkey` package.
+//!
+//! Python holds native state by handle, so a key press passes numbers across the
+//! boundary and never copies a buffer or a document.
+
+pub mod editor;
+pub mod handle;
+pub mod keys;
+pub mod models;

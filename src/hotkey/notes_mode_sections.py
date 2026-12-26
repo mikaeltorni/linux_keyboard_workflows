@@ -37,10 +37,6 @@ class NotesSectionsMixin:
         """Return how many in-progress rows are currently shown."""
         return len(self.in_progress_entries)
 
-    def _blocked_count(self) -> int:
-        """Return how many blocked rows are currently shown."""
-        return len(self.blocked_entries)
-
     def _notification_is_on_screen(self, entry: NoteEntry, index: int) -> bool:
         """Return whether this row's note has a notification toast up right now.
 

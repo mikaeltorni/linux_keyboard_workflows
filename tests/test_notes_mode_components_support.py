@@ -14,10 +14,8 @@ import pytest
 # module path (relative to ``src.hotkey``) -> names it owns and notes_mode re-exports
 COMPONENT_REEXPORTS: dict[str, tuple[str, ...]] = {
     "notes_repo_discovery": (
-        "_REPO_SCAN_MAX_DEPTH",
         "_SHARED_WORKTREES_DIRNAME",
         "_WORKTREE_GIT_TIMEOUT",
-        "_git_common_dir_for_checkout",
         "_git_lines",
         "_one_line_preview",
         "discover_git_repos",
@@ -439,7 +437,6 @@ TIMEFIELD_METHODS = (
     "_adjust_duration",
     "_adjust_notify_before",
     "_adjust_notify_before_duration",
-    "_bracketed_date_fields",
     "_bracketed_duration_fields",
     "_bracketed_time_fields",
     "_format_duration",
@@ -658,7 +655,6 @@ AUTOREPEAT_METHODS = ("_autorepeat_allowed",)
 
 SECTION_GEOMETRY_METHODS = (
     "_in_progress_count",
-    "_blocked_count",
     "_notification_is_on_screen",
 )
 
