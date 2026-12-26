@@ -2,7 +2,9 @@
 
 from typing import Literal
 
-from evdev import InputEvent, ecodes
+from evdev import InputEvent
+
+from .. import native
 
 WheelDirection = Literal["up", "down"]
 
@@ -10,23 +12,16 @@ WheelDirection = Literal["up", "down"]
 def parse_wheel_direction(event: InputEvent) -> WheelDirection | None:
     """Return scroll direction from a ``REL_WHEEL`` event.
 
-    Wheel direction follows list-navigation intent: a step toward the bottom of
-    the browse menu maps to ``"down"`` and a step toward the top maps to
-    ``"up"``. The sign of ``REL_WHEEL`` is inverted from the raw evdev delta so
-    physical scroll-down moves the highlight down (matching ↓) and scroll-up
-    moves it up (matching ↑). Zero deltas and non-wheel relative events return
-    ``None`` so callers can forward them unchanged.
-
-    Args:
-        event: An evdev input event, typically from a grabbed pointer device.
-
-    Returns:
-        ``"down"`` or ``"up"`` for a wheel step, otherwise ``None``.
+    Positive deltas move up and negative deltas move down. Zero deltas and
+    non-wheel relative events return ``None`` so callers forward them unchanged.
+    Parameters: event - evdev input event, typically from a grabbed pointer device.
+    Returns: ``"down"`` or ``"up"`` for a wheel step, otherwise ``None``.
     """
-    if event.type != ecodes.EV_REL or event.code != ecodes.REL_WHEEL:
-        return None
-    if event.value > 0:
-        return "up"
-    if event.value < 0:
-        return "down"
-    return None
+    # No trace: classification runs on the grabbed input thread.
+    return native.call(
+        "wheel_direction",
+        quiet=True,
+        event_type=event.type,
+        code=event.code,
+        value=event.value,
+    )
