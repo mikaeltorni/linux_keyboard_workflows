@@ -18,6 +18,7 @@ mod routing;
 mod navigation;
 mod loading;
 mod advancement;
+mod acceptance;
 mod resume;
 mod screen;
 mod scope;
@@ -350,6 +351,7 @@ fn keyboard_review(module: &Bound<'_, PyModule>) -> PyResult<()> {
     navigation::register(module)?;
     loading::register(module)?;
     advancement::register(module)?;
+    acceptance::register(module)?;
     resume::register(module)?;
     screen::register(module)?;
     session::register(module)?;
