@@ -10,6 +10,7 @@ pub mod entry;
 pub mod file;
 pub mod instant;
 pub mod lock;
+pub mod lookup;
 pub mod merge;
 pub mod migrate;
 pub mod paths;

@@ -2,21 +2,27 @@
 
 from __future__ import annotations
 
+import sys
 from typing import Any, Iterable
 
+from .. import native
 from .notes_store_NoteEntry import NoteEntry
 from .notes_store_normalize import _note_entry_from_value
 
 
 def find_note(values: Iterable[dict[str, Any]], note_id: str) -> NoteEntry | None:
-    """Return the first stored note with one stable id.
+    """Return the first stored note selected by the native id owner.
 
-    Parameters: values - raw note dictionaries of one collection; note_id -
-        stable id to match.
-    Returns: the note view, or ``None`` when no stored note has that id.
+    Parameters: values - raw note dictionaries of one collection; note_id - stable id to match.
+    Returns: the note view, or None when no stored note has that id.
     """
-    # No trace: store edits call this under the lock and note text is private.
-    return next(
-        (_note_entry_from_value(value) for value in values if value["id"] == note_id),
-        None,
+    print(f"values=<private> note_id={note_id!r}", file=sys.stderr)
+    items = list(values)
+    index = native.call(
+        "notes_find",
+        ids=[value["id"] for value in items],
+        note_id=note_id,
     )
+    result = None if index is None else _note_entry_from_value(items[index])
+    print(f"result_id={result.id if result is not None else None}", file=sys.stderr)
+    return result
