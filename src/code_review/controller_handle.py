@@ -148,44 +148,7 @@ def _impl_CodeReviewController__load_push_candidate(self, candidate: UnpushedPus
     Returns: None.
     """
     print(f"self={object.__repr__(self)} candidate={candidate.repo_path} following={following} reopen={reopen}")
-    self._edits = self._baseline = None
-    self._following = following
-    self._select_push_candidate(candidate)
-    self._push_review_notified = False
-    self.sessions = [
-        _facade().ReviewSession(
-            token=f"push:{candidate.repo_path}:{candidate.branch_name or 'HEAD'}",
-            note_id="",
-            project_path=candidate.repo_path,
-            project_name=candidate.project_name,
-            kind="push",
-            instance_number=0,
-            task_description="",
-        )
-    ]
-    self.session_index = 0
-    self.active = True
-    self.loading = True
-    self.accepting = False
-    self.confirm_accept = False
-    self._confirm_completion = False
-    self._completion_review = False
-    self._required_close = False
-    self._completion_on_close = None
-    self.pending_completion = None
-    self.pending_vibe_complete = None
-    self._included_vibe = False
-    self._vibe_confirm_ui = False
-    self._vibe_confirm_center = None
-    self._vibe_result_visible = False
-    self.workspace = None
-    self.reader.clear()
-    self._review_notice = ""
-    self.message = "Loading committed branch diff…"
-    # Leave the previous frame visible until the next diff or load error replaces it.
-    if reopen:
-        self._present(reopen=True)
-    self._queue_unpushed_load(candidate)
+    native.review_module().load_push_candidate(self, _facade(), candidate, following, reopen)
     print(None)
 
 
@@ -246,27 +209,11 @@ def _impl_CodeReviewController__load_selected_review(self, root: Path, completio
     Returns: the worktree review and snapshot.
     """
     print(f"self={object.__repr__(self)} root={root} completion={completion} required_close={required_close}")
-    options = {}
     resolve = target_resolver(_facade().build_session_review_candidates)
-    if required_close and (root / ".git").is_dir():
-        candidates = resolve((root,))
-        if candidates and candidates[0].delivery_head and candidates[0].delivery_repo == str(root):
-            options["base_ref"] = candidates[0].review_base
-    result = (
-        self.repository.load_completion_workspace(root, **options)
-        if completion else self.repository.load_workspace(root)
+    result = native.review_module().load_selected_review(
+        self, _facade(), root, completion, required_close, resolve, include_delivery,
     )
-    if required_close and completion:
-        result = _facade().apply_close_dismissal(result)
-        if self._window_action == _facade().WINDOW_ACTION_COMPLETE:
-            if result.reviewed_head and not result.files and self.job_coordinator is not None:
-                candidate = _facade().approved_session_delivery(
-                    result.root, result.reviewed_head, runner=resolve.keywords["runner"],
-                )
-                result = _facade().replace(result, close_delivery=candidate)
-            else:
-                result = include_delivery(result, self.repository, resolve)
-    print(f"root={result.root} snapshot={result.snapshot} files={len(result.files)} published={len(result.published_files)}")
+    print(f"files={len(result.files)} published={len(result.published_files)}")
     return result
 
 

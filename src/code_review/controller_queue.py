@@ -197,31 +197,7 @@ def _impl_CodeReviewController__request_unpushed_push(self):
     Returns: None.
     """
     print(f"self={object.__repr__(self)}")
-    self._notify_unpushed_reviewed()
-    candidate = self._push_candidate
-    callback = self._push_on_project
-    if self._batch_position and candidate is not None and callback is not None:
-        self.accepting = True
-        self._submit(
-            _facade().partial(self._save_batch_request, self._generation, candidate, self._save_submission, callback),
-            name="review-save-request",
-        )
-    elif self._session_plan and len(self._session_plan.patches) > 1 and candidate is not None and callback is not None:
-        callback(candidate)
-        self._load_push_candidate(*self._session_plan.select(0, submitted=True), reopen=False)
-    else:
-        self._push_on_close = (
-            (lambda: callback(candidate))
-            if candidate is not None and callback is not None
-            else None
-        )
-        self.close()
-    if candidate is not None and callback is not None:
-        self._log(
-            "unpushed_push_project_requested",
-            project=candidate.project_name,
-            path=candidate.repo_path,
-        )
+    native.review_module().request_push(self, _facade())
     print(None)
 
 

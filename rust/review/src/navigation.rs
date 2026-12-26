@@ -9,7 +9,7 @@ type Object<'py> = Bound<'py, PyAny>;
 /// Resolve the currently selected terminal.
 /// Parameters: c - locked review controller.
 /// Returns: current session.
-fn selected<'py>(c: &Object<'py>) -> PyResult<Object<'py>> {
+pub(crate) fn selected<'py>(c: &Object<'py>) -> PyResult<Object<'py>> {
     trace!("selected: c=<c>");
     let result = c
         .getattr("sessions")?

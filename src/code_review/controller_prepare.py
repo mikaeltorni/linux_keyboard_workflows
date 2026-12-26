@@ -6,6 +6,8 @@ monkeypatching the facade module keeps affecting callers.
 """
 from __future__ import annotations
 
+from .. import native
+
 import bisect
 from collections import deque
 from dataclasses import dataclass, replace
@@ -166,54 +168,7 @@ def _impl_CodeReviewController__queue_initial_load(self, *, resume: bool=True, s
     Returns: None.
     """
     print(f"self={object.__repr__(self)} resume={resume} summary_action={summary_action}")
-    scope = self._scope if resume and self._multiple_cli_worktrees() else None
-    self._completion_without_review = False
-    self._generation += 1
-    generation = self._generation
-    sessions = tuple(self.sessions)
-    completion_review = self._completion_review
-    required_close = self._required_close
-
-    def work() -> None:
-        """Load the intended checkout for this review generation.
-
-        Parameters: none.
-        Returns: None.
-        """
-        print("parameters=none")
-        positions = _facade().saved_positions(self.state_store, "task" if completion_review else "working")
-        if required_close:
-            positions = tuple(item for item in positions if item.mode)
-        session_index, requested = _facade().initial_target(sessions, positions if resume else (), completion_review)
-        paths = sessions[session_index].review_worktrees or ()
-        siblings = tuple(path for path in paths if path != str(requested)) if scope else ()
-        try:
-            workspace = self._load_selected_review(requested, completion_review, required_close)
-        except Exception as error:
-            self._apply_load_error(generation, error)
-            if scope:
-                self._scan_scope_files(scope, siblings, positions, required_close)
-            print(None)
-            return
-        # A settled first checkout can bypass navigation only after we know
-        # whether the whole scope is settled. Pending diffs display immediately.
-        scan_first = required_close and _facade().settled(workspace) and not workspace.external_delta
-        if scope and scan_first:
-            self._scan_scope_files(scope, siblings, positions, required_close)
-        self._apply_workspace(
-            generation,
-            requested,
-            workspace,
-            restore=_facade().matching_position(positions, workspace),
-            session_index=session_index,
-            continue_published=_facade().advance_summary(workspace, summary_action),
-            selected=summary_action == "browse",
-        )
-        if scope and not scan_first:
-            self._scan_scope_files(scope, siblings, positions, required_close)
-        print(None)
-
-    self._submit(work, name="phrase-automation-review-initial-load")
+    native.review_module().queue_checkout(self, _facade(), None, resume, summary_action)
     print(None)
 
 
@@ -224,33 +179,7 @@ def _impl_CodeReviewController__queue_load(self, path: str | Path):
     Returns: None.
     """
     print(f"self={object.__repr__(self)} path={path}")
-    self._completion_without_review = False
-    self._generation += 1
-    generation = self._generation
-    completion_review = self._completion_review
-    required_close = self._required_close
-
-    def work() -> None:
-        """Run the scheduled review operation away from the input thread.
-
-        Parameters: none.
-        Returns: None.
-        """
-        print("parameters=none")
-        positions = _facade().saved_positions(self.state_store, "task" if completion_review else "working")
-        requested = _facade().Path(path).resolve()
-        try:
-            workspace = self._load_selected_review(requested, completion_review, required_close)
-        except Exception as error:  # worker boundary; error is surfaced in UI/log
-            self._apply_load_error(generation, error)
-            print(None)
-            return
-        self._apply_workspace(
-            generation, requested, workspace, restore=_facade().matching_position(positions, workspace),
-        )
-        print(None)
-
-    self._submit(work, name="phrase-automation-review-load")
+    native.review_module().queue_checkout(self, _facade(), path, False, None)
     print(None)
 
 
@@ -261,31 +190,7 @@ def _impl_CodeReviewController__queue_unpushed_load(self, candidate: UnpushedPus
     Returns: None.
     """
     print(f"self={object.__repr__(self)} candidate={candidate.repo_path}")
-    self._completion_without_review = False
-    self._generation += 1
-    generation = self._generation
-
-    def work() -> None:
-        """Load and publish the reviewed commit range.
-
-        Parameters: none.
-        Returns: None.
-        """
-        print("parameters=none")
-        try:
-            requested, workspace = load_patch(self.repository, candidate)
-        except Exception as error:
-            self._apply_load_error(generation, error)
-            print(None)
-            return
-        positions = _facade().saved_positions(self.state_store, "push")
-        self._apply_workspace(
-            generation, requested, workspace, restore=_facade().matching_position(positions, workspace),
-        )
-        scan_patch_rows(self, generation)
-        print(None)
-
-    self._submit(work, name="phrase-automation-push-review-load")
+    native.review_module().queue_patch(self, _facade(), candidate, load_patch, scan_patch_rows)
     print(None)
 
 

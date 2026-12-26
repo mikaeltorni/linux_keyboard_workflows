@@ -6,6 +6,8 @@ monkeypatching the facade module keeps affecting callers.
 """
 from __future__ import annotations
 
+from .. import native
+
 import bisect
 from .progress import file_deltas
 from collections import deque
@@ -231,28 +233,11 @@ def _impl_CodeReviewController__advance_settled_workspace(self, workspace: Revie
     print(f"self={object.__repr__(self)} workspace={workspace.root} "
           f"push_candidate={push_candidate.repo_path if push_candidate else None} "
           f"continue_published={continue_published} selected={selected}")
-    session = self.sessions[self.session_index]
-    if selected and self._remaining_worktrees():
-        print(False)
-        return False
-    if not continue_published and workspace.external_delta and self._multiple_cli_worktrees():
-        print(False)
-        return False
-    if not continue_published and self._scope and self._scope.offer_history(
-        workspace.root, session.review_worktrees or (), self._accepted_worktrees or set(),
-    ):
-        print(False)
-        return False
-    advanced = self._continue_scoped_worktree_review(session)
-    if not advanced:
-        label = _facade().completion_label(workspace)
-        self.pending_completion = (session.note_id, workspace.review_base, "", label)
-        if self._window_action == _facade().WINDOW_ACTION_COMPLETE:
-            self._close_push_candidate = push_candidate
-            self._close_push_reviewed = push_candidate is not None
-        self.message = self._close_confirmation_text(session)
-    print(advanced)
-    return advanced
+    result = native.review_module().advance_settled(
+        self, _facade(), workspace, push_candidate, continue_published, selected,
+    )
+    print(result)
+    return result
 
 
 def _impl_CodeReviewController__apply_load_error(self, generation: int, error: Exception):
@@ -296,20 +281,9 @@ def _impl_CodeReviewController__advance_completed_worktree(self, *, automatic=Fa
     Returns: whether a transition or its verification started.
     """
     print(f"self={object.__repr__(self)} automatic={automatic}")
-    started = False
-    if self._multiple_cli_worktrees():
-        if self._push_review:
-            if isinstance(self._push_candidate, _facade().LocalRange):
-                self._switch_worktree(1)
-                started = True
-            elif not automatic:
-                self._check_push_approval(push=True)
-                started = True
-        elif self._remaining_worktrees() and not self._session_delivery():
-            self._accept(advance_only=automatic)
-            started = True
-    print(started)
-    return started
+    result = native.review_module().advance_completed(self, _facade(), automatic)
+    print(result)
+    return result
 
 
 def _impl_CodeReviewController__advance_or_accept(self):
@@ -319,35 +293,7 @@ def _impl_CodeReviewController__advance_or_accept(self):
     Returns: None.
     """
     print(f"self={object.__repr__(self)}")
-    if self.workspace is None or not self.workspace.files:
-        print(None)
-        return
-    if self.confirm_accept:
-        self._advance_completed_worktree()
-        print(None)
-        return
-    if not self._current_file_pages_complete():
-        self._show_next_unvisited_page()
-        print(None)
-        return
-
-    current = self._file()
-    self.reader.approve(current.path)
-    self._log("file_reviewed", path=current.path, push_review=self._push_review)
-    files = self.workspace.files
-    indices = (*range(self.file_index + 1, len(files)), *range(self.file_index))
-    next_file = next((index for index in indices if not self.reader.is_reviewed(files[index].path)), None)
-    if next_file is None:
-        self.confirm_accept = True
-        if self._advance_completed_worktree(automatic=True):
-            print(None)
-            return
-        if self._push_review and not self._edits:
-            self._check_push_approval(push=False)
-    else:
-        self.reader.select(next_file)
-        self._mark_current_page_visited()
-    self._present()
+    native.review_module().advance_or_accept(self)
     print(None)
 
 
