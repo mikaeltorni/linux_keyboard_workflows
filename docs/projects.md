@@ -393,6 +393,10 @@ and monitor/tile placement follows the effective workspace. ACC stores these
 settings in `~/.config/agent-command-center/projects.json` (`ACC_PROJECTS_FILE`
 can select another file). Phrase reads the installed ACC backend, with a sibling
 checkout fallback; `ACC_PROJECTS_BACKEND` can select a backend file for development.
+The loader temporarily prepends that file's parent directory for `exec_module` and
+always removes the inserted entry afterward, so sibling imports such as `acc_native`
+work without a persistent `PYTHONPATH` override and `sys.path` is restored on success
+or failure.
 
 `acc ws N` assigns the registered repository containing the terminal's current
 directory to a workspace, and `acc ws --clear` restores inheritance. The existing

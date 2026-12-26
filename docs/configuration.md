@@ -72,7 +72,7 @@ These files are in `~/.config/phrase-automation` unless a variable below moves t
 | `KBW_LIST_ROWS` | number of visible rows in the notes/command list (minimum 1; default: auto-sized) | `rust/src/settings/environment.json`, `src/hotkey/notes_mode_constants.py` |
 | `KBW_COMPLETION_MAX_CHARS` | character budget for a single completion hint line (minimum 40) | `rust/src/settings/environment.json`, `src/hotkey/notes_mode_hints.py` |
 | `KBW_CLIPBOARD` | clipboard contents injected instead of reading the real clipboard (test and headless override) | `rust/src/settings/environment.json`, `src/output/read_strategies/env.py` |
-| `KBW_KITTY_CWD` | folder in which `ski`, `skm` and `sks` open (default: the folder of the active window, then your home folder); a `--cwd` in the binding wins | `scripts/launcher_common.py` |
+| `KBW_KITTY_CWD` | folder in which `§ki`, `§km` and `§ks` open (default: the active window's folder, then your home folder); a `--cwd` in the binding wins | `rust/src/launcher/directory.rs` for native launchers; `scripts/launcher_common.py` for other callers |
 | `KBW_DISABLE_OVERLAY` | set to disable the GTK overlay window (headless, tests, or bare X sessions) | `rust/src/settings/environment.json`, `src/overlay/overlay_controller.py`, `src/phrase_automation_tmux_runner.sh` |
 | `KBW_OVERLAY_DEBUG` | set to 1 before runner startup to log overlay subprocess diagnostics to a private file bounded at 5 MiB | `rust/src/settings/environment.json`, `src/overlay/overlay_controller.py`, `src/overlay/overlay_helper.py` |
 | `KBW_OVERLAY_PYTHON` | interpreter used to run the overlay subprocess (default: /usr/bin/python3, then python3 from PATH) | `rust/src/settings/environment.json`, `src/overlay/overlay_controller.py` |
@@ -108,6 +108,7 @@ These files are in `~/.config/phrase-automation` unless a variable below moves t
 | `KBW_NOTES_MODE` | notes storage mode chosen non-interactively: git or local (default git) | `install.sh`, `rust/src/settings/environment.json` |
 | `KBW_NOTES_REPO` | remote notes repository used when the notes mode is git | `install.sh`, `rust/src/settings/environment.json` |
 | `KBW_CONFIRM_KEY_LOGGING` | set to 1 to accept the keystroke-logging component in an unattended install | `install.sh`, `rust/src/settings/environment.json` |
+| `KBW_KEY_LOGGING_EXPLICIT_SELECTION` | internal flag set to 1 only for an explicit `key_logging` selection so an unattended run does not prompt again (default 0); use `--select key_logging` or `KBW_CONFIRM_KEY_LOGGING=1` rather than setting it manually | `install.sh`, `rust/src/settings/environment.json` |
 | `KBW_NOTIFICATION_RGB` | notification color passed to the installer as --rgb | `install.sh`, `rust/src/settings/environment.json` |
 | `KBW_NOTIFICATION_CORNER` | notification corner passed to the installer as --corner | `install.sh`, `rust/src/settings/environment.json` |
 
@@ -198,10 +199,7 @@ notes (`§p…` family incl. `§pp`, `§pe`, `§pa`), worktree/task (`§tw`, `§
 (`§ac`), devbuild (`§d`), and more — run `pa ls` / read `default.json` for the
 full list.
 
-Environment variables: `pa env` prints every `KBW_*` variable
-the interceptor reads (82 documented), grouped by purpose, with an optional
-substring filter and `--json`; the machine-readable source is
-`rust/src/settings/environment.json`. The main groups:
+Environment variables: `pa env` prints all 82 documented variables (42 `KBW_*` variables plus OpenRouter, Trello, testing, and external-tool settings) used by the interceptor and its helpers, grouped by purpose, with an optional substring filter and `--json`; the machine-readable source is `rust/src/settings/environment.json`. The main groups:
 
 | Group | Examples (defaults) |
 | --- | --- |
@@ -352,9 +350,7 @@ The runner protects active edits: if the checkout has uncommitted changes, it sk
 
 The input permission step installs a udev rule for `/dev/uinput` and input event access, and applies immediate ACLs to the current `/dev/input/event*` nodes. If the app still only sees mouse devices or reports permission errors after running it, log out and back in once so the new group membership is applied, then restart the service.
 
-When one physical keyboard exposes multiple Linux event nodes, only the top-ranked node is grabbed. This avoids duplicate forwarding paths that can suppress or repeat normal letters.
-
-Primary keyboard interfaces such as `/input0` are ranked above secondary split-keyboard nodes, so the interceptor listens to the event stream that normally carries typing.
+Every detected keyboard candidate is grabbed in ranked preference order; scores affect diagnostic/order preference only and never disable a connected keyboard. Primary interfaces such as `/input0` are ranked above secondary split-keyboard nodes, and input topology is checked every 100 ms so hot-added or replugged keyboards can join automatically.
 
 Backspace is always forwarded immediately and cancels any active hotkey capture, so deletion keeps working even after an incomplete prefix sequence.
 

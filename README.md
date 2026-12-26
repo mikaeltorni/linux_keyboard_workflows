@@ -26,10 +26,11 @@ It is for people who run coding agents in terminals and want to work from the ke
 
 - **Tested on:** Ubuntu 24.04.5 LTS (x86_64) with GNOME Shell 46 on X11.
 - **Python 3.13 or newer.** [uv](https://docs.astral.sh/uv/) is recommended for installing `pa`.
-- **Rust and a C linker**: parts of the program are built from Rust source. The installer adds both when they are missing; Rust needs no `sudo`, the linker (`gcc`) does. Without them the installer stops before it changes anything.
+- **Rust and a C linker**: parts of the program are built from Rust source. The installer adds missing prerequisites before building; Rust bootstrap needs no `sudo`, while installing `gcc`/`libc6-dev` does. If the native build or publication fails, the installer stops before component configuration or service restart; prerequisite packages, a bootstrapped toolchain, and artifacts already published during that attempt can remain.
 - **[Linux Agent Command Center](https://github.com/mikaeltorni/linux_agent_command_center) (ACC),** installed first. It tracks coding agent sessions, and the installer stops if it is missing.
 - **Access to keyboard devices.** The program reads `/dev/input/event*`. The installer sets this up, and that step needs `sudo`.
 - **A clipboard tool:** `wl-clipboard`, `xclip`, or `xsel`.
+- **7z for archives:** `pa fast-archive`, `pa fast-archive-noworktrees`, `pa fast-archive-partial`, and `pa fast-archive-test` require `7z` on `PATH` (Ubuntu package `p7zip-full`). Core setup installs a missing package automatically when run as root; a non-root run records the manual sudo step and continues. If the package is already installed but `7z` is absent from the target user's `PATH`, the installer warns instead of reinstalling.
 - **Optional accounts:** an [OpenRouter](https://openrouter.ai/) key for AI features, a Trello key for board links, and GitHub for notes kept in a private repository.
 
 The installer adds the system packages each component needs, such as GTK 3 for the overlays, `ffmpeg` for sounds, and `kitty`.
@@ -91,7 +92,7 @@ pa ls                              # list configured hotkeys
 pa sc                              # print the shortcut for this folder
 pa note-add --text "Fix the build" # add a task
 pa find-duplicates                 # list near-duplicate notes
-pa fast-archive                    # archive this folder with 7z
+pa fast-archive                    # archive this folder (needs 7z/p7zip-full)
 pa help note-add                   # options for one command
 ```
 
@@ -176,7 +177,7 @@ Run `bash install.sh --select ID` to add a component and `bash install.sh --unin
 
 ## Contributing and development
 
-Run `uv sync --extra test` in the checkout, then `uv run pytest` for the tests or `uv run python main.py` to start the program by hand. [AGENTS.md](AGENTS.md) has the project rules.
+For a fresh checkout, run `bash scripts/build_rust_tools.sh` before `uv sync --extra test`. This requires Rust and a C linker and publishes `pa`, `kitty-launcher` plus the `kitty-single-launcher`, `kitty-multi-launcher`, and `kitty-split-launcher` symlinks, `kitty-clipboard-clone`, `kbw-setup`, `kbw-job-indicator`, `libkeyboard_workflows.so`, and `libkeyboard_review.so` in `dist/`. Then run `uv sync --extra test`, followed by `uv run pytest` for the tests or `uv run python main.py` to start the program by hand. [AGENTS.md](AGENTS.md) has the project rules.
 
 ## License
 

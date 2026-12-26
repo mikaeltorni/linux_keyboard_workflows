@@ -17,6 +17,9 @@ How the code is organized, for contributors.
 
 ## Project structure
 
+- `rust/` — Rust workspace owning the native command, title, launcher, notes, overlay, and settings implementations.
+- `dist/` — generated native artifacts; create them with `bash scripts/build_rust_tools.sh` before running from a fresh checkout.
+
 ```
 src/
 ├── __init__.py              # Package root
