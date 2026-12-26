@@ -19,6 +19,7 @@ from datetime import date, datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 from collections.abc import Iterable, Mapping
 from typing import Any, Callable, Iterator
+from .. import native
 from ..base_component import BaseComponent
 from .backup import create_notes_backup
 from .agent_title import is_agent_title
@@ -31,6 +32,27 @@ from .workspace_runtime import WORKSPACE_COUNT, normalize_workspace
 from ..lazy_facade import facade_loader
 
 _facade = facade_loader(__package__, "notes_store")
+
+
+def _completion_call(field, done, total):
+    """Call one native completion property and translate Python overflow.
+
+    Parameters: field - remaining or percent; done - done count; total - total count.
+    Returns: the native result mapping.
+    Raises: OverflowError when Python float conversion overflows; ValueError for invalid input.
+    """
+    print(f"field={field} done={done} total={total}", file=sys.stderr)
+    try:
+        result = native.call(
+            "notes_completion", done=done, total=total, field=field
+        )
+    except ValueError as error:
+        message = str(error)
+        if message == "overflow:integer division result too large for a float":
+            raise OverflowError(message.removeprefix("overflow:")) from error
+        raise
+    print(f"result={result}", file=sys.stderr)
+    return result
 
 
 @dataclass(frozen=True)
@@ -52,13 +74,25 @@ class ProjectCompletion:
 
     @property
     def remaining(self) -> int:
-        """Return how many tagged tasks are not yet done."""
-        return max(self.total - self.done, 0)
+        """Return the native nonnegative count of tagged tasks not yet done.
+
+        Parameters: self - project completion counts.
+        Returns: total minus done, clamped to zero.
+        """
+        print(f"self={object.__repr__(self)}", file=sys.stderr)
+        result = _completion_call("remaining", self.done, self.total)["remaining"]
+        print(result, file=sys.stderr)
+        return result
 
     @property
     def percent(self) -> int:
-        """Return the completion percentage rounded to a whole number (0-100)."""
-        if self.total == 0:
-            return 0
-        return round(100 * self.done / self.total)
+        """Return the native completion percentage with Python rounding.
+
+        Parameters: self - project completion counts.
+        Returns: whole percentage rounded ties to even, or zero for no tasks.
+        """
+        print(f"self={object.__repr__(self)}", file=sys.stderr)
+        result = _completion_call("percent", self.done, self.total)["percent"]
+        print(result, file=sys.stderr)
+        return result
 

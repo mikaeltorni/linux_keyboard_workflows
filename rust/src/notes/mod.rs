@@ -5,6 +5,7 @@
 //! this revision does not know are always carried through unchanged.
 
 pub mod backup;
+pub mod completion;
 pub mod duration;
 pub mod entry;
 pub mod file;

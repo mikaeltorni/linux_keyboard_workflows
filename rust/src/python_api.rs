@@ -200,6 +200,7 @@ fn answer(request: Request) -> Result<Value, String> {
         "recurrence_days" => notes::recurrence::days(arguments),
         "notes_instant" => notes::instant::describe(arguments),
         "notes_duration" => notes::duration::describe(arguments),
+        "notes_completion" => notes::completion::calculate(arguments),
         "notes_find" => notes::lookup::find(arguments),
         "notes_load" => notes::service::load(arguments),
         "notes_save" => notes::service::save(arguments),
