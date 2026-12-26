@@ -251,15 +251,8 @@ def _impl_CodeReviewController__render_edits(self):
     Parameters: self - controller.
     Returns: editor review text.
     """
-    print(f"{self=}")
-    title = "Review commit including earlier edits to overlapping files" if self._combined else "Review saved edits"
-    action = "Enter commit" if self._edits.subject else "Enter continue"
-    if self._edits.combined and not self._combined:
-        action = "Enter review overlapping files"
-    lines = [title, self._edits.subject or "Already committed or reverted", self.message,
-             *self._render_page_with_map(), self._review_notice]
-    controls = (action if self.confirm_accept else "↑/↓ scroll · PgUp/PgDn pages · → review/next") + " · Esc cancel"
-    result = "\n".join(filter(None, lines)) + _facade().REVIEW_FOOTER + controls
+    print(f"self={object.__repr__(self)}")
+    result = native.review_module().render_edits(self, _facade())
     print(f"review_chars={len(result)}")
     return result
 
@@ -326,109 +319,9 @@ def _impl_CodeReviewController__render(self):
     """
     print(f"self={object.__repr__(self)}")
     from .controller_skip import current_prompt
-
-    prompt = current_prompt(self)
-    if prompt:
-        print(f"review_chars={len(prompt.text)}")
-        return prompt.text
-    if self._scan_message:
-        result = f"{self._scan_message}{_facade().REVIEW_FOOTER}Esc = cancel"
-        print(f"review_chars={len(result)}")
-        return result
-    if (self.preparing_open and self.loading and self.review_sessions_ready is not None
-            and not self.review_sessions_ready.is_set()):
-        result = f"Waiting for live sessions…{_facade().REVIEW_FOOTER}Esc = cancel"
-        print(f"review_chars={len(result)}")
-        return result
-    if self._decline_generation == self._generation:
-        result = (f"Decline {self._file().path}?\n{self.workspace.branch} · {self.workspace.root}{_facade().REVIEW_FOOTER}"
-                  "Enter creates a commit reverting this file to the review base · Esc cancels")
-        print(f"review_chars={len(result)}")
-        return result
-    if self._edits:
-        result = self._render_edits()
-        print(f"review_chars={len(result)}")
-        return result
-    if self._push_review:
-        result = self._render_unpushed_review()
-        print(f"review_chars={len(result)}")
-        return result
-    # F4 vibe confirm is a single green card for the focused console only.
-    if self._vibe_confirm_ui:
-        body = (self.message or "").strip()
-        if body:
-            print(f"message_chars={len(body)}")
-            return body
-        result = "Completion result unavailable."
-        print(f"review_chars={len(result)}")
-        return result
-    if not self.sessions:
-        result = f"🔎 worktree review\n{self.message}{_facade().REVIEW_FOOTER}Esc-close"
-        print(f"review_chars={len(result)}")
-        return result
-    prompt = native.review_module().close_prompt(
-        self.workspace, self.message, self._scope, required=self._required_close,
-        loading=self.loading, pending=self.pending_completion is not None,
-        visible=self._overlay_presented and self._presented_color == _facade().CODE_REVIEW_OVERLAY_COLOR,
+    result = native.review_module().render_review(
+        self, _facade(), current_prompt(self), task_progress,
     )
-    if prompt:
-        print(f"review_chars={len(prompt)}")
-        return prompt
-    session = self.sessions[self.session_index]
-    lines = [
-        f"🔎 review session {self.session_index + 1}/{len(self.sessions)} · "
-        f"{session.project_name} · {session.kind} #{session.instance_number}",
-    ]
-    if session.task_description:
-        lines.append(session.task_description)
-    controls = []
-    if not (self.workspace and self.workspace.viewing_published):
-        if hint := self._side_push_hint():
-            controls.append(hint.removesuffix(" · "))
-        if self.message:
-            messages = self.message.splitlines()
-            if self.pending_completion:
-                while messages and messages[-1].startswith(("Enter =", "C =")):
-                    controls.insert(0, messages.pop())
-            lines.extend(messages)
-    if self.loading or self.workspace is None:
-        lines.extend(self._standalone_sidebar())
-        if self._required_close and self.pending_completion is None:
-            controls.append("Ctrl+Enter skip review · Esc-close")
-        else:
-            controls.append("Alt+↑/↓ sessions · Esc-close")
-        result = _facade().review_frame(lines, controls)
-        print(f"review_chars={len(result)}")
-        return result
-    if not self._multiple_cli_worktrees():
-        lines.extend(self._review_worktree_indicator())
-    lines.append(f"{self._worktree_branch()} · {self._worktree_path()}")
-    lines.extend(_facade().external_summary(self.workspace.external_delta))
-    if self.workspace.viewing_published:
-        lines.append("Published task diff (read-only)")
-        lines.extend(self._render_page_with_map())
-        controls.append("↑/↓ or wheel scroll · PgUp/PgDn pages · Alt+←/→ files · H / Esc = back")
-        result = _facade().review_frame(lines, controls)
-        print(f"review_chars={len(result)}")
-        return result
-    if not self.workspace.files:
-        notes, actions = native.review_module().empty_review(
-            self.workspace, pending=self.pending_completion is not None,
-            completion=self._completion_review and bool(session.note_id or self._required_close),
-            required=self._required_close, published_step=self._summary_step(),
-        )
-        result = _facade().review_frame([*lines, *notes, *self._standalone_sidebar()], [*controls, *actions])
-        print(f"review_chars={len(result)}")
-        return result
-    lines.append(_facade().REVIEW_HUNK_ROW_MARKER + task_progress(
-        self.workspace, self.reviewed_files, self.reader.DIFF_COLUMN_CHARS,
-        session.review_worktrees, self._scope, self._scope_progress,
-    ))
-    lines.extend(self._render_page_with_map())
-    if self._review_notice:
-        lines.append(self._review_notice)
-    controls.extend(self._file_controls(session))
-    result = _facade().review_frame(lines, controls)
     print(f"review_chars={len(result)}")
     return result
 
@@ -440,83 +333,9 @@ def _impl_CodeReviewController__render_unpushed_review(self):
     Returns: visible review, progress, and keyboard instructions.
     """
     print(f"self={object.__repr__(self)}")
-    candidate = self._push_candidate
-    if candidate is None:
-        result = f"🔎 push review\nNo project selected.{_facade().REVIEW_FOOTER}Esc-close"
-        print(f"review_chars={len(result)}")
-        return result
-    if confirmation_open(self):
-        result = render_confirmation(self)
-        print(f"review_chars={len(result)}")
-        return result
-    branch = candidate.branch_name or "HEAD"
-    title = "CLI review" if self._multiple_cli_worktrees() else "Single review"
-    if self._batch_position:
-        current, total = self._batch_position
-        title = f"Queued review {current}/{total}"
-        if self._session_plan and self._session_plan.tmux_name:
-            title += f" · {self._session_plan.tmux_name}"
-    local = isinstance(candidate, _facade().LocalRange)
-    destination = "review only" if local else f"→ {candidate.display_target}"
-    lines = [
-        f"{title} · {candidate.project_name}     {branch} {destination}",
-        _facade().REVIEW_CONTEXT_ROW_MARKER + (candidate.repo_path if local else f"{candidate.identity} · {candidate.repo_path}"),
-    ]
-    controls = []
-    if self._subject_pages:
-        pages = len(self._subject_pages)
-        if pages > 1:
-            controls.append("Tab next")
-        hint = f" {self._subject_page + 1}/{pages}" if pages > 1 else ""
-        lines.append(f"Log{hint}   {self._subject_pages[self._subject_page]}")
-    if self.message:
-        lines.extend(self.message.splitlines())
-    if self.loading or self.workspace is None:
-        lines.extend(self._standalone_sidebar())
-        controls.append("Esc-close")
-    else:
-        skipped = getattr(candidate, "walkthrough", None)
-        lines.extend(committed_progress(
-            candidate, self.workspace, self.reviewed_files, self._following, self.reader.DIFF_COLUMN_CHARS,
-        ))
-        ready = not self.workspace.files or self.confirm_accept
-        if not self.workspace.files:
-            lines.append("No files left to walk through." if skipped else "No code changes found in the reviewed commits.")
-            lines.extend(self._standalone_sidebar())
-        else:
-            lines.extend(self._render_page_with_map())
-            if local:
-                controls.append("A agent · Ctrl+Super+J return")
-            else:
-                controls.append(_facade().EDITOR_BUTTON)
-            if self._can_decline():
-                controls.append(_facade().DECLINE_BUTTON)
-        if self._review_notice:
-            lines.append(self._review_notice)
-        if local:
-            if not ready:
-                controls.extend([self._navigation_hint(), self._review_action_hint()])
-            controls.append("Local commits · review only · Esc close")
-        elif ready:
-            if self._push_closes_task:
-                controls.append(_facade().REVIEW_HUNK_ROW_MARKER + "✓ reviewed · P / Enter = push or queue and close task · Esc = cancel")
-            elif self._batch_position:
-                status = "Includes skipped changes" if skipped else "✓ reviewed"
-                controls.append(_facade().REVIEW_HUNK_ROW_MARKER + status + " · P / Enter = push and continue · Esc = end review")
-            elif candidate.delivery_repo:
-                controls.append(_facade().REVIEW_HUNK_ROW_MARKER + "✓ reviewed · P / Enter = push or queue · Esc-close")
-            else:
-                controls.append(_facade().REVIEW_HUNK_ROW_MARKER + "✓ all files reviewed · Enter push this branch · Esc close")
-        else:
-            controls.extend([
-                self._navigation_hint(),
-                self._review_action_hint() + "    Enter after all files are checked    "
-                + ("Esc end review" if self._batch_position else "Esc close"),
-            ])
-    if self.queue_skip_enabled():
-        controls.append("Ctrl+Enter skip this session")
-        controls.append("Skip all queued - Ctrl+Left Alt+Enter")
-    result = _facade().review_frame(lines, controls)
+    result = native.review_module().render_push(
+        self, _facade(), confirmation_open, render_confirmation, committed_progress,
+    )
     print(f"review_chars={len(result)}")
     return result
 
