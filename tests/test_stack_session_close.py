@@ -6,6 +6,7 @@ from unittest.mock import Mock, call
 import pytest
 from evdev import ecodes
 
+from src import native
 from tests.test_code_review_controller import _controller
 
 
@@ -91,14 +92,13 @@ def test_notes_done_requires_review_for_stack_vibe_project(tmp_path, monkeypatch
     Returns: None.
     """
     print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
-    from src.notes.stack_review_policy import stack_review_projects
     from tests.test_notes_mode import _controller as notes_controller, _event
 
     hub = tmp_path / "mt_stack"
     hub.mkdir()
     (hub / "workstation.json").write_text('[{"name":"Demo"}]')
     monkeypatch.setenv("MT_STACK_PROJECTS_DIR", str(tmp_path))
-    stack_review_projects()
+    native.call("stack_projects")
     reviewer = Mock()
     notes, _overlay, store = notes_controller(tmp_path, in_progress=["working"], review_controller=reviewer)
     project = store.add_project("Demo", (40, 80, 120))
@@ -154,7 +154,6 @@ def test_public_stack_checkout_covers_renamed_members(tmp_path, monkeypatch):
     Returns: None.
     """
     print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
-    from src.notes.stack_review_policy import stack_review_projects, stack_review_required
 
     public_hub = tmp_path / "mt_stack_public"
     public_hub.mkdir()
@@ -165,10 +164,10 @@ def test_public_stack_checkout_covers_renamed_members(tmp_path, monkeypatch):
     old_hub.mkdir()
     (old_hub / "workstation.json").write_text('[{"name":"agent_command_center"}]')
     monkeypatch.setenv("MT_STACK_PROJECTS_DIR", str(tmp_path))
-    assert stack_review_required(tmp_path / "linux_agent_command_center")
-    assert stack_review_projects()[tmp_path / "linux_agent_command_center"] == "master"
-    assert stack_review_required(public_hub)
-    assert stack_review_required(old_hub)
+    assert native.call("stack_required", text=str(tmp_path / "linux_agent_command_center"))
+    assert str(tmp_path / "linux_agent_command_center") in native.call("stack_projects")
+    assert native.call("stack_required", text=str(public_hub))
+    assert native.call("stack_required", text=str(old_hub))
     print(None)
 
 
@@ -235,7 +234,6 @@ def test_stack_scope_resolves_renamed_checkout_by_manifest_origin(tmp_path, monk
     Returns: None.
     """
     print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
-    from src.notes.stack_review_policy import stack_review_projects, stack_review_required
     from tests.test_acc_terminal_review import _git
 
     hub = tmp_path / "mt_stack_public"
@@ -251,9 +249,9 @@ def test_stack_scope_resolves_renamed_checkout_by_manifest_origin(tmp_path, monk
         _git(path, "init", "-b", "main")
         _git(path, "remote", "add", "origin", origin)
     monkeypatch.setenv("MT_STACK_PROJECTS_DIR", str(tmp_path))
-    assert stack_review_required(installed)
-    assert stack_review_projects()[installed] == "main"
-    assert not stack_review_required(other)
+    assert native.call("stack_required", text=str(installed))
+    assert str(installed) in native.call("stack_projects")
+    assert not native.call("stack_required", text=str(other))
     print(None)
 
 

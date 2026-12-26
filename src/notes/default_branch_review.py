@@ -68,20 +68,6 @@ class DefaultBranch:
         return result
 
 
-def declared_branch(primary: str) -> str:
-    """Find the default branch that the project list requires.
-
-    Parameters: primary - primary Git checkout.
-    Returns: the branch name, or empty text to detect it.
-    """
-    print(f"primary={primary}")
-    from .stack_review_policy import stack_review_projects
-
-    result = stack_review_projects().get(Path(primary).resolve(), "") if primary else ""
-    print(result)
-    return result
-
-
 def reviewed_range(candidate: UnpushedPushCandidate) -> dict[str, str]:
     """Give a reviewed range and its destination to the native library.
 
@@ -103,7 +89,7 @@ def read_default_branch(primary: str, *, runner) -> DefaultBranch | None:
     Returns: a pinned default branch or None if the destination is ambiguous.
     """
     print(f"primary={primary} runner={runner}")
-    row = native.call("delivery_default", primary=str(primary), declared=declared_branch(primary))
+    row = native.call("delivery_default", primary=str(primary))
     result = DefaultBranch.load(row)
     print(result)
     return result
@@ -353,8 +339,7 @@ def reviewed_default_branch(candidate: UnpushedPushCandidate, *, runner) -> Defa
     Returns: matching default branch or None if identity, range, or ancestry changed.
     """
     print(f"candidate={candidate} runner={runner}")
-    row = native.call("delivery_verify", reviewed=reviewed_range(candidate),
-                      declared=declared_branch(candidate.delivery_repo))
+    row = native.call("delivery_verify", reviewed=reviewed_range(candidate))
     result = DefaultBranch.load(row)
     print(result)
     return result
@@ -381,8 +366,7 @@ def record_default_review(candidate: UnpushedPushCandidate, *, runner=subprocess
     Returns: whether the exact delivery is approved in local Git state.
     """
     print(f"candidate={candidate} runner={runner}")
-    result = native.call("delivery_record", reviewed=reviewed_range(candidate),
-                         declared=declared_branch(candidate.delivery_repo))
+    result = native.call("delivery_record", reviewed=reviewed_range(candidate))
     print(result)
     return result
 

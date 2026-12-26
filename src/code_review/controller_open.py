@@ -27,7 +27,6 @@ from ..notes.project_unpushed import (
 )
 from ..notes.job_panel import JobCoordinator
 from ..notes.job_queue import KIND_TASK_COMPLETE, KIND_REPO_PUSH
-from ..notes.stack_review_policy import stack_review_required
 from ..overlay.review_button import (
     CODE_REVIEW_OVERLAY_COLOR, DECLINE_BUTTON, EDITOR_BUTTON, REVIEW_FOOTER,
     review_frame, review_inset,

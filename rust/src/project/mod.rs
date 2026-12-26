@@ -5,6 +5,7 @@ pub mod commits;
 pub mod discovery;
 pub mod github;
 pub mod overview;
+pub mod policy;
 pub mod push;
 pub mod targets;
 pub mod unpushed;

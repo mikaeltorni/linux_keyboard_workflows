@@ -1,5 +1,6 @@
 //! Answers the Python service's questions about approvals and publishing.
 use super::{approvals, history, publish, requests, session, Destination, Reviewed};
+use crate::project::policy;
 use crate::trace;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -12,7 +13,6 @@ struct Question {
     place: Option<Destination>,
     reviewed: Option<Reviewed>,
     primary: String,
-    declared: String,
     base: String,
     tip: String,
     landed_base: String,
@@ -34,8 +34,12 @@ pub fn answer(name: &str, arguments: Value) -> Result<Value, String> {
         serde_json::from_value(arguments).map_err(|error| format!("invalid request: {error}"))?;
     let place = || asked.place.as_ref().ok_or("invalid request: place is missing");
     let reviewed = || asked.reviewed.as_ref().ok_or("invalid request: reviewed is missing");
+    let declared = || match &asked.reviewed {
+        Some(reviewed) => policy::declared(&reviewed.delivery_repo),
+        None => policy::declared(&asked.primary),
+    };
     let result = match name {
-        "delivery_default" => json!(Destination::read(&asked.primary, &asked.declared)),
+        "delivery_default" => json!(Destination::read(&asked.primary, &declared())),
         "delivery_refresh" => json!(publish::refresh(place()?)),
         "delivery_contains" => json!(history::is_ancestor(place()?, &asked.base, &asked.tip)),
         "delivery_steps" => json!(history::deliveries(place()?)),
@@ -43,8 +47,8 @@ pub fn answer(name: &str, arguments: Value) -> Result<Value, String> {
         "delivery_releases" => json!(history::release_bases(place()?, &asked.steps)),
         "delivery_prefix" => json!(approvals::prefix(place()?)),
         "delivery_covered" => json!(approvals::covered(place()?, reviewed()?)),
-        "delivery_verify" => json!(approvals::verify(reviewed()?, &asked.declared)),
-        "delivery_record" => json!(approvals::record(reviewed()?, &asked.declared)),
+        "delivery_verify" => json!(approvals::verify(reviewed()?, &declared())),
+        "delivery_record" => json!(approvals::record(reviewed()?, &declared())),
         "delivery_approved" => json!(approvals::read(place()?)),
         "delivery_missing" => json!(approvals::missing(place()?, &asked.tip)),
         "delivery_publish" => json!(publish::publish(place()?, &asked.tip)),
@@ -57,16 +61,16 @@ pub fn answer(name: &str, arguments: Value) -> Result<Value, String> {
             (&asked.base, &asked.tip),
             (&asked.landed_base, &asked.landed_tip),
         )),
-        "delivery_save" => json!(requests::save(reviewed()?, &asked.declared)?),
+        "delivery_save" => json!(requests::save(reviewed()?, &declared())?),
         "delivery_advance" => {
-            json!(requests::advance(&asked.primary, &asked.declared, asked.allowed.as_deref()))
+            json!(requests::advance(&asked.primary, &declared(), asked.allowed.as_deref()))
         }
-        "delivery_pending" => json!(requests::pending(&asked.primary, &asked.declared)
+        "delivery_pending" => json!(requests::pending(&asked.primary, &declared())
             .map(|(place, state)| json!({"place": place, "requests": state.requests, "blockers": state.blockers}))),
         "delivery_base" => {
-            json!(requests::reviewed_base(&asked.primary, &asked.declared, &asked.base, &asked.tip))
+            json!(requests::reviewed_base(&asked.primary, &declared(), &asked.base, &asked.tip))
         }
-        "delivery_clear" => json!(requests::clear_diverged(&asked.primary, &asked.declared)),
+        "delivery_clear" => json!(requests::clear_diverged(&asked.primary, &declared())),
         other => return Err(format!("unknown operation {other}")),
     };
     trace!("delivery::answer: result={result}");

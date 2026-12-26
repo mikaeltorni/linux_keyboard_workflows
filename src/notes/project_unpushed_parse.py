@@ -160,12 +160,10 @@ def push_unpushed_repos(
     Returns: key, success and detail of each candidate.
     """
     print(f"candidates={candidates} logger={logger}", file=sys.stderr)
-    from .stack_review_policy import stack_review_required
-
     log = logger or _facade().DebugLogger()
     results: list[tuple[str, bool, str]] = []
     for item in candidates:
-        if stack_review_required(item.repo_path):
+        if native.call("stack_required", text=str(item.repo_path)):
             results.append((item.push_key, False, "Use the session REVIEW to push this Mt_stack repository."))
             continue
         details = {"path": item.repo_path, "branch": item.branch_name or ""}

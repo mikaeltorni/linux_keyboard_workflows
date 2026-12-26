@@ -218,8 +218,6 @@ def build_session_review_candidates(paths, *, runner=subprocess.run, exact_check
     """
     print(f"paths={paths} runner={runner} exact_checkout={exact_checkout}")
     from .default_branch_review import build_default_review
-    from .stack_review_policy import stack_review_required
-
     results = {}
     for raw_path in paths:
         path = _facade()._resolve_repo_dir(raw_path)
@@ -228,7 +226,7 @@ def build_session_review_candidates(paths, *, runner=subprocess.run, exact_check
         primary = _facade().primary_review_checkout(path, runner=runner)
         if not primary:
             continue
-        if stack_review_required(primary):
+        if native.call("stack_required", text=str(primary)):
             candidate = build_default_review(path, primary, runner=runner)
             if candidate is not None:
                 results[path, candidate.branch_name] = candidate

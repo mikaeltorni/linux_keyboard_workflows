@@ -22,7 +22,6 @@ from .default_branch_review import (
     approval_prefix,
     approved_default_reviews,
     build_delivery_candidate,
-    declared_branch,
     default_deliveries,
     is_ancestor,
     is_default_diverged,
@@ -371,8 +370,7 @@ def request_review_push(
     """
     print(f"candidate={candidate} publish={publish} runner={runner}")
     try:
-        saved = native.call("delivery_save", reviewed=reviewed_range(candidate),
-                            declared=declared_branch(candidate.delivery_repo))
+        saved = native.call("delivery_save", reviewed=reviewed_range(candidate))
     except ValueError as error:
         raise RuntimeError(str(error)) from error
     result = advance_saved_submission(candidate, runner=runner, publish=publish) if saved else "Already published"
@@ -428,7 +426,7 @@ def reviewed_task_base(primary: str, base: str, head: str, *, runner) -> str:
     Returns: last covered task revision, or the original baseline without proof.
     """
     print(f"primary={primary} base={base} head={head} runner={runner}")
-    result = native.call("delivery_base", primary=str(primary), declared=declared_branch(primary), base=base, tip=head)
+    result = native.call("delivery_base", primary=str(primary), base=base, tip=head)
     print(result)
     return result
 
@@ -443,7 +441,7 @@ def advance_review_push_queue(
     """
     print(f"primary={primary} runner={runner} allowed={allowed}")
     heads = None if allowed is None else list(allowed)
-    published = native.call("delivery_advance", primary=str(primary), declared=declared_branch(primary), allowed=heads)
+    published = native.call("delivery_advance", primary=str(primary), allowed=heads)
     result = published or ""
     print(result)
     return result
@@ -478,7 +476,7 @@ def _pending_review_state(primary: str, *, runner) -> tuple[DefaultBranch | None
     Returns: the destination, saved request heads, and blockers in delivery order.
     """
     print(f"primary={primary} runner={runner}")
-    state = native.call("delivery_pending", primary=str(primary), declared=declared_branch(primary))
+    state = native.call("delivery_pending", primary=str(primary))
     result = (None, (), ())
     if state:
         result = (DefaultBranch.load(state["place"]), tuple(state["requests"]), tuple(state["blockers"]))
@@ -706,6 +704,6 @@ def clear_failed_review_push_requests(primary: str, *, runner=subprocess.run) ->
     Returns: True when one or more failed push request refs were deleted, else False.
     """
     print(f"primary={primary} runner={runner}")
-    result = native.call("delivery_clear", primary=str(primary), declared=declared_branch(primary))
+    result = native.call("delivery_clear", primary=str(primary))
     print(result)
     return result

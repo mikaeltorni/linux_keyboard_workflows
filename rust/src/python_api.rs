@@ -222,6 +222,9 @@ fn answer(request: Request) -> Result<Value, String> {
             let CloneRows { repos, root, projects, now } = read(arguments)?;
             encode(clones::local::rows(repos, &root, &projects, now))
         }
+        "stack_projects" => encode(project::policy::list()),
+        "stack_required" => encode(project::policy::required(&read::<Words>(arguments)?.text)),
+        "stack_known" => encode(project::policy::is_known(&read::<Words>(arguments)?.text)),
         "clone_plan" => {
             let ClonePlan { choices, root } = read(arguments)?;
             encode(clones::local::plan(choices, &root))

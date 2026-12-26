@@ -16,6 +16,7 @@ import threading
 from pathlib import Path
 from typing import Callable
 from evdev import ecodes
+from .. import native
 from ..notes.default_branch_review import approved_session_delivery, record_default_review
 from ..notes.default_review_queue import (
     advance_review_push_queue, next_queued_review, request_review_push,
@@ -26,7 +27,6 @@ from ..notes.project_unpushed import (
 )
 from ..notes.job_panel import JobCoordinator
 from ..notes.job_queue import KIND_TASK_COMPLETE, KIND_REPO_PUSH
-from ..notes.stack_review_policy import stack_review_required
 from ..overlay.review_button import (
     CODE_REVIEW_OVERLAY_COLOR, DECLINE_BUTTON, EDITOR_BUTTON, REVIEW_FOOTER,
     review_frame, review_inset,
@@ -134,9 +134,9 @@ def _session_requires_stack_review(session: ReviewSession) -> bool:
     Returns: whether the stack close policy applies.
     """
     print(f"session={session}")
-    result = _facade().stack_review_required(session.project_path) or (
+    result = native.call("stack_required", text=str(session.project_path or "")) or (
         session.source_project_path != session.project_path
-        and _facade().stack_review_required(session.source_project_path)
+        and native.call("stack_required", text=str(session.source_project_path or ""))
     )
     print(result)
     return result
