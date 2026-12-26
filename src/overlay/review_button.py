@@ -1,8 +1,9 @@
 """Review actions shared by the GTK helper and the input listener."""
 
-import hashlib
 import os
 import socket
+
+from .. import native
 
 CODE_REVIEW_OVERLAY_COLOR = "rgba(44, 30, 65, 0.97)"
 REVIEW_FOOTER = "\n\ue0f8\n"
@@ -41,9 +42,9 @@ def review_address(runtime: str) -> str:
     Returns: Linux abstract socket address.
     """
     print(f"{runtime=}")
-    address = "\0acc-terminal-review-" + hashlib.sha256(os.fsencode(runtime)).hexdigest()
-    print(address)
-    return address
+    result = native.call("overlay_review_address", quiet=True, runtime=runtime)
+    print(result)
+    return result
 
 
 def request_review_action(action: bytes = b"review-editor") -> bool:
