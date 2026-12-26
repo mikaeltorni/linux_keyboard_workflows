@@ -14,6 +14,7 @@ import inspect
 import logging
 from logging.handlers import RotatingFileHandler
 import os
+import sys
 from pathlib import Path
 from typing import Any, Callable, TypeVar
 
@@ -220,9 +221,26 @@ class DebugLogger:
             return
         self._emit("debug", source, params)
 
-    def info(self, source: str, **params: Any) -> None:
-        """Log an important state transition or user-visible action."""
+    def info(self, *args: Any, **params: Any) -> None:
+        """Log an important state transition or user-visible action.
+
+        Parameters: self - logger; args - zero or one positional label; params - structured context
+            and the legacy keyword label, with source retained as metadata after a positional label.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} args=<redacted count={len(args)}> params=<redacted keys={sorted(params)}>", file=sys.stderr)
+        if len(args) > 1:
+            if "source" in params:
+                raise TypeError("DebugLogger.info() got multiple values for argument 'source'")
+            raise TypeError(f"DebugLogger.info() takes 2 positional arguments but {len(args) + 1} were given")
+        if args:
+            source = args[0]
+        elif "source" in params:
+            source = params.pop("source")
+        else:
+            raise TypeError("DebugLogger.info() missing 1 required positional argument: 'source'")
         self._emit("info", source, params)
+        print(None, file=sys.stderr)
 
     def warn(self, source: str, **params: Any) -> None:
         """Log a recoverable failure or degraded behavior."""
