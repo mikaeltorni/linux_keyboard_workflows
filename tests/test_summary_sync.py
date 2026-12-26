@@ -3,7 +3,7 @@ import os
 import sys
 from pathlib import Path
 from unittest.mock import patch
-from src.agent_monitor.runner import AgentMonitorRunner
+from tests.agent_monitor_harness import make_runner
 from src.notes.notes_store import NotesStore
 from src.repository_paths import ACC_OWNER
 
@@ -28,12 +28,12 @@ def test_cli_rename_updates_linked_notes_summary(tmp_path):
                            launch_env={'KBW_IN_PROGRESS_NOTE_ID': note.id,
                                        'KBW_NOTES_FILE': str(store.path)})
     titles = {'acc-demo': session_window_title(entry)}
-    monitor = AgentMonitorRunner(state_dir=root, read_state=lambda: {},
+    monitor = make_runner(state_dir=root, read_state=lambda: {},
                                  read_registry=lambda: list_sessions(root=root),
                                  list_tmux_sessions=lambda: ['acc-demo'],
                                  list_tmux_window_titles=lambda: titles,
                                  list_tmux_session_starts=lambda: {},
-                                 capture_pane_tail=lambda name: '', history_size_for=lambda name: 0,
+                                 capture_pane_tail=lambda name: '',
                                  sync_note_task=store.update_agent_task_by_id)
     monitor.poll_once()
     assert store.read_entries_sorted()[0].agent_task.startswith('Original summary')

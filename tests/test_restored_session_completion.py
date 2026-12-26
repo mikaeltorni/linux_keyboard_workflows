@@ -7,7 +7,7 @@ import pytest
 from evdev import ecodes
 
 from src.agent_monitor.handoff_notes import HandoffNote
-from src.agent_monitor.runner import AgentMonitorRunner
+from tests.agent_monitor_harness import make_runner
 from src.code_review.sessions import build_review_sessions, match_note_ids_for_agent_title
 from src.notes.agent_title import split_acc_title
 from tests.test_review_session_cleanup import review_context
@@ -38,13 +38,12 @@ def restored_review(review_context, tmp_path, monkeypatch):
     handoff = HandoffNote(selected.id, str(stores["in_progress_notes"].path),
                           "/home/mk/projects/installation_scripts", "Selected task",
                           "Restore cursor pointer - no worktree")
-    monitor = AgentMonitorRunner(
-        state_dir=tmp_path / "tracker", logger=MagicMock(), phase_memory=MagicMock(),
+    monitor = make_runner(
+        state_dir=tmp_path / "tracker", logger=MagicMock(),
         list_tmux_sessions=lambda: list(live), list_tmux_window_titles=lambda: {"acc-selected": TITLE},
         list_tmux_session_starts=lambda: {}, read_state=lambda: state,
         read_registry=lambda: registry, read_handoff_notes=lambda: [handoff],
         capture_pane_tail=lambda _name: "Goal achieved\n› Ask Codex to do anything\n",
-        history_size_for=lambda _name: 1, record_observed_model=lambda *args: True,
     )
     monitor._review_worktree_resolver.resolve = MagicMock(return_value=WORKTREE)
     builder._review_note_session_provider = monitor.get_attachable_session_id

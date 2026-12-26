@@ -26,18 +26,9 @@ from .commit_graph import (
     COMMIT_GRID_CELL_WIDTH,
     COMMIT_GRID_LINES,
     COMMIT_GRID_TOKEN_WIDTH,
-    commit_grid_week_fills,
-    commit_grid_week_token_fills,
-    commit_grid_week_totals,
     COMMIT_GRID_STAR_DIGITS,
     COMMIT_GRID_STAR_LEFT_PAD,
-    COMMIT_GRID_FUTURE_GLYPH,
-    COMMIT_GRID_LABEL_HEX,
     COMMIT_GRID_LABEL_STRIDE,
-    COMMIT_GRID_LABEL_WIDTH,
-    commit_grid_cells,
-    commit_grid_week_labels,
-    commit_grid_weekday_labels,
 )
 
 from functools import cache
@@ -749,4 +740,3 @@ def format_notes_overlay_text(
     result = "\n".join(_facade()._apply_age_column(lines, ages, wrap_char_count, measure))
     print(f"result=<redacted chars={len(result)}>")
     return result
-

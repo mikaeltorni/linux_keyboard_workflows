@@ -17,29 +17,10 @@ import pytest
 
 
 
-from src.agent_monitor.attention_events import (
-    classify_attention_payload,
-    is_claude_attention_event,
-    is_grok_attention_event,
-    is_idle_claude_notification,
-    synthesize_cline_clarify_payload,
-)
 
 
-from src.agent_monitor.attention_log_watcher import (
-    NotifyLogTailState,
-    ingest_attention_from_notify_logs,
-    payload_from_notify_log_line,
-)
 
 
-from src.agent_monitor.attention_pulses import (
-    PULSE_RETENTION_SECONDS,
-    active_attention_note_ids,
-    clear_in_memory_pulses_for_tests,
-    latest_attention_pulse_at,
-    record_attention_pulse,
-)
 
 
 from src.agent_monitor.last_activity import format_duration_compact, format_last_activity_ago
@@ -48,41 +29,26 @@ from src.agent_monitor.last_activity import format_duration_compact, format_last
 from src.agent_monitor.handoff_notes import HandoffNote, handoff_notes_from_stores
 
 
-from src.agent_monitor.mapper import (
-    DEFAULT_IDLE_DONE_THRESHOLD_SECONDS,
-    active_handoff_agents_by_note_id,
-    contested_handoff_note_ids,
-    map_tracker_agents_to_note_statuses,
-    resolve_last_activity_at,
-)
+from tests.agent_monitor_harness import map_tracker_agents_to_note_statuses
 
 
 from src.overlay.notes_display import AGENT_PHASE_BADGE_COLORS, build_agent_badge
 
 
 from src.agent_monitor.runner import (
-    DEFAULT_PANE_POLL_SECONDS,
     DEFAULT_POLL_SECONDS,
-    MIN_PANE_POLL_SECONDS,
     MIN_POLL_SECONDS,
     AgentMonitorRunner,
 )
 
 
-from src.agent_monitor.tmux_activity import (
-    TmuxPaneActivityState,
-    meaningful_pane_lines,
-    pane_write_fingerprint,
-    resolve_tmux_session_for_agent,
-    update_tmux_pane_activity,
-)
+from tests.agent_monitor_harness import meaningful_pane_lines, pane_write_fingerprint
 
 
-from src.agent_monitor.stale_pane import (
+from tests.agent_monitor_harness import (
     live_text_box_draft_text,
     live_text_box_has_draft,
     strip_live_text_box_draft,
-    strip_pane_styling,
 )
 
 
@@ -92,7 +58,7 @@ from src.agent_monitor.status import AgentRunPhase, AgentRunStatus
 from src.agent_monitor.status_prefix import format_agent_status_prefix
 
 
-from src.agent_monitor.tmux_probe import list_acc_tmux_sessions
+from tests.agent_monitor_harness import make_runner
 
 
 from src.agent_monitor.tracker_state import registry_rows_with_phrase_automation_link
@@ -103,23 +69,6 @@ from src.agent_monitor.tracker_state import registry_rows_with_phrase_automation
 
 
 NOW = datetime(2026, 7, 10, 12, 0, 0, tzinfo=timezone.utc)
-
-
-
-
-@pytest.fixture
-def pulses_path(tmp_path):
-    """Isolated attention pulse store so tests never touch live tracker state."""
-    return tmp_path / "attention_pulses.json"
-
-
-
-
-@pytest.fixture(autouse=True)
-def _clear_attention_pulses():
-    clear_in_memory_pulses_for_tests()
-    yield
-    clear_in_memory_pulses_for_tests()
 
 
 

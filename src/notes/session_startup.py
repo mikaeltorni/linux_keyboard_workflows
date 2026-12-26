@@ -10,10 +10,9 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from ..agent_monitor.handoff_notes import HandoffNote
-from ..agent_monitor.mapper import (
-    attachable_registry_entries_by_note_id,
+from ..agent_monitor.launches import (
+    recovered_registry_entries_by_note_id,
     select_direct_registry_entries_by_note_id,
-    titled_registry_entries_by_note_id,
 )
 from .workspace_monitor_placement import tile_window_groups
 from .workspace_runtime import (
@@ -45,8 +44,8 @@ def startup_session_rows(
     handoffs = [HandoffNote(str(note.id), notes_file,
         paths.get(str(getattr(note, 'project', '') or ''), ''),
         str(getattr(note, 'text', '') or ''), str(getattr(note, 'agent_task', '') or '')) for note in active]
-    aliases = attachable_registry_entries_by_note_id(rows, handoffs)
-    aliases.update(titled_registry_entries_by_note_id(rows, handoffs))
+    aliases, titled = recovered_registry_entries_by_note_id(rows, handoffs)
+    aliases.update(titled)
     for note_id, row in aliases.items():
         if note_id not in selected and note_id not in ambiguous:
             selected[note_id] = row

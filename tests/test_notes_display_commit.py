@@ -103,10 +103,8 @@ def test_commit_graph_cells_render_as_individually_colored_spans():
     import re
     from datetime import date
 
-    from src.overlay.commit_graph import (
-        COMMIT_GRID_CELL_WIDTH,
-        COMMIT_GRID_LABEL_HEX,
-    )
+    from src.overlay.commit_graph import COMMIT_GRID_CELL_WIDTH
+    from tests.overlay_colors import COMMIT_GRID_LABEL_HEX
     from src.overlay.notes_display import (
         commit_graph_payload,
         format_notes_overlay_text,
@@ -448,7 +446,6 @@ def test_commit_graph_lines_label_both_axes():
     from src.overlay.commit_graph import (
         COMMIT_GRID_LABEL_STRIDE,
         COMMIT_GRID_LINES,
-        COMMIT_GRID_WEEKDAY_LABELS,
     )
     from src.overlay.notes_display import (
         COMMIT_GRAPH_GRID_CHARS,
@@ -474,11 +471,11 @@ def test_commit_graph_lines_label_both_axes():
     )
     # Rows: Sunday at the top through Saturday at the bottom.
     assert [plain[:COMMIT_GRID_LABEL_STRIDE].strip() for plain in plains[1:]] == list(
-        COMMIT_GRID_WEEKDAY_LABELS
+        ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
     )
     # The captions are plain text, not painted cells: no cell token rides in
     # the caption column, so nothing is drawn as an eighth day.
-    from src.overlay.notes_display import COMMIT_CELL_MARKER
+    from tests.overlay_colors import COMMIT_CELL_MARKER
 
     assert COMMIT_CELL_MARKER not in lines[0]
     assert all(

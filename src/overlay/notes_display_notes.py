@@ -26,18 +26,9 @@ from .commit_graph import (
     COMMIT_GRID_CELL_WIDTH,
     COMMIT_GRID_LINES,
     COMMIT_GRID_TOKEN_WIDTH,
-    commit_grid_week_fills,
-    commit_grid_week_token_fills,
-    commit_grid_week_totals,
     COMMIT_GRID_STAR_DIGITS,
     COMMIT_GRID_STAR_LEFT_PAD,
-    COMMIT_GRID_FUTURE_GLYPH,
-    COMMIT_GRID_LABEL_HEX,
     COMMIT_GRID_LABEL_STRIDE,
-    COMMIT_GRID_LABEL_WIDTH,
-    commit_grid_cells,
-    commit_grid_week_labels,
-    commit_grid_weekday_labels,
 )
 
 from functools import cache
@@ -256,26 +247,6 @@ def _runtime_lane_width(runtime_cells: dict[str, ActivityRuntimeCell] | None) ->
     print(width)
     return width
 
-def _runtime_lane(cell: ActivityRuntimeCell | None, width: int, fraction: float) -> str:
-    """Encode the trailing time meter and the daily timer text.
-
-    Parameters: cell - validated timer record, when available; width - reserved
-        lane width; fraction - this row's weekly meter fill.
-    Returns: fixed-width runtime lane with optional meter and label styling.
-    """
-    print(f"cell={cell} width={width} fraction={fraction}")
-    label, color = (cell.label, cell.color) if cell else ("", "f5f5f5")
-    if fraction > 0:
-        meter_text = label[:_facade().COMMIT_GRID_TOKEN_WIDTH]
-        label = label[_facade().COMMIT_GRID_TOKEN_WIDTH:]
-        leading = _facade().RUNTIME_CELL_MARKER + _facade().commit_cell_token(color, 0, meter_text, week_fill=fraction)
-        width -= _facade().COMMIT_GRID_TOKEN_WIDTH
-    else:
-        leading = ""
-    badge = f"{_facade().AGENT_BADGE_MARKER}{color}{label}{_facade().TAG_NAME_TERMINATOR}" if label else ""
-    result = " " + leading + badge + " " * (width - len(label) - 1)
-    print(result)
-    return result
 
 def resolve_collapsed_multiline_suffix(
     paragraph: str, wrap_char_count: int
@@ -507,4 +478,3 @@ def notes_overlay_window_width_px(
     """
     del display_text, pixels_per_char  # Kept for call-site compatibility.
     return _facade().overlay_window_width_px(content_width_px, monitor_width_px)
-

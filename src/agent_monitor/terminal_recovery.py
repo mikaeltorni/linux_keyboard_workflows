@@ -5,7 +5,6 @@ from datetime import datetime, timedelta
 
 from ..notes.backup import create_notes_backup
 from .published_status import snapshot_is_fresh
-from .tracker_state import phrase_automation_link_from_registry
 
 
 def published_owners(snapshot, panes, now):
@@ -36,17 +35,17 @@ class TerminalRecovery:
     observed: set[str] = field(default_factory=set)
     last_check: datetime | None = None
 
-    def observe(self, store, snapshot, panes, registry, linked, now):
+    def observe(self, store, snapshot, panes, saved, linked, now):
         """Recover abandoned terminal prompts on the background monitor thread.
         Parameters: self - absence history; store - In Progress store; snapshot - ACC state;
-            panes - verified tmux names; registry - saved sessions; linked - live local note IDs;
+            panes - verified tmux names; saved - notes that saved sessions name, or None without any session; linked - live local note IDs;
             now - UTC observation time.
         Returns: IDs returned to Todo.
         """
         print(f"self={self} store={object.__repr__(store)} snapshot={object.__repr__(snapshot)} "
-              f"{panes=} registry={object.__repr__(registry)} {linked=} {now=}")
+              f"{panes=} {saved=} {linked=} {now=}")
         live = published_owners(snapshot, panes, now)
-        if live is None or not registry:
+        if live is None or saved is None:
             self.missing.clear()
             self.last_check = None
             print(set())
@@ -66,7 +65,6 @@ class TerminalRecovery:
         self.last_check = now
 
         # A saved session may still be awaiting once-per-boot restoration.
-        saved = {phrase_automation_link_from_registry(row)[0] for row in registry}
         eligible = store.terminal_launch_ids()
         self.observed.intersection_update(eligible)
         absent = eligible - live - (saved - self.observed)

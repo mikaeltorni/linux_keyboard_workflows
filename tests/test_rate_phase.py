@@ -1,7 +1,7 @@
 """Verify published provider blocks appear in the Notes badge."""
 from datetime import datetime, timezone
 
-from src.agent_monitor.published_status import statuses_from_published_snapshot
+from tests.agent_monitor_harness import statuses_from_published_snapshot
 from src.agent_monitor.status_prefix import format_agent_status_badge
 
 

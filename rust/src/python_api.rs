@@ -6,7 +6,7 @@
 use crate::phrase;
 use crate::shortcuts::{bind, listing, load::Source, sequence, Binding};
 use crate::{
-    clones, help, hotkey, jobs, notes, panes, project, review, similar, trace,
+    clones, help, hotkey, jobs, monitor, notes, overlay, panes, project, review, similar, trace,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -304,6 +304,15 @@ fn answer(request: Request) -> Result<Value, String> {
         }
         name if name.starts_with("sync_") => crate::notes::sync::api::answer(name, arguments),
         name if name.starts_with("delivery_") => crate::delivery::api::answer(name, arguments),
+        "note_links" => encode(read::<monitor::LinksRequest>(arguments)?.answer()),
+        "note_statuses" => encode(read::<monitor::StatusRequest>(arguments)?.answer()),
+        "monitor_open" => encode(read::<monitor::Settings>(arguments)?.open()),
+        "monitor_poll" => encode(read::<monitor::PollRequest>(arguments)?.answer()?),
+        "agent_records" => read::<monitor::DetailsRequest>(arguments)?.answer(),
+        "note_launches" => Ok(read::<monitor::Launches>(arguments)?.direct()),
+        "overlay_markup" => encode(read::<overlay::markup::Text>(arguments)?.render()),
+        "activity_graph" => Ok(json!(read::<overlay::graph::Graph>(arguments)?.lines()?)),
+        "recovered_launches" => Ok(read::<monitor::Launches>(arguments)?.recovered()),
         other => Err(format!("unknown operation {other}")),
     };
     trace!("python_api::answer: result={result:?}");

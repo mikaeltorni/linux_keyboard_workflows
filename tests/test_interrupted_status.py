@@ -1,9 +1,10 @@
 """Interrupted conversation status in the Notes public display helpers."""
 from datetime import datetime, timedelta, timezone
 import pytest
-from src.agent_monitor.stale_pane import interrupted_pane_message, resolve_blocked_run_phase
+from tests.agent_monitor_harness import interrupted_pane_message
 from src.agent_monitor.status import AgentRunPhase
 from src.overlay.notes_display import build_agent_badge
+from tests.agent_monitor_harness import resolve_blocked_run_phase
 
 NOW = datetime(2026, 10, 11, tzinfo=timezone.utc)
 BANNER = '■ Conversation interrupted - use /feedback if something went wrong.'

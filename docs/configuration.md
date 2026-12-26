@@ -87,7 +87,7 @@ These files are in `~/.config/phrase-automation` unless a variable below moves t
 | `KBW_WINDOW_TITLE` | window title stamped on a launched terminal so it can be found again | `rust/src/settings/environment.json`, `src/notes/workspace_runtime_constants.py` |
 | `KBW_IN_PROGRESS_NOTE_ID` | stable id of the in-progress note a launched agent belongs to; read back from the agent's launch environment to link notes to running sessions; sessions saved under the older `PHRASE_AUTOMATION_IN_PROGRESS_NOTE_ID` and `PHRASE_AUTOMATION_NOTES_FILE` names still link | `src/agent_monitor/tracker_state.py`, `src/code_review/sessions.py`, `rust/src/settings/environment.json` |
 | `KBW_ACTIVE_WORKTREE` | worktree path recorded in the tmux session environment and reused as the launch directory for terminal-launched prompts | `rust/src/settings/environment.json`, `src/notes/in_progress_cli_resolve.py`, `src/phrase_automation_tmux_supervisor.sh` |
-| `ACC_FEATURE_KEY` | shared feature key read from an agent's launch environment to group its session with the tracked feature (set by the agent command center) | `src/agent_monitor/mapper_registry.py`, `src/agent_monitor/runner_sessions.py`, `src/agent_monitor/tmux_activity.py` |
+| `ACC_FEATURE_KEY` | shared feature key read from an agent's launch environment to group its session with the tracked feature (set by the agent command center) | `rust/src/monitor/row.rs` |
 
 ### Tmux Service
 

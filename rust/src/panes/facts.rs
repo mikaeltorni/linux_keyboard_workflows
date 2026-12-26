@@ -5,28 +5,33 @@ use super::{styling, text_box};
 use crate::{pattern, trace};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+/// Captures to remember before starting over; each is at most a few kilobytes.
+const MAX_REMEMBERED: usize = 256;
 
 /// Everything the monitor reads from one capture.
 #[derive(Debug, Serialize)]
 pub struct Facts {
     /// Whether a live input box is visible.
-    text_box: bool,
+    pub text_box: bool,
     /// Text typed into that box.
-    draft: String,
+    pub draft: String,
     /// The capture with an emptied box.
-    without_draft: String,
+    pub without_draft: String,
     /// Lines an agent may have written.
-    meaningful: Vec<String>,
+    pub meaningful: Vec<String>,
     /// Hash that changes only when the agent writes.
-    fingerprint: String,
+    pub fingerprint: String,
     /// Whether a session goal is active.
-    goal: bool,
+    pub goal: bool,
     /// Whether the agent has written anything yet.
-    output: bool,
+    pub output: bool,
     /// Message that blocks the run.
-    stopped: Option<String>,
+    pub stopped: Option<String>,
     /// Interruption banner, only directly above the box.
-    interrupted: Option<String>,
+    pub interrupted: Option<String>,
 }
 
 /// Read one capture.
@@ -55,6 +60,29 @@ pub fn read(capture: &str) -> Facts {
             .map(str::to_owned),
     };
     trace!("facts::read: fingerprint={}", result.fingerprint);
+    result
+}
+
+/// Read a capture, or reuse the facts of the same text.
+///
+/// Most terminals do not change between two looks, and reading one takes many patterns.
+///
+/// Parameters: capture - pane text.
+/// Returns: its facts.
+pub fn remembered(capture: &str) -> Arc<Facts> {
+    static KNOWN: Mutex<BTreeMap<String, Arc<Facts>>> = Mutex::new(BTreeMap::new());
+    trace!("facts::remembered: bytes={}", capture.len());
+    let kept = KNOWN.lock().unwrap_or_else(|error| error.into_inner()).get(capture).cloned();
+    let result = kept.unwrap_or_else(|| {
+        let fresh = Arc::new(read(capture));
+        let mut known = KNOWN.lock().unwrap_or_else(|error| error.into_inner());
+        if known.len() >= MAX_REMEMBERED {
+            known.clear();
+        }
+        known.insert(capture.to_owned(), fresh.clone());
+        fresh
+    });
+    trace!("facts::remembered: fingerprint={}", result.fingerprint);
     result
 }
 

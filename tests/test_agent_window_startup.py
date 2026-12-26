@@ -17,8 +17,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from src.agent_monitor.mapper import map_tracker_agents_to_note_statuses
-from src.agent_monitor.stale_pane import pane_shows_agent_output
+from tests.agent_monitor_harness import map_tracker_agents_to_note_statuses
+from tests.agent_monitor_harness import pane_shows_agent_output
 from src.agent_monitor.status import AgentRunPhase
 from src.agent_monitor.status_prefix import format_agent_status_badge
 

@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from tests.test_agent_monitor_support import *  # noqa: F401,F403
-from tests.test_agent_monitor_support import _apostrophe_bug_agents_and_notes, _clear_attention_pulses, _hex_rgb  # noqa: F401
+from tests.test_agent_monitor_support import _apostrophe_bug_agents_and_notes, _hex_rgb  # noqa: F401
+from tests.agent_monitor_harness import active_handoff_agents_by_note_id, contested_handoff_note_ids
 
 
 

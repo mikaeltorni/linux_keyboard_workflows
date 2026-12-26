@@ -8,19 +8,15 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import src.agent_monitor.published_status as published_module
-from src.agent_monitor.published_status import (
-    load_published_note_statuses,
-    merge_published_statuses,
-    statuses_from_published_snapshot,
-)
-from src.agent_monitor.phase_memory import PhaseMemory
-from src.agent_monitor.runner import AgentMonitorRunner
+from tests.agent_monitor_harness import statuses_from_published_snapshot
+from tests.agent_monitor_harness import make_runner
 from src.agent_monitor.status import AgentRunPhase, AgentRunStatus
 from src.agent_monitor.status_prefix import (
     format_agent_status_badge,
     format_agent_status_badge_parts,
     format_agent_status_prefix,
 )
+from tests.agent_monitor_harness import load_published_note_statuses
 
 
 def test_queued_reset_badge_inherits_acc_deadline():
@@ -144,32 +140,6 @@ def test_load_published_note_statuses_rejects_stale(tmp_path: Path):
     )
 
 
-def test_merge_published_statuses_prefers_acc():
-    now = _now()
-    local = {
-        "n1": AgentRunStatus(
-            phase=AgentRunPhase.RUNNING,
-            last_activity_at=now,
-            run_token="local",
-        ),
-        "n2": AgentRunStatus(
-            phase=AgentRunPhase.DONE,
-            last_activity_at=now,
-        ),
-    }
-    published = {
-        "n1": AgentRunStatus(
-            phase=AgentRunPhase.STOPPED,
-            last_activity_at=now,
-            run_token="acc",
-        ),
-    }
-    merged = merge_published_statuses(local, published)
-    assert merged["n1"].phase == AgentRunPhase.STOPPED
-    assert merged["n1"].run_token == "acc"
-    assert merged["n2"].phase == AgentRunPhase.DONE
-
-
 def test_live_acc_entry_wins_over_stale_done_by_note_id():
     """A live ACC run is not shown as DONE when by_note_id is a stale idle row."""
     now = _now()
@@ -210,33 +180,6 @@ def test_live_acc_entry_wins_over_stale_done_by_note_id():
     assert "DONE" not in badge[0]
 
 
-def test_merge_published_live_run_does_not_keep_local_done():
-    """Consuming a fresh ACC RUNNING snapshot does not leave a local DONE badge."""
-    now = _now()
-    started = now - timedelta(minutes=3)
-    local = {
-        "n-live": AgentRunStatus(
-            phase=AgentRunPhase.DONE,
-            last_activity_at=now - timedelta(minutes=10),
-            run_token="local",
-        )
-    }
-    published = {
-        "n-live": AgentRunStatus(
-            phase=AgentRunPhase.RUNNING,
-            last_activity_at=now,
-            run_token="acc",
-            run_started_at=started,
-        )
-    }
-    merged = merge_published_statuses(local, published)
-    assert merged["n-live"].phase == AgentRunPhase.RUNNING
-    assert merged["n-live"].run_started_at == started
-    badge = format_agent_status_badge(merged["n-live"], now=now)
-    assert badge is not None
-    assert "DONE" not in badge[0]
-
-
 def test_agent_monitor_runner_consumes_published_status_without_outline_io(
     tmp_path: Path,
 ):
@@ -258,14 +201,13 @@ def test_agent_monitor_runner_consumes_published_status_without_outline_io(
         json.dumps(snapshot), encoding="utf-8"
     )
 
-    runner = AgentMonitorRunner(
+    runner = make_runner(
         read_state=lambda: {"agents": {}},
         read_registry=lambda: [],
         read_handoff_notes=lambda: [],
         list_tmux_sessions=lambda: [],
         list_tmux_window_titles=lambda: {},
         capture_pane_tail=lambda _s: None,
-        history_size_for=lambda _s: None,
         state_dir=tmp_path,
         poll_seconds=0.2,
     )
@@ -301,49 +243,14 @@ def test_runner_accepts_acc_snapshot_published_during_tmux_probe(tmp_path: Path)
         )
         return []
 
-    runner = AgentMonitorRunner(
+    runner = make_runner(
         read_state=lambda: {"agents": {}},
         read_registry=lambda: [],
         read_handoff_notes=lambda: [],
         list_tmux_sessions=publish_during_probe,
         list_tmux_window_titles=lambda: {},
         state_dir=tmp_path,
-        phase_memory=PhaseMemory(path=tmp_path / "phase-memory.json"),
-    )
-
-    mapped = runner.poll_once()
-
-    assert mapped[note_id].phase is AgentRunPhase.RUNNING
-    assert mapped[note_id].run_started_at is not None
-
-
-def test_runner_accepts_acc_snapshot_updated_during_file_read(tmp_path: Path, monkeypatch):
-    """The freshness clock is sampled after ACC's snapshot has been read."""
-    note_id = "note-read-race"
-
-    def read_new_snapshot(_path):
-        time.sleep(0.01)
-        published_at = datetime.now(timezone.utc)
-        return {
-            "updated_at": published_at.isoformat(),
-            "by_note_id": {
-                note_id: {
-                    "phase": "RUNNING",
-                    "run_active": True,
-                    "run_started_at": (published_at - timedelta(seconds=3)).isoformat(),
-                }
-            },
-        }
-
-    monkeypatch.setattr(published_module, "read_published_snapshot", read_new_snapshot)
-    runner = AgentMonitorRunner(
-        read_state=lambda: {"agents": {}},
-        read_registry=lambda: [],
-        read_handoff_notes=lambda: [],
-        list_tmux_sessions=lambda: [],
-        list_tmux_window_titles=lambda: {},
-        state_dir=tmp_path,
-        phase_memory=PhaseMemory(path=tmp_path / "phase-memory.json"),
+        memory_path=tmp_path / "phase-memory.json",
     )
 
     mapped = runner.poll_once()
@@ -372,115 +279,20 @@ def test_runner_keeps_last_acc_run_during_brief_publication_gap(tmp_path: Path):
         ),
         encoding="utf-8",
     )
-    runner = AgentMonitorRunner(
+    runner = make_runner(
         read_state=lambda: {"agents": {}},
         read_registry=lambda: [],
         read_handoff_notes=lambda: [],
         list_tmux_sessions=lambda: [],
         list_tmux_window_titles=lambda: {},
         state_dir=tmp_path,
-        phase_memory=PhaseMemory(path=tmp_path / "phase-memory.json"),
+        memory_path=tmp_path / "phase-memory.json",
     )
 
     assert runner.poll_once(now=now)["owner"].phase is AgentRunPhase.RUNNING
     snapshot_path.unlink()
     assert runner.poll_once(now=now + timedelta(seconds=5))["owner"].phase is AgentRunPhase.RUNNING
     assert "owner" not in runner.poll_once(now=now + timedelta(seconds=16))
-
-
-def test_published_owner_prevents_shared_session_alias_timer():
-    """A pane linked to two notes only times the note ACC owns."""
-    now = _now()
-    started = now - timedelta(minutes=3)
-    local = {
-        "owner": AgentRunStatus(AgentRunPhase.DONE, now),
-        "alias": AgentRunStatus(AgentRunPhase.RUNNING, now, run_started_at=started),
-        "separate": AgentRunStatus(AgentRunPhase.RUNNING, now, run_started_at=started),
-    }
-    published = {
-        "owner": AgentRunStatus(AgentRunPhase.RUNNING, now, run_started_at=started)
-    }
-
-    merged = merge_published_statuses(
-        local,
-        published,
-        session_by_note={
-            "owner": "acc-codex-shared",
-            "alias": "acc-codex-shared",
-            "separate": "acc-codex-other",
-        },
-    )
-
-    assert merged["owner"].phase is AgentRunPhase.RUNNING
-    assert merged["owner"].run_started_at == started
-    assert merged["alias"].phase is AgentRunPhase.DONE
-    assert merged["alias"].run_started_at is None
-    assert merged["separate"].phase is AgentRunPhase.RUNNING
-
-
-def test_published_idle_owner_prevents_shared_session_alias_draft():
-    """A draft in one pane belongs only to ACC's indexed note."""
-    now = _now()
-    local = {
-        "owner": AgentRunStatus(AgentRunPhase.DRAFT, now),
-        "alias": AgentRunStatus(AgentRunPhase.DRAFT, now),
-        "separate": AgentRunStatus(AgentRunPhase.DRAFT, now),
-    }
-    published = {"owner": AgentRunStatus(AgentRunPhase.DONE, now)}
-
-    merged = merge_published_statuses(
-        local,
-        published,
-        session_by_note={
-            "owner": "acc-codex-shared",
-            "alias": "acc-codex-shared",
-            "separate": "acc-codex-other",
-        },
-    )
-
-    assert merged["owner"].phase is AgentRunPhase.DONE
-    assert merged["alias"].phase is AgentRunPhase.DONE
-    assert merged["separate"].phase is AgentRunPhase.DRAFT
-
-
-def test_fresh_acc_live_snapshot_does_not_leave_note_done():
-    """A run ACC treats as live must not keep a local DONE badge."""
-    now = _now()
-    started = now - timedelta(minutes=12, seconds=34)
-    note_id = "8a394176-c2fa-452a-9481-4c04a49e60d3"
-    local = {
-        note_id: AgentRunStatus(
-            phase=AgentRunPhase.DONE,
-            last_activity_at=now - timedelta(seconds=30),
-        )
-    }
-    published = statuses_from_published_snapshot(
-        {
-            "updated_at": now.isoformat(),
-            "by_note_id": {
-                note_id: {
-                    "phase": "DONE",
-                    "run_active": True,
-                    "run_started_at": started.isoformat(),
-                    "last_activity_at": now.isoformat(),
-                    "run_token": "tok-rename",
-                    "kind": "grok",
-                }
-            },
-        },
-        now=now,
-    )
-    merged = merge_published_statuses(local, published)
-
-    assert merged[note_id].phase == AgentRunPhase.RUNNING
-    assert merged[note_id].run_started_at == started
-    badge = format_agent_status_badge(merged[note_id], now=now)
-    assert badge is not None
-    text, phase = badge
-    assert phase == "RUNNING"
-    assert "DONE" not in text
-    assert "RUNNING" not in text
-    assert text.startswith("12:34")
 
 
 def test_runner_prefers_live_acc_entry_over_stale_done_by_note_id(tmp_path: Path):
@@ -517,14 +329,13 @@ def test_runner_prefers_live_acc_entry_over_stale_done_by_note_id(tmp_path: Path
     (tmp_path / "agent_status_snapshot.json").write_text(
         json.dumps(snapshot), encoding="utf-8"
     )
-    runner = AgentMonitorRunner(
+    runner = make_runner(
         read_state=lambda: {"agents": {}},
         read_registry=lambda: [],
         read_handoff_notes=lambda: [],
         list_tmux_sessions=lambda: ["acc-codex-934ea9aef33e"],
         list_tmux_window_titles=lambda: {},
         capture_pane_tail=lambda _s: None,
-        history_size_for=lambda _s: None,
         state_dir=tmp_path,
         poll_seconds=0.2,
     )

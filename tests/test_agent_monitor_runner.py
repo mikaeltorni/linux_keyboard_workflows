@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from tests.test_agent_monitor_support import *  # noqa: F401,F403
-from tests.test_agent_monitor_support import _apostrophe_bug_agents_and_notes, _clear_attention_pulses, _hex_rgb  # noqa: F401
+from tests.test_agent_monitor_support import _apostrophe_bug_agents_and_notes, _hex_rgb  # noqa: F401
+from tests.agent_monitor_harness import make_runner
 
 
 
@@ -22,14 +23,13 @@ def test_runner_records_live_model_changes_once_and_exposes_note_model():
     pane = {"value": "gpt-6-astra xhigh · ~/projects/demo · Context 80% left"}
     recorded: list[tuple[str, str]] = []
 
-    runner = AgentMonitorRunner(
+    runner = make_runner(
         list_tmux_sessions=lambda: ["acc-codex-demo"],
         read_state=lambda: {"agents": {}},
         read_registry=lambda: registry,
         list_tmux_window_titles=lambda: {},
         capture_pane_tail=lambda _session: pane["value"],
-        history_size_for=lambda _session: 1,
-        record_observed_model=lambda session, model: recorded.append((session, model)) or True,
+        record_model=lambda session, model: recorded.append((session, model)) or True,
         logger=MagicMock(),
     )
 
@@ -69,14 +69,13 @@ def test_runner_records_openrouter_and_opencode_models_from_acc_session_names():
             "launch_env": {"KBW_IN_PROGRESS_NOTE_ID": "oca-note"},
         },
     ]
-    runner = AgentMonitorRunner(
+    runner = make_runner(
         list_tmux_sessions=lambda: list(panes),
         read_state=lambda: {"agents": {}},
         read_registry=lambda: registry,
         list_tmux_window_titles=lambda: {},
         capture_pane_tail=lambda session: panes[session],
-        history_size_for=lambda _session: 1,
-        record_observed_model=lambda session, model: records.append((session, model)) or True,
+        record_model=lambda session, model: records.append((session, model)) or True,
         logger=MagicMock(),
     )
 
@@ -118,7 +117,7 @@ def test_runner_does_not_infer_completion_when_linked_console_disappears(tmp_pat
     def read_state():
         return state_reads.pop(0) if state_reads else {"agents": {}}
 
-    runner = AgentMonitorRunner(
+    runner = make_runner(
         on_change=lambda: changes.append(1),
         list_tmux_sessions=lambda: [],
         read_state=read_state,
@@ -151,7 +150,7 @@ def test_runner_restores_rebooted_inactive_bookmark_as_done_on_initial_poll():
     ]
     logger = MagicMock()
 
-    runner = AgentMonitorRunner(
+    runner = make_runner(
         list_tmux_sessions=lambda: [],
         read_state=lambda: {"agents": {}},
         read_registry=lambda: registry,
@@ -186,13 +185,12 @@ def test_runner_arms_shutdown_after_agent_pane_goes_quiet():
         trigger=lambda: fired.append(True),
         logger=MagicMock(),
     )
-    runner = AgentMonitorRunner(
+    runner = make_runner(
         list_tmux_sessions=lambda: ["acc-codex-quiet"],
         read_state=lambda: {"agents": {}},
         read_registry=lambda: [],
         list_tmux_window_titles=lambda: {},
         capture_pane_tail=lambda _session: pane["value"],
-        history_size_for=lambda _session: 1,
         auto_shutdown=controller,
         logger=MagicMock(),
     )
@@ -214,13 +212,12 @@ def test_runner_arms_shutdown_after_agent_pane_goes_quiet():
 def test_runner_without_controller_does_not_shutdown():
     """A ``None`` controller keeps the monitor entirely free of shutdown behavior."""
     pane = {"value": "line"}
-    runner = AgentMonitorRunner(
+    runner = make_runner(
         list_tmux_sessions=lambda: ["acc-codex-quiet"],
         read_state=lambda: {"agents": {}},
         read_registry=lambda: [],
         list_tmux_window_titles=lambda: {},
         capture_pane_tail=lambda _session: pane["value"],
-        history_size_for=lambda _session: 1,
         logger=MagicMock(),
     )
     # Should complete polls without error and never attempt a shutdown.
