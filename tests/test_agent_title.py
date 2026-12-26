@@ -104,3 +104,134 @@ def test_is_agent_title_rejects_plain_shell_window_titles():
     # Hyphenated prose is not ACC's three-field shape either.
     assert not is_agent_title("some - random prose - with spaces")
     assert not is_agent_title("some prose - random-slug")
+
+
+class _TextSubclass(str):
+    """String subclass covering Python's accepted public input domain."""
+
+
+@pytest.mark.parametrize(
+    ("raw", "split_expected", "agent_expected", "sanitize_expected"),
+    [
+        (
+            "Fix bug - mk - no worktree ·2",
+            ("Fix bug", "mk", "no worktree"),
+            True,
+            "Fix bug",
+        ),
+        (
+            "Fix bug - mk - no worktree ·2 [↑1]",
+            ("Fix bug", "mk", "no worktree"),
+            True,
+            "Fix bug",
+        ),
+        (" \t\n", None, False, ""),
+        ("x" * 300, None, False, "x" * 255),
+        (
+            "Align\ud800 task - mk - no worktree",
+            ("Align task", "mk", "no worktree"),
+            True,
+            "Align task",
+        ),
+        (
+            "🪟  Align\u00a0 task \n - mk - no worktree",
+            ("Align task", "mk", "no worktree"),
+            True,
+            "Align task",
+        ),
+        (
+            _TextSubclass("Sub class - mk - no worktree"),
+            ("Sub class", "mk", "no worktree"),
+            True,
+            "Sub class",
+        ),
+    ],
+)
+def test_agent_title_transport_preserves_public_boundaries(
+    raw, split_expected, agent_expected, sanitize_expected
+):
+    """Preserve count, blank, long, Unicode, surrogate, and subclass behavior.
+    Parameters: raw - public title; split_expected - expected fields or None;
+        agent_expected - expected classification; sanitize_expected - expected display text.
+    Returns: None.
+    """
+    print(
+        f"raw={ascii(raw)} split_expected={split_expected!r} "
+        f"agent_expected={agent_expected} sanitize_expected={sanitize_expected!r}"
+    )
+    assert split_acc_title(raw) == split_expected
+    assert is_agent_title(raw) is agent_expected
+    assert sanitize_agent_title(raw) == sanitize_expected
+    print(None)
+
+
+@pytest.mark.parametrize("operation", [split_acc_title, is_agent_title, sanitize_agent_title])
+@pytest.mark.parametrize(
+    ("raw", "error_type", "message"),
+    [
+        (None, TypeError, "'NoneType' object is not iterable"),
+        (123, TypeError, "'int' object is not iterable"),
+        (b"bytes", AttributeError, "'int' object has no attribute 'isprintable'"),
+        (["a", 1], AttributeError, "'int' object has no attribute 'isprintable'"),
+    ],
+)
+def test_agent_title_transport_preserves_errors(raw, error_type, message, operation):
+    """Preserve exact public exception classes and messages.
+    Parameters: raw - invalid input; error_type - expected exception class;
+        message - exact original error text; operation - public function to call.
+    Returns: None.
+    """
+    print(f"raw={ascii(raw)} error_type={error_type.__name__} operation={operation.__name__}")
+    with pytest.raises(error_type) as caught:
+        operation(raw)
+    assert str(caught.value) == message
+    print(None)
+
+
+def test_agent_title_transport_preserves_compatible_iterables():
+    """Preserve compatible non-string iterables accepted by the original code.
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    raw = ["Align", " task - mk - no worktree"]
+    assert split_acc_title(raw) == ("Align task", "mk", "no worktree")
+    assert is_agent_title(raw) is True
+    assert sanitize_agent_title(raw) == "Align task"
+    print(None)
+
+
+def test_agent_title_transport_preserves_delegated_diagnostics(capsys):
+    """Preserve raw/result lines when classification and sanitizing delegate to split.
+    Parameters: capsys - stdout/stderr capture fixture.
+    Returns: None.
+    """
+    print(f"capsys={capsys}")
+    capsys.readouterr()
+    raw = "Fix bug - mk - no worktree ·2"
+    expected = f"raw={raw}\n('Fix bug', 'mk', 'no worktree')\n"
+    assert is_agent_title(raw) is True
+    captured = capsys.readouterr()
+    assert captured.out == expected
+    assert captured.err == ""
+    assert sanitize_agent_title(raw) == "Fix bug"
+    captured = capsys.readouterr()
+    assert captured.out == expected
+    assert captured.err == ""
+    print(None)
+
+
+def test_agent_title_transport_preserves_early_return_silence(capsys):
+    """Keep early dot-form classification and sanitizing paths silent.
+    Parameters: capsys - stdout/stderr capture fixture.
+    Returns: None.
+    """
+    print(f"capsys={capsys}")
+    capsys.readouterr()
+    raw = "🪟Align task · phrase_automation · feature/align"
+    assert is_agent_title(raw) is True
+    assert sanitize_agent_title(raw) == "Align task"
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == ""
+    print(None)
