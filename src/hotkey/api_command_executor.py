@@ -1,21 +1,8 @@
-"""Execute the Sac API command: generate shell commands and paste them.
+"""Asynchronous API-command generation with native state and Python effects.
 
-The component is intentionally input-safe: it never blocks the § hotkey
-interceptor's single evdev event loop. When a command is submitted, the
-OpenRouter call runs on a worker thread; the result is stashed and the
-interceptor is woken so the *hotkey thread* performs the uinput paste and the
-toast. All synthetic keystrokes therefore happen on the loop thread (matching
-type_command / paste_command), and a slow network call can never freeze
-keyboard or pointer input.
-
-Components:
-    - ApiCommandExecutor: Owns the pending request/result and the paste logic.
-
-Usage example:
-    executor = ApiCommandExecutor(emitter=emitter, overlay=overlay, logger=logger)
-    executor.submit("list the ten largest files here")
-    # ... later, on the hotkey thread, with the live uinput device:
-    executor.drain(ui)
+OpenRouter runs on daemon workers; drain performs emitter/uinput and overlay
+callbacks on its calling thread. The native owner returns actions without
+calling back into Python.
 """
 
 from __future__ import annotations
@@ -23,6 +10,7 @@ from __future__ import annotations
 import sys
 import threading
 from typing import Callable
+import weakref
 
 from evdev import UInput
 
@@ -34,11 +22,17 @@ from ..openrouter_client import OpenRouterClient
 from ..overlay.css_color import css_rgba
 from ..overlay.overlay_protocol import OverlayController
 
-# Darkened green so white toast text stays readable. Mirrors the darkened
-# corners used elsewhere (IN_PROGRESS_RGB) rather than a bright fill that would
-# wash out light text. See AGENTS.md overlay-color readability guidance.
+# Darkened backgrounds keep white toast text readable.
 RESULT_RGB = (22, 138, 90)
 ERROR_RGB = (150, 82, 12)
+
+
+def _call(operation, **arguments):
+    """Call the focused native owner. Parameters: operation - transition name; arguments - safe typed fields. Returns: decoded native action."""
+    print(f"operation={operation} arguments={sorted(arguments)}", file=sys.stderr)
+    result = native.call("api_command_executor", quiet=True, operation=operation, **arguments)
+    print(f"result={type(result).__name__}", file=sys.stderr)
+    return result
 
 
 def join_commands_for_paste(commands: list[str]) -> str:
@@ -53,169 +47,124 @@ def join_commands_for_paste(commands: list[str]) -> str:
 
 
 class ApiCommandExecutor(BaseComponent):
-    """Generate commands via OpenRouter and paste them into the focused window."""
+    """Generate commands on workers and paste outcomes on the drain thread."""
 
-    def __init__(
-        self,
-        emitter: KeystrokeEmitter,
-        overlay: OverlayController,
-        logger=None,
-        *,
-        client: OpenRouterClient | None = None,
-        key_delay_seconds: float = 0.004,
-        overlay_set_status: Callable[[str], None] | None = None,
-        overlay_finish: Callable[[], None] | None = None,
-    ):
-        """Initialize the executor.
-
-        Args:
-            emitter: Keystroke emitter used to paste the generated commands.
-            overlay: Overlay controller used for status/result toasts.
-            logger: Debug logger instance used for entry logs.
-            client: Injectable OpenRouter client (tests provide a stub).
-            key_delay_seconds: Per-character delay used when pasting commands.
-            overlay_set_status: Hotkey-thread callback updating the green overlay
-                status line below the submitted prompt.
-            overlay_finish: Hotkey-thread callback that closes the green overlay
-                after paste or error.
-        """
+    def __init__(self, emitter: KeystrokeEmitter, overlay: OverlayController, logger=None, *,
+                 client: OpenRouterClient | None = None, key_delay_seconds: float = 0.004,
+                 overlay_set_status: Callable[[str], None] | None = None,
+                 overlay_finish: Callable[[], None] | None = None):
+        """Store injectable boundaries. Parameters: self - executor; emitter - text emitter; overlay - toast provider; logger - debug logger; client - generation provider; key_delay_seconds - typing delay; overlay_set_status - status hook; overlay_finish - finish hook. Returns: None."""
+        print(f"self={object.__repr__(self)} emitter={type(emitter).__name__} overlay={type(overlay).__name__} logger={type(logger).__name__} client={client is not None} key_delay_seconds={key_delay_seconds} overlay_set_status={overlay_set_status is not None} overlay_finish={overlay_finish is not None}", file=sys.stderr)
         super().__init__(logger)
-        self.emitter = emitter
-        self.overlay = overlay
+        self.emitter, self.overlay = emitter, overlay
         self._client = client or OpenRouterClient(logger=self.logger)
         self._key_delay_seconds = key_delay_seconds
-        self._overlay_set_status = overlay_set_status
-        self._overlay_finish = overlay_finish
+        self._overlay_set_status, self._overlay_finish = overlay_set_status, overlay_finish
         self._lock = threading.Lock()
-        self._pending: str | None = None  # prompt awaiting an LLM response
-        self._result: str | None = None  # generated command(s), ready to paste
-        self._error: str | None = None  # human-readable failure detail
-        self._wakeup: Callable[[], None] | None = None
+        self._error = self._wakeup = None
+        self._handle = _call("new")
+        weakref.finalize(self, native.call, "api_command_executor", operation="free", quiet=True, handle=self._handle)
         self.log_entry("api_command_executor.py_ApiCommandExecutor.__init__")
+        print(None, file=sys.stderr)
 
-    def set_overlay_hooks(
-        self,
-        overlay_set_status: Callable[[str], None] | None,
-        overlay_finish: Callable[[], None] | None,
-    ) -> None:
-        """Register overlay lifecycle hooks after the sequence tracker exists."""
-        self._overlay_set_status = overlay_set_status
-        self._overlay_finish = overlay_finish
+    def set_overlay_hooks(self, overlay_set_status: Callable[[str], None] | None,
+                          overlay_finish: Callable[[], None] | None) -> None:
+        """Register overlay hooks. Parameters: self - executor; overlay_set_status - status hook; overlay_finish - finish hook. Returns: None."""
+        print(f"self={object.__repr__(self)} overlay_set_status={overlay_set_status is not None} overlay_finish={overlay_finish is not None}", file=sys.stderr)
+        self._overlay_set_status, self._overlay_finish = overlay_set_status, overlay_finish
+        print(None, file=sys.stderr)
 
     def set_wakeup(self, wakeup: Callable[[], None] | None) -> None:
-        """Register the interceptor's event-loop wakeup.
-
-        Calling it after a worker thread finishes the network call makes
-        :meth:`drain` run on the hotkey thread, keeping all uinput writes (and
-        therefore input forwarding) safe.
-        """
+        """Register event-loop wakeup. Parameters: self - executor; wakeup - interceptor callback. Returns: None."""
+        print(f"self={object.__repr__(self)} wakeup={wakeup is not None}", file=sys.stderr)
         self._wakeup = wakeup
+        print(None, file=sys.stderr)
 
     def submit(self, prompt: str, binding: HotkeyBinding | None = None) -> None:
-        """Start an asynchronous command generation for ``prompt``.
-
-        Runs on the hotkey thread: validates the prompt, shows a "generating"
-        toast, then launches a daemon worker that performs the (possibly slow)
-        OpenRouter call. The result is applied later via :meth:`drain`, which
-        the interceptor invokes on the hotkey thread after the worker wakes it.
-
-        Args:
-            prompt: Free-form natural-language description of the task.
-            binding: The matched ``api_command`` binding (kept for parity with
-                command_overlay call sites; unused for the payload today).
-        """
-        normalized = " ".join((prompt or "").split())
-        self.log_entry("api_command_executor.py_submit", prompt=normalized)
+        """Start asynchronous generation. Parameters: self - executor; prompt - private request; binding - unused matched binding. Returns: None."""
+        print(f"self={object.__repr__(self)} prompt=<private type={type(prompt).__name__}> binding={binding is not None}", file=sys.stderr)
+        source = prompt or ""
+        points = _call("normalize", points=[ord(character) for character in source]) if type(source) is str else [ord(character) for character in " ".join(source.split())]
+        normalized = "".join(chr(point) for point in points)
+        self.log_entry("api_command_executor.py_submit", prompt="<private>")
         if not normalized:
             self.overlay.present_corner_toast(
                 "§ac: empty prompt", corner="top-center", color=css_rgba(ERROR_RGB),
             )
+            print(None, file=sys.stderr)
             return
         with self._lock:
-            self._pending = normalized
-            self._result = None
-            self._error = None
+            self._error = _call("submit", handle=self._handle, points=points)
         self.overlay.present_corner_toast(
             "§ac: generating…", corner="top-center", color=css_rgba(RESULT_RGB),
         )
 
         def _run() -> None:
+            """Commit one worker outcome. Parameters: none. Returns: None."""
+            print("parameters=none", file=sys.stderr)
             result = self._client.generate_commands(normalized)
             with self._lock:
-                self._pending = None
+                _call("begin", handle=self._handle)
                 if result.status == "ok":
-                    self._result = join_commands_for_paste(result.commands)
-                    self._error = None
-                    self.log_entry(
-                        "api_command_executor.py_generation_complete",
-                        status=result.status,
-                        commands=len(result.commands),
-                    )
+                    self._error = _call("complete_ok", handle=self._handle, result=join_commands_for_paste(result.commands))
+                    self.log_entry("api_command_executor.py_generation_complete", status=result.status, commands=len(result.commands))
                 else:
-                    self._result = None
+                    _call("clear_result", handle=self._handle)
                     self._error = self._describe_error(result)
-                    self.log_entry(
-                        "api_command_executor.py_generation_complete",
-                        status=result.status,
-                        error=self._error,
-                    )
+                    _call("complete_error", handle=self._handle)
+                    self.log_entry("api_command_executor.py_generation_complete", status=result.status, error=self._error)
             if self._wakeup is not None:
                 self._wakeup()
+            print(None, file=sys.stderr)
 
-        threading.Thread(
-            target=_run, name="phrase-automation-api-command", daemon=True
-        ).start()
+        threading.Thread(target=_run, name="phrase-automation-api-command", daemon=True).start()
+        print(None, file=sys.stderr)
 
     @staticmethod
     def _describe_error(result) -> str:
-        """Return a user-facing toast body for a failed generation."""
+        """Format one failure. Parameters: result - client result with status. Returns: exact user-facing error text."""
+        print(f"result={type(result).__name__} status=<private>", file=sys.stderr)
         status = result.status
-        if status == "no_key":
-            return "§ac: no OPENROUTER_API_KEY"
-        if status == "rate_limited":
-            return "§ac: rate limited"
-        if status == "out_of_credits":
-            return "§ac: out of credits"
-        if status == "empty":
-            return "§ac: no commands generated"
-        return f"§ac: error ({status})"
+        if type(status) is str:
+            error = "".join(chr(point) for point in _call("describe_error", points=[ord(character) for character in status]))
+        else:
+            error = ("§ac: no OPENROUTER_API_KEY" if status == "no_key" else
+                     "§ac: rate limited" if status == "rate_limited" else
+                     "§ac: out of credits" if status == "out_of_credits" else
+                     "§ac: no commands generated" if status == "empty" else
+                     f"§ac: error ({status})")
+        print(f"error=<private chars={len(error)}>", file=sys.stderr)
+        return error
 
     def drain(self, ui: UInput) -> None:
-        """Apply a finished generation on the hotkey thread.
-
-        Called from the interceptor's event loop after the worker thread wakes
-        it, with the live uinput device so the paste goes through evdev. Pastes
-        the commands into the focused window (or shows an error toast) and
-        resets pending state. No-ops when nothing is ready.
-
-        Args:
-            ui: The uinput device used to emit synthetic keystrokes.
-        """
+        """Apply one completed outcome. Parameters: self - executor; ui - live uinput device. Returns: None."""
+        print(f"self={object.__repr__(self)} ui={type(ui).__name__}", file=sys.stderr)
         with self._lock:
-            result = self._result
-            error = self._error
-            self._result = None
+            action, error = _call("drain", handle=self._handle), self._error
             self._error = None
-        if result is None and error is None:
+        if action["kind"] == "none":
+            print(action, file=sys.stderr)
             return
-        if error is not None:
+        text = action.get("text", error)
+        if action["kind"] == "error":
             if self._overlay_set_status is not None:
-                self._overlay_set_status(error)
+                self._overlay_set_status(text)
             self.overlay.present_corner_toast(
-                error, corner="top-center", color=css_rgba(ERROR_RGB),
+                text, corner="top-center", color=css_rgba(ERROR_RGB),
             )
             if self._overlay_finish is not None:
                 self._overlay_finish()
+            print(None, file=sys.stderr)
             return
-        self.log_entry("api_command_executor.py_drain", chars=len(result), pasted=result)
+        self.log_entry("api_command_executor.py_drain", chars=len(text), pasted="<private>")
         if self._overlay_set_status is not None:
             self._overlay_set_status("§ac: pasted")
         self.emitter.type_text(
-            ui, result, append_enter=False,
-            key_delay_seconds=self._key_delay_seconds,
+            ui, text, append_enter=False, key_delay_seconds=self._key_delay_seconds,
         )
         self.overlay.present_corner_toast(
             "§ac: pasted", corner="top-center", color=css_rgba(RESULT_RGB),
         )
         if self._overlay_finish is not None:
             self._overlay_finish()
+        print(None, file=sys.stderr)

@@ -3,6 +3,7 @@
 //! Python holds native state by handle, so a key press passes numbers across the
 //! boundary and never copies a buffer or a document.
 
+pub mod api_command;
 pub mod editor;
 pub mod focused_launcher;
 pub mod handle;
