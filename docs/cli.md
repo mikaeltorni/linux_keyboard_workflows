@@ -36,12 +36,13 @@ checkout); the installer provides `pa` as the console command and manages the
 | `env [FILTER]` | List the environment variables the program reads. |
 | `add-in-progress` | Add a prompt started in a terminal to the In Progress list. |
 | `note-add` / `note-update` / `note-launch` | Create, change or launch a note. |
-| `find-duplicates` (`fd`) | List near-duplicate notes. |
-| `audit-agent-tasks` (`ata`) | Report AI task summaries shown on more than one note. |
-| `dupecheck_interval` | Show or set how often the duplicate check refreshes. |
+| `find-duplicates` (`fd`) | List near-duplicate notes; accepts `--threshold RATE` from 0.0 through 1.0 (default `0.82`), `--notes-file PATH`, and `--json`. |
+| `audit-agent-tasks` (`ata`) | Report AI task summaries shown on more than one note; accepts `--fix`, `--notes-file PATH`, and `--json`. |
+| `dupecheck_interval` | Show or set the duplicate-check refresh interval in seconds (`0.5–600`); omit seconds to print the current value. |
 | `ap` | Show or set automatic pushing of note commits. |
-| `mark-in-progress-done` / `mark-in-progress-transferred` | Finish or transfer a linked task. |
-| `add-project` | Register a repository as a notes project. |
+| `mark-in-progress-done` | Move a linked terminal-launched note to Done. |
+| `mark-in-progress-transferred` | Apply transfer provenance; requires `--id NOTE_ID --notes-file PATH`, with optional `--harness HARNESS`, `--model MODEL`, `--effort EFFORT`, `--codex-instance N`, and `--worktree PATH`. |
+| `add-project` | Register a repository as a notes project; requires `--path PATH`, with optional `--name NAME`, `--label LABEL`, `--no-jump`, and `--no-reload`. |
 
 All hotkeys are evdev-level §-sequences defined in the root `default.json`
 (`sequence`, `description`, `action`, `script`/`path`/`command`, `append_enter`,
@@ -166,18 +167,12 @@ shortcut=$(pa sc)      # also works in command substitutions
 If no configured directory binding matches, `pa sc` exits with status 1 and explains
 which directory was not found.
 
-Use `pa env` to list every environment variable Linux Keyboard Workflows reads,
-grouped by purpose (paths and state, runtime behavior, launch environment,
-tmux service, installer, OpenRouter, and external tools):
+Use `pa env` to list the maintained environment-variable reference, grouped by purpose: paths and state, runtime behavior, launch environment, tmux service, installer, OpenRouter, Trello, testing, and external tools and desktop. The machine-readable source is `rust/src/settings/environment.json`; keep it in sync when environment-variable owners change.
 ```bash
 pa env               # full reference
 pa env tmux          # only variables whose name contains "tmux"
 pa env --json        # machine-readable output for scripts
 ```
-
-The reference lives in `rust/src/settings/environment.json` and is drift-guarded by
-`tests/test_env_reference.py`: a new `KBW_*` variable, or any
-variable read from `os.environ`, fails the test suite until it is documented.
 
 Fresh terminal agent launches from Agent Command Center use two machine-readable
 CLI bridges so `ca`, `oa`, `na`, `cca`, `cla`, `ga`, `qa`, and `oca` prompts

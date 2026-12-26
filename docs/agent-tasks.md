@@ -24,6 +24,8 @@ without deleting or moving the note. Each invocation uses the app's locked
 shared-store and notes Git-sync path, so one command adds or updates and commits
 one task. This surface intentionally provides no delete operation.
 
+Both commands also accept `--notes-file PATH` to select a standalone notes document instead of the resolved live store.
+
 ## Sync a missing In Progress console
 
 `! SYNC` beside an In Progress task means the local ACC monitor has no

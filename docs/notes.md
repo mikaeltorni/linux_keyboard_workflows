@@ -383,11 +383,7 @@ the linked In Progress row on the next monitor refresh. The terminal command
 `acc sessions rename SESSION_ID "New summary"` uses the same ACC operation;
 `acc help sessions` describes the command.
 
-Every Notes agent launch passes the task prompt and any dispatch-skill prefix
-directly as one prompt argument without appending session startup instructions,
-while preserving model, reasoning and attachment flags. Existing-worktree
-prompts use the selected native policies rather than the retired
-general-programming-guidelines skill.
+Every Notes agent launch passes the task prompt and any dispatch-skill prefix directly as one prompt argument without appending session startup instructions, while preserving model, reasoning and attachment flags.
 
 A current `Conversation interrupted` state displays as red (`#ef4444`) in
 Notes agent badges, matching ACC's CLI outline and taskbar. Quota heads-up

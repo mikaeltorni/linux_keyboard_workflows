@@ -43,7 +43,7 @@ src/
 │   ├── modifier_tracker.py  # Tracks held & forwarded modifiers (Ctrl/Alt/Shift)
 │   ├── sequence_tracker.py  # Tracks prefix-triggered sequences (delegates to EventRouter)
 │   ├── event_router.py      # Routes events through capture pipeline
-│   ├── config_loader.py     # Loads configuration from JSON (moved from root)
+│   ├── config_loader.py     # Loads configuration from JSON
 │   └── settings.py          # Stores key code and binding configuration
 ├── keyboard/                # Keyboard discovery & translation domain
 │   ├── __init__.py          # Re-exports: all keyboard components
@@ -72,20 +72,20 @@ tests/
 ├── test_clipboard_manager.py
 ├── test_debug_logger.py
 ├── test_hotkey_binding.py
-├── test_hotkey_config_loader.py         # Updated import path
-├── test_hotkey_handler.py               # NEW: HotkeyHandler tests
-├── test_hotkey_settings.py              # Updated import path
-├── test_interceptor.py                  # Split: unit method tests (506 lines)
-├── test_interceptor_lifecycle.py        # NEW: lifecycle/integration tests (192 lines)
-├── test_keyboard_finder.py              # NEW: KeyboardFinder tests
-├── test_keystroke_emitter.py            # NEW: KeystrokeEmitter tests
+├── test_hotkey_config_loader.py
+├── test_hotkey_handler.py
+├── test_hotkey_settings.py
+├── test_interceptor.py
+├── test_interceptor_lifecycle.py
+├── test_keyboard_finder.py
+├── test_keystroke_emitter.py
 ├── test_shortcut_discovery.py
-├── test_section_keycode_resolver.py     # NEW: SectionKeycodeResolver tests
+├── test_section_keycode_resolver.py
 ├── test_system_keymap_resolver.py
-├── test_cli.py                          # NEW: CLIArgumentsParser tests (4)
-├── test_clipboard_name_transformer.py   # NEW: ClipboardNameTransformer tests (11)
-├── test_hotkey_action_executor.py       # NEW: HotkeyActionExecutor tests (9)
-└── test_interceptor_builder.py          # NEW: HotkeyInterceptorBuilder tests (15)
+├── test_cli.py
+├── test_clipboard_name_transformer.py
+├── test_hotkey_action_executor.py
+└── test_interceptor_builder.py
 ```
 
 ## Todo

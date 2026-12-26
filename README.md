@@ -118,7 +118,7 @@ These are the environment variables you are most likely to set. Put API keys in 
 | `KBW_DISABLE_OVERLAY` | not set | Set to `1` to turn off the overlay |
 | `ACC_DIR` | `~/projects/linux_agent_command_center` | Where ACC is checked out |
 
-Run `pa env` to print the full list, or read [all environment variables](docs/configuration.md#environment-variables).
+Run `pa env` to print the maintained environment-variable reference, or read [all environment variables](docs/configuration.md#environment-variables).
 
 > [!WARNING]
 > The optional `key_logging` component records what you type, including passwords. It is off by default and meant only for short debugging sessions.
