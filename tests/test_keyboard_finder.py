@@ -350,3 +350,53 @@ class TestWaitForAllKeysReleased:
 
         mock_sleep.assert_not_called()
         mock_device.grab.assert_called_once()
+
+
+@pytest.mark.parametrize("name, path, ids, count, expected", [
+    ("AT Translated keyboard", "usb/input0", (2, 1), 71, 10),
+    ("Virtual KBD Consumer Control", "", (1, 1), 70, -6),
+    ("System Control", "usb/input1", (1, 2), 0, 1),
+    (None, None, (2, 1), 70, 0),
+])
+def test_keyboard_preference(name, path, ids, count, expected):
+    """Check how hardware and virtual devices rank at the key-count boundary.
+    Parameters: name - device label; path - physical port; ids - vendor and product; count - keys; expected - ranking.
+    Returns: None.
+    """
+    print(f"name={name} path={path} ids={ids} count={count} expected={expected}")
+    from src.keyboard.scorer import DeviceScorer
+
+    device = MagicMock()
+    device.name, device.phys = name, path
+    device.info.vendor, device.info.product = ids
+    assert DeviceScorer().score(device, list(range(count))) == expected
+    print(None)
+
+
+def test_find_keyboards_preserves_ties_and_grabs_all_physical_devices():
+    """Exercise discovery, scoring, stable preference and grabs together.
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    from src.keyboard.finder import KeyboardFinder
+
+    devices = {}
+    for path, keys in [("c", [ecodes.KEY_A]), ("b", [ecodes.KEY_Q]), ("a", [ecodes.KEY_Q])]:
+        device = MagicMock(path=path, phys="usb")
+        device.name = path
+        device.capabilities.return_value = {ecodes.EV_KEY: keys}
+        device.active_keys.return_value = []
+        devices[path] = device
+    scorer = MagicMock()
+    scorer.score.side_effect = lambda device, keys: 5 if device.path == "c" else 1
+    finder = KeyboardFinder(scorer)
+    with (
+        patch("src.keyboard.finder.list_devices", return_value=list(devices)),
+        patch("src.keyboard.finder.InputDevice", side_effect=devices.__getitem__),
+    ):
+        result = finder.find_keyboards([ecodes.KEY_Q])
+    assert [device.path for device in result] == ["a", "b", "c"]
+    for device in devices.values():
+        device.grab.assert_called_once_with()
+    print(None)
