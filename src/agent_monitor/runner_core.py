@@ -17,7 +17,7 @@ from typing import Any
 from ..base_component import BaseComponent
 from ..code_review.models import ReviewSession
 from ..code_review.sessions import build_review_sessions
-from ..code_review.worktree_resolver import ReviewWorktreeResolver
+from ..code_review.sessions import ReviewWorktreeResolver
 from .attention_log_watcher import NotifyLogTailState, ingest_attention_from_notify_logs
 from .attention_pulses import default_pulses_path, latest_attention_pulse_at
 from .auto_shutdown import AutoShutdownController

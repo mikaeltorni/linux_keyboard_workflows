@@ -9,7 +9,9 @@ pub mod patch;
 pub mod position;
 pub mod range;
 pub mod rows;
+pub mod sessions;
 pub mod snapshot;
+pub mod task_folder;
 pub mod untracked;
 
 use crate::trace;

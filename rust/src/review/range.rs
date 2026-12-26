@@ -16,12 +16,41 @@ pub struct Checkout {
     timeout: f64,
 }
 
+impl Checkout {
+    /// Describe a checkout.
+    ///
+    /// Parameters: root - folder; limit - longest wait for each Git command.
+    /// Returns: the request.
+    pub fn new(root: &Path, limit: Duration) -> Self {
+        trace!("Checkout::new: root={} limit={limit:?}", root.display());
+        let result = Self {
+            path: encode_path(root.as_os_str().as_bytes()),
+            timeout: limit.as_secs_f64(),
+        };
+        trace!("Checkout::new: result={result:?}");
+        result
+    }
+}
+
 /// A checkout and its branch.
 #[derive(Debug, Serialize)]
 pub struct Worktree {
     /// Folder, with one character per byte.
     path: String,
     branch: String,
+}
+
+impl Worktree {
+    /// Read the folder.
+    ///
+    /// Parameters: self - worktree.
+    /// Returns: its path.
+    pub fn folder(&self) -> PathBuf {
+        trace!("Worktree::folder: self={self:?}");
+        let result = decode_path(&self.path);
+        trace!("Worktree::folder: result={}", result.display());
+        result
+    }
 }
 
 /// A task whose first commit is wanted.

@@ -46,7 +46,7 @@ pub struct Change {
 ///
 /// Parameters: raw - JSON text.
 /// Returns: JSON where each such byte is a zero character and the byte's value.
-fn mark_bytes(raw: &str) -> String {
+pub fn mark_bytes(raw: &str) -> String {
     trace!("position::mark_bytes: raw={}", raw.len());
     let mut result = String::with_capacity(raw.len());
     let mut rest = raw;
@@ -79,7 +79,7 @@ fn mark_bytes(raw: &str) -> String {
 ///
 /// Parameters: text - text from `mark_bytes`.
 /// Returns: the text form.
-fn to_wire(text: &str) -> String {
+pub fn to_wire(text: &str) -> String {
     trace!("position::to_wire: text={}", text.len());
     let mut bytes = Vec::with_capacity(text.len());
     let mut letters = text.chars().peekable();
@@ -101,7 +101,7 @@ fn to_wire(text: &str) -> String {
 ///
 /// Parameters: value - JSON value.
 /// Returns: the text, or nothing for a list or object.
-fn text(value: &Value) -> Option<String> {
+pub fn text(value: &Value) -> Option<String> {
     trace!("position::text: value=private");
     let result = match value {
         Value::String(text) => Some(to_wire(text)),
@@ -119,7 +119,7 @@ fn text(value: &Value) -> Option<String> {
 ///
 /// Parameters: value - JSON value.
 /// Returns: the count, or nothing when it is not a number.
-fn count(value: &Value) -> Option<i64> {
+pub fn count(value: &Value) -> Option<i64> {
     trace!("position::count: value=private");
     let result = match value {
         Value::Bool(set) => Some(i64::from(*set)),
@@ -138,7 +138,7 @@ fn count(value: &Value) -> Option<i64> {
 ///
 /// Parameters: value - JSON value.
 /// Returns: whether the default replaces it.
-fn is_blank(value: &Value) -> bool {
+pub fn is_blank(value: &Value) -> bool {
     trace!("position::is_blank: value=private");
     let result = match value {
         Value::Null | Value::Bool(false) => true,

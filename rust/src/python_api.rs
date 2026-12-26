@@ -265,6 +265,10 @@ fn answer(request: Request) -> Result<Value, String> {
         "review_rows" => encode(review::rows::lay_out(&read(arguments)?)?),
         "review_files" => encode(review::changes::files(&read(arguments)?)?),
         "review_patch" => encode(review::changes::text(&read(arguments)?)?),
+        "review_sessions" => encode(review::sessions::list(&read(arguments)?)),
+        "review_match_title" => encode(review::sessions::match_title(&read(arguments)?)),
+        "review_match_notes" => encode(review::sessions::match_notes(&read(arguments)?)),
+        "review_task_folder" => encode(review::task_folder::find(&arguments["agent"])),
         "review_snapshot" => encode(review::snapshot::hash(&read(arguments)?)?),
         "observe_model" => {
             let Pane { kind, text } = read(arguments)?;

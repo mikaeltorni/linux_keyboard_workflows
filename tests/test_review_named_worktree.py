@@ -7,7 +7,7 @@ import pytest
 
 from src.code_review.repository import GitReviewRepository
 from src.code_review.sessions import build_review_sessions
-from src.code_review.worktree_resolver import ReviewWorktreeResolver
+from src.code_review.sessions import ReviewWorktreeResolver
 from tests.test_code_review_worktree_resolver import (
     SESSION_ID, _git, _repository_with_worktrees, _tool_call,
 )
