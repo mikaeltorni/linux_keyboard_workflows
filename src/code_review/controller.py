@@ -45,6 +45,7 @@ from . import editor_changes
 from .progress import Totals, already_reviewed, external_summary, progress_row
 from .session_review import SessionReview
 from .models import LocalRange
+from .. import native
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
 from .worktree_scroll import scroll_worktrees
@@ -244,22 +245,18 @@ class CodeReviewController:
         self.session_index = 0
         self.workspace: ReviewWorkspace | None = None
         self.worktree_index = 0
-        self.file_index = 0
-        self.line_index = 0
-        self.reviewed_files: set[str] = set()
         # Zero-based pages that were actually displayed for each file. Kept
         # separate from ``reviewed_files`` because a file earns its check only
         # after all of its pages have been seen and the user presses Right.
-        self.visited_pages: dict[str, set[int]] = {}
         # Last page opened by a page key as (path, line, page); one long line can fill several pages.
-        self._opened_page: tuple[str, int, int] = ("", 0, 0)
         # First visible worktree list row, and the selection it was scrolled for.
+        # Owns the selected file and line, seen pages, reviewed files and laid out rows.
+        self.reader = native.review_module().Reader()
         self._sidebar_offset = 0
         self._sidebar_scrolled_for: tuple | None = None
         # Memoized wrapped visual rows for the current workspace, keyed by
         # file path; entries keep strong refs to the workspace and file so a
         # reused object id can never serve stale segments.
-        self._visual_cache: tuple[object | None, dict[str, tuple[DiffFile, tuple[str, ...], tuple[int, ...]]]] = (None, {})
         self._review_notice = ""
         self.confirm_accept = False
         # Scoped opens (F4 on a focused kitty window, Right from the notes
@@ -336,6 +333,50 @@ class CodeReviewController:
             daemon=True,
         ).start()
         print(None)
+
+    @property
+    def file_index(self):
+        """Read the selected file number.
+
+        Parameters: self - review controller.
+        Returns: the selected file number.
+        """
+        result = self.reader.file_index
+        print(f"file_index={result}")
+        return result
+
+    @property
+    def line_index(self):
+        """Read the selected diff line number.
+
+        Parameters: self - review controller.
+        Returns: the selected diff line number.
+        """
+        result = self.reader.line_index
+        print(f"line_index={result}")
+        return result
+
+    @property
+    def reviewed_files(self):
+        """Read the names of the reviewed files.
+
+        Parameters: self - review controller.
+        Returns: the names of the reviewed files.
+        """
+        result = self.reader.reviewed_files
+        print(f"reviewed_files={result}")
+        return result
+
+    @property
+    def visited_pages(self):
+        """Read the displayed pages of each file.
+
+        Parameters: self - review controller.
+        Returns: the displayed pages of each file.
+        """
+        result = self.reader.visited_pages
+        print(f"visited_pages={result}")
+        return result
 
     def _probe_review_target(self):
         return _impl_CodeReviewController__probe_review_target(self)

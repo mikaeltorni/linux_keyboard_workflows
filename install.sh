@@ -418,7 +418,7 @@ run_setup_tool() {
   printf 'arguments=%s\n' "$*" >&2
   local tool="$PROJECT_DIR/dist/kbw-setup" status=0
   # A program older than its source may lack the requested command.
-  if [ ! -x "$tool" ] || [ -n "$(find "$PROJECT_DIR/rust/src" "$PROJECT_DIR/rust/Cargo.lock" -type f -newer "$tool" -print -quit)" ]; then
+  if [ ! -x "$tool" ] || [ -n "$(find "$PROJECT_DIR/rust/src" "$PROJECT_DIR/rust/review" "$PROJECT_DIR/rust/Cargo.lock" -type f -newer "$tool" -print -quit)" ]; then
     install_native_linker
     run_as_target bash "$PROJECT_DIR/scripts/build_rust_tools.sh" >/dev/null || return $?
   fi

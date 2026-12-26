@@ -183,8 +183,7 @@ def _impl_CodeReviewController__apply_workspace(self, generation: int, requested
             (i for i, item in enumerate(workspace.worktrees) if item.path == requested),
             next((i for i, item in enumerate(workspace.worktrees) if item.path == workspace.root), 0),
         )
-        self.file_index = 0
-        self.line_index = 0
+        self.reader.select(0)
         if (self._required_close and self._completion_review and _facade().settled(workspace)
                 and self._advance_settled_workspace(workspace, push_candidate, continue_published, selected)):
             print(None)
@@ -209,7 +208,7 @@ def _impl_CodeReviewController__apply_workspace(self, generation: int, requested
             self._restore_file_position(workspace, restore)
         # A matching Git approval survives a missing or partial cursor cache.
         if self._push_review and _facade().already_reviewed(self._push_candidate):
-            self.reviewed_files = {file.path for file in workspace.files}
+            self.reader.approve_only([file.path for file in workspace.files])
             self.confirm_accept = True
             self.message = "Already reviewed · confirm publication"
         self._mark_current_page_visited()
@@ -335,11 +334,11 @@ def _impl_CodeReviewController__advance_or_accept(self):
         return
 
     current = self._file()
-    self.reviewed_files.add(current.path)
+    self.reader.approve(current.path)
     self._log("file_reviewed", path=current.path, push_review=self._push_review)
     files = self.workspace.files
     indices = (*range(self.file_index + 1, len(files)), *range(self.file_index))
-    next_file = next((index for index in indices if files[index].path not in self.reviewed_files), None)
+    next_file = next((index for index in indices if not self.reader.is_reviewed(files[index].path)), None)
     if next_file is None:
         self.confirm_accept = True
         if self._advance_completed_worktree(automatic=True):
@@ -348,8 +347,7 @@ def _impl_CodeReviewController__advance_or_accept(self):
         if self._push_review and not self._edits:
             self._check_push_approval(push=False)
     else:
-        self.file_index = next_file
-        self.line_index = 0
+        self.reader.select(next_file)
         self._mark_current_page_visited()
     self._present()
     print(None)
@@ -512,11 +510,9 @@ def _impl_CodeReviewController__apply_review_refresh(self, root: Path, workspace
         self.accepting = False
         self.loading = False
         self.confirm_accept = False
-        self.reviewed_files.clear()
-        self.visited_pages.clear()
+        self.reader.clear()
         self._review_notice = ""
-        self.file_index = 0
-        self.line_index = 0
+        self.reader.select(0)
         self.worktree_index = next(
             (i for i, item in enumerate(workspace.worktrees) if item.path == root),
             0,

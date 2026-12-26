@@ -124,8 +124,7 @@ def _impl_CodeReviewController__show_global_review(self, generation: int, *, all
         self._required_close = False
         self._completion_on_close = None
         self.pending_completion = None
-        self.reviewed_files.clear()
-        self.visited_pages.clear()
+        self.reader.clear()
         self._review_notice = ""
         self._vibe_confirm_ui = False
         self._vibe_confirm_center = None
@@ -267,48 +266,21 @@ def _impl_CodeReviewController__scan_scope_files(self, scope: CompletionScope, p
 
 def _impl_CodeReviewController__restore_file_position(self, workspace: ReviewWorkspace, restore: ReviewPosition):
     """Restore file checks, valid pages and cursor for the matching snapshot.
+
     Parameters: self - review controller; workspace - loaded patch; restore - verified cursor.
     Returns: None.
     """
     print(f"self={object.__repr__(self)} workspace={workspace.root} restore={restore}")
-    if restore.mode and restore.page_size != self._visible_diff_rows():
-        restore = _facade().replace(restore, visited_pages=())
+    size = self._visible_diff_rows()
+    visited = () if restore.mode and restore.page_size != size else restore.visited_pages
     if restore.mode:
         self.confirm_accept = bool(workspace.files) and all(
             file.path in restore.reviewed_files for file in workspace.files
         )
-    self.reviewed_files = set(restore.reviewed_files)
-    restored_pages = {path: set(pages) for path, pages in restore.visited_pages}
-    self.visited_pages = {
-        file.path: {
-            page
-            for page in restored_pages.get(file.path, set())
-            if 0 <= page < self._page_count(file)
-        }
-        for file in workspace.files
-        if file.path in restored_pages
-    }
-    # Positions saved before page tracking only carried a reviewed
-    # file set. Treat those files as fully seen so the additive
-    # state format never revokes an earlier completed review.
-    for file in workspace.files:
-        if (
-            file.path in self.reviewed_files
-            and file.path not in self.visited_pages
-        ):
-            self.visited_pages[file.path] = set(
-                range(self._page_count(file))
-            )
-    file_index = next(
-        (i for i, item in enumerate(workspace.files) if item.path == restore.file_path),
-        None,
+    self.reader.restore(
+        workspace.files, restore.file_path, max(restore.line_index, 0),
+        restore.reviewed_files, visited, size,
     )
-    if file_index is not None:
-        self.file_index = file_index
-        self.line_index = min(
-            restore.line_index,
-            max(len(workspace.files[file_index].lines) - 1, 0),
-        )
     print(None)
 
 
@@ -356,8 +328,7 @@ def _impl_CodeReviewController__restart_full_review(self, generation: int, befor
         self._edits = None
         self.active = self.loading = True
         self.accepting = self.confirm_accept = self._push_review_notified = False
-        self.reviewed_files.clear()
-        self.visited_pages.clear()
+        self.reader.clear()
         self._review_notice = ""
         self.message = "Refreshing full review…"
         self._present(reopen=True)
@@ -428,11 +399,11 @@ def _review_map_row(self, index: int, number: int, grouped: bool) -> str:
     """
     print(f"self={object.__repr__(self)} index={index} number={number} grouped={grouped}")
     file = self.workspace.files[index]
-    visited = self.visited_pages.get(file.path, set())
+    visited = self.reader.visited(file.path)
     page_count = self._page_count(file)
     width = _facade().REVIEW_MAP_COLUMN_CHARS - (SCROLL_BAR_CELLS if grouped else 0)
     result = file_row(self, file, file.path, number, page_count, visited,
-                      file.path in self.reviewed_files, index == self.file_index, width)
+                      self.reader.is_reviewed(file.path), index == self.file_index, width)
     print(result)
     return result
 
@@ -448,7 +419,7 @@ def _impl_CodeReviewController__review_map_lines(self):
     files = self.workspace.files
     grouped = self._multiple_cli_worktrees()
     page_size = self._visible_diff_rows()
-    done = sum(file.path in self.reviewed_files for file in files)
+    done = sum(self.reader.is_reviewed(file.path) for file in files)
     lines = [_facade().format_review_map_text(
         f"REVIEW MAP   ✓ {done}/{len(files)} reviewed    ● seen  ○ unseen"
     )]

@@ -3,7 +3,6 @@
 from functools import partial
 
 from .. import native
-from .paging import count_pages
 from .progress import FileDelta
 from ..overlay.notes_display import format_review_map_text, text_display_width
 
@@ -14,21 +13,14 @@ WRAP_INDENT_CHARS = 12
 
 
 def visual_rows(file):
-    """Wrap one diff into padded rows, using the same binary notice as the viewer.
-    Parameters: file - changed file.
-    Returns: visual rows and the source indices they represent.
+    """Fit the diff lines of one file into rows.
+
+    Parameters: file - diff file.
+    Returns: the rows and the diff line that each row came from.
     """
     print(f"file={file.path}")
-    if file.binary and file.status != "deleted":
-        result = ("▶ binary file changed",), (0,)
-    else:
-        kinds, texts, old, new = zip(*file.lines) if file.lines else ((), (), (), ())
-        rows = native.call(
-            "review_rows", kinds=kinds, texts=texts, old=old, new=new,
-            width=DIFF_COLUMN_CHARS, indent=WRAP_INDENT_CHARS,
-        )
-        result = tuple(rows["rows"]), tuple(rows["owners"])
-    print(f"rows={len(result[0])} owners={len(result[1])}")
+    result = native.review_module().visual_rows(file)
+    print(f"rows={len(result[0])}")
     return result
 
 
@@ -80,7 +72,7 @@ def sibling_row(review, item, number, seen, checked, width, page_size):
     print(f"review={object.__repr__(review)} item={item} number={number} seen={seen} "
           f"checked={checked} width={width} page_size={page_size}")
     name = item.path[1]
-    pages = count_pages(item.rows, page_size)
+    pages = max(-(-item.rows // page_size), 1)
     visited = set(range(pages)) if name in checked else {p for p in seen.get(name, ()) if 0 <= p < pages}
     result = file_row(review, item, name, number, pages, visited, name in checked, False, width)
     print(result)

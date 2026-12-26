@@ -9,6 +9,7 @@ pub mod inventory;
 pub mod patch;
 pub mod position;
 pub mod range;
+pub mod reading;
 pub mod rows;
 pub mod sessions;
 pub mod snapshot;

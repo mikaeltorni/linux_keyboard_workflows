@@ -95,6 +95,7 @@ def _impl_CodeReviewController_close(self):
         self._scan_handoff = False
         self._completion_without_review = False
         self.active = False
+        self.reader.release()
         self.pending_vibe_complete = None
         self._vibe_confirm_center = None
         self._vibe_confirm_ui = False
@@ -219,8 +220,7 @@ def _impl_CodeReviewController__apply_accept_pending(self, session: ReviewSessio
                 session, project_path=str(self.workspace.root),
             )
         self.workspace = None
-        self.reviewed_files.clear()
-        self.visited_pages.clear()
+        self.reader.clear()
         self._review_notice = ""
         self.pending_completion = (
             session.note_id,
@@ -353,8 +353,7 @@ def _impl_CodeReviewController__apply_accept_success(self, commit: str, subject:
     with self._lock:
         self.accepting = False
         self.workspace = None
-        self.reviewed_files.clear()
-        self.visited_pages.clear()
+        self.reader.clear()
         self._review_notice = ""
         self.message = (
             f"✓ {result_label} {commit[:12]}\n{subject}\n{note_result} "

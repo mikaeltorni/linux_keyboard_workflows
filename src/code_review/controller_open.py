@@ -16,7 +16,6 @@ import threading
 from pathlib import Path
 from typing import Callable
 from evdev import ecodes
-from . import paging
 from ..notes.default_branch_review import approved_session_delivery, record_default_review
 from ..notes.default_review_queue import (
     advance_review_push_queue, next_queued_review, request_review_push,
@@ -351,8 +350,7 @@ def _impl_CodeReviewController__open_scoped(self, generation: int, *, sessions: 
         self._completion_review = True
         self._completion_on_close = on_close
         self.pending_completion = None
-        self.reviewed_files.clear()
-        self.visited_pages.clear()
+        self.reader.clear()
         self._review_notice = ""
         self._vibe_confirm_ui = False
         self._vibe_confirm_center = box_center
@@ -512,14 +510,13 @@ def _impl_CodeReviewController_open_located_line(self, target: Path, target_line
 
 
 def _impl_CodeReviewController__page_count(self, file: DiffFile):
-    """Count the fixed pages needed for a file's wrapped rows.
+    """Count the pages of one file.
 
     Parameters: self - review controller; file - diff to measure.
-    Returns: the page count, at least one.
+    Returns: the number of pages, at least one.
     """
     print(f"self={object.__repr__(self)} file={file.path}")
-    rows, _owners = self._visual_diff_rows(file)
-    result = paging.count_pages(len(rows), self._visible_diff_rows())
+    result = self.reader.page_count(file, self._visible_diff_rows())
     print(result)
     return result
 
@@ -535,7 +532,7 @@ def _impl_CodeReviewController__position(self):
         print(None)
         return None
     pending = [
-        file for file in self.workspace.files if file.path not in self.reviewed_files
+        file for file in self.workspace.files if not self.reader.is_reviewed(file.path)
     ] if self._push_review else []
     result = _facade().ReviewPosition(
         session_token=self.sessions[self.session_index].token,
@@ -561,28 +558,13 @@ def _impl_CodeReviewController__position(self):
 
 
 def _impl_CodeReviewController__page_metrics(self, file: DiffFile | None=None):
-    """Measure the selected page over wrapped rows.
-
-    ``start``/``end`` index visual (wrapped) rows, not logical diff lines,
-    so a page never overflows its row budget when long lines wrap.
+    """Measure the selected page in wrapped rows, so long lines never overflow it.
 
     Parameters: self - review controller; file - diff to measure, or None for the selected file.
     Returns: ``(start, end, page, count)`` for the selected page.
     """
     print(f"self={object.__repr__(self)} file={file.path if file else None}")
-    selected = file or self._file()
-    page_size = self._visible_diff_rows()
-    rows, owners = self._visual_diff_rows(selected)
-    row_count = len(rows)
-    page_count = paging.count_pages(row_count, page_size)
-    opened_path, opened_line, opened_page = self._opened_page
-    opened = (opened_path, opened_line) == (selected.path, self.line_index)
-    page = paging.page_for_line(
-        owners, self.line_index, page_size, opened_page if opened else None
-    )
-    start = page * page_size
-    end = min(start + page_size, row_count)
-    result = start, end, page, page_count
+    result = self.reader.page(file or self._file(), self._visible_diff_rows())
     print(result)
     return result
 
@@ -594,10 +576,7 @@ def _impl_CodeReviewController__open_page(self, page: int):
     Returns: None.
     """
     print(f"self={object.__repr__(self)} page={page}")
-    file = self._file()
-    _rows, owners = self._visual_diff_rows(file)
-    self.line_index = paging.line_for_page(owners, page, self._visible_diff_rows())
-    self._opened_page = (file.path, self.line_index, page)
+    self.reader.open_page(self._file(), page, self._visible_diff_rows())
     print(None)
 
 

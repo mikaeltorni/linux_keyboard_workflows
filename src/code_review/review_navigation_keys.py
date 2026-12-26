@@ -146,17 +146,17 @@ def move_in_diff(self, key):
     """
     last_line = len(self._file().lines) - 1
     if key.ctrl_down and key.shift_down and key.code == _facade().ecodes.KEY_UP:
-        self.line_index = 0
+        self.reader.select_line(0)
     elif key.ctrl_down and key.shift_down and key.code == _facade().ecodes.KEY_DOWN:
-        self.line_index = max(last_line, 0)
+        self.reader.select_line(max(last_line, 0))
     elif key.ctrl_down and key.code == _facade().ecodes.KEY_UP:
-        self.line_index = max(self.line_index - _facade().FAST_SCROLL_LINES, 0)
+        self.reader.move_line(self._file(), -_facade().FAST_SCROLL_LINES)
     elif key.ctrl_down and key.code == _facade().ecodes.KEY_DOWN:
-        self.line_index = min(self.line_index + _facade().FAST_SCROLL_LINES, max(last_line, 0))
+        self.reader.move_line(self._file(), _facade().FAST_SCROLL_LINES)
     elif key.code == _facade().ecodes.KEY_UP:
-        self.line_index = max(self.line_index - 1, 0)
+        self.reader.move_line(self._file(), -1)
     elif key.code == _facade().ecodes.KEY_DOWN:
-        self.line_index = min(self.line_index + 1, len(self._file().lines) - 1)
+        self.reader.move_line(self._file(), 1)
     elif key.code == _facade().ecodes.KEY_PAGEUP:
         if key.shift_down:
             self._jump_hunk(-1)
@@ -171,8 +171,7 @@ def move_in_diff(self, key):
         if self.confirm_accept:
             self.confirm_accept = False
         else:
-            self.file_index = max(self.file_index - 1, 0)
-            self.line_index = 0
+            self.reader.select(max(self.file_index - 1, 0))
     elif self.confirm_accept and key.code in (
         _facade().ecodes.KEY_ENTER,
         _facade().ecodes.KEY_KPENTER,

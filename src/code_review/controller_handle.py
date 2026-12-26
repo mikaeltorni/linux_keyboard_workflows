@@ -179,8 +179,7 @@ def _impl_CodeReviewController__load_push_candidate(self, candidate: UnpushedPus
     self._vibe_confirm_center = None
     self._vibe_result_visible = False
     self.workspace = None
-    self.reviewed_files.clear()
-    self.visited_pages.clear()
+    self.reader.clear()
     self._review_notice = ""
     self.message = "Loading committed branch diff…"
     # Leave the previous frame visible until the next diff or load error replaces it.
@@ -488,34 +487,37 @@ def _impl_CodeReviewController__inspect_return(self, generation: int, before: ed
 
 
 def _impl_CodeReviewController__jump_hunk(self, offset: int):
-    hunks = [i for i, line in enumerate(self._file().lines) if line.kind == "hunk"]
-    if not hunks:
-        return
-    if offset > 0:
-        self.line_index = next((i for i in hunks if i > self.line_index), hunks[-1])
-    else:
-        self.line_index = next((i for i in reversed(hunks) if i < self.line_index), hunks[0])
+    """Move to the previous or next hunk.
+
+    Parameters: self - review controller; offset - direction, negative for back.
+    Returns: None.
+    """
+    print(f"self={object.__repr__(self)} offset={offset}")
+    self.reader.jump_hunk(self._file(), offset > 0)
+    print(None)
 
 
 def _impl_CodeReviewController__jump_page(self, offset: int):
     """Move to the previous or next fixed diff page.
 
-    Parameters: self - review controller; offset - pages to move, negative for back.
+    Parameters: self - review controller; offset - direction, negative for back.
     Returns: None.
     """
     print(f"self={object.__repr__(self)} offset={offset}")
-    _start, _end, page, page_count = self._page_metrics()
-    self._open_page(min(max(page + offset, 0), page_count - 1))
+    self.reader.turn_page(self._file(), offset > 0, self._visible_diff_rows())
     print(None)
 
 
 def _impl_CodeReviewController__mark_current_page_visited(self):
-    """Record the selected page as displayed without external I/O."""
-    if self.workspace is None or not self.workspace.files:
-        return
-    file = self._file()
-    _start, _end, page, _page_count = self._page_metrics(file)
-    self.visited_pages.setdefault(file.path, set()).add(page)
+    """Record the selected page as displayed without external I/O.
+
+    Parameters: self - review controller.
+    Returns: None.
+    """
+    print(f"self={object.__repr__(self)}")
+    if self.workspace is not None and self.workspace.files:
+        self.reader.mark(self._file(), self._visible_diff_rows())
+    print(None)
 
 
 def _impl_CodeReviewController__next_subject(self):

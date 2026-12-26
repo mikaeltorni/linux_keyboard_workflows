@@ -1,3 +1,6 @@
+[workspace]
+members = ["review"]
+
 [package]
 name = "keyboard-workflows"
 version = "0.1.0"

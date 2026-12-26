@@ -139,8 +139,7 @@ def _impl_CodeReviewController__vibe_confirm_matched_sessions(self, generation: 
         self._completion_on_close = None
         self.pending_completion = None
         self.workspace = None
-        self.reviewed_files.clear()
-        self.visited_pages.clear()
+        self.reader.clear()
         self._review_notice = ""
         self._vibe_confirm_ui = True
         self._vibe_confirm_center = center
@@ -238,8 +237,7 @@ def _impl_CodeReviewController__switch_session(self, offset: int):
     self._stage_current_review()
     self.session_index = (self.session_index + offset) % len(self.sessions)
     self.confirm_accept = False
-    self.reviewed_files.clear()
-    self.visited_pages.clear()
+    self.reader.clear()
     self._review_notice = ""
     self.loading = True
     self.workspace = None
@@ -298,8 +296,7 @@ def _impl_CodeReviewController__switch_worktree(self, offset: int):
         return
     self.confirm_accept = False
     self.workspace = None
-    self.reviewed_files.clear()
-    self.visited_pages.clear()
+    self.reader.clear()
     self._review_notice = ""
     self.loading = True
     self.message = "Loading linked worktree diff…"
@@ -445,9 +442,8 @@ def _impl_CodeReviewController__show_edits(self, *, combined: bool):
     files = self._edits.combined if combined else self._edits.files
     self.workspace = _facade().replace(self.workspace, files=files)
     self._warm_visual_cache()
-    self.reviewed_files.clear()
-    self.visited_pages.clear()
-    self.file_index = self.line_index = 0
+    self.reader.clear()
+    self.reader.select(0)
     self.confirm_accept = False
     self._review_notice = self.message = ""
     self._mark_current_page_visited()
@@ -496,8 +492,7 @@ def _impl_CodeReviewController__switch_file(self, offset: int):
     """Cycle files without marking the current file reviewed."""
     if self.workspace is None or len(self.workspace.files) < 2:
         return
-    self.file_index = (self.file_index + offset) % len(self.workspace.files)
-    self.line_index = 0
+    self.reader.select((self.file_index + offset) % len(self.workspace.files))
     self.confirm_accept = False
     self._log(
         "file_switched",
@@ -513,7 +508,7 @@ def _impl_CodeReviewController__show_next_unvisited_page(self):
     """
     print(f"self={object.__repr__(self)}")
     file = self._file()
-    visited = self.visited_pages.get(file.path, set())
+    visited = self.reader.visited(file.path)
     unseen = next(
         (page for page in range(self._page_count(file)) if page not in visited),
         None,
@@ -523,7 +518,7 @@ def _impl_CodeReviewController__show_next_unvisited_page(self):
         return
     self._open_page(unseen)
     self._mark_current_page_visited()
-    seen = len(self.visited_pages.get(file.path, set()))
+    seen = len(self.reader.visited(file.path))
     total = self._page_count(file)
     self._review_notice = (
         "" if self._current_file_pages_complete()
