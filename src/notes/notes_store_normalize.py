@@ -12,6 +12,7 @@ import os
 import sys
 import tempfile
 import threading
+import unicodedata
 import uuid
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, fields as dataclass_fields, replace
@@ -324,30 +325,67 @@ def recurrence_window_label(start: str | None, end: str | None) -> str:
         return f"until {last:%d.%m.%Y}"
     return ""
 
+def _duration_call(value):
+    """Call the native duration owner and translate its distinct overflow errors.
+
+    Parameters: value - duration text or normalized timedelta fields.
+    Returns: the native duration result mapping.
+    Raises: OverflowError for native range failures; ValueError for malformed input.
+    """
+    print(f"value={value!r}", file=sys.stderr)
+    try:
+        result = native.call(
+            "notes_duration",
+            value=value,
+            max_digits=sys.get_int_max_str_digits(),
+            unicode_version=unicodedata.unidata_version,
+        )
+    except ValueError as error:
+        message = str(error)
+        if message.startswith("overflow:"):
+            raise OverflowError(message.removeprefix("overflow:")) from error
+        raise
+    print(f"result={result}", file=sys.stderr)
+    return result
+
+
 def _parse_notify_before(value: str) -> timedelta:
-    """Parse a normalized ``HH:MM:SS`` notify-before duration."""
-    parts = value.split(":")
-    if len(parts) != 3 or not all(part.isdigit() for part in parts):
-        raise ValueError("notify_before must be HH:MM:SS")
-    hours, minutes, seconds = (int(part) for part in parts)
-    if not (0 <= minutes < 60 and 0 <= seconds < 60):
-        raise ValueError("notify_before minutes and seconds must be 0-59")
-    return _facade().timedelta(hours=hours, minutes=minutes, seconds=seconds)
+    """Construct a timedelta from the native duration parser.
+
+    Parameters: value - stored HH:MM:SS duration text.
+    Returns: the corresponding nonnegative timedelta.
+    Raises: ValueError for malformed input; OverflowError for timedelta range failures.
+    """
+    print(f"value={value!r}", file=sys.stderr)
+    fields = _duration_call(value)
+    result = _facade().timedelta(microseconds=fields["microseconds"])
+    print(result, file=sys.stderr)
+    return result
 
 def _normalize_notify_before(value: str | timedelta | None) -> str | None:
+    """Normalize text or a timedelta through the native duration owner.
+
+    Parameters: value - optional HH:MM:SS text or timedelta.
+    Returns: canonical duration text, or None when clearing the duration.
+    Raises: ValueError for unsupported types or malformed input; OverflowError for range failures.
+    """
+    print(f"value={value!r}", file=sys.stderr)
     if value is None:
+        print(None, file=sys.stderr)
         return None
     if isinstance(value, _facade().timedelta):
-        if value < _facade().timedelta(0):
-            raise ValueError("notify_before must not be negative")
-        total = int(value.total_seconds())
-        hours, remainder = divmod(total, 3600)
-        minutes, seconds = divmod(remainder, 60)
-        return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
-    if not isinstance(value, str):
+        selection = {
+            "days": value.days,
+            "seconds": value.seconds,
+            "microseconds": value.microseconds,
+        }
+    elif isinstance(value, str):
+        selection = value
+    else:
         raise ValueError("notify_before must be HH:MM:SS or a timedelta")
-    duration = _facade()._parse_notify_before(value)
-    return _facade()._normalize_notify_before(duration)
+    result = _duration_call(selection)["canonical"]
+    print(result, file=sys.stderr)
+    return result
 
 def sort_by_last_edited(entries: Iterable[NoteEntry]) -> list[NoteEntry]:
     """Return ``entries`` re-ordered most recently edited first.

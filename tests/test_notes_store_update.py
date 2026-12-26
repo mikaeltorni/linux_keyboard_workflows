@@ -222,6 +222,45 @@ def test_update_notify_before_arms_the_bell(tmp_path):
 
 
 
+def test_update_notify_before_normalizes_and_rejects_durations(tmp_path):
+    """Verify duration canonicalization, rejection, and preserved stored state.
+
+    Parameters: tmp_path - isolated notes directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    store = _store(tmp_path)
+    store.add("concert", event_date="2030-06-01T00:00:00+00:00")
+    updated = store.update_notify_before_at(
+        0, timedelta(hours=100, minutes=2, seconds=3, microseconds=999999)
+    )
+    assert updated.notify_before == "100:02:03"
+    for bad in ("1:2", "00:60:00", "00:00:60", -timedelta(microseconds=1), 1):
+        with pytest.raises(ValueError):
+            store.update_notify_before_at(0, bad)
+        assert store.read_entries_sorted()[0].notify_before == "100:02:03"
+    print(None)
+
+
+
+def test_update_schedule_normalizes_long_timedelta(tmp_path):
+    """Verify schedule hours are not wrapped at 24 and fractions are truncated.
+
+    Parameters: tmp_path - isolated notes directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    store = _store(tmp_path)
+    store.add("scheduled")
+    updated = store.update_schedule_at(
+        0, timedelta(days=2, hours=3, minutes=4, seconds=5, microseconds=999999)
+    )
+    assert updated.schedule_duration == "51:04:05"
+    assert updated.schedule_duration_value() == timedelta(hours=51, minutes=4, seconds=5)
+    print(None)
+
+
+
 
 def test_update_agent_task_by_id_persists_ai_summary_across_reloads(tmp_path):
     """The monitor-observed AI task summary survives a store reload (reboot)."""

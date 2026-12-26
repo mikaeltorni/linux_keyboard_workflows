@@ -106,6 +106,97 @@ def test_project_completion_reports_zero_for_empty_project(tmp_path):
 
 
 
+def test_project_completion_rounds_half_to_even_and_clamps_remaining():
+    """Verify Python rounding and nonnegative remaining-count compatibility.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    down = ProjectCompletion("p", "project", (0, 0, 0), done=1, total=8)
+    up = ProjectCompletion("p", "project", (0, 0, 0), done=3, total=8)
+    over = ProjectCompletion("p", "project", (0, 0, 0), done=2, total=1)
+    assert down.percent == 12
+    assert up.percent == 38
+    assert over.remaining == 0
+    print(None)
+
+
+
+def test_project_completion_preserves_python_true_division_rounding():
+    """Verify exact integer multiplication precedes correctly rounded division.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    done = 46116860184268890
+    total = 9223372036853777900
+    completion = ProjectCompletion(
+        "p", "project", (0, 0, 0), done=done, total=total
+    )
+    expected = round(100 * done / total)
+    assert expected == 0
+    assert completion.percent == expected
+    assert completion.remaining == total - done
+    print(None)
+
+
+
+def test_project_completion_accepts_arbitrary_precision_python_integers():
+    """Verify zero, signed, rounded, over-complete, and huge integer boundaries.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    cases = (
+        (0, 0),
+        (1, 8),
+        (3, 8),
+        (2, 1),
+        (-1, 3),
+        (1, -3),
+        (-1, -3),
+        ((1 << 63) - 1, 1),
+        (1 << 63, 1),
+        (10**100, 10**100),
+        (-(1 << 63) - 1, 3),
+    )
+    for done, total in cases:
+        completion = ProjectCompletion(
+            "p", "project", (0, 0, 0), done=done, total=total
+        )
+        expected = (
+            max(total - done, 0),
+            0 if total == 0 else round(100 * done / total),
+        )
+        actual = (completion.remaining, completion.percent)
+        assert actual == expected, (done, total, expected, actual)
+    print(None)
+
+
+
+def test_project_completion_overflow_does_not_change_remaining():
+    """Verify percent overflow is independent of the remaining property.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    completion = ProjectCompletion(
+        "p", "project", (0, 0, 0), done=10**400, total=1
+    )
+    assert completion.remaining == 0
+    with pytest.raises(
+        OverflowError, match="integer division result too large for a float"
+    ):
+        completion.percent
+    print(None)
+
+
+
+
 def test_project_completion_counts_in_progress_under_project(tmp_path):
     store = NotesStore(path=tmp_path / "notes.json", collection="current_notes")
     store.ensure_exists()

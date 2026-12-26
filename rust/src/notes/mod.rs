@@ -5,10 +5,13 @@
 //! this revision does not know are always carried through unchanged.
 
 pub mod backup;
+pub mod completion;
+pub mod duration;
 pub mod entry;
 pub mod file;
 pub mod instant;
 pub mod lock;
+pub mod lookup;
 pub mod merge;
 pub mod migrate;
 pub mod paths;
