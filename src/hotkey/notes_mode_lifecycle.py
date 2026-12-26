@@ -8,7 +8,7 @@ transitions. Mixed into :class:`NotesModeController`.
 import re
 import time
 
-from ..notes.stack_review_policy import cached_stack_review_required
+from .. import native
 from ..notes.worktree_transfer import (
     completion_collection_for_note,
 )
@@ -821,7 +821,7 @@ class NotesLifecycleMixin:
         """
         print(f"self={object.__repr__(self)} note_id={entry.id}")
         project = self._project_for_entry(entry, refresh=True)
-        required = project is not None and cached_stack_review_required(project.path)
+        required = project is not None and native.call("stack_known", text=str(project.path))
         if project is not None and project.vibe and not required:
             self.log_entry(
                 "notes_mode.py__completion_review_skipped_vibe",

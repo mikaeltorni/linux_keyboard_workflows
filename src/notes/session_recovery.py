@@ -65,9 +65,9 @@ def dirty_notes(sync) -> bool:
     Returns: whether the document differs from HEAD.
     """
     print(f"sync={object.__repr__(sync)}", file=sys.stderr)
-    dirty = bool(sync.config.repo_dir and sync._git_stdout(
-        ["git", "status", "--porcelain", "--", "notes.json"]
-    ))
+    dirty = bool(
+        sync.config.repo_dir and native.call("sync_changed", path=str(sync.config.repo_dir))
+    )
     print(dirty, file=sys.stderr)
     return dirty
 

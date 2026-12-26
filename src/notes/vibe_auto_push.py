@@ -9,13 +9,13 @@ import threading
 import time
 from types import SimpleNamespace
 
+from .. import native
 from ..service_console import show_message
 from .acc_projects import project_rows
 from .job_queue import KIND_REPO_PUSH
 from .notes_store import _project_from_value
 from .project_unpushed import build_local_branch_push_plan, parse_github_slug, push_unpushed_repos
 from .default_review_queue import advance_review_push_queue
-from .stack_review_policy import stack_review_projects, stack_review_required
 
 POLL_SECONDS = 60.0
 PUBLIC_PUSH_CONFIG = "phraseautomation.autoPushPublic"
@@ -267,7 +267,7 @@ class VibeAutoPush:
         result = [
             (items[0].name, path)
             for path, items in grouped.items()
-            if all(item.vibe for item in items) and not stack_review_required(path)
+            if all(item.vibe for item in items) and not native.call("stack_required", text=str(path))
         ]
         print(result)
         return result
@@ -335,7 +335,7 @@ class VibeAutoPush:
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        stack_review_projects()
+        native.call("stack_projects")
         self.thread = threading.Thread(target=self.run, name="vibe-auto-push", daemon=True)
         self.thread.start()
         print(None)
@@ -348,7 +348,7 @@ class VibeAutoPush:
         print(f"self={object.__repr__(self)}")
         from ..agent_monitor.tracker_state import default_state_dir
 
-        stack = set(stack_review_projects())
+        stack = {Path(path) for path in native.call("stack_projects")}
         root = Path(os.environ.get("MT_STACK_PROJECTS_DIR") or Path.home() / "projects").resolve()
         paths = set()
         excluded = set()

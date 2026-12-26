@@ -160,7 +160,7 @@ def test_activity_roots_and_removed_projects(deliveries, monkeypatch, tmp_path):
 
     primary, remote, earlier, _, base, _, _ = deliveries
     monkeypatch.setenv("ACC_TRACKER_STATE_DIR", str(tmp_path))
-    monkeypatch.setattr(vibe_auto_push, "stack_review_projects", lambda: {})
+    (tmp_path / "mt_stack" / "workstation.json").unlink()
     state = tmp_path / "daily_activity.json"
     state.write_text(json.dumps({"commit_roots": [str(primary), str(primary), str(earlier)]}))
     notes, panel = scan(primary)

@@ -109,17 +109,15 @@ def test_failed_transport_retains_push_request(deliveries):
     Returns: None.
     """
     print(f"deliveries={deliveries}")
-    import subprocess
-
     from src.notes.default_review_queue import advance_review_push_queue, request_review_push
 
     primary, remote, earlier, _later, base, earlier_merge, _later_merge = deliveries
     candidate, = build_session_review_candidates((earlier,))
-    unavailable = lambda command, **kwargs: (
-        subprocess.CompletedProcess(command, 1, "", "offline")
-        if "push" in command else subprocess.run(command, **kwargs)
-    )
-    assert request_review_push(candidate, runner=unavailable).startswith("Queued")
+    # The remote disappears for one attempt, as it does without a network.
+    away = remote.with_name("unreachable")
+    remote.rename(away)
+    assert request_review_push(candidate).startswith("Queued")
+    away.rename(remote)
     assert _git(remote, "rev-parse", "refs/heads/master") == base
     assert advance_review_push_queue(str(primary)) == earlier_merge
     assert _git(remote, "rev-parse", "refs/heads/master") == earlier_merge

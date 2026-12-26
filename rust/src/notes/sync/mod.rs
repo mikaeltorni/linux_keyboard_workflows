@@ -1,5 +1,6 @@
 //! Exchange of notes with the private repository and its remote.
 
+pub mod api;
 mod commit;
 pub mod config;
 mod conflicts;
@@ -24,19 +25,30 @@ pub fn pull(config: &Config) -> Outcome<()> {
     trace!("sync::pull: config={config:?}");
     if config.auto_pull {
         let _held = lock::document(&config.repo_dir.join(".git"))?;
-        let git = Git(&config.repo_dir);
-        health::ensure(git)?;
-        let stashed = stash(git)?;
-        let merged = fetch_and_merge(git);
-        // Uncommitted work returns even when the remote could not be merged.
-        if stashed {
-            restore(git)?;
-        }
-        if merged? {
-            upload(git)?;
-        }
+        pull_held(config)?;
     }
     trace!("sync::pull: result=()");
+    Ok(())
+}
+
+/// Fetch and merge remote notes while the caller holds the repository's lock.
+///
+/// Parameters: config - repository settings.
+/// Returns: unit when finished, or why the local notes were left as they were.
+fn pull_held(config: &Config) -> Outcome<()> {
+    trace!("sync::pull_held: config={config:?}");
+    let git = Git(&config.repo_dir);
+    health::ensure(git)?;
+    let stashed = stash(git)?;
+    let merged = fetch_and_merge(git);
+    // Uncommitted work returns even when the remote could not be merged.
+    if stashed {
+        restore(git)?;
+    }
+    if merged? {
+        upload(config)?;
+    }
+    trace!("sync::pull_held: result=()");
     Ok(())
 }
 
@@ -122,14 +134,15 @@ fn complete_merge(git: Git, upstream: &str, error: String) -> Outcome<()> {
     Ok(())
 }
 
-/// Push a resolved merge when automatic pushes are enabled and the remote is private.
+/// Push the current branch when automatic pushes are enabled and the remote is private.
 ///
-/// Parameters: git - the repository.
+/// Parameters: config - repository settings.
 /// Returns: unit when pushed or disabled, or why nothing was pushed.
-fn upload(git: Git) -> Outcome<()> {
-    trace!("sync::upload: git={git:?}");
-    if let Some(config) = Config::load().filter(|config| config.auto_push) {
-        if !git::is_private(git, &config.repo_slug) {
+fn upload(config: &Config) -> Outcome<()> {
+    trace!("sync::upload: config={config:?}");
+    if let Some(slug) = config.push_slug() {
+        let git = Git(&config.repo_dir);
+        if !git::is_private(git, &slug) {
             return Err("not pushed: GitHub did not confirm a private repository".into());
         }
         git.run(&["push", "--set-upstream", "origin", "HEAD"])?;

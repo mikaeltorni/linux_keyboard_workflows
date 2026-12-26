@@ -12,7 +12,6 @@ from pathlib import Path
 from threading import Lock
 from ..code_review.progress import ReviewPlan, patch_inventory, review_plan
 from ..code_review.repository import LocalRange, local_range
-from ..notes.stack_review_policy import stack_review_required
 from ..code_review.resume import saved_positions
 from ..code_review.resume import ReviewStateStore
 from ..code_review.session_review import SessionPatch, SessionReview
