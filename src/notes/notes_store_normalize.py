@@ -12,6 +12,7 @@ import os
 import sys
 import tempfile
 import threading
+import unicodedata
 import uuid
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, fields as dataclass_fields, replace
@@ -324,15 +325,39 @@ def recurrence_window_label(start: str | None, end: str | None) -> str:
         return f"until {last:%d.%m.%Y}"
     return ""
 
+def _duration_call(value):
+    """Call the native duration owner and translate its distinct overflow errors.
+
+    Parameters: value - duration text or normalized timedelta fields.
+    Returns: the native duration result mapping.
+    Raises: OverflowError for native range failures; ValueError for malformed input.
+    """
+    print(f"value={value!r}", file=sys.stderr)
+    try:
+        result = native.call(
+            "notes_duration",
+            value=value,
+            max_digits=sys.get_int_max_str_digits(),
+            unicode_version=unicodedata.unidata_version,
+        )
+    except ValueError as error:
+        message = str(error)
+        if message.startswith("overflow:"):
+            raise OverflowError(message.removeprefix("overflow:")) from error
+        raise
+    print(f"result={result}", file=sys.stderr)
+    return result
+
+
 def _parse_notify_before(value: str) -> timedelta:
     """Construct a timedelta from the native duration parser.
 
     Parameters: value - stored HH:MM:SS duration text.
     Returns: the corresponding nonnegative timedelta.
-    Raises: ValueError when the native parser rejects the duration.
+    Raises: ValueError for malformed input; OverflowError for timedelta range failures.
     """
     print(f"value={value!r}", file=sys.stderr)
-    fields = native.call("notes_duration", value=value)
+    fields = _duration_call(value)
     result = _facade().timedelta(microseconds=fields["microseconds"])
     print(result, file=sys.stderr)
     return result
@@ -342,7 +367,7 @@ def _normalize_notify_before(value: str | timedelta | None) -> str | None:
 
     Parameters: value - optional HH:MM:SS text or timedelta.
     Returns: canonical duration text, or None when clearing the duration.
-    Raises: ValueError for unsupported types or native validation failures.
+    Raises: ValueError for unsupported types or malformed input; OverflowError for range failures.
     """
     print(f"value={value!r}", file=sys.stderr)
     if value is None:
@@ -358,7 +383,7 @@ def _normalize_notify_before(value: str | timedelta | None) -> str | None:
         selection = value
     else:
         raise ValueError("notify_before must be HH:MM:SS or a timedelta")
-    result = native.call("notes_duration", value=selection)["canonical"]
+    result = _duration_call(selection)["canonical"]
     print(result, file=sys.stderr)
     return result
 

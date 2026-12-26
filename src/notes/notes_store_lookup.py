@@ -17,12 +17,15 @@ def find_note(values: Iterable[dict[str, Any]], note_id: str) -> NoteEntry | Non
     Returns: the note view, or None when no stored note has that id.
     """
     print(f"values=<private> note_id={note_id!r}", file=sys.stderr)
-    items = list(values)
-    index = native.call(
-        "notes_find",
-        ids=[value["id"] for value in items],
-        note_id=note_id,
-    )
-    result = None if index is None else _note_entry_from_value(items[index])
-    print(f"result_id={result.id if result is not None else None}", file=sys.stderr)
-    return result
+    for value in values:
+        index = native.call(
+            "notes_find",
+            ids=[value["id"]],
+            note_id=note_id,
+        )
+        if index is not None:
+            result = _note_entry_from_value(value)
+            print(f"result_id={result.id}", file=sys.stderr)
+            return result
+    print("result_id=None", file=sys.stderr)
+    return None
