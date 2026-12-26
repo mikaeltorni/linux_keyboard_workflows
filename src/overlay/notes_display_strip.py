@@ -26,18 +26,10 @@ from .commit_graph import (
     COMMIT_GRID_CELL_WIDTH,
     COMMIT_GRID_LINES,
     COMMIT_GRID_TOKEN_WIDTH,
-    commit_grid_week_fills,
-    commit_grid_week_token_fills,
-    commit_grid_week_totals,
     COMMIT_GRID_STAR_DIGITS,
     COMMIT_GRID_STAR_LEFT_PAD,
-    COMMIT_GRID_FUTURE_GLYPH,
     COMMIT_GRID_LABEL_HEX,
     COMMIT_GRID_LABEL_STRIDE,
-    COMMIT_GRID_LABEL_WIDTH,
-    commit_grid_cells,
-    commit_grid_week_labels,
-    commit_grid_weekday_labels,
 )
 
 from ..lazy_facade import facade_loader
@@ -90,25 +82,6 @@ def strip_age_pad(line: str) -> str:
         return head
     return head + " " * spaces + tail
 
-def _weekly_runtime_label(seconds: int, estimated: bool) -> str:
-    """Format total agent time in the same units as the ACC activity grid.
-
-    Parameters: seconds - nonnegative weekly agent-seconds; estimated - whether
-        the total includes a token-based estimate.
-    Returns: seconds, minutes and seconds, or total hours and minutes.
-    """
-    print(f"seconds={seconds} estimated={estimated}")
-    minutes, seconds = divmod(seconds, 60)
-    hours, remaining_minutes = divmod(minutes, 60)
-    if hours:
-        label = f"{hours}h{remaining_minutes:02d}m"
-    elif minutes:
-        label = f"{minutes}:{seconds:02d}"
-    else:
-        label = f"{seconds}s"
-    result = f"~{label}" if estimated else label
-    print(result)
-    return result
 
 def timeline_window_title(direction: str, hours: int) -> str:
     """Return the framed calendar heading for a past/next window.
@@ -471,4 +444,3 @@ def _wrap_body_to_chunks(body: str, wrap_char_count: int) -> list[str]:
         chunks.append(body[start : start + cut])
         start += cut
     return chunks
-

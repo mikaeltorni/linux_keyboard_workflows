@@ -7,7 +7,7 @@ from datetime import date
 from pathlib import Path
 
 from src.notes.token_usage import DailyTokenCache, acc_daily_path, scan_daily_tokens, scan_token_usage
-from src.overlay.commit_graph import commit_grid_cells
+from src.overlay.notes_display import _commit_graph_lines
 
 
 def _publish(home: Path, daily: dict[str, int], by_project: dict[str, dict[str, int]]) -> Path:
@@ -69,11 +69,10 @@ def test_graph_cells_use_acc_published_daily_totals(tmp_path):
     _publish(tmp_path, {"2026-09-24": 6_700_000}, {str(tmp_path / "widget"): {"2026-09-24": 6_700_000}})
     cache = DailyTokenCache(tmp_path)
     cache._refresh()
-    rows = commit_grid_cells(
-        {}, token_counts=cache.peek(), weeks=1, end_date=date(2026, 9, 24),
+    lines = _commit_graph_lines(
+        {}, token_counts=cache.peek(), weeks=1, end_date=date(2026, 9, 24)
     )
-    glyphs = [cell.glyph.strip() for row in rows for cell in row if cell.glyph.strip()]
-    assert any("6.7M" in glyph for glyph in glyphs)
+    assert any("6.7M" in line for line in lines[1:])
     assert cache.peek_project(tmp_path / "widget") == {"2026-09-24": 6_700_000}
 
 

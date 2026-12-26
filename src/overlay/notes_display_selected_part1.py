@@ -26,18 +26,10 @@ from .commit_graph import (
     COMMIT_GRID_CELL_WIDTH,
     COMMIT_GRID_LINES,
     COMMIT_GRID_TOKEN_WIDTH,
-    commit_grid_week_fills,
-    commit_grid_week_token_fills,
-    commit_grid_week_totals,
     COMMIT_GRID_STAR_DIGITS,
     COMMIT_GRID_STAR_LEFT_PAD,
-    COMMIT_GRID_FUTURE_GLYPH,
     COMMIT_GRID_LABEL_HEX,
     COMMIT_GRID_LABEL_STRIDE,
-    COMMIT_GRID_LABEL_WIDTH,
-    commit_grid_cells,
-    commit_grid_week_labels,
-    commit_grid_weekday_labels,
 )
 from functools import cache
 import importlib as _importlib
@@ -465,4 +457,3 @@ def selected_line_visible_in_viewport(
     )
     offset = int(horizontal_scroll_offset)
     return offset <= 0 and offset + window >= line_width
-

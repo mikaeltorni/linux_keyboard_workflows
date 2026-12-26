@@ -5,7 +5,7 @@
 
 use crate::phrase;
 use crate::shortcuts::{bind, listing, load::Source, sequence, Binding};
-use crate::{help, monitor, notes, panes, project, review, similar, trace};
+use crate::{help, monitor, notes, overlay, panes, project, review, similar, trace};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -192,6 +192,7 @@ fn answer(request: Request) -> Result<Value, String> {
         "monitor_poll" => encode(read::<monitor::PollRequest>(arguments)?.answer()?),
         "agent_records" => read::<monitor::DetailsRequest>(arguments)?.answer(),
         "note_launches" => Ok(read::<monitor::Launches>(arguments)?.direct()),
+        "activity_graph" => Ok(json!(read::<overlay::graph::Graph>(arguments)?.lines()?)),
         "recovered_launches" => Ok(read::<monitor::Launches>(arguments)?.recovered()),
         other => Err(format!("unknown operation {other}")),
     };

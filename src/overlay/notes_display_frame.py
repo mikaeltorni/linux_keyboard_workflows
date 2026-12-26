@@ -26,18 +26,10 @@ from .commit_graph import (
     COMMIT_GRID_CELL_WIDTH,
     COMMIT_GRID_LINES,
     COMMIT_GRID_TOKEN_WIDTH,
-    commit_grid_week_fills,
-    commit_grid_week_token_fills,
-    commit_grid_week_totals,
     COMMIT_GRID_STAR_DIGITS,
     COMMIT_GRID_STAR_LEFT_PAD,
-    COMMIT_GRID_FUTURE_GLYPH,
     COMMIT_GRID_LABEL_HEX,
     COMMIT_GRID_LABEL_STRIDE,
-    COMMIT_GRID_LABEL_WIDTH,
-    commit_grid_cells,
-    commit_grid_week_labels,
-    commit_grid_weekday_labels,
 )
 
 from functools import cache
@@ -296,7 +288,6 @@ def _notes_overlay_markup_0(display_text, trace):
     return markup_lines, plain_lines
 
 
-
 def _notes_overlay_markup_1(display_text, trace, markup_lines, plain_lines):
     """Chunk 1 of notes_overlay_markup (extracted per SRP).
 
@@ -355,7 +346,6 @@ def _last_whitespace(text: str) -> int | None:
         if text[index].isspace():
             return index + 1
     return None
-
 
 
 def _notes_overlay_markup_line(line, markup_lines, plain_lines, trace):

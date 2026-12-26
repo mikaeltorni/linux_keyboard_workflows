@@ -27,18 +27,10 @@ from .commit_graph import (
     COMMIT_GRID_CELL_WIDTH,
     COMMIT_GRID_LINES,
     COMMIT_GRID_TOKEN_WIDTH,
-    commit_grid_week_fills,
-    commit_grid_week_token_fills,
-    commit_grid_week_totals,
     COMMIT_GRID_STAR_DIGITS,
     COMMIT_GRID_STAR_LEFT_PAD,
-    COMMIT_GRID_FUTURE_GLYPH,
     COMMIT_GRID_LABEL_HEX,
     COMMIT_GRID_LABEL_STRIDE,
-    COMMIT_GRID_LABEL_WIDTH,
-    commit_grid_cells,
-    commit_grid_week_labels,
-    commit_grid_weekday_labels,
 )
 from ..lazy_facade import facade_loader
 
@@ -820,22 +812,6 @@ _STAR_LOSS_LANE_WIDTH = 1 + COMMIT_GRID_STAR_DIGITS + 1
 # separate panel instead of running into the widest bar row.
 COMMIT_GRAPH_GAP = 2
 
-def _star_loss_lane(count: int) -> str:
-    """Draw an unsigned red star field before the day's regular activity cell.
-
-    Parameters: count - published number of removals for the local day.
-    Returns: the colored field padded to the graph's reserved visible width.
-    """
-    print(f"count={count}")
-    label = ""
-    if count > 0:
-        amount = str(count) if count < 10 ** _facade().COMMIT_GRID_STAR_DIGITS else "+"
-        label = f"★{amount}"
-    result = (
-        f"{_facade().DIFF_DEL_FG_MARKER}{label}{_facade().DIFF_DEL_FG_END}" if label else ""
-    ) + " " * (_facade()._STAR_LOSS_LANE_WIDTH - len(label))
-    print(result)
-    return result
 
 # The rolling event calendar drawn above the notes overlay. It is a single
 # framed box spanning the full notes-window width, with an hour ruler across the
@@ -906,4 +882,3 @@ _BEHIND_HUE_RED = 0.0
 _BEHIND_FG_SATURATION = 0.85
 
 _BEHIND_FG_VALUE = 0.95
-

@@ -36,7 +36,6 @@ from src.hotkey.notes_mode import (
 from src.notes.job_queue import KIND_REPO_PUSH, KIND_REPO_SCAN
 
 
-from src.overlay.commit_graph import COMMIT_GRID_WEEKDAY_LABELS
 
 
 from src.notes.notes_store import NotesStore
@@ -306,7 +305,7 @@ class _StubCommitDaysCache:
 # Idle days carry no glyph because the cell's square is painted as the
 # span's background, not written as text.
 _GRID_CHARS = " 0123456789+.KMBTP>" + "".join(
-    sorted({char for label in COMMIT_GRID_WEEKDAY_LABELS for char in label})
+    sorted({char for label in ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat") for char in label})
 )
 
 
