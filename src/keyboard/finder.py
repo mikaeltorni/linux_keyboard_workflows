@@ -1,5 +1,6 @@
 """Discovery logic for selecting the most suitable keyboard device."""
 
+import sys
 import time
 from collections.abc import Collection
 from dataclasses import dataclass
@@ -142,15 +143,11 @@ class KeyboardFinder(BaseComponent):
         return selected_devices
 
     def _discover_candidates(self) -> list[KeyboardCandidate]:
-        """Find keyboard devices without permanently grabbing pointer hybrids.
-
-        Devices such as the Logitech X2 expose a full keyboard key map and
-        ``REL_X``/``REL_Y`` motion on one evdev node. Relaying that node through
-        the Python hotkey loop makes pointer motion depend on every synchronous
-        hotkey action. Prefer ordinary keyboard nodes and retain pointer-first
-        hybrids only as a last-resort fallback for machines with no other
-        keyboard candidate.
+        """Find physical keyboards, using pointer hybrids only as a fallback.
+        Parameters: self - keyboard finder.
+        Returns: open keyboard candidates.
         """
+        print(f"self={object.__repr__(self)}", file=sys.stderr)
         self.log_entry("keyboard_finder.py__discover_candidates")
         candidates: list[KeyboardCandidate] = []
         pointer_hybrids: list[KeyboardCandidate] = []
@@ -208,7 +205,9 @@ class KeyboardFinder(BaseComponent):
                 "Ensure you have permission to read /dev/input (root/input group) "
                 "and that a keyboard is connected."
             )
-        return candidates
+        result = candidates
+        print(f"result=<{len(result)} devices>", file=sys.stderr)
+        return result
 
     def _has_pointer_motion(self, device: InputDevice) -> bool:
         """Return whether a keyboard-like node also carries pointer movement.
@@ -274,14 +273,11 @@ class KeyboardFinder(BaseComponent):
         return has_keyboard_keycodes(keycodes)
 
     def _rank_candidates(self, candidates: list[KeyboardCandidate]) -> list[RankedKeyboard]:
-        """Score each candidate device and order by score descending.
-
-        Args:
-            candidates: The discovered keyboard candidate devices to rank.
-
-        Returns:
-            The candidates wrapped as :class:`RankedKeyboard`, highest score first.
+        """Order keyboards by descending score.
+        Parameters: self - keyboard finder; candidates - open keyboards.
+        Returns: ranked keyboards.
         """
+        print(f"self={object.__repr__(self)} candidates=<{len(candidates)} devices>", file=sys.stderr)
         self.log_entry(
             "keyboard_finder.py__rank_candidates",
             candidates_count=len(candidates),
@@ -294,7 +290,9 @@ class KeyboardFinder(BaseComponent):
             )
             for candidate in candidates
         ]
-        return sorted(ranked, key=lambda item: item.score, reverse=True)
+        result = sorted(ranked, key=lambda item: item.score, reverse=True)
+        print(f"result=<{len(result)} devices>", file=sys.stderr)
+        return result
 
     def _print_candidates(self, ranked: list[RankedKeyboard]) -> None:
         """Print ranked keyboard candidates to the console.
@@ -407,19 +405,15 @@ class KeyboardFinder(BaseComponent):
         ranked: list[RankedKeyboard],
         preferred_keycodes: list[int] | None,
     ) -> list[RankedKeyboard]:
-        """Order preferred-key matches first without dropping other keyboards.
-
-        Args:
-            ranked: The ranked devices to filter.
-            preferred_keycodes: Key codes a device must support to be kept, or
-                ``None``/empty to return ``ranked`` unchanged.
-
-        Returns:
-            Every ranked keyboard, with preferred-key matches first and the
-            original score order preserved within both groups.
+        """Move matching keyboards first while retaining every keyboard.
+        Parameters: self - keyboard finder; ranked - scored keyboards; preferred_keycodes - optional key preferences.
+        Returns: ordered keyboards.
         """
+        print(f"self={object.__repr__(self)} ranked=<{len(ranked)} devices> preferred_keycodes={preferred_keycodes}", file=sys.stderr)
         if not preferred_keycodes:
-            return ranked
+            result = ranked
+            print(f"result=<{len(result)} devices>", file=sys.stderr)
+            return result
         preferred_set = set(preferred_keycodes)
         matched = [entry for entry in ranked if preferred_set.intersection(entry.keycodes)]
         unmatched = [entry for entry in ranked if not preferred_set.intersection(entry.keycodes)]
@@ -428,7 +422,9 @@ class KeyboardFinder(BaseComponent):
             preferred_keycodes=list(preferred_set),
             matched_count=len(matched),
         )
-        return matched + unmatched
+        result = matched + unmatched
+        print(f"result=<{len(result)} devices>", file=sys.stderr)
+        return result
 
     def _select_all_devices(self, ranked: list[RankedKeyboard]) -> list[RankedKeyboard]:
         """Return every keyboard candidate in ranked preference order.
