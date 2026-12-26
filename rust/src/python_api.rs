@@ -328,6 +328,7 @@ fn answer(request: Request) -> Result<Value, String> {
         "overlay_badge_marker" | "overlay_badge_inject" | "overlay_badge_extract" => {
             overlay::badge::answer(request.op.as_str(), arguments)
         }
+        "overlay_css_rgba" => overlay::css_color::answer(arguments),
         "overlay_review_address" => overlay::review::answer(arguments),
         "overlay_review_inset" => overlay::review::inset_answer(arguments),
         "activity_graph" => Ok(json!(read::<overlay::graph::Graph>(arguments)?.lines()?)),
