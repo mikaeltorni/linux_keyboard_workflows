@@ -15,6 +15,8 @@ mod lookup;
 mod saved;
 mod prompt;
 mod routing;
+mod scope;
+mod session;
 
 use keyboard_workflows::review::reading::{Layout, Reading, Saved};
 use keyboard_workflows::review::rows::{self, Request};
@@ -339,6 +341,8 @@ fn visual_rows(file: &Bound<'_, PyAny>) -> PyResult<(Py<PyTuple>, Py<PyTuple>)> 
 fn keyboard_review(module: &Bound<'_, PyModule>) -> PyResult<()> {
     trace!("keyboard_review: parameters=module");
     clipboard::register(module)?;
+    scope::register(module)?;
+    session::register(module)?;
     module.add_class::<Reader>()?;
     module.add_function(wrap_pyfunction!(routing::route_review, module)?)?;
     module.add_function(wrap_pyfunction!(pointer::wheel_devices, module)?)?;
