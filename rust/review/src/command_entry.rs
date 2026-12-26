@@ -3,7 +3,7 @@ use keyboard_workflows::trace;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
-type Decision = (bool, Option<Py<PyAny>>, Option<Vec<i32>>);
+use crate::lookup::{release, Decision};
 
 #[pyclass]
 pub struct CommandEntry {
@@ -102,12 +102,8 @@ impl CommandEntry {
         trace!("handle: self=<state> py=<interpreter> event=<private> shift_down={shift_down:?} ctrl_down={ctrl_down} caps_lock={caps_lock} forwarded_down=<private> forward={}",forward.is_some());
         let code: i32 = event.getattr("code")?.extract()?;
         let mut result = (false, None, None);
-        if event.getattr("value")?.extract::<i32>()? == 0 {
-            if let (Some(keys), Some(callback)) = (forwarded_down, forward) {
-                if keys.contains(code)? {
-                    result = callback.call1((event,))?.extract()?;
-                }
-            }
+        if let Some(decision) = release(event, code, forwarded_down, forward)? {
+            result = decision;
         } else if self.awaiting {
             if code == 1 {
                 self.finish_awaiting(py)?;

@@ -14,9 +14,10 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from evdev import InputEvent, ecodes
+from evdev import InputEvent
 
 from ..base_component import BaseComponent
+from ..native import review_module
 from ..command_usage_store import format_relative_age
 from ..hotkey_binding import HotkeyBinding
 from ..keyboard.translator import KeyTranslator
@@ -132,37 +133,10 @@ class SavedCommandSearchModeController(BaseComponent):
             forward - release callback for keys held when the overlay opened.
         Returns: forwarding decision, optional shortcut and optional replay keys.
         """
-        if event.value == 0:
-            if forwarded_down is not None and event.code in forwarded_down and forward is not None:
-                return forward(event)
-            return False, None, None
-        if event.code == ecodes.KEY_ESC:
-            self.reset()
-            return False, None, None
-        if event.code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER):
-            return self._select_current()
-        if event.code == ecodes.KEY_RIGHT and not ctrl_down:
-            return self._select_current()
-        if event.code in (ecodes.KEY_UP, ecodes.KEY_DOWN):
-            results = self._results()
-            if results:
-                if event.code == ecodes.KEY_DOWN:
-                    self._selection = (self._selection + 1) % len(results)
-                else:
-                    self._selection = (self._selection - 1) % len(results)
-                self.overlay.update(self._render())
-            return False, None, None
-        if self._editor.apply_editing_key(event.code, ctrl_down):
-            self._selection = 0
-            self.overlay.update(self._render())
-            return False, None, None
-        if not ctrl_down:
-            character = self._resolve_char(event.code, shift_down, caps_lock)
-            if character and character.isprintable():
-                self._editor.insert(character)
-                self._selection = 0
-                self.overlay.update(self._render())
-        return False, None, None
+        # Keep the grabbed input thread silent. Rust traces only non-text metadata.
+        return review_module().lookup_key(
+            self, True, event, bool(shift_down), ctrl_down, caps_lock, forwarded_down, forward
+        )
 
     def handle_wheel(self, direction: WheelDirection) -> RouteDecision:
         """Move the highlighted saved command with a vertical wheel step.
@@ -170,14 +144,7 @@ class SavedCommandSearchModeController(BaseComponent):
         Parameters: self - search overlay; direction - up or down.
         Returns: consumed wheel event.
         """
-        results = self._results()
-        if results:
-            if direction == "down":
-                self._selection = (self._selection + 1) % len(results)
-            else:
-                self._selection = (self._selection - 1) % len(results)
-            self.overlay.update(self._render())
-        return False, None, None
+        return review_module().move_search(self, direction == "down")
 
     def reset(self) -> None:
         """Close search and restore the shared overlay's normal appearance."""
@@ -288,17 +255,6 @@ class SavedCommandSearchModeController(BaseComponent):
                 line += f"{line.ljust(age_column + 2)}{age}"
             lines.append(line)
         return "\n".join(lines)
-
-    def _resolve_char(self, keycode: int, shift_down: set[int], caps_lock: bool) -> str | None:
-        """Translate a key using the same Shift/Caps behavior as other editors."""
-        if shift_down:
-            character = self.translator.keycode_to_shifted_char(keycode)
-            if character:
-                return character
-        character = self.translator.keycode_to_char(keycode)
-        if character and caps_lock and character.isalpha():
-            return character.upper()
-        return character
 
 
 def _format_last_used(timestamp: float | None) -> str:

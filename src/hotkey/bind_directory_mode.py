@@ -17,9 +17,10 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from evdev import InputEvent, ecodes
+from evdev import InputEvent
 
 from ..base_component import BaseComponent
+from ..native import review_module
 from ..keyboard.translator import KeyTranslator
 from ..overlay.overlay_protocol import OverlayController
 from ..service_console import show_message
@@ -127,37 +128,10 @@ class BindDirectoryModeController(BaseComponent):
             forward - release callback for keys held when the overlay opened.
         Returns: forwarding decision, optional shortcut and optional replay keys.
         """
-        self.log_entry(
-            "bind_directory_mode.py_handle",
-            event=event,
-            target_path=self.target_path,
+        # Keep the grabbed input thread silent. Rust traces only non-text metadata.
+        return review_module().lookup_key(
+            self, False, event, bool(shift_down), ctrl_down, caps_lock, forwarded_down, forward
         )
-        if event.value == 0:
-            if (
-                forwarded_down is not None
-                and event.code in forwarded_down
-                and forward is not None
-            ):
-                return forward(event)
-            return False, None, None
-
-        code = event.code
-        if code in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER):
-            return self._submit()
-        if code == ecodes.KEY_ESC:
-            self.reset()
-            return False, None, None
-        if self._editor.apply_editing_key(code, ctrl_down):
-            self._refresh_existing_binding()
-            self.overlay.update(self._render())
-            return False, None, None
-        if not ctrl_down:
-            char = self._resolve_char(code, shift_down, caps_lock)
-            if char and char.isprintable() and not char.isspace():
-                self._editor.insert(char.lower())
-                self._refresh_existing_binding()
-                self.overlay.update(self._render())
-        return False, None, None
 
     def _submit(self) -> RouteDecision:
         """Persist the typed shorthand via the bind runner."""
@@ -258,22 +232,6 @@ class BindDirectoryModeController(BaseComponent):
             if isinstance(entry, dict) and entry.get("path") == normalized:
                 return entry
         return None
-
-    def _resolve_char(
-        self,
-        keycode: int,
-        shift_down: set[int],
-        caps_lock: bool,
-    ) -> str | None:
-        """Translate a key press into a character for shorthand entry."""
-        if shift_down:
-            char = self.translator.keycode_to_shifted_char(keycode)
-            if char:
-                return char
-        char = self.translator.keycode_to_char(keycode)
-        if char and caps_lock and char.isalpha():
-            return char.upper()
-        return char
 
 
 def _default_cwd_resolver() -> str:
