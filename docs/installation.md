@@ -10,7 +10,7 @@ Requirements in detail, component choices, and every installer option.
 - **Native tools (required):** the installer installs a missing C linker and bootstraps a checksum-pinned minimal Rust toolchain when needed, then builds the Rust workspace before component configuration. If build or publication fails, the installer stops before component configuration or service restart; prerequisite packages, a bootstrapped toolchain, and artifacts already published during that attempt can remain. For a manual build, run `bash scripts/build_rust_tools.sh`.
 - **Overlays:** `python3-gi`, `python3-gi-cairo`, `gir1.2-gtk-3.0`, `x11-utils`, and `x11-xserver-utils`.
 - **Sound effects:** `ffmpeg`.
-- **Archive commands:** `7z` (`p7zip-full`) is required for `pa fast-archive*`; install it separately because no component installs it.
+- **Archive commands:** `7z` (`p7zip-full`) is required for `pa fast-archive*`. Core setup checks the target user's `PATH` and installs a missing package automatically when run as root. Without root, it records the manual sudo step and continues with the runtime error available. If `p7zip-full` is already installed but `7z` is absent from the target user's `PATH`, it warns about the PATH/package installation instead of reinstalling blindly.
 - **Kitty overlays:** `kitty`.
 - **Clipboard name transforms:** `wl-clipboard` and `xclip`. Clipboard hotkeys accept `wl-clipboard`, `xclip`, or `xsel`, and fall back to GTK or Tk when available.
 

@@ -30,7 +30,7 @@ It is for people who run coding agents in terminals and want to work from the ke
 - **[Linux Agent Command Center](https://github.com/mikaeltorni/linux_agent_command_center) (ACC),** installed first. It tracks coding agent sessions, and the installer stops if it is missing.
 - **Access to keyboard devices.** The program reads `/dev/input/event*`. The installer sets this up, and that step needs `sudo`.
 - **A clipboard tool:** `wl-clipboard`, `xclip`, or `xsel`.
-- **7z for archives:** `pa fast-archive`, `pa fast-archive-noworktrees`, `pa fast-archive-partial`, and `pa fast-archive-test` require `7z` on `PATH` (Ubuntu package `p7zip-full`); the installer does not install it.
+- **7z for archives:** `pa fast-archive`, `pa fast-archive-noworktrees`, `pa fast-archive-partial`, and `pa fast-archive-test` require `7z` on `PATH` (Ubuntu package `p7zip-full`). Core setup installs a missing package automatically when run as root; a non-root run records the manual sudo step and continues. If the package is already installed but `7z` is absent from the target user's `PATH`, the installer warns instead of reinstalling.
 - **Optional accounts:** an [OpenRouter](https://openrouter.ai/) key for AI features, a Trello key for board links, and GitHub for notes kept in a private repository.
 
 The installer adds the system packages each component needs, such as GTK 3 for the overlays, `ffmpeg` for sounds, and `kitty`.

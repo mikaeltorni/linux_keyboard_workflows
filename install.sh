@@ -276,6 +276,25 @@ install_apt_packages() {
   fi
 }
 
+# Provide the 7z executable required by the core pa fast-archive commands.
+# Parameters: none. Returns: zero when present, warned, or handled by install_apt_packages; otherwise the helper status.
+configure_archive_prerequisites() {
+  printf 'parameters=none\n' >&2
+  if run_as_target bash -c 'command -v 7z >/dev/null 2>&1'; then
+    printf '0\n' >&2
+    return 0
+  fi
+  if dpkg -s p7zip-full >/dev/null 2>&1; then
+    msg "WARN: p7zip-full is installed, but 7z is not on PATH for user $TARGET_USER; fix the user's PATH or package installation"
+    printf '0\n' >&2
+    return 0
+  fi
+  local result=0
+  install_apt_packages "pa fast-archive commands" p7zip-full || result=$?
+  printf '%s\n' "$result" >&2
+  return "$result"
+}
+
 # Install the GTK/X11 packages needed by any feature that renders an on-screen
 # overlay. Kept as a helper so sequence, kitty, and notes modules each own their
 # dependencies without duplicating the package list.
@@ -721,6 +740,7 @@ configure_user_setup() {
   fi
 
   install_pa_command || return $?
+  configure_archive_prerequisites || return $?
   run_as_target env PATH="$TARGET_HOME/.local/bin:$PATH" bash -c \
     'command -v pa >/dev/null 2>&1' || {
       echo "Error: pa command was not installed into $TARGET_HOME/.local/bin"

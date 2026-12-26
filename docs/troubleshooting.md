@@ -24,7 +24,7 @@ The log is `.log/phrase_automation.log` in the checkout. The service start-up lo
 | Code review opens on the wrong monitor | Set `KBW_REVIEW_MONITOR` to `vertical` or `primary` in `~/.config/phrase-automation/env` and restart the service. |
 | `Enter` or `E` in code review does not open an editor | Install `grok-build` (preferred) or `cursor` on `PATH`. The installer does not install either. |
 | A native library or launcher is missing | Run `bash scripts/build_rust_tools.sh` with Rust and a C linker, or rerun `bash install.sh --default`; keep the generated `dist/` artifacts and launcher symlinks. |
-| `pa fast-archive*` reports that `7z` is missing | Install `p7zip-full` (for example, `sudo apt install p7zip-full`) and ensure `7z` is on `PATH`. |
+| `pa fast-archive*` reports that `7z` is missing | Run `sudo bash install.sh --default` to apply missing-package installation. A non-root run continues and reports the manual sudo step. If `p7zip-full` is already installed but `7z` is absent from the target user's `PATH`, follow the warning to fix the PATH or package installation; the installer does not reinstall it blindly. |
 
 Restart the service with:
 
