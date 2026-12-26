@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 import re
 import subprocess
+import sys
 import threading
 from pathlib import Path
 from typing import Callable
@@ -305,142 +306,7 @@ def _impl_CodeReviewController__accept(self, action=None, *, advance_only=False)
     Returns: None.
     """
     print(f"self={object.__repr__(self)} action={action} advance_only={advance_only}")
-    pinned = self.workspace.close_delivery if action else None
-    session = self.sessions[self.session_index]
-    root = self._worktree_path()
-    baseline = self._baseline
-    full_base = self.workspace.review_base if self.workspace else ""
-    accepted = self._position()
-    reviewed_snapshot = self.workspace.snapshot if self.workspace is not None else ""
-    reviewed_files = self.workspace.files if self.workspace is not None else ()
-    completion_review = self._completion_review
-    required_close = self._required_close
-    offer_push = required_close and self._window_action == _facade().WINDOW_ACTION_COMPLETE
-    generation = self._generation
-    self.accepting = True
-    self.confirm_accept = False
-    self.message = (
-        "Verifying the reviewed task diff…"
-        if completion_review
-        else "Qwen is generating a conventional commit message…"
-    )
-    self._present()
-
-    def work() -> None:
-        """Recheck the reviewed content and report acceptance.
-
-        Parameters: none.
-        Returns: None.
-        """
-        print("parameters=none")
-        note_completed = False
-        note_error = ""
-        result_label = "Committed"
-        try:
-            if baseline and self._redirect_saved_changes(generation, baseline):
-                print(None)
-                return
-            refreshed = (
-                reload_task(self.repository, root, full_base, offer_push, target_resolver(_facade().build_session_review_candidates))
-                if full_base else self._load_selected_review(root, completion_review, required_close)
-            )
-            reason = review_changed(refreshed, reviewed_snapshot, reviewed_files, required_close, pinned)
-            if reason:
-                with self._lock:
-                    if generation == self._generation:
-                        self._apply_review_refresh(root, refreshed, reason)
-                print(None)
-                return
-            dirty = self.repository.load_workspace(root)
-            if advance_only and confirm_local_commit(self, generation, dirty):
-                print(None)
-                return
-            if pinned and dirty.files:
-                raise _facade().WorktreeChangedError("Checkout changed. Review it again.")
-            if (completion_review or full_base) and not dirty.files:
-                commit, subject = self.repository.head_identity(root)
-                result_label = "Reviewed"
-            else:
-                diff = self.repository.diff_for_commit_message(root)
-                subject = self.commit_message_generator.generate(root, diff)
-                commit = self.repository.commit_all(
-                    root,
-                    subject,
-                    expected_snapshot=refreshed.task_snapshot or refreshed.snapshot or None,
-                )
-        except _facade().WorktreeChangedError as error:
-            try:
-                refreshed = self._load_selected_review(root, completion_review, required_close)
-            except Exception as reload_error:
-                self._apply_accept_error(reload_error)
-                print(None)
-                return
-            self._apply_review_refresh(root, refreshed, str(error))
-            print(None)
-            return
-        except Exception as error:  # Git/Qwen boundary; changes remain retryable
-            self._apply_accept_error(error)
-            print(None)
-            return
-        if accepted is not None and isinstance(self.state_store, _facade().ReviewStateStore):
-            try:
-                if session.review_worktrees and completion_review and not dirty.files:
-                    # Enter may advance to another checkout before the user closes the task.
-                    self.state_store.save(accepted)
-                else:
-                    self.state_store.discard(accepted)
-            except OSError as error:
-                self._log("state_clear_failed", error=str(error), level="warn")
-        if pinned:
-            with self._lock:
-                if self.active and generation == self._generation:
-                    submit_delivery(
-                        action, pinned, session, self._record_delivery_review, self.close,
-                        self._queue_side_push, self._queue_note_completion,
-                    )
-            print(None)
-            return
-        if (session.note_id or required_close) and self._confirm_completion:
-            # Scoped entry (F4 / notes-menu Right): completing the feature
-            # also closes its tmux session, so ask before moving it to Done.
-            push_candidate, push_reviewed = (
-                self._approved_close_delivery(root, reviewed_changes(refreshed)) if offer_push else (None, False)
-            )
-            self._apply_accept_pending(
-                session,
-                commit,
-                subject,
-                result_label=result_label,
-                generation=generation,
-                push_candidate=push_candidate,
-                push_reviewed=push_reviewed,
-            )
-            print(None)
-            return
-        if session.note_id and session.review_worktrees is None:
-            if self.job_coordinator is not None:
-                with self._lock:
-                    self._queue_note_completion(
-                        [session.note_id], session.task_description or session.project_name,
-                    )
-                print(None)
-                return
-            try:
-                note_completed = bool(self.complete_note(session.note_id))
-            except Exception as error:  # Commit already exists; report note failure accurately
-                note_error = str(error)
-                self._log("note_completion_failed", error=note_error, level="warn")
-        self._apply_accept_success(
-            commit,
-            subject,
-            linked_note=bool(session.note_id and session.review_worktrees is None),
-            note_completed=note_completed,
-            note_error=note_error,
-        )
-        print(None)
-
-    self._submit(work, name="phrase-automation-review-accept")
-    self._log("accept_started", worktree=str(root), note_id=session.note_id)
+    native.review_module().accept(self, _facade(), sys.modules[__name__], action, advance_only)
     print(None)
 
 

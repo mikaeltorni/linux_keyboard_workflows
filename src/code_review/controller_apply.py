@@ -6,6 +6,8 @@ monkeypatching the facade module keeps affecting callers.
 """
 from __future__ import annotations
 
+from .. import native
+
 import bisect
 from .session_review import session_worktree_features
 from collections import deque
@@ -197,42 +199,11 @@ def _impl_CodeReviewController__apply_accept_pending(self, session: ReviewSessio
     """
     print(f"self={object.__repr__(self)} session=<redacted> commit={commit} subject=<redacted> result_label={result_label} generation={generation} push_candidate={object.__repr__(push_candidate) if push_candidate else None} push_reviewed={push_reviewed}")
     with self._lock:
-        if not self.active or (generation is not None and generation != self._generation):
-            print(None)
-            return
-        self.accepting = False
-        if self._continue_scoped_worktree_review(session):
-            print(None)
-            return
-        self._close_push_candidate = push_candidate
-        self._close_push_reviewed = push_reviewed
-        # Preserve a manually selected sibling checkout after clearing the
-        # diff below, so P cannot accidentally push the original session.
-        if self.workspace is not None:
-            from dataclasses import replace
-
-            self.sessions[self.session_index] = replace(
-                session, project_path=str(self.workspace.root),
-            )
-        self.workspace = None
-        self.reader.clear()
-        self._review_notice = ""
-        self.pending_completion = (
-            session.note_id,
-            commit,
-            subject,
-            result_label,
+        shown = native.review_module().pending(
+            self, session, commit, subject, result_label, generation, push_candidate, push_reviewed, replace,
         )
-        self.message = (
-            f"✓ {result_label} {commit[:12]}\n{subject}\n"
-            f"{self._close_confirmation_text(session)}"
-        )
-        self._present()
-    self._log(
-        "accept_pending_completion",
-        commit=commit,
-        note_id=session.note_id,
-    )
+    if shown:
+        self._log("accept_pending_completion", commit=commit, note_id=session.note_id)
     print(None)
 
 
@@ -291,39 +262,9 @@ def _impl_CodeReviewController__complete_scoped_session(self, session: ReviewSes
     Returns: key routing decision after scheduling completion or closing.
     """
     print(f"self={object.__repr__(self)} session={object.__repr__(session)} commit={commit} subject=<redacted> result_label=<redacted> silent={silent}")
-    if not session.note_id:
-        result = self.close()
-        if session.tmux_name.startswith("acc-"):
-            self._submit(_facade().partial(self.close_session, session.tmux_name), name="review-close-session")
-        print(result)
-        return result
-    tmux_name = session.tmux_name if self._required_close else ""
-    if self.job_coordinator is not None:
-        result = self._queue_note_completion(
-            [session.note_id], session.task_description or session.project_name,
-            tmux_name=tmux_name,
-        )
-        print(result)
-        return result
-    self.pending_completion = None
-    if silent:
-        result = self.close()
-    else:
-        self.accepting = True
-        self.message = "Moving the feature to Done…"
-        self._present()
-        result = (False, None, None)
-    self._submit(
-        lambda: self._complete_pending_note(
-            session.note_id,
-            commit,
-            subject,
-            result_label=result_label,
-            tmux_name=tmux_name,
-        ),
-        name="phrase-automation-review-complete-note",
+    result = native.review_module().complete_scoped(
+        self, _facade(), session, commit, subject, result_label, silent,
     )
-    self._log("pending_completion_confirmed", note_id=session.note_id)
     print(result)
     return result
 
@@ -336,36 +277,25 @@ def _impl_CodeReviewController__apply_accept_success(self, commit: str, subject:
         note_error - completion error text; result_label - acceptance label.
     Returns: None.
     """
-    print(f"self={object.__repr__(self)} commit={commit} subject={subject} linked_note={linked_note} note_completed={note_completed} note_error={note_error} result_label={result_label}")
-    if note_error:
-        note_result = f"Commit succeeded, but moving the linked feature to Done failed: {note_error}"
-    elif note_completed:
-        note_result = "Feature moved to done."
-    elif linked_note:
-        note_result = "Linked feature was already absent from In Progress."
-    else:
-        note_result = "No Phrase Automation feature was linked to this session."
+    print(f"self={object.__repr__(self)} commit={commit} subject=<private> linked_note={linked_note} note_completed={note_completed} note_error=<private> result_label={result_label}")
     with self._lock:
-        self.accepting = False
-        self.workspace = None
-        self.reader.clear()
-        self._review_notice = ""
-        self.message = (
-            f"✓ {result_label} {commit[:12]}\n{subject}\n{note_result} "
-            "Esc closes; Alt+↑/↓ reviews another session."
+        native.review_module().success(
+            self, commit, subject, linked_note, note_completed, note_error, result_label,
         )
-        if self.active:
-            self._present()
     self._log("accept_complete", commit=commit, subject=subject)
     print(None)
 
 
 def _impl_CodeReviewController__apply_accept_error(self, error: Exception):
+    """Show an acceptance error while retaining the current review.
+    Parameters: self - review controller; error - worker failure.
+    Returns: None.
+    """
+    print(f"self={object.__repr__(self)} error=<private>")
     with self._lock:
-        self.accepting = False
-        self.message = f"Acceptance failed; changes remain for retry.\n{error}"
-        self._present()
+        native.review_module().acceptance_error(self, error)
     self._log("accept_failed", error=str(error), level="warn")
+    print(None)
 
 
 def _impl_CodeReviewController__check_push_approval(self, *, push: bool):
