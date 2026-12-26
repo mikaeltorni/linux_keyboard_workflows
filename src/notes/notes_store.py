@@ -66,6 +66,7 @@ from datetime import date, datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 from collections.abc import Iterable, Mapping
 from typing import Any, Callable, Iterator
+from .. import native
 from ..base_component import BaseComponent
 from .backup import create_notes_backup
 from .agent_title import is_agent_title
@@ -89,20 +90,19 @@ from .notes_store_TagEntry import TagEntry
 from .notes_store_WorkspacePlacement import WorkspacePlacement
 from .notes_store_acknowledge import _impl_NotesStore__cached_document, _impl_NotesStore_acknowledge_notification_at, _impl_NotesStore_add, _impl_NotesStore_add_agent_preset, _impl_NotesStore_add_group, _impl_NotesStore_add_image_by_id, _impl_NotesStore_add_project, _impl_NotesStore_add_tag, _impl_NotesStore_append_github_activity, _impl_NotesStore_apply_github_activity_poll, _impl_NotesStore_begin_sync_batch
 from .notes_store_active import _active_priority_deadline_key, _active_sort_key, _document_cache_key, _document_file_token, _edit_stamp, _github_activity_from_value, _github_activity_identity, _group_from_value, _merge_record, _new_entry, _normalize_deadline, _normalize_dispatch_skills, _normalize_event_date, _normalize_recurrence_bound, chain_note_after, chronotype_distance, current_chronotype, daily_reset_boundary, github_positive_star_days, normalize_project_label
-from .notes_store_clear import _impl_NotesStore__document_from_texts, _impl_NotesStore__emit_notification_dismissed, _impl_NotesStore__entry_at, _impl_NotesStore__legacy_document, _impl_NotesStore_clear_agent_task_by_id, _impl_NotesStore_clear_schedule_at, _impl_NotesStore_clear_workspace_placement, _impl_NotesStore_duplicate_at, _impl_NotesStore_end_sync_batch, _impl_NotesStore_ensure_exists, _impl_NotesStore_find_near_duplicates, _impl_NotesStore_mark_daily_done, _impl_NotesStore_merge_projects
+from .notes_store_clear import _impl_NotesStore__emit_notification_dismissed, _impl_NotesStore__entry_at, _impl_NotesStore_clear_agent_task_by_id, _impl_NotesStore_clear_schedule_at, _impl_NotesStore_clear_workspace_placement, _impl_NotesStore_duplicate_at, _impl_NotesStore_end_sync_batch, _impl_NotesStore_ensure_exists, _impl_NotesStore_find_near_duplicates, _impl_NotesStore_mark_daily_done, _impl_NotesStore_merge_projects
 from .notes_store_constants import CHRONOTYPES, COLLECTIONS, DAILY_RESET_HOUR, LEGACY_SCHEMA_VERSION, MAX_PROJECTS, MAX_TAGS, NOTIFICATION_COLLECTIONS, PRIORITIES, RECURRENCE_WEEKDAY_CODES, RECURRENCE_WEEKDAY_LABELS, RESERVED_SYSTEM_TAGS, SCHEMA_VERSION, TRANSFER_NOTE_SYSTEM_TAG, V10_SCHEMA_VERSION, V11_SCHEMA_VERSION, V12_SCHEMA_VERSION, V13_SCHEMA_VERSION, V14_SCHEMA_VERSION, V15_SCHEMA_VERSION, V16_SCHEMA_VERSION, V17_SCHEMA_VERSION, V18_SCHEMA_VERSION, V19_SCHEMA_VERSION, V20_SCHEMA_VERSION, V21_SCHEMA_VERSION, V22_SCHEMA_VERSION, V2_SCHEMA_VERSION, V3_SCHEMA_VERSION, V4_SCHEMA_VERSION, V5_SCHEMA_VERSION, V6_SCHEMA_VERSION, V7_SCHEMA_VERSION, V8_SCHEMA_VERSION, V9_SCHEMA_VERSION, _ACTIVE_COLLECTIONS, _AGENT_EFFORT_LEVELS, _CHRONOTYPE_START_HOURS, _DOCUMENT_CACHE, _DOCUMENT_CACHE_GUARD, _MAX_PROJECT_LABEL_CHARS, _NOTE_ENTRY_FIELDS, _PRIORITY_RANK, _RECURRENCE_MONTHLY_PREFIX, _RECURRENCE_WEEKLY_PREFIX, _RECURRENCE_YEARLY_PREFIX, _UNSET, _V22_CHRONOTYPE_RENAMES
-from .notes_store_migrate import _impl_NotesStore__migrate_v1, _impl_NotesStore__migrate_v10, _impl_NotesStore__migrate_v11, _impl_NotesStore__migrate_v12, _impl_NotesStore__migrate_v13, _impl_NotesStore__migrate_v14, _impl_NotesStore__migrate_v15, _impl_NotesStore__migrate_v16, _impl_NotesStore__migrate_v17, _impl_NotesStore__migrate_v18, _impl_NotesStore__migrate_v19, _impl_NotesStore__migrate_v2, _impl_NotesStore__migrate_v20, _impl_NotesStore__migrate_v21, _impl_NotesStore__migrate_v22, _impl_NotesStore__migrate_v3, _impl_NotesStore__migrate_v4, _impl_NotesStore__migrate_v5, _impl_NotesStore__migrate_v6, _impl_NotesStore__migrate_v7, _impl_NotesStore__migrate_v8, _impl_NotesStore__migrate_v9, _impl_NotesStore_move_agent_preset, _impl_NotesStore_move_at_to, _impl_NotesStore_move_by_id
+from .notes_store_migrate import _impl_NotesStore_move_agent_preset, _impl_NotesStore_move_at_to, _impl_NotesStore_move_by_id
 from .notes_store_move import _impl_NotesStore__move_value_by_id, _impl_NotesStore__normalize, _impl_NotesStore__project_slot_map, _impl_NotesStore_move_project, _impl_NotesStore_move_tag, _impl_NotesStore_mutation_transaction, _impl_NotesStore_project_completion, _impl_NotesStore_rank_similar_notes, _impl_NotesStore_read_agent_presets, _impl_NotesStore_read_due, _impl_NotesStore_read_entries_sorted, _impl_NotesStore_read_events, _impl_NotesStore_read_newest_first, _impl_NotesStore_read_recurring_events, _impl_NotesStore_read_upcoming_deadlines, _impl_NotesStore_read_upcoming_events
 from .notes_store_normalize import _normalize_notify_before, _normalize_recurrence, _note_entry_from_value, _parse_datetime, _parse_notify_before, _parse_recurrence_bound, _parse_recurrence_rule, _project_from_value, _prune_browse_filters, _prune_workspace_filters, _ranked_duplicates, _release_chained_children, _rewrite_project_id_in_filters, _tag_from_value, recurrence_label, recurrence_window_label, sort_by_chronotype, sort_by_last_edited
-from .notes_store_read import _impl_NotesStore__read_document, _impl_NotesStore__read_legacy_lines, _impl_NotesStore__record_change, _impl_NotesStore_read_bench_revealed, _impl_NotesStore_read_browse_filters, _impl_NotesStore_read_chronotype_sort, _impl_NotesStore_read_daily_entries, _impl_NotesStore_read_github_activity, _impl_NotesStore_read_github_activity_snapshots, _impl_NotesStore_read_groups, _impl_NotesStore_read_past_deadlines, _impl_NotesStore_read_past_events, _impl_NotesStore_read_projects, _impl_NotesStore_read_tags, _impl_NotesStore_read_workspace_filter, _impl_NotesStore_read_workspace_filter_modes, _impl_NotesStore_read_workspace_placement, _impl_NotesStore_read_workspace_placements, _impl_NotesStore_recurring_occurrences
+from .notes_store_read import _impl_NotesStore__read_document, _impl_NotesStore__record_change, _impl_NotesStore_read_bench_revealed, _impl_NotesStore_read_browse_filters, _impl_NotesStore_read_chronotype_sort, _impl_NotesStore_read_daily_entries, _impl_NotesStore_read_github_activity, _impl_NotesStore_read_github_activity_snapshots, _impl_NotesStore_read_groups, _impl_NotesStore_read_past_deadlines, _impl_NotesStore_read_past_events, _impl_NotesStore_read_projects, _impl_NotesStore_read_tags, _impl_NotesStore_read_workspace_filter, _impl_NotesStore_read_workspace_filter_modes, _impl_NotesStore_read_workspace_placement, _impl_NotesStore_read_workspace_placements, _impl_NotesStore_recurring_occurrences
 from .notes_store_remember import _impl_NotesStore__remember_document, _impl_NotesStore__replace, _impl_NotesStore__report_similar_notes, _impl_NotesStore_remove_agent_preset, _impl_NotesStore_remove_at, _impl_NotesStore_remove_group, _impl_NotesStore_remove_image_by_id, _impl_NotesStore_remove_project, _impl_NotesStore_remove_tag, _impl_NotesStore_rename_project, _impl_NotesStore_replace_with_children_by_id, _impl_NotesStore_restore_original_by_id
 from .notes_store_retarget import _impl_NotesStore__sanitized_project_vibe, _impl_NotesStore__scan_candidates, _impl_NotesStore_set_chronotype_at, _impl_NotesStore_set_dispatch_skills_at, _impl_NotesStore_set_priority_at, _impl_NotesStore_set_project_by_id, _impl_NotesStore_set_project_path, _impl_NotesStore_set_project_workspace, _impl_NotesStore_set_watched_acc_session_by_id, _impl_NotesStore_set_workspace_monitor, _impl_NotesStore_set_workspace_tile
 from .notes_store_set import _impl_NotesStore_set_agent_transferred_at, _impl_NotesStore_set_agent_transferred_by_id, _impl_NotesStore_set_agent_worktree_at, _impl_NotesStore_set_daily_at, _impl_NotesStore_set_project_at, _impl_NotesStore_set_project_cannot_one_agent, _impl_NotesStore_set_project_codex_instance, _impl_NotesStore_set_project_hidden, _impl_NotesStore_set_project_vibe, _impl_NotesStore_set_tags_at
 from .notes_store_sort import _impl_NotesStore__sort_active_entries, _impl_NotesStore__tag_slot_map, _impl_NotesStore_subscribe_notification_dismissed, _impl_NotesStore_sync_github_activity, _impl_NotesStore_terminal_launch_ids, _impl_NotesStore_toggle_benched_at, _impl_NotesStore_toggle_cannot_one_agent_at, _impl_NotesStore_toggle_group_project, _impl_NotesStore_toggle_night_mode_at, _impl_NotesStore_toggle_notification_at, _impl_NotesStore_toggle_pin_at, _impl_NotesStore_toggle_tag_at, _impl_NotesStore_touch_at, _impl_NotesStore_update_agent_preset, _impl_NotesStore_update_text_and_metadata_at
 from .notes_store_transfer import _transfer_system_tags, _valid_image_name, _validate_agent_preset, _validate_color, _validate_metadata
 from .notes_store_update import _impl_NotesStore_update_agent_codex_instance_by_id, _impl_NotesStore_update_agent_model_by_id, _impl_NotesStore_update_agent_task_by_id, _impl_NotesStore_update_deadline_at, _impl_NotesStore_update_event_date_at, _impl_NotesStore_update_event_end_at, _impl_NotesStore_update_group, _impl_NotesStore_update_notify_before_at, _impl_NotesStore_update_project, _impl_NotesStore_update_recurrence_at, _impl_NotesStore_update_recurrence_window_at, _impl_NotesStore_update_schedule_at, _impl_NotesStore_update_text_at, _impl_NotesStore_update_text_by_id, _impl_NotesStore_update_tool_fields_by_id
-from .notes_store_update2 import _impl_NotesStore__validate_document, _impl_NotesStore__write_workspace_placement_entry, _impl_NotesStore_update_tag, _impl_NotesStore_write_bench_revealed, _impl_NotesStore_write_browse_filters, _impl_NotesStore_write_chronotype_sort, _impl_NotesStore_write_workspace_filter, _impl_NotesStore_write_workspace_filter_modes
-from .notes_store_write import _impl_NotesStore__write_document
+from .notes_store_update2 import _impl_NotesStore__write_workspace_placement_entry, _impl_NotesStore_update_tag, _impl_NotesStore_write_bench_revealed, _impl_NotesStore_write_browse_filters, _impl_NotesStore_write_chronotype_sort, _impl_NotesStore_write_workspace_filter, _impl_NotesStore_write_workspace_filter_modes
 
 
 
@@ -401,83 +401,26 @@ class NotesStore(BaseComponent):
         return _impl_NotesStore__remember_document(self, document)
     def _read_document(self):
         return _impl_NotesStore__read_document(self)
-    def _legacy_document(self):
-        return _impl_NotesStore__legacy_document(self)
-    def _migrate_v1(self, document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v1(self, document)
-    @staticmethod
-    def _migrate_v2(document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v2(document)
-    @staticmethod
-    def _migrate_v3(document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v3(document)
-    @staticmethod
-    def _migrate_v4(document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v4(document)
-    @staticmethod
-    def _migrate_v5(document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v5(document)
-    @staticmethod
-    def _migrate_v6(document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v6(document)
-    @staticmethod
-    def _migrate_v7(document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v7(document)
-    @staticmethod
-    def _migrate_v8(document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v8(document)
-    @staticmethod
-    def _migrate_v10(document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v10(document)
-    @staticmethod
-    def _migrate_v11(document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v11(document)
-    @staticmethod
-    def _migrate_v12(document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v12(document)
-    @staticmethod
-    def _migrate_v13(document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v13(document)
-    @staticmethod
-    def _migrate_v14(document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v14(document)
-    @staticmethod
-    def _migrate_v15(document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v15(document)
-    @staticmethod
-    def _migrate_v16(document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v16(document)
-    @staticmethod
-    def _migrate_v17(document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v17(document)
-    @staticmethod
-    def _migrate_v18(document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v18(document)
-    @staticmethod
-    def _migrate_v19(document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v19(document)
-    @staticmethod
-    def _migrate_v20(document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v20(document)
-    @staticmethod
-    def _migrate_v21(document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v21(document)
-    @staticmethod
-    def _migrate_v22(document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v22(document)
-    @staticmethod
-    def _migrate_v9(document: dict[str, Any]):
-        return _impl_NotesStore__migrate_v9(document)
-    @staticmethod
-    def _document_from_texts(current: list[str], used: list[str]):
-        return _impl_NotesStore__document_from_texts(current, used)
-    def _read_legacy_lines(self, path: Path | None):
-        return _impl_NotesStore__read_legacy_lines(self, path)
-    def _write_document(self, document: dict[str, Any], *, validate: bool=True):
-        return _impl_NotesStore__write_document(self, document, validate=validate)
+    def _write_document(self, document: dict[str, Any]):
+        """Publish the validated notes after merging any project edits.
+        Parameters: self - locked store; document - edited private fields.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} document=<private>", file=sys.stderr)
+        self._validate_document(document)
+        persist_projects(document, str(self.path))
+        native.call("notes_save", path=str(self.path), document=document)
+        self._remember_document(document)
+        print(None, file=sys.stderr)
     @staticmethod
     def _validate_document(document: Any):
-        return _impl_NotesStore__validate_document(document)
+        """Check owned fields before publishing shared notes.
+        Parameters: document - proposed notes document including opaque metadata.
+        Returns: None.
+        """
+        print("document=<private>", file=sys.stderr)
+        native.call("notes_validate", document=document)
+        print(None, file=sys.stderr)
     def _record_change(self, message: str):
         return _impl_NotesStore__record_change(self, message)
     def begin_sync_batch(self):

@@ -374,40 +374,6 @@ def _impl_NotesStore__entry_at(self, document: dict[str, Any], sorted_index: int
     return entries[sorted_index]
 
 
-def _impl_NotesStore__legacy_document(self):
-    """Build a version-2 document from both retained legacy text files."""
-    current = self._read_legacy_lines(self.legacy_current_path)
-    used = self._read_legacy_lines(self.legacy_used_path)
-    return self._document_from_texts(current, used)
-
-
-def _impl_NotesStore__document_from_texts(current: list[str], used: list[str]):
-    base = _facade().datetime.now(_facade().timezone.utc)
-
-    def entries(values: list[str], offset: int) -> list[dict[str, _facade().Any]]:
-        return [
-            _facade().asdict(_facade()._new_entry(value, created_at=base + _facade().timedelta(microseconds=offset + index)))
-            for index, value in enumerate(values)
-        ]
-
-    return {
-        "version": _facade().SCHEMA_VERSION,
-        "current_notes": entries(current, 0),
-        "in_progress_notes": [],
-        "scheduled_notes": [],
-        "blocked_notes": [],
-        "used_notes": entries(used, len(current)),
-        "done_notes": [],
-        "projects": [],
-        "tags": [],
-        "groups": [],
-        "browse_filters": _facade().BrowseFilterState.empty_dict(),
-        "workspace_filters": {},
-        "workspace_placements": {},
-        "agent_presets": [],
-    }
-
-
 def _impl_NotesStore_end_sync_batch(self):
     """Flush mutations deferred since begin_sync_batch as one commit."""
     if self.sync is not None:

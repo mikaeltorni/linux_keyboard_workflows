@@ -19,6 +19,7 @@ from datetime import date, datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 from collections.abc import Iterable, Mapping
 from typing import Any, Callable, Iterator
+from .. import native
 from ..base_component import BaseComponent
 from .backup import create_notes_backup
 from .agent_title import is_agent_title
@@ -420,141 +421,23 @@ def _impl_NotesStore_read_daily_entries(self):
 
 
 def _impl_NotesStore__read_document(self):
-    """Read notes and resolve shared project metadata without writing on read.
-
-    Parameters: self - notes store instance.
-    Returns: validated notes fields carrying the effective project catalog.
+    """Read validated notes under the caller's lock and resolve shared projects.
+    Parameters: self - store with a shared cache and optional legacy text paths.
+    Returns: a private document with the effective project catalogue.
     """
-    print(f"self={object.__repr__(self)}", file=_facade().sys.stderr)
-    cached = self._cached_document()
-    if cached is not None:
-        result = _facade().attach_projects(_facade().ProjectDocument(cached), str(self.path))
-        print("document=<private>", file=_facade().sys.stderr)
-        return result
-    try:
-        raw = self.path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        document = self._legacy_document()
-        if any(document[name] for name in _facade().COLLECTIONS):
-            self.logger.info(
-                "notes_store.py:migrate_legacy_text",
-                current_count=len(document["current_notes"]),
-                used_count=len(document["used_notes"]),
-            )
-            self._write_document(document)
+    print(f"self={object.__repr__(self)}", file=sys.stderr)
+    document = self._cached_document()
+    if document is None:
+        document = native.call(
+            "notes_load",
+            path=str(self.path),
+            legacy_current=os.fspath(self.legacy_current_path) if self.legacy_current_path else None,
+            legacy_used=os.fspath(self.legacy_used_path) if self.legacy_used_path else None,
+        )
         self._remember_document(document)
-        result = _facade().attach_projects(_facade().ProjectDocument(document), str(self.path))
-        print("document=<private>", file=_facade().sys.stderr)
-        return result
-    except OSError as error:
-        self.logger.error("notes_store.py:read", path=str(self.path), error=str(error))
-        raise
-
-    try:
-        document = _facade().json.loads(raw)
-    except _facade().json.JSONDecodeError as error:
-        self.logger.error("notes_store.py:decode", path=str(self.path), error=str(error))
-        raise ValueError(f"invalid notes JSON at {self.path}: {error}") from error
-    if isinstance(document, dict) and document.get("version") == _facade().LEGACY_SCHEMA_VERSION:
-        document = self._migrate_v1(document)
-        self._write_document(document)
-        self.logger.info("notes_store.py:migrate_v1", path=str(self.path))
-    if isinstance(document, dict) and document.get("version") == _facade().V2_SCHEMA_VERSION:
-        document = self._migrate_v2(document)
-        self.logger.info("notes_store.py:migrate_v2", path=str(self.path))
-    if isinstance(document, dict) and document.get("version") == _facade().V3_SCHEMA_VERSION:
-        document = self._migrate_v3(document)
-        self.logger.info("notes_store.py:migrate_v3", path=str(self.path))
-    if isinstance(document, dict) and document.get("version") == _facade().V4_SCHEMA_VERSION:
-        document = self._migrate_v4(document)
-        self.logger.info("notes_store.py:migrate_v4", path=str(self.path))
-    if isinstance(document, dict) and document.get("version") == _facade().V5_SCHEMA_VERSION:
-        document = self._migrate_v5(document)
-        self.logger.info("notes_store.py:migrate_v5", path=str(self.path))
-    if isinstance(document, dict) and document.get("version") == _facade().V6_SCHEMA_VERSION:
-        document = self._migrate_v6(document)
-        self.logger.info("notes_store.py:migrate_v6", path=str(self.path))
-    if isinstance(document, dict) and document.get("version") == _facade().V7_SCHEMA_VERSION:
-        document = self._migrate_v7(document)
-        self.logger.info("notes_store.py:migrate_v7", path=str(self.path))
-    if isinstance(document, dict) and document.get("version") == _facade().V8_SCHEMA_VERSION:
-        document = self._migrate_v8(document)
-        self.logger.info("notes_store.py:migrate_v8", path=str(self.path))
-    if isinstance(document, dict) and document.get("version") == _facade().V9_SCHEMA_VERSION:
-        document = self._migrate_v9(document)
-        self._write_document(document, validate=False)
-        self.logger.info("notes_store.py:migrate_v9", path=str(self.path))
-    if isinstance(document, dict) and document.get("version") == _facade().V10_SCHEMA_VERSION:
-        document = self._migrate_v10(document)
-        self._write_document(document, validate=False)
-        self.logger.info("notes_store.py:migrate_v10", path=str(self.path))
-    if isinstance(document, dict) and document.get("version") == _facade().V11_SCHEMA_VERSION:
-        document = self._migrate_v11(document)
-        self._write_document(document, validate=False)
-        self.logger.info("notes_store.py:migrate_v11", path=str(self.path))
-    if isinstance(document, dict) and document.get("version") == _facade().V12_SCHEMA_VERSION:
-        document = self._migrate_v12(document)
-        self._write_document(document, validate=False)
-        self.logger.info("notes_store.py:migrate_v12", path=str(self.path))
-    if isinstance(document, dict) and document.get("version") == _facade().V13_SCHEMA_VERSION:
-        document = self._migrate_v13(document)
-        self._write_document(document, validate=False)
-        self.logger.info("notes_store.py:migrate_v13", path=str(self.path))
-    if isinstance(document, dict) and document.get("version") == _facade().V14_SCHEMA_VERSION:
-        document = self._migrate_v14(document)
-        self._write_document(document, validate=False)
-        self.logger.info("notes_store.py:migrate_v14", path=str(self.path))
-    if isinstance(document, dict) and document.get("version") == _facade().V15_SCHEMA_VERSION:
-        document = self._migrate_v15(document)
-        self._write_document(document, validate=False)
-        self.logger.info("notes_store.py:migrate_v15", path=str(self.path))
-    if isinstance(document, dict) and document.get("version") == _facade().V16_SCHEMA_VERSION:
-        document = self._migrate_v16(document)
-        self._write_document(document, validate=False)
-        self.logger.info("notes_store.py:migrate_v16", path=str(self.path))
-    if isinstance(document, dict) and document.get("version") == _facade().V17_SCHEMA_VERSION:
-        document = self._migrate_v17(document)
-        self._write_document(document, validate=False)
-        self.logger.info("notes_store.py:migrate_v17", path=str(self.path))
-    if isinstance(document, dict) and document.get("version") == _facade().V18_SCHEMA_VERSION:
-        document = self._migrate_v18(document)
-        self._write_document(document, validate=False)
-        self.logger.info("notes_store.py:migrate_v18", path=str(self.path))
-    if isinstance(document, dict) and document.get("version") == _facade().V19_SCHEMA_VERSION:
-        document = self._migrate_v19(document)
-        self._write_document(document, validate=False)
-        self.logger.info("notes_store.py:migrate_v19", path=str(self.path))
-    if isinstance(document, dict) and document.get("version") == _facade().V20_SCHEMA_VERSION:
-        document = self._migrate_v20(document)
-        self._write_document(document, validate=False)
-        self.logger.info("notes_store.py:migrate_v20", path=str(self.path))
-    if isinstance(document, dict) and document.get("version") == _facade().V21_SCHEMA_VERSION:
-        document = self._migrate_v21(document)
-        self._write_document(document, validate=False)
-        self.logger.info("notes_store.py:migrate_v21", path=str(self.path))
-    if isinstance(document, dict) and document.get("version") == _facade().V22_SCHEMA_VERSION:
-        document = self._migrate_v22(document)
-        self._write_document(document, validate=False)
-        self.logger.info("notes_store.py:migrate_v22", path=str(self.path))
-    self._validate_document(document)
-    self._remember_document(document)
     result = _facade().attach_projects(_facade().ProjectDocument(document), str(self.path))
-    print("document=<private>", file=_facade().sys.stderr)
+    print("document=<private>", file=sys.stderr)
     return result
-
-
-def _impl_NotesStore__read_legacy_lines(self, path: Path | None):
-    """Read legacy entries using the exact normalization of the old store."""
-    if path is None:
-        return []
-    try:
-        raw = path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return []
-    except OSError as error:
-        self.logger.error("notes_store.py:read_legacy", path=str(path), error=str(error))
-        raise
-    return [line.strip() for line in raw.splitlines() if line.strip()]
 
 
 def _impl_NotesStore__record_change(self, message: str):

@@ -65,13 +65,12 @@ impl Store {
         Ok(result)
     }
 
-    /// Read, upgrade and check the document while holding its lock.
-    ///
-    /// Parameters: self - the store.
-    /// Returns: the document with the effective project catalogue.
-    fn load(&self) -> Outcome<Document> {
-        trace!("Store::load: self={self:?}");
-        let (mut fields, changed) = match file::read(&self.path)? {
+    /// Load the persisted fields while the calling store holds its document lock.
+    /// Parameters: self - source paths, before resolving any project catalogue.
+    /// Returns: validated fields after any complete legacy upgrade.
+    pub(super) fn load_fields(&self) -> Outcome<Map<String, Value>> {
+        trace!("Store::load_fields: self=<store>");
+        let (fields, changed) = match file::read(&self.path)? {
             Some(Value::Object(mut fields)) => {
                 let changed = migrate::upgrade(&mut fields)?;
                 (fields, changed)
@@ -92,6 +91,17 @@ impl Store {
         if changed {
             file::replace(&self.path, ".tmp", &fields)?;
         }
+        trace!("Store::load_fields: result=<private>");
+        Ok(fields)
+    }
+
+    /// Read, upgrade and check the document while holding its lock.
+    ///
+    /// Parameters: self - the store.
+    /// Returns: the document with the effective project catalogue.
+    fn load(&self) -> Outcome<Document> {
+        trace!("Store::load: self={self:?}");
+        let mut fields = self.load_fields()?;
         let legacy = fields["projects"].as_array().cloned().unwrap_or_default();
         let baseline = match &self.registry {
             Some(registry) => registry.rows(&legacy, &self.path)?,
