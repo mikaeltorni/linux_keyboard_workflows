@@ -127,18 +127,10 @@ class SavedCommandSearchModeController(BaseComponent):
     ) -> RouteDecision:
         """Handle query editing, navigation, cancellation, and command selection.
 
-        Args:
-            event: Incoming evdev key event.
-            shift_down: Pressed Shift keycodes for translated query text.
-            ctrl_down: Whether Ctrl enables line-editor shortcuts.
-            caps_lock: Caps Lock state for translated query text.
-            forwarded_down: Pre-capture key presses that need their release
-                forwarded to avoid stuck modifiers.
-            forward: Router forwarding callback for such releases.
-
-        Returns:
-            A route decision, including a normal ``type_command`` binding when
-            a saved command is selected.
+        Parameters: self - overlay controller; event - input event; shift_down - held shifts;
+            ctrl_down - control flag; caps_lock - caps flag; forwarded_down - desktop keys;
+            forward - release callback for keys held when the overlay opened.
+        Returns: forwarding decision, optional shortcut and optional replay keys.
         """
         if event.value == 0:
             if forwarded_down is not None and event.code in forwarded_down and forward is not None:
@@ -175,11 +167,8 @@ class SavedCommandSearchModeController(BaseComponent):
     def handle_wheel(self, direction: WheelDirection) -> RouteDecision:
         """Move the highlighted saved command with a vertical wheel step.
 
-        Args:
-            direction: ``"up"`` or ``"down"`` list-navigation intent.
-
-        Returns:
-            A decision swallowing the wheel while the search list is active.
+        Parameters: self - search overlay; direction - up or down.
+        Returns: consumed wheel event.
         """
         results = self._results()
         if results:
@@ -278,7 +267,10 @@ class SavedCommandSearchModeController(BaseComponent):
         return self._editor.buffer
 
     def _render(self) -> str:
-        """Render project state, query editor, matching commands, and use ages."""
+        """Render project state, query editor, matching commands, and use ages.
+        Parameters: self - search overlay.
+        Returns: private search display text.
+        """
         if self.project_path is None:
             return "saved commands: resolving focused project…\nsearch: " + self._editor.render()
         lines = [f"saved commands: {self.project_path}", f"search: {self._editor.render()}"]

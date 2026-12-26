@@ -122,16 +122,10 @@ class BindDirectoryModeController(BaseComponent):
     ) -> RouteDecision:
         """Handle keys while the bind-directory overlay is active.
 
-        Args:
-            event: Incoming evdev key event.
-            shift_down: Shift keycodes currently held.
-            ctrl_down: Whether Ctrl is held (word/line editing shortcuts).
-            caps_lock: Whether Caps Lock is toggled on.
-            forwarded_down: Keycodes pressed into the OS before bind mode opened.
-            forward: Router callback that forwards and updates held-key state.
-
-        Returns:
-            A route decision swallowing handled keys or forwarding stuck releases.
+        Parameters: self - overlay controller; event - input event; shift_down - held shifts;
+            ctrl_down - control flag; caps_lock - caps flag; forwarded_down - desktop keys;
+            forward - release callback for keys held when the overlay opened.
+        Returns: forwarding decision, optional shortcut and optional replay keys.
         """
         self.log_entry(
             "bind_directory_mode.py_handle",
