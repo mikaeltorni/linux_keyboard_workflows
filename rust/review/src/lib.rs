@@ -8,6 +8,7 @@ mod clipboard;
 mod device;
 mod keyboard;
 mod keymap;
+mod pointer;
 mod prompt;
 
 use keyboard_workflows::review::reading::{Layout, Reading, Saved};
@@ -334,6 +335,7 @@ fn keyboard_review(module: &Bound<'_, PyModule>) -> PyResult<()> {
     trace!("keyboard_review: parameters=module");
     clipboard::register(module)?;
     module.add_class::<Reader>()?;
+    module.add_function(wrap_pyfunction!(pointer::wheel_devices, module)?)?;
     module.add_function(wrap_pyfunction!(device::device_score, module)?)?;
     module.add_function(wrap_pyfunction!(device::merge_keys, module)?)?;
     module.add_function(wrap_pyfunction!(device::section_keys, module)?)?;
