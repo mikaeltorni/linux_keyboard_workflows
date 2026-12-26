@@ -1,15 +1,4 @@
-"""Non-blocking bridges from global hotkeys to ACC focused-window actions.
-
-Transfer, prompt-copy, and prompt-history actions share the same worker dispatch
-path. Focused actions probe a title; the STOPPED batch action needs no title.
-Prompt history reads ACC's JSON response for Phrase's floating overlay; prompt
-copy adds an Enter-confirmation callback.
-
-``FocusedTransferLauncher`` keeps both the X11 focus probe and process spawn
-off the exclusively grabbed evdev thread. The worker passes the title as one
-argv value to Agent Command Center, which validates that it belongs to a
-registered session before opening the shared receiving-agent menu.
-"""
+"""Non-blocking focused ACC launchers with native argv/history validation."""
 
 from __future__ import annotations
 
@@ -19,27 +8,57 @@ import threading
 from collections.abc import Callable
 from typing import Any
 
+from .. import native
 from ..debug_logger import get_logger
 
+Center = tuple[int, int] | tuple[int, int, int, int] | None
+HistoryReady = Callable[[str, list, str | None, Center], None]
+CenterProvider = Callable[[], Center]
 LOGGER = get_logger("focused_transfer_launcher", "focused_transfer_launcher.log")
+
+
+def _scalar(value):
+    """Project one value safely. Parameters: value - original JSON value. Returns: transport-safe value."""
+    print(f"value={type(value).__name__}")
+    if isinstance(value, str):
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError:
+            result = {"__kbw_surrogate_string__": True}
+        else:
+            result = value
+    elif isinstance(value, (dict, list)):
+        result = {"__kbw_non_string__": True}
+    else:
+        result = value
+    print(f"result={type(result).__name__}")
+    return result
+
+
+def _validation_value(value):
+    """Project history shapes. Parameters: value - prompts or turns. Returns: nonrecursive validation projection."""
+    print(f"value={type(value).__name__}")
+    if isinstance(value, list):
+        result = [
+            {key: _scalar(item.get(key)) for key in ("role", "text")}
+            if isinstance(item, dict) else _scalar(item)
+            for item in value
+        ]
+    else:
+        result = _scalar(value)
+    print(f"result={type(result).__name__}")
+    return result
 
 
 class FocusedWindowCommandLauncher:
     """Launch one title-scoped ACC command on daemon workers."""
 
-    def __init__(
-        self,
-        *,
-        title_provider: Callable[[], str | None] | None,
-        action: str,
-        worker_name: str,
-        title_ready: Callable[..., None] | None = None,
-        title_unavailable: Callable[[], None] | None = None,
-        process_launcher: Callable[..., Any] = subprocess.Popen,
-        thread_factory: Callable[..., Any] = threading.Thread,
-        logger: Any = LOGGER,
-    ) -> None:
-        """Store injected focus, dispatch, process, and logging boundaries."""
+    def __init__(self, *, title_provider: Callable[[], str | None] | None, action: str, worker_name: str,
+                 title_ready: Callable[..., None] | None = None, title_unavailable: Callable[[], None] | None = None,
+                 process_launcher: Callable[..., Any] = subprocess.Popen,
+                 thread_factory: Callable[..., Any] = threading.Thread, logger: Any = LOGGER) -> None:
+        """Store boundaries. Parameters: self - launcher; title_provider - focus probe; action - ACC action; worker_name - thread name; title_ready - ready callback; title_unavailable - missing-title callback; process_launcher - process injectable; thread_factory - thread injectable; logger - diagnostic logger. Returns: None."""
+        print(f"self={object.__repr__(self)} title_provider={title_provider is not None} action={action!r} worker_name={worker_name!r} title_ready={title_ready is not None} title_unavailable={title_unavailable is not None} process_launcher={process_launcher.__class__.__name__} thread_factory={thread_factory.__class__.__name__} logger={logger.__class__.__name__}")
         self._title_provider = title_provider
         self._action = action
         self._worker_name = worker_name
@@ -48,6 +67,7 @@ class FocusedWindowCommandLauncher:
         self._process_launcher = process_launcher
         self._thread_factory = thread_factory
         self._logger = logger or LOGGER
+        print(None)
 
     def launch(self, *, session_id: str = "", title: str = "") -> None:
         """Schedule command dispatch without blocking input routing.
@@ -65,12 +85,8 @@ class FocusedWindowCommandLauncher:
         self._logger.info("focused %s worker scheduled", self._action)
 
     def _launch_worker(self, session_id: str = "", title: str = "") -> None:
-        """Dispatch a session id or resolve the focused Kitty title.
-
-        Parameters: self - launcher; session_id - exact hovered ACC id or empty; title - optional hover label.
-        Returns: None.
-        """
-        print(f"self={object.__repr__(self)} session_id={session_id} title={title}")
+        """Resolve and dispatch. Parameters: self - launcher; session_id - hovered id; title - optional label. Returns: None."""
+        print(f"self={object.__repr__(self)} session_id=<redacted chars={len(session_id)}> title=<redacted chars={len(title)}>")
         if session_id:
             if self._title_ready is not None:
                 self._title_ready(title or session_id, session_id=session_id)
@@ -79,7 +95,7 @@ class FocusedWindowCommandLauncher:
         else:
             try:
                 title = self._title_provider() if self._title_provider is not None else ""
-            except Exception as error:  # pragma: no cover - defensive X11 boundary
+            except Exception as error:
                 self._logger.warning("focused %s title probe failed: %s", self._action, error)
                 title = ""
             if not title and self._title_provider is not None:
@@ -109,27 +125,18 @@ class FocusedWindowCommandLauncher:
         self._logger.info("focused %s confirmation dispatched", self._action)
 
     def _command(self, title: str, session_id: str) -> list[str]:
-        """Build the existing ACC command with the selected source.
-
-        Parameters: self - launcher; title - fallback exact focused title; session_id - hovered ACC id.
-        Returns: command arguments.
-        """
-        print(f"self={object.__repr__(self)} title={title} session_id={session_id}")
-        argv = ["agent-command-center", self._action]
-        if session_id:
-            argv.extend(["--session-id", session_id])
-        elif title:
-            argv.extend(["--title", title])
-        print(argv)
+        """Build argv. Parameters: self - launcher; title - focused title; session_id - hovered id. Returns: ordered arguments."""
+        print(f"self={object.__repr__(self)} title=<redacted chars={len(title)}> session_id=<redacted chars={len(session_id)}>")
+        argv = native.call(
+            "focused_launcher_argv", quiet=True,
+            action=self._action, title=title, session_id=session_id,
+        )
+        print(f"argv=<redacted items={len(argv)}>")
         return argv
 
     def _dispatch_title(self, title: str, *, session_id: str = "") -> None:
-        """Invoke ACC with the selected source as one argv value.
-
-        Parameters: self - launcher; title - focused console title; session_id - optional hovered ACC id.
-        Returns: None.
-        """
-        print(f"self={object.__repr__(self)} title={title} session_id={session_id}")
+        """Invoke ACC. Parameters: self - launcher; title - focused title; session_id - hovered id. Returns: None."""
+        print(f"self={object.__repr__(self)} title=<redacted chars={len(title)}> session_id=<redacted chars={len(session_id)}>")
         try:
             self._process_launcher(
                 self._command(title, session_id),
@@ -146,122 +153,65 @@ class FocusedWindowCommandLauncher:
 
 
 class FocusedTransferLauncher(FocusedWindowCommandLauncher):
-    """Launch ACC's focused-session transfer bridge on a daemon worker."""
+    """Launch ACC's focused-session transfer bridge."""
 
-    def __init__(
-        self,
-        *,
-        title_provider: Callable[[], str | None],
-        process_launcher: Callable[..., Any] = subprocess.Popen,
-        thread_factory: Callable[..., Any] = threading.Thread,
-        logger: Any = LOGGER,
-    ) -> None:
-        """Configure the shared launcher for the existing transfer action."""
-        super().__init__(
-            title_provider=title_provider,
-            action="transfer-window",
-            worker_name="phrase-focused-transfer",
-            process_launcher=process_launcher,
-            thread_factory=thread_factory,
-            logger=logger,
-        )
+    def __init__(self, *, title_provider: Callable[[], str | None],
+                 process_launcher: Callable[..., Any] = subprocess.Popen,
+                 thread_factory: Callable[..., Any] = threading.Thread, logger: Any = LOGGER) -> None:
+        """Configure transfer. Parameters: self - launcher; title_provider - focus probe; process_launcher - process injectable; thread_factory - thread injectable; logger - diagnostic logger. Returns: None."""
+        print(f"self={object.__repr__(self)} title_provider={title_provider is not None} process_launcher={process_launcher.__class__.__name__} thread_factory={thread_factory.__class__.__name__} logger={logger.__class__.__name__}")
+        super().__init__(title_provider=title_provider, action="transfer-window", worker_name="phrase-focused-transfer",
+                         process_launcher=process_launcher, thread_factory=thread_factory, logger=logger)
+        print(None)
 
 
 class StoppedCodexBatchTransferLauncher(FocusedWindowCommandLauncher):
-    """Open ACC's F7 batch picker without blocking the evdev loop."""
+    """Open ACC's title-free F7 batch picker."""
 
-    def __init__(
-        self,
-        *,
-        process_launcher: Callable[..., Any] = subprocess.Popen,
-        thread_factory: Callable[..., Any] = threading.Thread,
-        logger: Any = LOGGER,
-    ) -> None:
-        """Reuse the existing daemon worker for the title-free ACC command."""
-        super().__init__(
-            title_provider=None,
-            action="transfer-stopped",
-            worker_name="phrase-stopped-codex-batch-transfer",
-            process_launcher=process_launcher,
-            thread_factory=thread_factory,
-            logger=logger,
-        )
+    def __init__(self, *, process_launcher: Callable[..., Any] = subprocess.Popen,
+                 thread_factory: Callable[..., Any] = threading.Thread, logger: Any = LOGGER) -> None:
+        """Configure batch transfer. Parameters: self - launcher; process_launcher - process injectable; thread_factory - thread injectable; logger - diagnostic logger. Returns: None."""
+        print(f"self={object.__repr__(self)} process_launcher={process_launcher.__class__.__name__} thread_factory={thread_factory.__class__.__name__} logger={logger.__class__.__name__}")
+        super().__init__(title_provider=None, action="transfer-stopped", worker_name="phrase-stopped-codex-batch-transfer",
+                         process_launcher=process_launcher, thread_factory=thread_factory, logger=logger)
+        print(None)
 
 
 class FocusedPromptCopyLauncher(FocusedWindowCommandLauncher):
-    """Resolve a focused title, then copy its ACC prompt after confirmation."""
+    """Resolve a title before confirmed prompt copy."""
 
-    def __init__(
-        self,
-        *,
-        title_provider: Callable[[], str | None],
-        title_ready: Callable[..., None],
-        process_launcher: Callable[..., Any] = subprocess.Popen,
-        thread_factory: Callable[..., Any] = threading.Thread,
-        logger: Any = LOGGER,
-    ) -> None:
-        """Configure the shared launcher for the non-destructive copy action."""
-        super().__init__(
-            title_provider=title_provider,
-            action="copy-window",
-            worker_name="phrase-focused-prompt-copy",
-            title_ready=title_ready,
-            process_launcher=process_launcher,
-            thread_factory=thread_factory,
-            logger=logger,
-        )
+    def __init__(self, *, title_provider: Callable[[], str | None], title_ready: Callable[..., None],
+                 process_launcher: Callable[..., Any] = subprocess.Popen,
+                 thread_factory: Callable[..., Any] = threading.Thread, logger: Any = LOGGER) -> None:
+        """Configure copy. Parameters: self - launcher; title_provider - focus probe; title_ready - confirmation callback; process_launcher - process injectable; thread_factory - thread injectable; logger - diagnostic logger. Returns: None."""
+        print(f"self={object.__repr__(self)} title_provider={title_provider is not None} title_ready={title_ready is not None} process_launcher={process_launcher.__class__.__name__} thread_factory={thread_factory.__class__.__name__} logger={logger.__class__.__name__}")
+        super().__init__(title_provider=title_provider, action="copy-window", worker_name="phrase-focused-prompt-copy",
+                         title_ready=title_ready, process_launcher=process_launcher,
+                         thread_factory=thread_factory, logger=logger)
+        print(None)
 
 
 class FocusedPromptHistoryLauncher(FocusedWindowCommandLauncher):
-    """Fetch focused ACC history on a worker for Phrase's own overlay."""
+    """Fetch focused ACC history for Phrase's overlay."""
 
-    def __init__(
-        self,
-        *,
-        title_provider: Callable[[], str | None],
-        history_ready: Callable[[str, list, str | None, tuple[int, int] | tuple[int, int, int, int] | None], None],
-        center_provider: Callable[[], tuple[int, int] | tuple[int, int, int, int] | None] | None = None,
-        process_runner: Callable[..., Any] = subprocess.run,
-        thread_factory: Callable[..., Any] = threading.Thread,
-        logger: Any = LOGGER,
-    ) -> None:
-        """Configure the shared title worker and a machine-readable ACC query.
-
-        Parameters: self - instance receiving the operation;
-        title_provider - focused console title provider;
-        history_ready - callback receiving heading, turns, error and focused geometry;
-        center_provider - worker-side probe returning center with optional window dimensions;
-        process_runner - subprocess runner for the ACC history JSON query;
-        thread_factory - background worker thread factory;
-        logger - diagnostic logger
-        Returns: None.
-        """
-        print(f"self={object.__repr__(self)} title_provider={title_provider} history_ready={history_ready} center_provider={center_provider} process_runner={process_runner} thread_factory={thread_factory} logger={logger}")
-        super().__init__(
-            title_provider=title_provider,
-            action="prompt-history",
-            worker_name="phrase-focused-prompt-history",
-            title_unavailable=lambda: history_ready(
-                "Prompt history", [], "Focus an ACC agent console to view its prompts.", None
-            ),
-            thread_factory=thread_factory,
-            logger=logger,
-        )
-        self._history_ready = history_ready
-        self._center_provider = center_provider
-        self._process_runner = process_runner
+    def __init__(self, *, title_provider: Callable[[], str | None], history_ready: HistoryReady,
+                 center_provider: CenterProvider | None = None,
+                 process_runner: Callable[..., Any] = subprocess.run,
+                 thread_factory: Callable[..., Any] = threading.Thread, logger: Any = LOGGER) -> None:
+        """Configure history. Parameters: self - launcher; title_provider - focus probe; history_ready - result callback; center_provider - geometry probe; process_runner - process injectable; thread_factory - thread injectable; logger - diagnostic logger. Returns: None."""
+        print(f"self={object.__repr__(self)} title_provider={title_provider is not None} history_ready={history_ready is not None} center_provider={center_provider is not None} process_runner={process_runner.__class__.__name__} thread_factory={thread_factory.__class__.__name__} logger={logger.__class__.__name__}")
+        super().__init__(title_provider=title_provider, action="prompt-history", worker_name="phrase-focused-prompt-history",
+                         title_unavailable=lambda: history_ready("Prompt history", [], "Focus an ACC agent console to view its prompts.", None),
+                         thread_factory=thread_factory, logger=logger)
+        self._history_ready, self._center_provider, self._process_runner = history_ready, center_provider, process_runner
         print(None)
 
     def _dispatch_title(self, title: str, *, session_id: str = "") -> None:
-        """Query the selected ACC history and pass its turns to the overlay.
-
-        Parameters: self - launcher; title - focused console title; session_id - optional hovered ACC id.
-        Returns: None.
-        """
-        print(f"self={object.__repr__(self)} title={title} session_id={session_id}")
+        """Query history. Parameters: self - launcher; title - focused title; session_id - hovered id. Returns: None."""
+        print(f"self={object.__repr__(self)} title=<redacted chars={len(title)}> session_id=<redacted chars={len(session_id)}>")
         try:
             center = self._center_provider() if self._center_provider is not None and not session_id else None
-        except Exception as error:  # pragma: no cover - defensive X11 boundary
+        except Exception as error:
             self._logger.warning("focused prompt-history center probe failed: %s", error)
             center = None
         try:
@@ -273,17 +223,12 @@ class FocusedPromptHistoryLauncher(FocusedWindowCommandLauncher):
                 raise ValueError("no matching ACC session")
             data = json.loads(result.stdout)
             prompts = data.get("prompts") if isinstance(data, dict) else None
-            if not isinstance(prompts, list) or not all(isinstance(p, str) for p in prompts):
-                raise ValueError("invalid prompt-history response")
-            turns = data.get("turns", prompts)
-            if not isinstance(turns, list) or not all(
-                isinstance(turn, str) or (
-                    isinstance(turn, dict) and turn.get("role") in {"user", "agent", "work"}
-                    and isinstance(turn.get("text"), str)
-                ) for turn in turns
-            ):
-                raise ValueError("invalid conversation response")
-            heading = str(data.get("title") or "Prompt history")
+            turns = data.get("turns", prompts) if isinstance(data, dict) else None
+            native.call(
+                "focused_prompt_history_validate", quiet=True,
+                prompts=_validation_value(prompts), turns=_validation_value(turns),
+            )
+            heading = str(data.get("title") or "Prompt history") if isinstance(data, dict) else "Prompt history"
         except (OSError, subprocess.TimeoutExpired, ValueError) as error:
             self._logger.warning("focused prompt-history query failed: %s", error)
             self._history_ready("Prompt history", [], "Prompt history unavailable for this console.", center)

@@ -4,6 +4,7 @@
 //! boundary and never copies a buffer or a document.
 
 pub mod editor;
+pub mod focused_launcher;
 pub mod handle;
 pub mod keys;
 pub mod models;
