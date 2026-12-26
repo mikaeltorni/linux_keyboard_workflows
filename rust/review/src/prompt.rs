@@ -4,7 +4,7 @@ use keyboard_workflows::trace;
 use pyo3::prelude::*;
 
 /// Counts merges that the user dismissed from the review queue.
-const DISMISSED: &str = "Merged locally · dismissed from queue";
+pub(crate) const DISMISSED: &str = "Merged locally · dismissed from queue";
 
 /// What a loaded checkout still has to show.
 struct Checkout {

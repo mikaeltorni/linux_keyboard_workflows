@@ -147,7 +147,7 @@ def test_skip_completion_uses_runtime_job_and_closes_only_selected_session(revie
     jobs.enqueue.call_args.kwargs["work"](lambda percent, message: None)
     assert [entry.text for entry in stores["in_progress_notes"].read_entries_sorted()] == ["Keep sibling"]
     assert [entry.id for entry in stores["done_notes"].read_entries_sorted()] == [selected.id]
-    assert events == [("resolve", "acc-selected"), ("kill", "acc-selected"), ("close", 111)]
+    assert events == [("resolve", "acc-selected"), ("retile", 111), ("kill", "acc-selected"), ("close", 111)]
     assert controller.repository.commits == []
     print(None)
 

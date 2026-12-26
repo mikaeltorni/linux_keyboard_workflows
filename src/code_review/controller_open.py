@@ -6,6 +6,8 @@ monkeypatching the facade module keeps affecting callers.
 """
 from __future__ import annotations
 
+from .. import native
+
 import bisect
 from collections import deque
 from dataclasses import dataclass, replace
@@ -526,32 +528,8 @@ def _impl_CodeReviewController__position(self):
     Returns: the selection or None if unavailable.
     """
     print(f"self={object.__repr__(self)}")
-    if not self.sessions or not self.workspace or not self.workspace.files or self.workspace.viewing_published:
-        print(None)
-        return None
-    pending = [
-        file for file in self.workspace.files if not self.reader.is_reviewed(file.path)
-    ] if self._push_review else []
-    result = _facade().ReviewPosition(
-        session_token=self.sessions[self.session_index].token,
-        worktree_path=str(self.workspace.root),
-        session_path=self.sessions[self.session_index].project_path,
-        mode="push" if self._push_review else "task" if self._completion_review else "working",
-        branch=self.workspace.branch,
-        snapshot=self.workspace.snapshot,
-        review_base=self.workspace.review_base,
-        page_size=self._visible_diff_rows(),
-        remaining_additions=sum(file.additions for file in pending),
-        remaining_deletions=sum(file.deletions for file in pending),
-        file_path=self._file().path,
-        line_index=self.line_index,
-        reviewed_files=tuple(sorted(self.reviewed_files)),
-        visited_pages=tuple(
-            (path, tuple(sorted(pages)))
-            for path, pages in sorted(self.visited_pages.items())
-        ),
-    )
-    print(result)
+    result = native.review_module().review_position(self, _facade().ReviewPosition)
+    print("result=<review position>" if result is not None else None)
     return result
 
 

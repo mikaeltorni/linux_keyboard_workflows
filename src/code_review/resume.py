@@ -157,10 +157,7 @@ def saved_positions(store: ReviewStateStore, mode: str) -> tuple[ReviewPosition,
         saved = store.positions()
     else:
         saved = (store.load(),) if store is not None else ()
-    result = tuple(
-        item for item in saved if item is not None
-        and (item.mode == mode or (not item.mode and mode != "push"))
-    )
+    result = native.review_module().saved_positions(saved, mode)
     print(f"private positions={len(result)}")
     return result
 
@@ -175,29 +172,7 @@ def initial_target(
     Returns: session index and requested checkout.
     """
     print(f"sessions={len(sessions)} positions={len(positions)} scoped={scoped}")
-    paths = [Path(session.project_path).resolve() for session in sessions]
-    result = (0, paths[0])
-    for position in positions:
-        root = Path(position.worktree_path)
-        matches = [
-            i for i, session in enumerate(sessions)
-            if (position.worktree_path in session.review_worktrees
-                if scoped and session.review_worktrees else paths[i] == root)
-        ]
-        if matches:
-            index = next((i for i in matches if sessions[i].token == position.session_token), matches[0])
-            result = (index, root)
-            break
-        # A global review can navigate to a linked checkout without a session.
-        if not scoped and position.session_path:
-            index = next((
-                i for i, session in enumerate(sessions)
-                if session.token == position.session_token
-                and session.project_path == position.session_path
-            ), None)
-            if index is not None and root.is_dir():
-                result = (index, root)
-                break
+    result = native.review_module().initial_target(sessions, positions, scoped, Path)
     print(result)
     return result
 
@@ -211,18 +186,8 @@ def matching_position(
     Returns: matching saved progress, moved to the current baseline, or None.
     """
     print(f"positions={len(positions)} workspace={workspace.root} branch={workspace.branch} snapshot={workspace.snapshot}")
-    result = None
-    for item in positions:
-        if item.worktree_path != str(workspace.root):
-            continue
-        exact = item.snapshot == workspace.snapshot and item.review_base == workspace.review_base
-        if not item.mode or (item.branch == workspace.branch and item.snapshot and exact):
-            result = item
-        elif item.branch == workspace.branch and item.snapshot:
-            result = position_after_approvals(item, workspace)
-        if result:
-            break
-    print(result)
+    result = native.review_module().matching_position(positions, workspace, position_after_approvals)
+    print("result=<review position>" if result is not None else None)
     return result
 
 
@@ -232,19 +197,7 @@ def position_after_approvals(position: ReviewPosition, workspace: ReviewWorkspac
     Parameters: position - saved checklist for this branch; workspace - checkout with its approved baselines.
     Returns: checklist for the current range, or None when its content or baseline differs.
     """
-    print(f"position={position} approved_bases={workspace.approved_bases}")
-    result = None
-    task, _, delivery = position.snapshot.partition(PUSH_SNAPSHOT)
-    current_task, _, current_delivery = workspace.snapshot.partition(PUSH_SNAPSHOT)
-    if task == current_task and position.review_base in workspace.approved_bases:
-        # A different delivery range can hold unseen changes under the same row name.
-        unseen = set() if delivery == current_delivery else {
-            file.path for file in workspace.files[len(workspace.files) - len(workspace.push_files):]
-        }
-        shown = {file.path for file in workspace.files} - unseen
-        result = replace(
-            position, snapshot=workspace.snapshot, review_base=workspace.review_base, visited_pages=(),
-            reviewed_files=tuple(path for path in position.reviewed_files if path in shown),
-        )
-    print(result)
+    print("position=<private> workspace=<private>")
+    result = native.review_module().after_approvals(position, workspace, PUSH_SNAPSHOT, replace)
+    print("result=<review position>" if result is not None else None)
     return result

@@ -6,6 +6,8 @@ monkeypatching the facade module keeps affecting callers.
 """
 from __future__ import annotations
 
+from .. import native
+
 import bisect
 from collections import deque
 from dataclasses import dataclass, replace
@@ -168,11 +170,7 @@ def _impl_CodeReviewController__summary_step(self):
     Returns: whether Right or Enter can leave this summary.
     """
     print(f"self={object.__repr__(self)}")
-    result = bool(
-        self._required_close and self.workspace
-        and _facade().settled(self.workspace) and self.pending_completion is None
-        and self._multiple_cli_worktrees()
-    )
+    result = native.review_module().summary_step(self, _facade().settled)
     print(result)
     return result
 
@@ -229,19 +227,7 @@ def _impl_CodeReviewController__switch_session(self, offset: int):
     Returns: None.
     """
     print(f"self={object.__repr__(self)} offset={offset}")
-    if len(self.sessions) < 2:
-        print(None)
-        return
-    self._stage_current_review()
-    self.session_index = (self.session_index + offset) % len(self.sessions)
-    self.confirm_accept = False
-    self.reader.clear()
-    self._review_notice = ""
-    self.loading = True
-    self.workspace = None
-    self.message = "Loading session worktree diff…"
-    self._present()
-    self._queue_load(self.sessions[self.session_index].project_path)
+    native.review_module().switch_session(self, offset)
     print(None)
 
 
@@ -252,11 +238,9 @@ def _impl_CodeReviewController__stage_current_review(self):
     Returns: captured position or None if no review can be saved.
     """
     print(f"self={object.__repr__(self)}")
-    position = None if self._edits else self._position()
-    if position and isinstance(self.state_store, _facade().ReviewStateStore):
-        self.state_store.stage(position)
-    print(position)
-    return position
+    result = native.review_module().stage_review(self, _facade().ReviewStateStore)
+    print("result=<review position>" if result is not None else None)
+    return result
 
 
 def _impl_CodeReviewController__switch_worktree(self, offset: int):
@@ -265,44 +249,7 @@ def _impl_CodeReviewController__switch_worktree(self, offset: int):
     Returns: None.
     """
     print(f"self={object.__repr__(self)} offset={offset}")
-    if self._push_review:
-        if self._multiple_cli_worktrees():
-            position = self._stage_current_review()
-            plan = self._session_plan
-            if self.workspace is not None:
-                plan.patches[plan.index].baseline = self._baseline
-                plan.remember(self._push_candidate, self.workspace, position,
-                              self.confirm_accept, self._push_review_notified)
-            self._load_push_candidate(*plan.select(offset), reopen=False)
-        print(None)
-        return
-    scoped = self._multiple_cli_worktrees()
-    if scoped:
-        self._remember_scoped_review(self._stage_current_review())
-        session = self.sessions[self.session_index]
-        paths = session.review_worktrees
-        self.worktree_index = (paths.index(session.project_path) + offset) % len(paths)
-        target = paths[self.worktree_index]
-        self.sessions[self.session_index] = _facade().replace(session, project_path=target)
-    elif self.workspace and len(self.workspace.worktrees) > 1:
-        self._stage_current_review()
-        worktrees = self.workspace.worktrees
-        self.worktree_index = (self.worktree_index + offset) % len(worktrees)
-        target = worktrees[self.worktree_index].path
-    else:
-        print(None)
-        return
-    self.confirm_accept = False
-    self.workspace = None
-    self.reader.clear()
-    self._review_notice = ""
-    self.loading = True
-    self.message = "Loading linked worktree diff…"
-    self._present()
-    if self._required_close and scoped:
-        self._queue_initial_load(resume=False, summary_action="browse")
-    else:
-        self._queue_load(target)
+    native.review_module().switch_worktree(self, offset, _facade())
     print(None)
 
 
@@ -313,27 +260,7 @@ def _impl_CodeReviewController__skip_review(self):
     Returns: None.
     """
     print(f"self={object.__repr__(self)}")
-    session = self.sessions[self.session_index]
-    if self.workspace is not None:
-        self.sessions[self.session_index] = _facade().replace(
-            session, project_path=str(self.workspace.root),
-        )
-    self._generation += 1
-    self._completion_without_review = True
-    self.pending_completion = (
-        session.note_id, "", "No Git review performed", "Review skipped",
-    )
-    self.workspace = None
-    self.confirm_accept = False
-    self.accepting = False
-    self.loading = False
-    self.message = (
-        "Review skipped; nothing committed or pushed.\n"
-        "Existing checkout changes are left in place.\n"
-        f"{self._close_confirmation_text(session)}"
-    )
-    self._present()
-    self._log("review_skipped", note_id=session.note_id, git_work=False)
+    native.review_module().skip_review(self, _facade())
     print(None)
 
 
@@ -435,17 +362,8 @@ def _impl_CodeReviewController__show_edits(self, *, combined: bool):
     Parameters: self - controller; combined - include conflicting earlier work.
     Returns: None.
     """
-    print(f"{self=} {combined=}")
-    self._combined = combined
-    files = self._edits.combined if combined else self._edits.files
-    self.workspace = _facade().replace(self.workspace, files=files)
-    self._warm_visual_cache()
-    self.reader.clear()
-    self.reader.select(0)
-    self.confirm_accept = False
-    self._review_notice = self.message = ""
-    self._mark_current_page_visited()
-    self._present(reopen=not combined)
+    print(f"self={object.__repr__(self)} combined={combined}")
+    native.review_module().show_edits(self, combined, _facade().replace)
     print(None)
 
 
@@ -505,30 +423,7 @@ def _impl_CodeReviewController__show_next_unvisited_page(self):
     Returns: None.
     """
     print(f"self={object.__repr__(self)}")
-    file = self._file()
-    visited = self.reader.visited(file.path)
-    unseen = next(
-        (page for page in range(self._page_count(file)) if page not in visited),
-        None,
-    )
-    if unseen is None:
-        print(None)
-        return
-    self._open_page(unseen)
-    self._mark_current_page_visited()
-    seen = len(self.reader.visited(file.path))
-    total = self._page_count(file)
-    self._review_notice = (
-        "" if self._current_file_pages_complete()
-        else f"⚠ Visit every page before review ({seen}/{total} seen)."
-    )
-    self._present()
-    self._log(
-        "file_review_blocked_unseen_pages",
-        path=file.path,
-        seen=seen,
-        pages=total,
-    )
+    native.review_module().next_unvisited_page(self)
     print(None)
 
 

@@ -6,6 +6,8 @@ monkeypatching the facade module keeps affecting callers.
 """
 from __future__ import annotations
 
+from .. import native
+
 import bisect
 from collections import deque
 from dataclasses import dataclass, replace
@@ -227,15 +229,7 @@ def _impl_CodeReviewController__handle_empty_review(self, code: int, *, plain: b
     Returns: None.
     """
     print(f"self={object.__repr__(self)} code={code} plain={plain}")
-    if self.workspace is not None and self._completion_review:
-        enter = code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER)
-        if self._summary_step():
-            if plain and (enter or code == _facade().ecodes.KEY_RIGHT):
-                self.loading = True
-                self._queue_initial_load(resume=False, summary_action="continue")
-        elif enter and (self.sessions[self.session_index].note_id or self._required_close):
-            self._log("empty_completion_requested", note_id=self.sessions[self.session_index].note_id)
-            self._accept()
+    native.review_module().handle_empty_review(self, code, plain, _facade().ecodes)
     print(None)
 
 
@@ -282,12 +276,7 @@ def _impl_CodeReviewController__multiple_cli_worktrees(self):
     Returns: whether Ctrl arrows should switch checkouts.
     """
     print(f"self={object.__repr__(self)}")
-    if self._push_review:
-        result = bool(self._session_plan and len(self._session_plan.patches) > 1)
-    else:
-        result = bool(self._completion_review and self.sessions and
-                      len(self.sessions[self.session_index].review_worktrees or ()) > 1)
-    result = result and not self._edits
+    result = native.review_module().multiple_cli_worktrees(self)
     print(result)
     return result
 
@@ -524,9 +513,7 @@ def _impl_CodeReviewController__next_subject(self):
     Returns: None.
     """
     print(f"self={object.__repr__(self)}")
-    if len(self._subject_pages) > 1:
-        self._subject_page = (self._subject_page + 1) % len(self._subject_pages)
-        self._present()
+    native.review_module().next_subject(self)
     print(None)
 
 
