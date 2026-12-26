@@ -336,7 +336,7 @@ def _impl_CodeReviewController__apply_accept_success(self, commit: str, subject:
         note_error - completion error text; result_label - acceptance label.
     Returns: None.
     """
-    print(f"self={object.__repr__(self)} commit={commit} subject={subject} linked_note={linked_note} note_completed={note_completed} note_error={note_error} result_label={result_label}")
+    print(f"self={object.__repr__(self)} commit={commit} subject=<private> linked_note={linked_note} note_completed={note_completed} note_error=<private> result_label={result_label}")
     if note_error:
         note_result = f"Commit succeeded, but moving the linked feature to Done failed: {note_error}"
     elif note_completed:
@@ -361,11 +361,17 @@ def _impl_CodeReviewController__apply_accept_success(self, commit: str, subject:
 
 
 def _impl_CodeReviewController__apply_accept_error(self, error: Exception):
+    """Show an acceptance error while retaining the current review.
+    Parameters: self - review controller; error - worker failure.
+    Returns: None.
+    """
+    print(f"self={object.__repr__(self)} error=<private>")
     with self._lock:
         self.accepting = False
         self.message = f"Acceptance failed; changes remain for retry.\n{error}"
         self._present()
     self._log("accept_failed", error=str(error), level="warn")
+    print(None)
 
 
 def _impl_CodeReviewController__check_push_approval(self, *, push: bool):
