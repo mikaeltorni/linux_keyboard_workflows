@@ -1,8 +1,9 @@
 //! Answers the Python service's questions about approvals and publishing.
-use super::{approvals, history, publish, requests, Destination, Reviewed};
+use super::{approvals, history, publish, requests, session, Destination, Reviewed};
 use crate::trace;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
 
 /// Everything an operation may need; each one reads only its own fields.
 #[derive(Deserialize, Default)]
@@ -18,6 +19,9 @@ struct Question {
     landed_tip: String,
     steps: Vec<history::Step>,
     allowed: Option<Vec<String>>,
+    path: PathBuf,
+    exact: bool,
+    approved: Option<session::Approved>,
 }
 
 /// Run one `delivery_` operation.
@@ -44,6 +48,10 @@ pub fn answer(name: &str, arguments: Value) -> Result<Value, String> {
         "delivery_approved" => json!(approvals::read(place()?)),
         "delivery_missing" => json!(approvals::missing(place()?, &asked.tip)),
         "delivery_publish" => json!(publish::publish(place()?, &asked.tip)),
+        "delivery_session" => json!(session::review(&asked.path, Path::new(&asked.primary), asked.exact)),
+        "delivery_session_push" => {
+            json!(session::push(asked.approved.as_ref().ok_or("invalid request: approved is missing")?))
+        }
         "delivery_unchanged" => json!(requests::is_unchanged(
             place()?,
             (&asked.base, &asked.tip),

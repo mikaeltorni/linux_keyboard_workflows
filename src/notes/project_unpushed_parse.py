@@ -108,21 +108,6 @@ def primary_review_checkout(path: str, *, runner=subprocess.run) -> str:
     print(result)
     return result
 
-def _review_remote_fingerprint(path: str, remote: str, *, runner) -> str:
-    """Pin one resolved push destination without exposing its URL.
-
-    Parameters: path - checkout; remote - configured remote; runner - Git subprocess runner.
-    Returns: hash of the single push URL or empty text if unavailable or ambiguous.
-    """
-    print(f"path={path} remote={remote} runner={runner}")
-    urls = _facade()._run_git(
-        runner, path, ["remote", "get-url", "--push", "--all", remote],
-        timeout=_facade()._GIT_TIMEOUT_SECONDS,
-    ).splitlines()
-    result = _facade().hashlib.sha256(urls[0].encode()).hexdigest() if len(urls) == 1 else ""
-    print(result)
-    return result
-
 def session_branch_start(git, branch: str) -> str:
     """Read the recorded commit from which the task branch was created.
 
@@ -156,22 +141,12 @@ def push_session_review_candidate(
         result = push_default_review(candidate, runner=runner)
         print(result)
         return result
-    detail = _facade()._session_push_rejection(candidate, runner=runner)
-    ok = False
-    if not detail:
-        try:
-            completed = runner(
-                ["git", "-c", "push.followTags=false", "push", "--no-force",
-                 "--", candidate.push_remote, f"{candidate.review_head}:{candidate.push_ref}"],
-                cwd=candidate.repo_path, capture_output=True, check=False,
-                text=True, timeout=_facade()._PUSH_TIMEOUT_SECONDS,
-            )
-            ok = completed.returncode == 0
-            detail = "ok" if ok else (completed.stderr or completed.stdout or "Git push failed").strip()[:300]
-        except (OSError, _facade().subprocess.SubprocessError) as error:
-            detail = f"Git push failed ({type(error).__name__})"
-    result = [(candidate.push_key, ok, detail)]
-    print(result if ok else [(candidate.push_key, False)])
+    names = ("repo_path", "branch_name", "push_remote", "push_ref", "review_remote_fingerprint",
+             "review_base", "review_head")
+    approved = {name: getattr(candidate, name) or "" for name in names} | {"behind": candidate.behind}
+    outcome = native.call("delivery_session_push", approved=approved)
+    result = [(candidate.push_key, outcome["ok"], outcome["detail"])]
+    print(result if outcome["ok"] else [(candidate.push_key, False)])
     return result
 
 def push_unpushed_repos(

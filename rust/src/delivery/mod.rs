@@ -7,6 +7,7 @@ pub mod history;
 mod pinned;
 pub mod publish;
 pub mod requests;
+pub mod session;
 
 use crate::project::{query, targets};
 use crate::trace;

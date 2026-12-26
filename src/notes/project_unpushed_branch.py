@@ -225,53 +225,26 @@ def build_session_review_candidates(paths, *, runner=subprocess.run, exact_check
         path = _facade()._resolve_repo_dir(raw_path)
         if path is None:
             continue
-        git = lambda *args: _facade()._run_git(runner, path, list(args), timeout=_facade()._GIT_TIMEOUT_SECONDS)
-        head = git("rev-parse", "--verify", "HEAD^{commit}")
         primary = _facade().primary_review_checkout(path, runner=runner)
-        if not primary or not head:
+        if not primary:
             continue
         if stack_review_required(primary):
             candidate = build_default_review(path, primary, runner=runner)
             if candidate is not None:
                 results[path, candidate.branch_name] = candidate
             continue
-        if not git("rev-list", "--max-count=1", head, "--not", "--remotes"):
+        row = native.call("delivery_session", path=path, primary=primary, exact=exact_checkout)
+        if row is None or (row["path"], row["target"]["branch_name"]) in results:
             continue
-        if path != primary and not exact_checkout:
-            # Delivery may already have merged the task without removing its live checkout.
-            try:
-                merged = runner(
-                    ["git", "merge-base", "--is-ancestor", head, "HEAD"],
-                    cwd=primary, capture_output=True, check=False, timeout=_facade()._GIT_TIMEOUT_SECONDS,
-                ).returncode == 0
-            except (OSError, _facade().subprocess.SubprocessError):
-                merged = False
-            if merged:
-                path = primary
-        branch = git("branch", "--show-current")
-        head = git("rev-parse", "--verify", "HEAD^{commit}")
-        if not branch or not head or (path, branch) in results:
-            continue
-        targets = _facade().list_local_branch_push_targets(path, session_branch=branch)
-        if not targets:
-            continue
-        target = targets[0]
-        if target.review_base:
-            base = git("rev-parse", "--verify", f"{target.review_base}^{{commit}}")
-        else:
-            base = ""
-        fingerprint = _facade()._review_remote_fingerprint(path, target.remote_name, runner=runner)
-        if not base or not fingerprint or head != git("rev-parse", "--verify", f"refs/heads/{branch}^{{commit}}"):
-            continue
-        if exact_checkout and (path == primary or not _facade()._session_owns_outgoing_range(git, branch, base, head)):
-            continue
-        results[path, branch] = _facade().UnpushedPushCandidate(
+        path, target = row["path"], row["target"]
+        results[path, target["branch_name"]] = _facade().UnpushedPushCandidate(
             repo_path=path, project_name=_facade().Path(primary).name,
             identity=_facade().repo_display_identity(path),
-            count=target.ahead, visibility="unknown", commits=target.commits,
-            branch_name=branch, push_remote=target.remote_name, push_ref=target.remote_ref,
-            review_base=base, behind=target.behind, require_current_branch=True,
-            review_head=head, review_remote_fingerprint=fingerprint,
+            count=target["ahead"], visibility="unknown",
+            commits=tuple(_facade().UnpushedCommit(**item) for item in target["commits"]),
+            branch_name=target["branch_name"], push_remote=target["remote_name"], push_ref=target["remote_ref"],
+            review_base=row["base"], behind=target["behind"], require_current_branch=True,
+            review_head=row["head"], review_remote_fingerprint=row["fingerprint"],
         )
     result = tuple(results.values())
     print(result)

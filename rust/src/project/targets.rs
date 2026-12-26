@@ -22,13 +22,13 @@ pub struct Commit {
 /// One local branch and its push destination.
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Target {
-    branch_name: String,
-    remote_name: String,
-    remote_ref: String,
+    pub branch_name: String,
+    pub remote_name: String,
+    pub remote_ref: String,
     /// Ref the outgoing commits are compared with, when there is one.
-    review_base: Option<String>,
+    pub review_base: Option<String>,
     ahead: u64,
-    behind: u64,
+    pub behind: u64,
     set_upstream: bool,
     /// Outgoing commits, oldest first.
     commits: Vec<Commit>,

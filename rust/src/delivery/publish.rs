@@ -7,11 +7,11 @@ use std::path::Path;
 use std::time::Duration;
 
 /// Longest wait for a push.
-const PUSH_LIMIT: Duration = Duration::from_secs(120);
+pub const PUSH_LIMIT: Duration = Duration::from_secs(120);
 /// Longest wait for a fetch.
 const FETCH_LIMIT: Duration = Duration::from_secs(12);
 /// Git's words for a remote that moved.
-const REJECTED: [&str; 4] = ["stale info", "fetch first", "non-fast-forward", "[rejected]"];
+pub const REJECTED: [&str; 4] = ["stale info", "fetch first", "non-fast-forward", "[rejected]"];
 
 /// How a push ended.
 #[derive(Serialize, Debug, PartialEq)]
