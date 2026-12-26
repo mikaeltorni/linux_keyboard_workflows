@@ -2,22 +2,17 @@
 
 from __future__ import annotations
 
-import hashlib
-import os
 import subprocess
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from functools import partial
 from pathlib import Path
 
-from .remote_merge import integration_tip
+from .. import native
 from .project_unpushed import (
     UnpushedCommit,
     UnpushedPushCandidate,
-    _configured_push_remote,
-    _review_remote_fingerprint,
     _run_git,
     _GIT_TIMEOUT_SECONDS,
-    _PUSH_TIMEOUT_SECONDS,
     repo_display_identity,
     session_branch_start,
 )
@@ -34,6 +29,8 @@ class DefaultBranch:
     fingerprint: str
     published: str
     head: str
+    declared: str = ""
+    releases: tuple[str, ...] = ()
 
     @property
     def branch(self) -> str:
@@ -47,6 +44,57 @@ class DefaultBranch:
         print(result)
         return result
 
+    def dump(self) -> dict:
+        """Give this snapshot to the native library.
+
+        Parameters: self - default branch snapshot.
+        Returns: its fields by name.
+        """
+        print(f"self={self}")
+        result = asdict(self)
+        print(result)
+        return result
+
+    @classmethod
+    def load(cls, row: dict | None) -> DefaultBranch | None:
+        """Read a snapshot from the native library.
+
+        Parameters: cls - snapshot type; row - fields by name, or None.
+        Returns: the snapshot, or None without one.
+        """
+        print(f"cls={cls} row={row}")
+        result = cls(**{**row, "releases": tuple(row["releases"])}) if row else None
+        print(result)
+        return result
+
+
+def declared_branch(primary: str) -> str:
+    """Find the default branch that the project list requires.
+
+    Parameters: primary - primary Git checkout.
+    Returns: the branch name, or empty text to detect it.
+    """
+    print(f"primary={primary}")
+    from .stack_review_policy import stack_review_projects
+
+    result = stack_review_projects().get(Path(primary).resolve(), "") if primary else ""
+    print(result)
+    return result
+
+
+def reviewed_range(candidate: UnpushedPushCandidate) -> dict[str, str]:
+    """Give a reviewed range and its destination to the native library.
+
+    Parameters: candidate - reviewed range.
+    Returns: the fields that identify it.
+    """
+    print(f"candidate={candidate}")
+    names = ("delivery_repo", "push_remote", "push_ref", "review_remote_fingerprint",
+             "review_base", "review_head", "delivery_head")
+    result = {name: getattr(candidate, name) or "" for name in names}
+    print(result)
+    return result
+
 
 def read_default_branch(primary: str, *, runner) -> DefaultBranch | None:
     """Resolve the primary checkout's configured default push destination.
@@ -55,31 +103,8 @@ def read_default_branch(primary: str, *, runner) -> DefaultBranch | None:
     Returns: a pinned default branch or None if the destination is ambiguous.
     """
     print(f"primary={primary} runner={runner}")
-    from .stack_review_policy import stack_review_projects
-
-    git = partial(_run_git, runner, primary)
-    remotes = set(git(["remote"]).splitlines())
-    declared = stack_review_projects().get(Path(primary).resolve(), "")
-    branches = (declared,) if declared else ("master", "main")
-    viable = []
-    for branch in branches:
-        remote = _configured_push_remote(primary, branch, remotes)
-        if not remote:
-            continue
-        ref = f"refs/heads/{branch}"
-        tracking_ref = f"refs/remotes/{remote}/{branch}"
-        published = git(["rev-parse", "--verify", f"{tracking_ref}^{{commit}}"])
-        head = git(["rev-parse", "--verify", f"{ref}^{{commit}}"])
-        if not published or not head:
-            continue
-        fingerprint = _review_remote_fingerprint(primary, remote, runner=runner)
-        if fingerprint:
-            default = DefaultBranch(primary, remote, ref, tracking_ref, fingerprint, published, head)
-            if declared or git(["symbolic-ref", "-q", f"refs/remotes/{remote}/HEAD"]) == tracking_ref:
-                print(default)
-                return default
-            viable.append(default)
-    result = viable[0] if viable else None
+    row = native.call("delivery_default", primary=str(primary), declared=declared_branch(primary))
+    result = DefaultBranch.load(row)
     print(result)
     return result
 
@@ -110,16 +135,7 @@ def default_deliveries(branch: DefaultBranch, *, runner) -> tuple[tuple[str, str
     Returns: review base and resulting commit pairs, or an empty tuple when divergent.
     """
     print(f"branch={branch} runner={runner}")
-    history = _run_git(runner, branch.path, [
-        "rev-list", "--first-parent", "--reverse", f"{branch.published}..{branch.head}",
-    ]).splitlines()
-    result = tuple(zip((branch.published, *history), history))
-    if result and _run_git(runner, branch.path, ["rev-parse", f"{result[0][1]}^1"]) != branch.published:
-        # No earlier local tip can be pushed on its own. Review the full
-        # integration relative to the exact remote parent, then each later tip.
-        merged = integration_tip(branch, runner=runner)
-        suffix = history[history.index(merged):] if merged in history else []
-        result = tuple(zip((branch.published, *suffix), suffix))
+    result = tuple((base, tip) for base, tip in native.call("delivery_steps", place=branch.dump()))
     print(result)
     return result
 
@@ -131,27 +147,7 @@ def is_default_diverged(branch: DefaultBranch, *, runner) -> bool:
     Returns: True when local default commits lack a verified delivery path from the published tip.
     """
     print(f"branch={branch} runner={runner}")
-    result = (
-        branch.head != branch.published
-        and not is_ancestor(branch.path, branch.head, branch.published, runner=runner)
-        and not default_deliveries(branch, runner=runner)
-    )
-    print(result)
-    return result
-
-
-def _is_remote_rejected_error(stderr: str) -> bool:
-    """Check whether Git rejected a push because the remote ref moved or diverged.
-
-    Parameters: stderr - captured standard error from ``git push``.
-    Returns: True when stderr indicates stale lease info or non-fast-forward rejection.
-    """
-    print(f"stderr={stderr!r}")
-    lowered = (stderr or "").lower()
-    result = any(
-        marker in lowered
-        for marker in ("stale info", "fetch first", "non-fast-forward", "[rejected]")
-    )
+    result = native.call("delivery_diverged", place=branch.dump())
     print(result)
     return result
 
@@ -163,20 +159,7 @@ def refresh_default_tracking(default: DefaultBranch, *, runner) -> DefaultBranch
     Returns: refreshed DefaultBranch snapshot, or None when fetch fails.
     """
     print(f"default={default} runner={runner}")
-    result = None
-    try:
-        completed = runner(
-            [
-                "git", "fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--",
-                default.remote, f"+{default.ref}:{default.tracking_ref}",
-            ],
-            cwd=default.path, capture_output=True, check=False,
-            text=True, timeout=12, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
-        )
-        if completed.returncode == 0:
-            result = read_default_branch(default.path, runner=runner)
-    except (OSError, subprocess.SubprocessError):
-        result = None
+    result = DefaultBranch.load(native.call("delivery_refresh", place=default.dump()))
     print(result)
     return result
 
@@ -310,10 +293,7 @@ def _release_bases(default: DefaultBranch, deliveries, *, runner) -> dict[str, s
     Returns: tips mapped to themselves for imports or to the merge preceding local edits.
     """
     print(f"default={default} deliveries={deliveries} runner={runner}")
-    git = partial(_run_git, runner, default.path)
-    from .release_imports import release_bases, release_refs
-
-    result = release_bases(git, release_refs(git), deliveries)
+    result = native.call("delivery_releases", place=default.dump(), steps=[list(step) for step in deliveries])
     print(result)
     return result
 
@@ -361,8 +341,7 @@ def approval_prefix(default: DefaultBranch) -> str:
     Returns: Git ref prefix for reviewed integration commits.
     """
     print(f"default={default}")
-    key = hashlib.sha256(f"{default.fingerprint}:{default.ref}".encode()).hexdigest()
-    result = f"refs/acc/review/{key}/"
+    result = native.call("delivery_prefix", place=default.dump())
     print(result)
     return result
 
@@ -374,14 +353,9 @@ def reviewed_default_branch(candidate: UnpushedPushCandidate, *, runner) -> Defa
     Returns: matching default branch or None if identity, range, or ancestry changed.
     """
     print(f"candidate={candidate} runner={runner}")
-    default = read_default_branch(candidate.delivery_repo, runner=runner) if candidate.delivery_repo else None
-    result = None
-    if default and (default.remote, default.ref, default.fingerprint) == (
-        candidate.push_remote, candidate.push_ref, candidate.review_remote_fingerprint,
-    ) and candidate.delivery_head == candidate.review_head and any(
-        tip == candidate.delivery_head for _, tip in default_deliveries(default, runner=runner)
-    ) and delivery_review_commits(default, candidate, runner=runner):
-        result = default
+    row = native.call("delivery_verify", reviewed=reviewed_range(candidate),
+                      declared=declared_branch(candidate.delivery_repo))
+    result = DefaultBranch.load(row)
     print(result)
     return result
 
@@ -395,25 +369,7 @@ def delivery_review_commits(
     Returns: covered tips for a verified delivery range, otherwise empty.
     """
     print(f"default={default} candidate={candidate} runner={runner}")
-    git = partial(_run_git, runner, default.path)
-    result = ()
-    if candidate.review_base and candidate.delivery_head:
-        history = tuple(git([
-            "rev-list", "--first-parent", "--reverse", f"{candidate.review_base}..{candidate.delivery_head}",
-        ]).splitlines())
-        if history and history[-1] == candidate.delivery_head and (
-            git(["rev-parse", f"{history[0]}^1"]) == candidate.review_base
-        ):
-            result = history
-        elif candidate.review_base == default.published:
-            if integration_tip(default, runner=runner) == candidate.delivery_head:
-                result = (candidate.delivery_head,)
-        elif candidate.review_base != candidate.delivery_head:
-            # A mixed delivery is shown relative to its verified release merge.
-            tip = candidate.delivery_head
-            parent = git(["rev-parse", f"{tip}^1"])
-            if parent and _release_bases(default, ((parent, tip),), runner=runner).get(tip) == candidate.review_base:
-                result = (tip,)
+    result = tuple(native.call("delivery_covered", place=default.dump(), reviewed=reviewed_range(candidate)))
     print(result)
     return result
 
@@ -425,21 +381,10 @@ def record_default_review(candidate: UnpushedPushCandidate, *, runner=subprocess
     Returns: whether the exact delivery is approved in local Git state.
     """
     print(f"candidate={candidate} runner={runner}")
-    default = reviewed_default_branch(candidate, runner=runner)
-    succeeded = False
-    if default:
-        commits = delivery_review_commits(default, candidate, runner=runner)
-        succeeded = bool(commits)
-        prefix = approval_prefix(default)
-        if candidate.review_base == default.published and candidate.delivery_head == integration_tip(default, runner=runner):
-            prefix += f"merged/{default.published}/"
-        for commit in commits:
-            ref = f"{prefix}{commit}"
-            _run_git(runner, default.path, ["update-ref", ref, commit])
-            if _run_git(runner, default.path, ["rev-parse", "--verify", ref]) != commit:
-                succeeded = False
-    print(succeeded)
-    return succeeded
+    result = native.call("delivery_record", reviewed=reviewed_range(candidate),
+                         declared=declared_branch(candidate.delivery_repo))
+    print(result)
+    return result
 
 
 def approved_default_reviews(default: DefaultBranch, *, runner) -> set[str]:
@@ -449,23 +394,9 @@ def approved_default_reviews(default: DefaultBranch, *, runner) -> set[str]:
     Returns: integration IDs whose approval ref still points to that ID.
     """
     print(f"default={default} runner={runner}")
-    prefix = approval_prefix(default)
-    refs = _run_git(runner, default.path, [
-        "for-each-ref", "--format=%(refname) %(objectname)", prefix,
-    ])
-    approved = {
-        oid for line in refs.splitlines() for ref, _, oid in (line.partition(" "),)
-        if ref == f"{prefix}{oid}"
-    }
-    if refs:
-        merged = integration_tip(default, runner=runner)
-        if merged:
-            # A prior approval against the local parent cannot cover this range.
-            approved.discard(merged)
-            if f"{prefix}merged/{default.published}/{merged} {merged}" in refs.splitlines():
-                approved.add(merged)
-    print(approved)
-    return approved
+    result = set(native.call("delivery_approved", place=default.dump()))
+    print(result)
+    return result
 
 
 def approved_session_delivery(path: Path, head: str, *, runner=subprocess.run) -> UnpushedPushCandidate | None:
@@ -521,29 +452,6 @@ def review_targets(default, requests, runner):
     return result
 
 
-def missing_default_reviews(default: DefaultBranch, through: str, *, runner) -> tuple[str, ...] | None:
-    """Find unreviewed local updates in the prefix ending at the requested delivery.
-
-    Parameters: default - pinned default branch; through - requested delivery commit;
-        runner - Git subprocess runner.
-    Returns: unreviewed commit ids in oldest-first order, or None if the range cannot be verified.
-    """
-    print(f"default={default} through={through} runner={runner}")
-    approved = approved_default_reviews(default, runner=runner)
-    missing = []
-    deliveries = default_deliveries(default, runner=runner)
-    local = set(reviewable_tips(default, deliveries, runner=runner))
-    for _, commit in deliveries:
-        if commit not in approved and commit in local:
-            missing.append(commit)
-        if commit == through:
-            result = tuple(missing)
-            print(result)
-            return result
-    print(None)
-    return None
-
-
 def push_default_review(candidate: UnpushedPushCandidate, *, runner) -> list[tuple[str, bool, str]]:
     """Publish an explicitly approved delivery when every predecessor was reviewed.
 
@@ -571,30 +479,7 @@ def publish_reviewed_prefix(default: DefaultBranch, tip: str, *, runner) -> tupl
     Returns: success and a user-facing status description.
     """
     print(f"default={default} tip={tip} runner={runner}")
-    result = (False, "Review earlier default-branch deliveries before pushing this one.")
-    if missing_default_reviews(default, tip, runner=runner) == ():
-        # The first-parent proof and the exact lease keep a remote reset,
-        # concurrent push, or later local delivery outside this authorization.
-        try:
-            completed = runner([
-                "git", "-c", "push.followTags=false", "push",
-                f"--force-with-lease={default.ref}:{default.published}",
-                "--", default.remote, f"{tip}:{default.ref}",
-            ], cwd=default.path, capture_output=True, check=False,
-               text=True, timeout=_PUSH_TIMEOUT_SECONDS)
-            if completed.returncode == 0:
-                result = (True, "ok")
-            elif _is_remote_rejected_error(getattr(completed, "stderr", "")):
-                refreshed = refresh_default_tracking(default, runner=runner)
-                if refreshed is not None and is_ancestor(refreshed.path, tip, refreshed.published, runner=runner):
-                    result = (True, "Already published")
-                elif refreshed is not None and is_default_diverged(refreshed, runner=runner):
-                    result = (False, f"Diverged from {default.remote}/{default.branch} — rebase before pushing")
-                else:
-                    result = (False, f"Remote {default.remote}/{default.branch} changed. Refresh the default branch and retry.")
-            else:
-                result = (False, "Git push failed. Refresh the default branch and retry.")
-        except (OSError, subprocess.SubprocessError) as error:
-            result = (False, f"Git push failed ({type(error).__name__})")
+    outcome = native.call("delivery_publish", place=default.dump(), tip=tip)
+    result = (outcome["ok"], outcome["detail"])
     print(result)
     return result

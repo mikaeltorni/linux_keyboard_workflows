@@ -39,7 +39,7 @@ pub fn checkout(path: &str) -> Option<PathBuf> {
 ///
 /// Parameters: folder - checkout; arguments - Git operands.
 /// Returns: trimmed output, or nothing when Git failed or took too long.
-fn query(folder: &Path, arguments: &[&str]) -> Option<String> {
+pub(crate) fn query(folder: &Path, arguments: &[&str]) -> Option<String> {
     trace!("project::query: folder={} arguments={arguments:?}", folder.display());
     let output = git::run(folder, arguments, GIT_LIMIT).ok()?;
     let result = String::from_utf8_lossy(&output).trim().to_owned();

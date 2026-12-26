@@ -70,7 +70,7 @@ struct Repository<'a> {
 /// Parameters: setting - reads one Git setting; branch - branch name;
 /// remotes - known remotes.
 /// Returns: the remote, or nothing when the choice is unclear.
-fn choose_remote(
+pub fn choose_remote(
     setting: impl Fn(&str) -> Option<String>,
     branch: &str,
     remotes: &BTreeSet<String>,
@@ -96,7 +96,7 @@ fn choose_remote(
 ///
 /// Parameters: folder - project folder.
 /// Returns: the last value of every setting; names are as Git prints them.
-fn settings(folder: &Path) -> HashMap<String, String> {
+pub fn settings(folder: &Path) -> HashMap<String, String> {
     trace!("targets::settings: folder={}", folder.display());
     let text = query(folder, &["config", "--null", "--list"]).unwrap_or_default();
     let result: HashMap<String, String> = text

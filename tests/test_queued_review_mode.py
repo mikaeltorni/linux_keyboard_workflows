@@ -358,13 +358,13 @@ def test_clear_failed_jobs_clears_diverged_and_queue_failures_preserving_queued(
     print(None)
 
 
-def test_close_after_batch_review_only_shows_new_changes(deliveries, monkeypatch):
+def test_close_after_batch_review_only_shows_new_changes(deliveries):
     """Reuse the feature and docs approvals even while the push is waiting.
 
-    Parameters: deliveries - local origin and two integrated worktrees; monkeypatch - hold publication.
+    Parameters: deliveries - local origin and two integrated worktrees.
     Returns: None.
     """
-    print(f"deliveries={deliveries} monkeypatch={monkeypatch}")
+    print(f"deliveries={deliveries}")
     import subprocess
     from src.code_review.models import ReviewSession
     from src.code_review.repository import GitReviewRepository
@@ -381,7 +381,10 @@ def test_close_after_batch_review_only_shows_new_changes(deliveries, monkeypatch
     _git(primary, "commit", "--allow-empty", "-m", "later delivery")
     target, = build_session_review_candidates((primary,))
     queue.request_review_push(target, publish=False)
-    monkeypatch.setattr(queue, "publish_reviewed_prefix", lambda *args, **kwargs: (False, "offline"))
+    refuse = remote / "hooks" / "pre-receive"
+    refuse.parent.mkdir(exist_ok=True)
+    refuse.write_text("#!/bin/sh\nexit 1\n")
+    refuse.chmod(0o755)
     panel = JobPanel(None, JobQueue())
     panel.sync_review_push(str(primary))
     notes = NotesPushMixin()
@@ -414,6 +417,7 @@ def test_close_after_batch_review_only_shows_new_changes(deliveries, monkeypatch
     assert not completed
 
     # The first merge can reach the remote while its docs push is waiting.
+    refuse.unlink()
     _git(primary, "push", "origin", f"{second}:master")
     close.open_for_title("Later task", tmux_name="acc-later")
     assert close.pending_completion is not None, overlay.last_text()

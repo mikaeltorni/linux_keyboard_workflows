@@ -206,18 +206,32 @@ def queued_default(task):
     return result
 
 
-def test_click_reuses_the_background_fetch(task, monkeypatch):
+def fetch_counter(monkeypatch, tmp_path):
+    """Count the fetches that Git itself reports.
+
+    Parameters: monkeypatch - environment; tmp_path - temporary directory.
+    Returns: a function giving the number of fetches so far.
+    """
+    print(f"monkeypatch={monkeypatch} tmp_path={tmp_path}")
+    trace = tmp_path / "git-trace"
+    trace.touch()
+    monkeypatch.setenv("GIT_TRACE", str(trace))
+    result = lambda: trace.read_text().count("built-in: git fetch ")
+    print(result)
+    return result
+
+
+def test_click_reuses_the_background_fetch(task, monkeypatch, tmp_path):
     """Fetch once in the background and not again at a click soon after.
 
-    Parameters: task - repository fixture; monkeypatch - clock substitute.
+    Parameters: task - repository fixture; monkeypatch - clock substitute; tmp_path - temporary directory.
     Returns: None.
     """
-    print(f"task={task} monkeypatch={monkeypatch}")
+    print(f"task={task} monkeypatch={monkeypatch} tmp_path={tmp_path}")
     clock = [1000.0]
     monkeypatch.setattr(recent_fetch, "monotonic", lambda: clock[0])
-    primary, calls = queued_default(task), []
-    real = counted(calls)
-    fetches = lambda: sum(call[1] == "fetch" for call in calls)
+    primary, real = queued_default(task), subprocess.run
+    fetches = fetch_counter(monkeypatch, tmp_path)
     recent_fetch.keep_fetched(primary, scan_runner(real))
     assert fetches() == 1
     prepare_queue(primary, None, (), scan_runner(real))
@@ -233,21 +247,21 @@ def test_click_reuses_the_background_fetch(task, monkeypatch):
     print(None)
 
 
-def test_failed_fetch_is_tried_again(task):
+def test_failed_fetch_is_tried_again(task, monkeypatch, tmp_path):
     """Never treat an unreachable remote as recently fetched.
 
-    Parameters: task - repository fixture.
+    Parameters: task - repository fixture; monkeypatch - environment; tmp_path - temporary directory.
     Returns: None.
     """
-    print(f"task={task}")
-    primary, calls = queued_default(task), []
+    print(f"task={task} monkeypatch={monkeypatch} tmp_path={tmp_path}")
+    primary, real = queued_default(task), subprocess.run
     git(task.primary, "remote", "set-url", "origin", str(task.primary / "missing"))
-    real = counted(calls)
+    fetches = fetch_counter(monkeypatch, tmp_path)
     for _ in range(2):
         recent_fetch.keep_fetched(primary, scan_runner(real))
-    assert sum(call[1] == "fetch" for call in calls) == 1  # Background retries are spaced out.
+    assert fetches() == 1  # Background retries are spaced out.
     prepare_queue(primary, None, (), scan_runner(real))
-    assert sum(call[1] == "fetch" for call in calls) == 2
+    assert fetches() == 2
     print(None)
 
 

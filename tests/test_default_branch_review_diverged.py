@@ -40,23 +40,14 @@ def test_diverged_remote_surfaces_failed_job_and_stops_push_retries(deliveries, 
     assert job.status == STATUS_FAILED
     assert "Diverged from origin/master" in job.message
 
-    push_calls = []
-
-    def tracking_runner(command, **kwargs):
-        """Record any git push invocations after divergence is already known.
-
-        Parameters: command - argv list; kwargs - subprocess options.
-        Returns: subprocess CompletedProcess result.
-        """
-        print(f"command={command} kwargs={kwargs}")
-        if "push" in command:
-            push_calls.append(command)
-        result = subprocess.run(command, **kwargs)
-        print(result)
-        return result
-
-    assert advance_review_push_queue(str(primary), runner=tracking_runner) == ""
-    assert push_calls == []
+    # Git runs this hook before every push, so it shows whether one was attempted.
+    attempts = primary / ".git" / "push-attempts"
+    hook = primary / ".git" / "hooks" / "pre-push"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text(f"#!/bin/sh\necho attempt >> '{attempts}'\n")
+    hook.chmod(0o755)
+    assert advance_review_push_queue(str(primary)) == ""
+    assert not attempts.exists()
     _git(primary, "merge", "--no-ff", "--no-edit", "origin/master")
     merged = _git(primary, "rev-parse", "HEAD")
     from src.notes.review_reconciliation import reconcile_review_job

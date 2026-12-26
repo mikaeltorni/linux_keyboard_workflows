@@ -259,6 +259,7 @@ fn answer(request: Request) -> Result<Value, String> {
             let Pane { kind, text } = read(arguments)?;
             encode(panes::model::observe(&kind, &text))
         }
+        name if name.starts_with("delivery_") => crate::delivery::api::answer(name, arguments),
         other => Err(format!("unknown operation {other}")),
     };
     trace!("python_api::answer: result={result:?}");
