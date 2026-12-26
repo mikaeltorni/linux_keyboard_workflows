@@ -319,6 +319,9 @@ fn answer(request: Request) -> Result<Value, String> {
         "overlay_escape" | "overlay_unescape" => {
             overlay::protocol::answer(request.op.as_str(), arguments)
         }
+        "overlay_badge_marker" | "overlay_badge_inject" | "overlay_badge_extract" => {
+            overlay::badge::answer(request.op.as_str(), arguments)
+        }
         "activity_graph" => Ok(json!(read::<overlay::graph::Graph>(arguments)?.lines()?)),
         "recovered_launches" => Ok(read::<monitor::Launches>(arguments)?.recovered()),
         other => Err(format!("unknown operation {other}")),
