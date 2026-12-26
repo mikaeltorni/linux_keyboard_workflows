@@ -38,17 +38,13 @@ from ..hotkey_binding import HotkeyBinding
 from ..keyboard.translator import KeyTranslator
 from ..overlay.overlay_protocol import OverlayController
 from ..service_console import show_message
+from .line_editor import LineEditor
 
 RouteDecision = tuple[bool, HotkeyBinding | None, list[int] | None]
 
 
 class CommandModeController(BaseComponent):
     """Collect and submit text typed into the colored command overlay."""
-
-    # Glyph rendered at the insertion point so the cursor position is visible.
-    # A thin vertical block is used instead of "|" so it is not confused with a
-    # literal pipe character typed into a shell command.
-    CARET = "█"  # █ full block (no blank on either side)
 
     def __init__(
         self,
@@ -69,8 +65,7 @@ class CommandModeController(BaseComponent):
         self.overlay = overlay
         self.sound_player = sound_player
         self.active = False
-        self.buffer = ""
-        self.cursor = 0
+        self._editor = LineEditor()
         self._pending_binding: HotkeyBinding | None = None
         self._submitted_command: str | None = None
         self._awaiting = False
@@ -78,6 +73,24 @@ class CommandModeController(BaseComponent):
         self._status_line = ""
         super().__init__(logger)
         self.log_entry("command_mode.py_CommandModeController.__init__")
+
+    @property
+    def buffer(self) -> str:
+        """Read the command typed so far.
+
+        Parameters: self - command entry.
+        Returns: the text.
+        """
+        return self._editor.buffer
+
+    @property
+    def cursor(self) -> int:
+        """Read the insertion point.
+
+        Parameters: self - command entry.
+        Returns: the number of characters before it.
+        """
+        return self._editor.cursor
 
     def enter(self, binding: HotkeyBinding) -> RouteDecision:
         """Start collecting a command for the matched overlay binding.
@@ -93,8 +106,7 @@ class CommandModeController(BaseComponent):
         """
         self.log_entry("command_mode.py_enter", sequence=binding.sequence)
         self.active = True
-        self.buffer = ""
-        self.cursor = 0
+        self._editor.reset()
         self._pending_binding = binding
         if self.sound_player is not None and binding.sound:
             self.sound_player.play(binding.sound)
@@ -173,7 +185,7 @@ class CommandModeController(BaseComponent):
             self.reset()
             return False, None, None
 
-        if self._apply_editing_key(event.code, ctrl_down):
+        if self._editor.apply_editing_key(event.code, ctrl_down):
             self.overlay.update(self._render())
             return False, None, None
 
@@ -182,8 +194,7 @@ class CommandModeController(BaseComponent):
         if not ctrl_down:
             char = self._resolve_char(event.code, shift_down, caps_lock)
             if char:
-                self.buffer = self.buffer[: self.cursor] + char + self.buffer[self.cursor :]
-                self.cursor += len(char)
+                self._editor.insert(char)
                 self.overlay.update(self._render())
         return False, None, None
 
@@ -222,8 +233,7 @@ class CommandModeController(BaseComponent):
         self._awaiting = True
         self._frozen_prompt = prompt
         self._status_line = status
-        self.buffer = ""
-        self.cursor = 0
+        self._editor.reset()
         self.overlay.update(self._render())
 
     def reset(self) -> None:
@@ -233,127 +243,19 @@ class CommandModeController(BaseComponent):
             return
         self.active = False
         self._awaiting = False
-        self.buffer = ""
-        self.cursor = 0
+        self._editor.reset()
         self._frozen_prompt = ""
         self._status_line = ""
         self._pending_binding = None
         self.overlay.set_color(None)
         self.overlay.hide()
 
-    def _apply_editing_key(self, keycode: int, ctrl_down: bool) -> bool:
-        """Apply a cursor-movement or deletion key, returning whether it matched.
-
-        Args:
-            keycode: The pressed evdev key code.
-            ctrl_down: Whether a Ctrl key is held, selecting the word-wise and
-                line-editing variants of the navigation keys.
-
-        Returns:
-            True when the key was handled as an editing command (so no literal
-            character should be inserted), False otherwise.
-        """
-        self.log_verbose(
-            "command_mode.py__apply_editing_key",
-            keycode=keycode,
-            ctrl_down=ctrl_down,
-        )
-        end = len(self.buffer)
-
-        if keycode == ecodes.KEY_LEFT:
-            self.cursor = self._word_left() if ctrl_down else max(0, self.cursor - 1)
-            return True
-        if keycode == ecodes.KEY_RIGHT:
-            self.cursor = self._word_right() if ctrl_down else min(end, self.cursor + 1)
-            return True
-        if keycode == ecodes.KEY_HOME:
-            self.cursor = 0
-            return True
-        if keycode == ecodes.KEY_END:
-            self.cursor = end
-            return True
-        if keycode == ecodes.KEY_BACKSPACE:
-            self._delete_range(self._word_left() if ctrl_down else self.cursor - 1, self.cursor)
-            return True
-        if keycode == ecodes.KEY_DELETE:
-            self._delete_range(self.cursor, self._word_right() if ctrl_down else self.cursor + 1)
-            return True
-
-        if not ctrl_down:
-            return False
-
-        # Readline-style Ctrl shortcuts (only meaningful with Ctrl held).
-        if keycode == ecodes.KEY_A:
-            self.cursor = 0
-            return True
-        if keycode == ecodes.KEY_E:
-            self.cursor = end
-            return True
-        if keycode == ecodes.KEY_B:
-            self.cursor = max(0, self.cursor - 1)
-            return True
-        if keycode == ecodes.KEY_F:
-            self.cursor = min(end, self.cursor + 1)
-            return True
-        if keycode == ecodes.KEY_W:
-            self._delete_range(self._word_left(), self.cursor)
-            return True
-        if keycode == ecodes.KEY_U:
-            self._delete_range(0, self.cursor)
-            return True
-        if keycode == ecodes.KEY_K:
-            self._delete_range(self.cursor, end)
-            return True
-        if keycode == ecodes.KEY_D:
-            self._delete_range(self.cursor, self.cursor + 1)
-            return True
-        if keycode == ecodes.KEY_H:
-            self._delete_range(self.cursor - 1, self.cursor)
-            return True
-        return False
-
-    def _delete_range(self, start: int, stop: int) -> None:
-        """Delete buffer[start:stop] (clamped) and place the cursor at the cut.
-
-        Args:
-            start: Inclusive start index of the range to delete (clamped to the
-                buffer bounds).
-            stop: Exclusive end index of the range to delete (clamped to the
-                buffer bounds).
-        """
-        self.log_entry("command_mode.py__delete_range", start=start, stop=stop)
-        start = max(0, min(start, len(self.buffer)))
-        stop = max(0, min(stop, len(self.buffer)))
-        if start >= stop:
-            return
-        self.buffer = self.buffer[:start] + self.buffer[stop:]
-        self.cursor = start
-
-    def _word_left(self) -> int:
-        """Return the cursor index one word to the left of the current cursor."""
-        index = self.cursor
-        while index > 0 and self.buffer[index - 1].isspace():
-            index -= 1
-        while index > 0 and not self.buffer[index - 1].isspace():
-            index -= 1
-        return index
-
-    def _word_right(self) -> int:
-        """Return the cursor index one word to the right of the current cursor."""
-        index = self.cursor
-        end = len(self.buffer)
-        while index < end and self.buffer[index].isspace():
-            index += 1
-        while index < end and not self.buffer[index].isspace():
-            index += 1
-        return index
-
     def _render(self) -> str:
         """Return the buffer text with the caret glyph at the cursor position."""
         if self._awaiting:
             body = self._frozen_prompt
         else:
-            body = self.buffer[: self.cursor] + self.CARET + self.buffer[self.cursor :]
+            body = self._editor.render()
         if self._status_line:
             return f"{body}\n{self._status_line}"
         return body

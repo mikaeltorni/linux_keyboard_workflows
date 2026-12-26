@@ -350,7 +350,6 @@ def _impl_NotesProjectsMixin__project_completion_rows(self):
     # repaint via ``_on_browse_git_cache_update`` when counts land.
     self._project_unpushed_cache.prime(paths)
     primary_cache = self._footer_primary_unpushed_cache()
-    self._project_off_main_cache.prime(paths)
     self._project_commit_age_cache.prime(paths)
     self._project_diff_stat_cache.prime(paths)
     completion = self._project_completion_snapshot()

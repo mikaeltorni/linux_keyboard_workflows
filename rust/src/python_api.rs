@@ -5,7 +5,9 @@
 
 use crate::phrase;
 use crate::shortcuts::{bind, listing, load::Source, sequence, Binding};
-use crate::{clones, help, jobs, notes, panes, project, review, similar, trace};
+use crate::{
+    clones, help, hotkey, jobs, notes, panes, project, review, similar, trace,
+};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -63,6 +65,13 @@ struct Pane {
 struct Merge {
     target: Map<String, Value>,
     source: Map<String, Value>,
+}
+
+/// An agent launcher, and the home folder that holds its settings.
+#[derive(Deserialize)]
+struct Harness {
+    harness: String,
+    home: PathBuf,
 }
 
 /// A project's checkout, and how much to read from it.
@@ -227,6 +236,13 @@ fn answer(request: Request) -> Result<Value, String> {
         "github_visibility" => encode(project::github::visibility(&read::<Folder>(arguments)?.path)?),
         "primary_worktree" => {
             encode(project::worktrees::is_primary(&read::<Folder>(arguments)?.path))
+        }
+        "checkouts" => encode(project::discovery::checkouts(&read::<Folder>(arguments)?.path)),
+        "worktrees" => encode(project::discovery::worktrees(&read::<Folder>(arguments)?.path)),
+        "primary_checkout" => encode(project::discovery::primary(&read::<Folder>(arguments)?.path)),
+        "discover_models" => {
+            let Harness { harness, home } = read(arguments)?;
+            encode(hotkey::models::discover(&harness, &home))
         }
         "linked_branches" => {
             encode(project::worktrees::linked_branches(&read::<Folder>(arguments)?.path))

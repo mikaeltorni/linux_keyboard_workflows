@@ -170,7 +170,6 @@ def test_completion_footer_omits_off_main_count_for_saved_branches(tmp_path):
     store.set_project_path(duplicate.id, str(repo))
     controller._project_unpushed_cache.put(repo, 2)
     controller._footer_primary_unpushed_cache().put(repo, 2)
-    controller._project_off_main_cache.put(repo, 3)
 
     controller.open_for_trigger(ecodes.KEY_DOWN)
     text = overlay.last_update()

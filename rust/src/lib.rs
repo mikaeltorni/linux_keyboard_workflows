@@ -6,6 +6,7 @@ pub mod command;
 pub mod done;
 pub mod edit;
 pub mod help;
+pub mod hotkey;
 pub mod indicator;
 pub mod jobs;
 pub mod launcher;
