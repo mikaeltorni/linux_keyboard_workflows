@@ -31,3 +31,13 @@ def test_round_trip_preserves_literal_backslashes():
 def test_trailing_backslash_is_preserved():
     original = "ends with backslash\\"
     assert unescape_overlay_text(escape_overlay_text(original)) == original
+
+
+def test_unknown_escape_is_preserved():
+    """Leave unrecognized escape pairs untouched during native decoding.
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    assert unescape_overlay_text("keep\\qand\\") == "keep\\qand\\"
+    print(None)
