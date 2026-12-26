@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from evdev import InputDevice, list_devices, ecodes
 
 from ..base_component import BaseComponent
+from ..native import review_module
 from ..service_console import show_message
 from .scorer import DeviceScorer
 
@@ -148,57 +149,9 @@ class KeyboardFinder(BaseComponent):
         Returns: open keyboard candidates.
         """
         print(f"self={object.__repr__(self)}", file=sys.stderr)
-        self.log_entry("keyboard_finder.py__discover_candidates")
-        candidates: list[KeyboardCandidate] = []
-        pointer_hybrids: list[KeyboardCandidate] = []
-        for path in sorted(list_devices()):
-            device = self._open_device(path)
-            if not device:
-                continue
-            try:
-                keycodes = self._get_device_keycodes(device)
-            except OSError as error:
-                self.logger.warn(
-                    "keyboard_finder.py_capability_probe_failed",
-                    path=path,
-                    error=str(error),
-                )
-                self._close_device(device)
-                continue
-            if is_own_relay_output(device) or is_virtual_uinput_device(device):
-                self.log_entry(
-                    "keyboard_finder.py_ignore_virtual_uinput_device",
-                    path=device.path,
-                    name=device.name,
-                    phys=device.phys,
-                )
-                self._close_device(device)
-                continue
-            if self._is_keyboard_caps(keycodes):
-                candidate = KeyboardCandidate(device=device, keycodes=keycodes)
-                if self._has_pointer_motion(device):
-                    pointer_hybrids.append(candidate)
-                else:
-                    candidates.append(candidate)
-            else:
-                self._close_device(device)
-        if candidates:
-            for candidate in pointer_hybrids:
-                self.logger.info(
-                    "keyboard_finder.py_pointer_hybrid_skipped",
-                    path=getattr(candidate.device, "path", "unknown"),
-                    name=getattr(candidate.device, "name", "unknown"),
-                )
-                self._close_device(candidate.device)
-        elif pointer_hybrids:
-            candidates = pointer_hybrids
-            self.logger.warn(
-                "keyboard_finder.py_pointer_hybrid_fallback",
-                devices=[
-                    getattr(candidate.device, "path", "unknown")
-                    for candidate in pointer_hybrids
-                ],
-            )
+        candidates = review_module().keyboard_candidates(
+            self, list_devices(), KeyboardCandidate, is_own_relay_output, is_virtual_uinput_device
+        )
         if not candidates:
             raise NoKeyboardDevicesError(
                 "No keyboard-like input devices found. "
@@ -278,19 +231,7 @@ class KeyboardFinder(BaseComponent):
         Returns: ranked keyboards.
         """
         print(f"self={object.__repr__(self)} candidates=<{len(candidates)} devices>", file=sys.stderr)
-        self.log_entry(
-            "keyboard_finder.py__rank_candidates",
-            candidates_count=len(candidates),
-        )
-        ranked = [
-            RankedKeyboard(
-                score=self.scorer.score(candidate.device, candidate.keycodes),
-                device=candidate.device,
-                keycodes=candidate.keycodes,
-            )
-            for candidate in candidates
-        ]
-        result = sorted(ranked, key=lambda item: item.score, reverse=True)
+        result = review_module().rank_keyboards(candidates, self.scorer.score, RankedKeyboard)
         print(f"result=<{len(result)} devices>", file=sys.stderr)
         return result
 
@@ -410,19 +351,7 @@ class KeyboardFinder(BaseComponent):
         Returns: ordered keyboards.
         """
         print(f"self={object.__repr__(self)} ranked=<{len(ranked)} devices> preferred_keycodes={preferred_keycodes}", file=sys.stderr)
-        if not preferred_keycodes:
-            result = ranked
-            print(f"result=<{len(result)} devices>", file=sys.stderr)
-            return result
-        preferred_set = set(preferred_keycodes)
-        matched = [entry for entry in ranked if preferred_set.intersection(entry.keycodes)]
-        unmatched = [entry for entry in ranked if not preferred_set.intersection(entry.keycodes)]
-        self.log_entry(
-            "keyboard_finder.py__filter_by_preference",
-            preferred_keycodes=list(preferred_set),
-            matched_count=len(matched),
-        )
-        result = matched + unmatched
+        result = review_module().prefer_keyboards(ranked, preferred_keycodes) if preferred_keycodes else ranked
         print(f"result=<{len(result)} devices>", file=sys.stderr)
         return result
 
