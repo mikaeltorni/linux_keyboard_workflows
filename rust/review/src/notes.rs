@@ -6,11 +6,15 @@ use pyo3::types::{IntoPyDict, PyList, PyString};
 type Obj<'py> = Bound<'py, PyAny>;
 type Lines<'py> = Bound<'py, PyList>;
 
+mod activity;
 mod browse;
+mod catalog;
 mod compose;
+mod menus;
 mod progress;
 mod projects;
 mod row;
+mod status;
 
 /// Look up a project for rename and backlog display.
 /// Parameters: c - notes controller; id - project key.
@@ -54,6 +58,21 @@ pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(browse::render_search_box, module)?)?;
     module.add_function(wrap_pyfunction!(browse::render_completion_footer, module)?)?;
     module.add_function(wrap_pyfunction!(row::render_note_row, module)?)?;
+    module.add_function(wrap_pyfunction!(menus::render_text_for_mode, module)?)?;
+    module.add_function(wrap_pyfunction!(menus::image_body, module)?)?;
+    module.add_function(wrap_pyfunction!(menus::render_retry_prompt, module)?)?;
+    module.add_function(wrap_pyfunction!(menus::render_group_config, module)?)?;
+    module.add_function(wrap_pyfunction!(menus::render_group_menu, module)?)?;
+    module.add_function(wrap_pyfunction!(menus::render_dispatch_skills, module)?)?;
+    module.add_function(wrap_pyfunction!(menus::account_picker, module)?)?;
+    module.add_function(wrap_pyfunction!(catalog::compose_catalog, module)?)?;
+    module.add_function(wrap_pyfunction!(catalog::render_filter, module)?)?;
+    module.add_function(wrap_pyfunction!(status::behind_checkout, module)?)?;
+    module.add_function(wrap_pyfunction!(status::refresh_behind, module)?)?;
+    module.add_function(wrap_pyfunction!(status::repaint_target, module)?)?;
+    module.add_function(wrap_pyfunction!(activity::graph_budget, module)?)?;
+    module.add_function(wrap_pyfunction!(activity::join_menu, module)?)?;
+    module.add_function(wrap_pyfunction!(activity::activity_graph, module)?)?;
     trace!("result=()");
     Ok(())
 }

@@ -1,128 +1,14 @@
-"""Sibling module of /home/mk/projects/.worktrees/linux_keyboard_workflows/linux_keyboard_workflows_refactor-srp-src/src/hotkey/notes_mode_rendering.py (SRP split): behind.
-
-The facade notes_mode_rendering.py re-exports these names so existing
-imports keep working; cross-module lookups go through the facade so
-monkeypatching the facade module keeps affecting callers.
-"""
+"""Connect native notes rendering to the controller and its Python callbacks."""
 from __future__ import annotations
 
-import os
 import sys
-import threading
-import time
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
-from ..command_usage_store import format_relative_age
-from ..notes.calendar_view import (
-    WEEKDAY_ABBREVIATIONS as _WEEKDAY_ABBREVIATIONS,
-    render_calendar as _render_calendar_screen,
-    render_recurring as _render_recurring_screen,
-)
-from ..notes.agent_worktree_sessions import worktree_name_from_title
-from ..notes.copy_notifier import estimate_export_tokens
-from ..notes.notes_store import (
-    NoteEntry,
-    ProjectEntry,
-    github_positive_star_days,
-    recurrence_label,
-    recurrence_window_label,
-)
-from ..notes.project_system_prompt import PROJECT_PROMPTS_DIR
-from ..notes.repo_clone_menu import (
-    DEFAULT_OWNER as CLONE_DEFAULT_OWNER,
-    RemoteRepoInfo,
-    build_clone_menu_rows,
-    format_clone_fetch_progress_line,
-    format_clone_row_label,
-    format_git_progress_bar,
-    read_stored_repos,
-)
-from ..notes.worktree_transfer import (
-    context_fill_bar,
-    estimate_transfer_tokens,
-    model_context_window,
-)
-from ..openrouter_client import STATUS_OK
-from ..overlay.commit_graph import COMMIT_GRID_LINES
-from ..overlay.notes_display import (
-    AGENT_BADGE_MARKER,
-    AGENT_BRANDS,
-    DEFAULT_AGENT_BRAND,
-    AI_REWRITTEN_BACKGROUND_HEX,
-    BENCHED_BACKGROUND_HEX,
-    COLLAPSED_MULTILINE_PENDING,
-    DEADLINE_BG_ROW_MARKER,
-    HIDDEN_PROJECT_ROW_MARKER,
-    NOTIFYING_BACKGROUND_HEX,
-    PRIORITY_ROW_MARKERS,
-    TAG_NAME_TERMINATOR,
-    TAG_ROW_MARKER,
-    TRANSFERRED_BACKGROUND_HEX,
-    WINDOW_FOCUS_FG_END,
-    WINDOW_FOCUS_FG_MARKER,
-    build_agent_config_badge,
-    build_behind_badge,
-    build_cannot_one_agent_badge,
-    build_chronotype_badge,
-    build_effort_badge,
-    build_night_mode_badge,
-    build_pin_badge,
-    cached_completion_footer_wrap_budget,
-    catalog_columns_payload,
-    commit_graph_payload,
-    commit_graph_row_payload,
-    completion_footer_block_width,
-    completion_footer_status_budget,
-    deadline_background_hex,
-    format_age_suffix,
-    format_commit_age_suffix,
-    format_completion_footer,
-    format_completion_footer_header,
-    format_diff_stat_suffix,
-    format_dirty_worktree_tag,
-    format_progress_bar,
-    format_visibility_indicator,
-    full_width_rule,
-    image_manager_payload,
-    note_extra_line_count,
-    note_first_line,
-    project_prefix_display_width,
-    project_row_prefix,
-    slot_display_number,
-    workspace_top_rule,
-)
-from .line_editor import CARET
-from .notes_help import (
-    PROJECT_MENU_HELP_ENTRIES,
-    render_help_page,
-    render_key_grid,
-)
-from .notes_hotkeys import TRANSFER_COMPACT_KEY_LABEL
-from .notes_keymap import _SLOT_PAGE_SIZE, _clamp_slot_page, _slot_page_count
-from .notes_mode_constants import (
-    SEARCH_QUERY_MARKER,
-    VIBE_MODE_TAG,
-    _AGENT_CLIS,
-    _COMMIT_LOG_ROWS,
-    _COMMIT_LOG_SUBJECT_WIDTH,
-    _FILTER_CATEGORY_LABELS,
-    _PROJECT_CONFIG_FIELDS,
-    _PROJECT_CONFIG_FIELDS_WITH_LABEL,
-    _WORKTREE_DIFF_SESSION_LINES,
-    _color_hex,
-    _commit_log_window_start,
-    _join_hint_segments,
-    _menu_window_start,
-    _worktree_session_line,
-    _worktree_session_tag,
-)
-from .notes_repo_discovery import _SHARED_WORKTREES_DIRNAME, _one_line_preview
 
 from ..lazy_facade import facade_loader
+from ..native import review_module
+from ..notes.notes_store import NoteEntry, ProjectEntry
+from .notes_mode_rendering_constants import _BROWSE_GIT_REPAINT_DELAY_SECONDS
 
 _facade = facade_loader(__package__, "notes_mode_rendering")
-
-from .notes_mode_rendering_constants import _BROWSE_GIT_REPAINT_DELAY_SECONDS
 
 
 def _impl_NotesRenderingMixin__paint_clone_rows_from_cache_if_any(self):
@@ -168,50 +54,9 @@ def _impl_NotesRenderingMixin__project_commit_graph_payload(self, entry: Project
     """
     if trace:
         print(f"self=<private> entry=<private> indent={indent} trace={trace}", file=sys.stderr)
-    if entry.hidden or not entry.path:
-        if trace:
-            print("result=<private graph>", file=sys.stderr)
-        return ""
-    shared = getattr(self, "_project_commit_days_cache", None)
-    if shared is not None and hasattr(shared, "project"):
-        activity = shared.project(entry.path)
-        result = _facade().commit_graph_row_payload(
-            activity.get("commits", {}), indent=indent, star_counts=activity.get("stars", {}),
-            token_counts=activity.get("tokens", {}), loss_counts=activity.get("minus_stars", {}),
-        )
-        if trace:
-            print("result=<private graph>", file=sys.stderr)
-        return result
-
-    counts = self._project_commit_days_cache.peek(entry.path) or {}
-    stats = self._project_github_stats_cache.get(entry.path)
-    repositories = (
-        {stats.repo_slug}
-        if stats is not None and stats.repo_slug
-        else set()
-    )
-    star_counts = (
-        _facade().github_positive_star_days(
-            getattr(self, "_github_activity_entries", ()),
-            repositories=repositories,
-        )
-        if repositories
-        else {}
-    )
-    token_cache = getattr(self, "_daily_token_cache", None)
-    token_counts = token_cache.peek_project(entry.path) if token_cache is not None else {}
-    if not counts and not star_counts and not token_counts:
-        if trace:
-            print("result=<private graph>", file=sys.stderr)
-        return ""
-    result = _facade().commit_graph_row_payload(
-        counts,
-        indent=indent,
-        star_counts=star_counts,
-        token_counts=token_counts,
-    )
+    result = review_module().activity_graph(self, _facade(), entry, indent)
     if trace:
-        print("result=<private graph>", file=sys.stderr)
+        print("result=<private rendering>", file=sys.stderr)
     return result
 
 
@@ -222,12 +67,7 @@ def _impl_NotesRenderingMixin__join_project_menu(self, lines: list[str], graph_s
     Returns: the project menu text.
     """
     print("self=<private> lines=<private> graph_slots=<private>", file=sys.stderr)
-    if graph_slots:
-        budget = self._project_commit_graph_budget(len(lines))
-        for position, payload in reversed(graph_slots[:budget]):
-            lines.insert(position, payload)
-    result = "\n".join(lines)
-    self._last_project_menu_text = result
+    result = review_module().join_menu(self, lines, graph_slots)
     print("result=<private rendering>", file=sys.stderr)
     return result
 
@@ -247,30 +87,9 @@ def _impl_NotesRenderingMixin__compose_project_catalog_lines(self):
     Returns: project catalog lines.
     """
     print("self=<private>", file=sys.stderr)
-    if not self._projects:
-        print([], file=sys.stderr)
-        return []
-    # Plain-text headers on purpose: the compose body above already uses
-    # 🏷 for tags and 🤖 for the agent badge, and tests assert those glyphs
-    # only appear when the draft actually carries them.
-    cells: list[str] = []
-    for absolute, entry in enumerate(self._projects):
-        # Labels count 1-20 straight through; the 0 key backs slots 10
-        # and 20, and Right Ctrl selects the second bank. Past slot 20 there
-        # is no chord and the number is blank, but the row still lists the
-        # project so Ctrl+P is not the only way to learn it exists.
-        slot = _facade().slot_display_number(absolute, banks=2)
-        hidden = _facade().HIDDEN_PROJECT_ROW_MARKER if entry.hidden else ""
-        tagged = " ✓" if entry.id == self._compose_project else ""
-        cells.append(
-            f"{_facade().project_row_prefix(_facade()._color_hex(entry.color), entry.label)}"
-            f"{hidden}{slot.rjust(_facade()._COMPOSE_SLOT_WIDTH)} {self._project_metrics_name(entry)}{tagged}"
-        )
-    # Shipped as a payload line, not a pre-packed grid: only the overlay
-    # helper measures the window, so it packs the columns at the real width
-    # (see :func:`catalog_columns_payload`).
+    result = review_module().compose_catalog(self, _facade(), True)
     print("result=<private rendering>", file=sys.stderr)
-    return ["projects", _facade().catalog_columns_payload(cells)]
+    return result
 
 
 def _impl_NotesRenderingMixin__compose_model_catalog_lines(self):
@@ -287,27 +106,9 @@ def _impl_NotesRenderingMixin__compose_model_catalog_lines(self):
     Returns: header and one row per preset, or an empty list.
     """
     print("self=<private>", file=sys.stderr)
-    if not self._agent_presets:
-        print([], file=sys.stderr)
-        return []
-    cells = []
-    for index, preset in enumerate(self._agent_presets):
-        model, effort = self._resolved_agent_metadata(
-            preset.harness, preset.model, preset.effort
-        )
-        details = " · ".join(
-            part for part in (preset.harness, model, effort) if part
-        )
-        applied = (
-            self._compose_agent_harness == preset.harness
-            and self._compose_agent_model == preset.model
-            and self._compose_agent_effort == preset.effort
-        )
-        slot = _facade().slot_display_number(index)
-        check = " ✓" if applied else ""
-        cells.append(f"{slot.rjust(_facade()._COMPOSE_SLOT_WIDTH)} {details}{check}")
+    result = review_module().compose_catalog(self, _facade(), False)
     print("result=<private rendering>", file=sys.stderr)
-    return ["models", _facade().catalog_columns_payload(cells)]
+    return result
 
 
 def _impl_NotesRenderingMixin__behind_checkout_for_entry(self, entry: NoteEntry, project_paths: dict[str, str]):
@@ -337,20 +138,9 @@ def _impl_NotesRenderingMixin__behind_checkout_for_entry(self, entry: NoteEntry,
     Returns: checkout path or None.
     """
     print("self=<private> entry=<private> project_paths=<private>", file=sys.stderr)
-    if entry.agent_worktree:
-        print("result=<private rendering>", file=sys.stderr)
-        return entry.agent_worktree
-    session_path = self._session_checkout_for_note(entry.id)
-    if session_path:
-        print("result=<private rendering>", file=sys.stderr)
-        return session_path
-    project_path = project_paths.get(getattr(entry, "project", None) or "") or None
-    title_path = self._published_title_checkout(entry, project_path)
-    if title_path:
-        print("result=<private rendering>", file=sys.stderr)
-        return title_path
+    result = review_module().behind_checkout(self, entry, project_paths)
     print("result=<private rendering>", file=sys.stderr)
-    return project_path
+    return result
 
 
 def _impl_NotesRenderingMixin__on_browse_git_cache_update(self):
@@ -367,13 +157,7 @@ def _impl_NotesRenderingMixin__on_browse_git_cache_update(self):
     Returns: None.
     """
     print("self=<private>", file=sys.stderr)
-    refresh_project_menu = self.active and self.mode == "project"
-    refresh_browse = (
-        self.active
-        and self.list_kind == "active"
-        and self.mode in ("view", "search")
-    )
-    if not refresh_project_menu and not refresh_browse:
+    if review_module().repaint_target(self) is None:
         print(None, file=sys.stderr)
         return
     timer: _facade().threading.Timer | None = None
@@ -435,33 +219,17 @@ def _impl_NotesRenderingMixin__flush_browse_git_cache_repaint(self):
         print(None, file=sys.stderr)
         return
     try:
-        refresh_project_menu = self.active and self.mode == "project"
-        refresh_browse = (
-            self.active
-            and self.list_kind == "active"
-            and self.mode in ("view", "search")
-        )
+        target = review_module().repaint_target(self)
         rendered = None
-        if refresh_project_menu:
+        if target == "project":
             rendered = self._render_project_menu()
-        elif refresh_browse:
+        elif target == "browse":
             rendered = self._render_view()
-        # Reset may have closed the list while the frame was built.
-        # Never let that stale background frame reopen or overwrite a
-        # later screen.
-        still_project = self.active and self.mode == "project"
-        still_browse = (
-            self.active
-            and self.list_kind == "active"
-            and self.mode in ("view", "search")
-        )
+        # A reset or screen switch during rendering invalidates the frame.
         if (
             rendered is not None
             and generation == self._browse_git_repaint_generation
-            and (
-                (refresh_project_menu and still_project)
-                or (refresh_browse and still_browse)
-            )
+            and target == review_module().repaint_target(self)
         ):
             self.overlay.update(rendered)
             self.log_entry(
@@ -478,16 +246,10 @@ def _impl_NotesRenderingMixin__flush_browse_git_cache_repaint(self):
         timer: _facade().threading.Timer | None = None
         with self._browse_git_repaint_lock:
             self._browse_git_repaint_rendering = False
-            refresh_project_menu = self.active and self.mode == "project"
-            refresh_browse = (
-                self.active
-                and self.list_kind == "active"
-                and self.mode in ("view", "search")
-            )
             if (
                 self._browse_git_repaint_pending
                 and self._browse_git_repaint_timer is None
-                and (refresh_project_menu or refresh_browse)
+                and review_module().repaint_target(self) is not None
             ):
                 timer = self._new_browse_git_repaint_timer()
                 self._browse_git_repaint_timer = timer
@@ -550,49 +312,9 @@ def _impl_NotesRenderingMixin__commit_graph_payload_line(self, *, trace=False):
     """
     if trace:
         print(f"self=<private> trace={trace}", file=sys.stderr)
-    shared = getattr(self, "_acc_activity_cache", None) or getattr(self, "_project_commit_days_cache", None)
-    if shared is not None and hasattr(shared, "workspace"):
-        activity = shared.workspace()
-        result = _facade().commit_graph_payload(
-            activity.get("commits", {}), star_counts=activity.get("stars", {}),
-            token_counts=activity.get("tokens", {}), runtime_cells=activity.get("runtime"),
-            loss_counts=activity.get("minus_stars", {}),
-        )
-        if trace:
-            print("result=<private graph>", file=sys.stderr)
-        return result
-
-    totals: dict[str, int] = {}
-    repositories: set[str] = set()
-    stats_cache = getattr(self, "_project_github_stats_cache", None)
-    for project in self._projects:
-        if project.hidden:
-            continue
-        if stats_cache is not None:
-            stats = stats_cache.get(project.path)
-            if stats is not None and stats.repo_slug:
-                repositories.add(stats.repo_slug)
-    for repo_path in self._workspace_commit_graph_repo_paths():
-        counts = self._project_commit_days_cache.peek(repo_path)
-        if not counts:
-            continue
-        for day, count in counts.items():
-            totals[day] = totals.get(day, 0) + count
-    star_totals = (
-        _facade().github_positive_star_days(
-            getattr(self, "_github_activity_entries", ()),
-            repositories=repositories,
-        )
-        if repositories
-        else {}
-    )
-    token_cache = getattr(self, "_daily_token_cache", None)
-    result = _facade().commit_graph_payload(
-        totals, star_counts=star_totals,
-        token_counts=token_cache.peek() if token_cache is not None else None,
-    )
+    result = review_module().activity_graph(self, _facade(), None, 0)
     if trace:
-        print("result=<private graph>", file=sys.stderr)
+        print("result=<private rendering>", file=sys.stderr)
     return result
 
 
