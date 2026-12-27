@@ -80,11 +80,7 @@ fn open_active(
     }
     c.setattr("active", true)?;
     c.setattr("paginated", paginated)?;
-    c.setattr("expanded", false)?;
-    let total = c.getattr("notes")?.len()?;
-    let revealed = if paginated { page.min(total) } else { total };
-    c.setattr("revealed", revealed)?;
-    c.setattr("cursor", if top { 0 } else { revealed.saturating_sub(1) })?;
+    let total = first_page(c, page, top)?;
     c.call_method0("_focus_note_for_current_window")?;
     c.call_method0("_resume_browse_overlay")?;
     show(c, color)?;
@@ -253,4 +249,19 @@ pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(open_collection, module)?)?;
     trace!("result=()");
     Ok(())
+}
+
+/// Initialize the active page and selection after a reload.
+/// Parameters: c - controller; page - page size; top - select the first row.
+/// Returns: total note count.
+pub(super) fn first_page(c: &Obj, page: usize, top: bool) -> PyResult<usize> {
+    trace!("c=<notes> page={page} top={top}");
+    let paginated = c.getattr("paginated")?.is_truthy()?;
+    c.setattr("expanded", false)?;
+    let total = c.getattr("notes")?.len()?;
+    let revealed = if paginated { page.min(total) } else { total };
+    c.setattr("revealed", revealed)?;
+    c.setattr("cursor", if top { 0 } else { revealed.saturating_sub(1) })?;
+    trace!("result={total}");
+    Ok(total)
 }
