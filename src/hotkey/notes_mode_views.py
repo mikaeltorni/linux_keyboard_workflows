@@ -521,11 +521,12 @@ class NotesViewsMixin:
     def _refresh_after_mutation(self, is_history: bool) -> None:
         """Re-read the active store and clamp the cursor after a deletion.
 
-        Args:
-            is_history: Whether the history view is currently shown, selecting
-                which store is re-read.
+        Parameters: self - controller; is_history - whether to refresh an auxiliary list.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)} is_history={is_history}")
         if not self.active:
+            print(None)
             return
         if is_history:
             store = self._aux_store()
@@ -547,9 +548,15 @@ class NotesViewsMixin:
             if self.revealed <= self.cursor:
                 self.revealed = self.cursor + 1
         self.overlay.update(self._render_view())
+        print(None)
 
     def _reload_active_selection(self, target_id: str) -> None:
-        """Reload sorted entries and keep the edited note selected by stable id."""
+        """Reload sorted entries and keep the edited note selected by stable id.
+
+        Parameters: self - controller; target_id - identity to retain.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} target_id=<private>")
         selected = self.cursor
         self._reload_active_lists()
         self.cursor = next(
@@ -562,6 +569,7 @@ class NotesViewsMixin:
             min(selected, max(len(self.notes) - 1, 0)),
         )
         self.revealed = max(self.revealed, self.cursor + 1)
+        print(None)
 
     def _reload_active_keeping_cursor(self) -> None:
         """Reload sorted entries while the caret stays on its current row.
@@ -570,18 +578,24 @@ class NotesViewsMixin:
         top of its band on its own, and following it would yank the selector
         across the list. The row index stays put (clamped to the shortened
         list) so the note that slid under the caret becomes the selection.
+
+        Parameters: self - controller.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)}")
         selected = self.cursor
         self._reload_active_lists()
         self.cursor = min(selected, max(len(self.notes) - 1, 0))
         self.revealed = max(self.revealed, self.cursor + 1)
+        print(None)
 
     def _reload_active_lists(self) -> None:
         """Re-read the in-progress, scheduled, todo, and blocked blocks from their stores.
 
-        Parameters: self - Notes controller.
+        Parameters: self - controller.
         Returns: None.
         """
+        print(f"self={object.__repr__(self)}")
         # Sample before reading so a concurrent write still forces a refresh.
         self._active_lists_file_token = self._project_completion_file_token_value()
         # Recount the bench from scratch: _exclude_benched accumulates into the
@@ -626,16 +640,15 @@ class NotesViewsMixin:
         # a previously rendered snapshot stale.
         self._project_completion_cache = None
         self._project_completion_file_token = None
+        print(None)
 
     def _focus_note_id(self, note_id: str) -> bool:
         """Move the browse cursor onto the note with the given stable id.
 
-        Args:
-            note_id: Stable note id to highlight in the unified list.
-
-        Returns:
-            True when the note was found and the cursor was moved.
+        Parameters: self - controller; note_id - stable note identifier.
+        Returns: whether the note was found.
         """
+        print(f"self={object.__repr__(self)} note_id=<private>")
         for index in range(len(self.notes)):
             entry = self._entry_at_unified_index(index)
             if entry is not None and entry.id == note_id:
@@ -643,18 +656,31 @@ class NotesViewsMixin:
                 self.revealed = max(
                     self.revealed, min(len(self.notes), self.cursor + 1)
                 )
+                print(True)
                 return True
+        print(False)
         return False
 
     def _reload_preserving_selection(self) -> None:
-        """Re-read the active list after tagging, keeping the same selection."""
+        """Re-read the active list after tagging, keeping the same selection.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         selected = self.cursor
         self._reload_active_lists()
         self.cursor = min(selected, max(len(self.notes) - 1, 0))
         self.revealed = max(self.revealed, min(len(self.notes), self.cursor + 1))
+        print(None)
 
     def _return_to_edited_view(self, editing_store: NotesStore, note_id: str) -> None:
-        """Reopen the edit's originating menu and keep the updated note selected."""
+        """Reopen the edit's originating menu and keep the updated note selected.
+
+        Parameters: self - controller; editing_store - original collection; note_id - stable note identifier.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} editing_store={object.__repr__(editing_store)} note_id=<private>")
         if editing_store is self.done_store and self.done_store is not None:
             origin = "done"
         elif editing_store is self.history_store and self.history_store is not None:
@@ -695,3 +721,4 @@ class NotesViewsMixin:
         if index is not None and self.revealed <= index:
             self.revealed = index + 1
         self.overlay.update(self._render_view())
+        print(None)
