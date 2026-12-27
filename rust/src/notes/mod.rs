@@ -14,6 +14,7 @@ pub mod lock;
 pub mod lookup;
 pub mod merge;
 pub mod migrate;
+pub mod note_edits;
 pub mod paths;
 pub mod recurrence;
 pub mod registry;

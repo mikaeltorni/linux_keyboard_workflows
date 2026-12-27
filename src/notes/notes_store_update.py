@@ -36,6 +36,7 @@ from .notes_store_GroupEntry import GroupEntry
 from .notes_store_NoteEntry import NoteEntry
 from .notes_store_ProjectEntry import ProjectEntry
 from .notes_store_constants import _UNSET
+from .notes_store_edits import edit_selected
 from .notes_store_lookup import find_note
 
 
@@ -54,34 +55,9 @@ def _impl_NotesStore_update_schedule_at(self, sorted_index: int, schedule_durati
     """
     print(f"self={object.__repr__(self)} sorted_index={sorted_index} schedule_duration={schedule_duration}")
     normalized = _facade()._normalize_notify_before(schedule_duration)
-    with self._lock:
-        document = self._read_document()
-        target = self._entry_at(document, sorted_index)
-        if target is None:
-            print(None)
-            return None
-        started_at = (
-            _facade().datetime.now(_facade().timezone.utc).isoformat(timespec="microseconds")
-            if normalized is not None and target.blocked_on is None
-            else None
-        )
-        updated = _facade().NoteEntry(
-            **{
-                **_facade().asdict(target),
-                "schedule_duration": normalized,
-                "schedule_started_at": started_at,
-            }
-        )
-        self._replace(document, updated)
-        self._write_document(document)
-    self.logger.info(
-        "notes_store.py:update_schedule_at",
-        note_id=updated.id,
-        schedule_duration=updated.schedule_duration,
-    )
-    self._record_change("Update note schedule")
-    print("result=<private note>")
-    return updated
+    result = edit_selected(self, sorted_index, "schedule", value=normalized)
+    print(None if result is None else "result=<private note>")
+    return result
 
 
 def _impl_NotesStore_update_deadline_at(self, sorted_index: int, deadline: str | datetime | None):
@@ -92,28 +68,9 @@ def _impl_NotesStore_update_deadline_at(self, sorted_index: int, deadline: str |
     """
     print(f"self={object.__repr__(self)} sorted_index={sorted_index} deadline={deadline}")
     normalized = _facade()._normalize_deadline(deadline)
-    with self._lock:
-        document = self._read_document()
-        target = self._entry_at(document, sorted_index)
-        if target is None:
-            print(None)
-            return None
-        if target.event_date is not None:
-            print("result=<private note>")
-            return target
-        updated = _facade().NoteEntry(
-            **{**_facade().asdict(target), "deadline": normalized, "notified_at": None}
-        )
-        self._replace(document, updated)
-        self._write_document(document)
-    self.logger.info(
-        "notes_store.py:update_deadline_at",
-        note_id=updated.id,
-        deadline=updated.deadline,
-    )
-    self._record_change("Update note deadline")
-    print("result=<private note>")
-    return updated
+    result = edit_selected(self, sorted_index, "deadline", value=normalized)
+    print(None if result is None else "result=<private note>")
+    return result
 
 
 def _impl_NotesStore_update_notify_before_at(self, sorted_index: int, notify_before: str | timedelta | None):
@@ -130,31 +87,9 @@ def _impl_NotesStore_update_notify_before_at(self, sorted_index: int, notify_bef
     """
     print(f"self={object.__repr__(self)} sorted_index={sorted_index} notify_before={notify_before}")
     normalized = _facade()._normalize_notify_before(notify_before)
-    with self._lock:
-        document = self._read_document()
-        target = self._entry_at(document, sorted_index)
-        if target is None:
-            print(None)
-            return None
-        updated = _facade().NoteEntry(
-            **{
-                **_facade().asdict(target),
-                "notify_before": normalized,
-                "notify": True if normalized is not None else target.notify,
-                "notified_at": None,
-            }
-        )
-        self._replace(document, updated)
-        self._write_document(document)
-    self.logger.info(
-        "notes_store.py:update_notify_before_at",
-        note_id=updated.id,
-        notify_before=updated.notify_before,
-        notify=updated.notify,
-    )
-    self._record_change("Update note notify-before")
-    print("result=<private note>")
-    return updated
+    result = edit_selected(self, sorted_index, "notify_before", value=normalized)
+    print(None if result is None else "result=<private note>")
+    return result
 
 
 def _impl_NotesStore_update_event_date_at(self, sorted_index: int, event_date: str | datetime | None):
@@ -167,44 +102,9 @@ def _impl_NotesStore_update_event_date_at(self, sorted_index: int, event_date: s
     """
     print(f"self={object.__repr__(self)} sorted_index={sorted_index} event_date={event_date}")
     normalized = _facade()._normalize_event_date(event_date)
-    with self._lock:
-        document = self._read_document()
-        target = self._entry_at(document, sorted_index)
-        if target is None:
-            print(None)
-            return None
-        updated = _facade().NoteEntry(
-            **{
-                **_facade().asdict(target),
-                "event_date": normalized,
-                "deadline": None,
-                # Clearing the event date drops any end time with it so an
-                # undated note never keeps an orphaned span.
-                "event_end": target.event_end if normalized is not None else None,
-                # The recurrence rule repeats the event date's time of day,
-                # so it cannot outlive the date it hangs off.
-                "recurrence": (
-                    target.recurrence if normalized is not None else None
-                ),
-                "recurrence_start": (
-                    target.recurrence_start if normalized is not None else None
-                ),
-                "recurrence_end": (
-                    target.recurrence_end if normalized is not None else None
-                ),
-            }
-        )
-        self._replace(document, updated)
-        self._write_document(document)
-    self.logger.info(
-        "notes_store.py:update_event_date_at",
-        note_id=updated.id,
-        event_date=updated.event_date,
-        recurrence=updated.recurrence,
-    )
-    self._record_change("Update note event date")
-    print("result=<private note>")
-    return updated
+    result = edit_selected(self, sorted_index, "event_date", value=normalized)
+    print(None if result is None else "result=<private note>")
+    return result
 
 
 def _impl_NotesStore_update_recurrence_at(self, sorted_index: int, weekdays: str | Iterable[int] | None):
@@ -219,37 +119,9 @@ def _impl_NotesStore_update_recurrence_at(self, sorted_index: int, weekdays: str
     """
     print(f"self={object.__repr__(self)} sorted_index={sorted_index} weekdays={weekdays}")
     normalized = _facade()._normalize_recurrence(weekdays)
-    with self._lock:
-        document = self._read_document()
-        target = self._entry_at(document, sorted_index)
-        if target is None:
-            print(None)
-            return None
-        if target.event_date is None:
-            normalized = None  # no dated event → nothing to repeat
-        updated = _facade().NoteEntry(
-            **{
-                **_facade().asdict(target),
-                "recurrence": normalized,
-                # Bounds only describe a rule; dropping the rule drops them.
-                "recurrence_start": (
-                    target.recurrence_start if normalized is not None else None
-                ),
-                "recurrence_end": (
-                    target.recurrence_end if normalized is not None else None
-                ),
-            }
-        )
-        self._replace(document, updated)
-        self._write_document(document)
-    self.logger.info(
-        "notes_store.py:update_recurrence_at",
-        note_id=updated.id,
-        recurrence=updated.recurrence,
-    )
-    self._record_change("Update note recurrence")
-    print("result=<private note>")
-    return updated
+    result = edit_selected(self, sorted_index, "recurrence", value=normalized)
+    print(None if result is None else "result=<private note>")
+    return result
 
 
 def _impl_NotesStore_update_recurrence_window_at(self, sorted_index: int, start: str | date | datetime | None, end: str | date | datetime | None):
@@ -267,40 +139,9 @@ def _impl_NotesStore_update_recurrence_window_at(self, sorted_index: int, start:
     print(f"self={object.__repr__(self)} sorted_index={sorted_index} start={start} end={end}")
     normalized_start = _facade()._normalize_recurrence_bound(start)
     normalized_end = _facade()._normalize_recurrence_bound(end)
-    if (
-        normalized_start is not None
-        and normalized_end is not None
-        and normalized_start > normalized_end
-    ):
-        raise ValueError(
-            f"recurrence start {normalized_start} is after end {normalized_end}"
-        )
-    with self._lock:
-        document = self._read_document()
-        target = self._entry_at(document, sorted_index)
-        if target is None:
-            print(None)
-            return None
-        if not target.is_recurring():
-            normalized_start = normalized_end = None
-        updated = _facade().NoteEntry(
-            **{
-                **_facade().asdict(target),
-                "recurrence_start": normalized_start,
-                "recurrence_end": normalized_end,
-            }
-        )
-        self._replace(document, updated)
-        self._write_document(document)
-    self.logger.info(
-        "notes_store.py:update_recurrence_window_at",
-        note_id=updated.id,
-        recurrence_start=updated.recurrence_start,
-        recurrence_end=updated.recurrence_end,
-    )
-    self._record_change("Update note recurrence window")
-    print("result=<private note>")
-    return updated
+    result = edit_selected(self, sorted_index, "recurrence_window", start=normalized_start, end=normalized_end)
+    print(None if result is None else "result=<private note>")
+    return result
 
 
 def _impl_NotesStore_update_event_end_at(self, sorted_index: int, event_end: str | datetime | None):
@@ -315,25 +156,9 @@ def _impl_NotesStore_update_event_end_at(self, sorted_index: int, event_end: str
     """
     print(f"self={object.__repr__(self)} sorted_index={sorted_index} event_end={event_end}")
     normalized = _facade()._normalize_event_date(event_end)
-    with self._lock:
-        document = self._read_document()
-        target = self._entry_at(document, sorted_index)
-        if target is None:
-            print(None)
-            return None
-        if target.event_date is None:
-            normalized = None  # no dated event → no end time to hang it on
-        updated = _facade().NoteEntry(**{**_facade().asdict(target), "event_end": normalized})
-        self._replace(document, updated)
-        self._write_document(document)
-    self.logger.info(
-        "notes_store.py:update_event_end_at",
-        note_id=updated.id,
-        event_end=updated.event_end,
-    )
-    self._record_change("Update note event end")
-    print("result=<private note>")
-    return updated
+    result = edit_selected(self, sorted_index, "event_end", value=normalized)
+    print(None if result is None else "result=<private note>")
+    return result
 
 
 def _impl_NotesStore_update_text_at(self, sorted_index: int, note: str, *, multiline: bool=False):

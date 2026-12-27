@@ -213,6 +213,7 @@ fn answer(request: Request) -> Result<Value, String> {
         "notes_duration" => notes::duration::describe(arguments),
         "notes_completion" => notes::completion::calculate(arguments),
         "notes_find" => notes::lookup::find(arguments),
+        "notes_edit" => notes::note_edits::answer(arguments),
         "notes_load" => notes::service::load(arguments),
         "notes_save" => notes::service::save(arguments),
         "notes_validate" => notes::service::check(arguments),
