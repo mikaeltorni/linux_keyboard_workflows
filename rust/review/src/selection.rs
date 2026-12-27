@@ -15,6 +15,7 @@ mod screens;
 mod actions;
 mod clipboard;
 mod input;
+mod hints;
 mod goals;
 mod lists;
 mod reset;
@@ -259,6 +260,7 @@ pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     actions::register(module)?;
     clipboard::register(module)?;
     input::register(module)?;
+    hints::register(module)?;
     goals::register(module)?;
     lists::register(module)?;
     workspaces::register(module)?;
