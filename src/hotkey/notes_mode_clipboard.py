@@ -376,11 +376,9 @@ class NotesClipboardMixin:
         Parameters: self - controller.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)}")
         with self._image_action_lock:
             result, self._image_action_result = self._image_action_result, None
         native.review_module().drain_images(self, result)
-        print(None)
 
 
     def _show_image_confirm_popup(self) -> None:

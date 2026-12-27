@@ -107,14 +107,12 @@ def _impl_NotesScreensMixin__enter_help(self):
     Parameters: self - controller.
     Returns: routing decision for the triggering key.
     """
-    print(f"self={object.__repr__(self)}")
     origin = self.mode
     self.log_entry("notes_mode.py_enter_help", return_mode=origin)
     native.review_module().note_menu(self, _facade(), "help", origin)
     self.overlay.update("Loading hotkey help…")
     self._queue_help_update()
     result = (False, None, None)
-    print("result=<private>")
     return result
 
 

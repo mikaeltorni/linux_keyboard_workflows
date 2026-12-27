@@ -41,17 +41,15 @@ def _completion_call(field, done, total):
     Returns: the native result mapping.
     Raises: OverflowError when Python float conversion overflows; ValueError for invalid input.
     """
-    print(f"field={field} done={done} total={total}", file=sys.stderr)
     try:
         result = native.call(
-            "notes_completion", done=done, total=total, field=field
+            "notes_completion", quiet=True, done=done, total=total, field=field
         )
     except ValueError as error:
         message = str(error)
         if message == "overflow:integer division result too large for a float":
             raise OverflowError(message.removeprefix("overflow:")) from error
         raise
-    print(f"result={result}", file=sys.stderr)
     return result
 
 
@@ -91,8 +89,6 @@ class ProjectCompletion:
         Parameters: self - project completion counts.
         Returns: whole percentage rounded ties to even, or zero for no tasks.
         """
-        print(f"self={object.__repr__(self)}", file=sys.stderr)
         result = _completion_call("percent", self.done, self.total)["percent"]
-        print(result, file=sys.stderr)
         return result
 

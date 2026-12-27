@@ -204,8 +204,7 @@ def _parse_datetime(value: str) -> datetime:
     Returns: the corresponding timezone-aware datetime.
     Raises: ValueError when the native parser rejects the timestamp.
     """
-    print(f"value={value!r}", file=sys.stderr)
-    fields = native.call("notes_instant", value=value)
+    fields = native.call("notes_instant", quiet=True, value=value)
     offset = _facade().timedelta(microseconds=fields["offset"])
     result = _facade().datetime(
         fields["year"],
@@ -217,7 +216,6 @@ def _parse_datetime(value: str) -> datetime:
         fields["microsecond"],
         tzinfo=_facade().timezone(offset),
     )
-    print(result, file=sys.stderr)
     return result
 
 def _parse_recurrence_rule(value: str) -> RecurrenceRule:
