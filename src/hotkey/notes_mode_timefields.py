@@ -101,95 +101,31 @@ class NotesTimeFieldsMixin:
         self.overlay.update(body)
 
     def _date_editor_popup_body(self) -> str:
-        """Format the popup fields and its modifier-free keyboard instructions."""
+        """Format the popup fields and its modifier-free keyboard instructions.
+        Parameters: self - notes controller.
+        Returns: private date editor popup text.
+        """
+        print(f"self={object.__repr__(self)}")
         popup = self._date_editor_popup or {}
         kind = str(popup.get("kind", "event"))
         origin = str(popup.get("origin", "view"))
         field = int(popup.get("field", 0))
         digits = str(popup.get("digits", ""))
-        title = {
-            "event": "📅 event date",
-            "deadline": "⏰ deadline",
-            "notify_before": "🔔 notify before",
-            "schedule": "⏳ schedule",
-        }[kind]
         entry = self._entry_at_unified_index(self.cursor) if origin == "view" else None
-        preview = entry.text if entry is not None else "draft note"
-        if len(preview) > 44:
-            preview = preview[:41] + "…"
-        lines = [f"{title} — «{preview}»"]
-        if kind == "event":
-            start = self._event_value
-            end = self._event_end_value
-            editing_end = bool(popup.get("editing_end"))
-            if start is not None:
-                local = start.astimezone()
-                parts = self._bracketed_time_fields(local, None if editing_end else field)
-                if digits and not editing_end:
-                    parts[field] = f"[{digits}]"
-                lines.append(
-                    f"{'  ' if editing_end else '▶ '}start {local:%a} "
-                    f"{parts[0]}:{parts[1]} {parts[2]}.{parts[3]}.{parts[4]}"
-                )
-            if end is None:
-                lines.append(f"{'▶ ' if editing_end else '  '}end —")
-            else:
-                local_end = end.astimezone()
-                parts = self._bracketed_time_fields(local_end, field if editing_end else None)
-                if digits and editing_end:
-                    parts[field] = f"[{digits}]"
-                lines.append(
-                    f"{'▶ ' if editing_end else '  '}end {local_end:%a} "
-                    f"{parts[0]}:{parts[1]} {parts[2]}.{parts[3]}.{parts[4]}"
-                )
-            repeat = recurrence_label(entry.recurrence if entry is not None else None)
-            lines.append(f"repeat: {repeat or 'once'}")
-            controls = (
-                "←/→ field  ↑/↓ adjust  tab or e start/end  "
-                "1-7 weekly  m/y monthly/yearly"
-            )
-            clear = "del clear end/event"
-        elif kind == "deadline":
-            value = self._deadline_value
-            local = value.astimezone() if value is not None else None
-            parts = self._bracketed_time_fields(local, field) if local else ("—",) * 5
-            if digits:
-                parts[field] = f"[{digits}]"
-            lines.append(
-                f"▶ {local:%a} {parts[0]}:{parts[1]} "
-                f"{parts[2]}.{parts[3]}.{parts[4]}" if local else "▶ no deadline"
-            )
-            controls = "←/→ field  ↑/↓ adjust"
-            clear = "del clear deadline"
-        elif kind == "notify_before":
-            value = self._notify_before_value or timedelta()
-            parts = self._bracketed_duration_fields(value, field)
-            if digits:
-                parts[field] = f"[{digits}]"
-            lines.append(f"▶ {parts[0]}:{parts[1]}:{parts[2]}")
-            controls = f"←/→ field  ↑/↓ adjust ({NOTIFY_BEFORE_MINUTE_STEP}-min steps)"
-            clear = "del clear notify-before"
-        else:
-            value = self._schedule_value or timedelta()
-            parts = self._bracketed_duration_fields(value, field)
-            if digits:
-                parts[field] = f"[{digits}]"
-            lines.append(f"▶ {parts[0]}:{parts[1]}:{parts[2]}")
-            controls = "←/→ field  ↑/↓ adjust duration"
-            clear = "del clear schedule"
-        if popup.get("prompt_active"):
-            # The typed prompt replaces the field controls: while it is open
-            # every key goes to the phrase line, so advertising arrows would
-            # lie.
-            lines.extend(self._date_phrase_popup_lines())
-            return "\n".join(lines)
-        lines.extend(self._date_phrase_popup_lines())
-        lines.append(
-            _join_hint_segments(
-                controls, clear, "p prompt", "enter save", "esc close", "F4 close"
-            )
+        repeat = recurrence_label(entry.recurrence) if kind == "event" and entry is not None else ""
+        lines, controls, clear = native.review_module().time_popup(
+            self, kind, entry.text if entry is not None else "draft note", field, digits,
+            bool(popup.get("editing_end")), repeat or "once", NOTIFY_BEFORE_MINUTE_STEP,
+            timedelta(),
         )
-        return "\n".join(lines)
+        lines.extend(self._date_phrase_popup_lines())
+        if not popup.get("prompt_active"):
+            lines.append(_join_hint_segments(
+                controls, clear, "p prompt", "enter save", "esc close", "F4 close"
+            ))
+        result = "\n".join(lines)
+        print("result=<private popup>")
+        return result
 
     def _refresh_date_editor_popup(self) -> None:
         """Repaint the popup after a field or recurrence change."""
