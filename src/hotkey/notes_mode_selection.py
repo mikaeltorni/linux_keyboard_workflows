@@ -119,13 +119,19 @@ class NotesSelectionMixin:
         self._screen.anchor = -1 if row is None else row
 
     def _sync_combined_notes(self) -> None:
-        """Rebuild the unified browse list (in progress / scheduled / todo / blocked)."""
+        """Rebuild the unified browse list (in progress / scheduled / todo / blocked).
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         self.notes = (
             [entry.text for entry in self.in_progress_entries]
             + [entry.text for entry in self.scheduled_entries]
             + [entry.text for entry in self.entries]
             + [entry.text for entry in self.blocked_entries]
         )
+        print(None)
 
     def _section_entries(self, section: str) -> list[NoteEntry]:
         """Return the display entry list backing an active-list block."""
@@ -201,7 +207,12 @@ class NotesSelectionMixin:
         return self._store_for_section(self._cursor_section())
 
     def _store_index_for_section(self, section: str, local_index: int) -> int:
-        """Translate a block-local display index into a store sorted index."""
+        """Translate a block-local display index into a store sorted index.
+
+        Parameters: self - controller; section - active block; local_index - row inside the block.
+        Returns: sorted row or original position when missing.
+        """
+        print(f"self={object.__repr__(self)} section={section} local_index={local_index}")
         if section == "in_progress":
             entries = self.in_progress_entries
             store = self.in_progress_store
@@ -215,12 +226,18 @@ class NotesSelectionMixin:
             entries = self.entries
             store = self.store
         if store is None or local_index < 0 or local_index >= len(entries):
-            return local_index
+            result = local_index
+            print(result)
+            return result
         target_id = entries[local_index].id
         for store_index, entry in enumerate(store.read_entries_sorted()):
             if entry.id == target_id:
-                return store_index
-        return local_index
+                result = store_index
+                print(result)
+                return result
+        result = local_index
+        print(result)
+        return result
 
     def _store_index(self, index: int) -> int:
         """Translate a unified row into its position in the store's sorted list.
@@ -314,21 +331,28 @@ class NotesSelectionMixin:
         Marking advances the selection so pressing space repeatedly checks a
         run of consecutive notes. Marks only apply to the active list.
 
-        Returns:
-            A swallow decision; the list re-renders with the mark updated.
+        Parameters: self - controller.
+        Returns: swallow decision.
         """
+        print(f"self={object.__repr__(self)}")
         if not self.notes:
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         index = min(self.cursor, len(self.notes) - 1)
         entry = self._entry_at_unified_index(index)
         if entry is None:
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         if self._cursor_section() == "scheduled":
             self.logger.info(
                 "notes_mode.py:scheduled_multi_select_noop",
                 note_id=entry.id,
             )
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         note_id = entry.id
         # Space commits any Shift-range in progress: its marks stay merged
         # into the selection, but the anchor drops so a later Shift+arrow
@@ -343,7 +367,9 @@ class NotesSelectionMixin:
         self._move_down()
         self.expanded = False
         self.overlay.update(self._render_view())
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
 
     def _shift_select_move(self, direction: int) -> RouteDecision:
         """Grow or shrink the Shift selection by one row.
@@ -369,9 +395,10 @@ class NotesSelectionMixin:
         Only marks from the current range are replaced, so spacebar marks and
         earlier ranges survive when it shrinks.
 
-        Parameters: self - the controller; rows - the selected rows.
+        Parameters: self - controller; rows - selected display positions.
         Returns: None.
         """
+        print(f"self={object.__repr__(self)} rows={rows}")
         entries = map(self._entry_at_unified_index, rows)
         selected = {entry.id for entry in entries if entry is not None}
         self._marked_ids -= self._shift_range_ids
@@ -383,6 +410,7 @@ class NotesSelectionMixin:
             cursor=self.cursor,
             selected=len(self._marked_ids),
         )
+        print(None)
 
 
     def _clear_multi_select(self) -> None:
@@ -392,25 +420,46 @@ class NotesSelectionMixin:
         self._shift_select_anchor = None
 
     def _marked_note_ids(self) -> list[str]:
-        """Return marked active-note ids in visible top-to-bottom order."""
-        return [
+        """Return marked active-note ids in visible top-to-bottom order.
+
+        Parameters: self - controller.
+        Returns: ordered note identifiers.
+        """
+        print(f"self={object.__repr__(self)}")
+        result = [
             entry.id
             for index in self._marked_display_indices()
             if (entry := self._entry_at_unified_index(index)) is not None
         ]
+        print(None if result is None else "result=<private selection>")
+        return result
 
     def _marked_texts(self) -> list[str]:
-        """Return the text of every marked active note, top-to-bottom."""
-        return [
+        """Return the text of every marked active note, top-to-bottom.
+
+        Parameters: self - controller.
+        Returns: ordered note texts.
+        """
+        print(f"self={object.__repr__(self)}")
+        result = [
             entry.text
             for index in self._marked_display_indices()
             if (entry := self._entry_at_unified_index(index)) is not None
         ]
+        print(None if result is None else "result=<private selection>")
+        return result
 
     def _marked_display_indices(self) -> list[int]:
-        """Return the display indices of marked notes, in top-to-bottom order."""
+        """Return the display indices of marked notes, in top-to-bottom order.
+
+        Parameters: self - controller.
+        Returns: marked visible rows.
+        """
+        print(f"self={object.__repr__(self)}")
         if not self._marked_ids:
-            return []
+            result = []
+            print(result)
+            return result
         indices: list[int] = []
         ip = self._in_progress_count()
         # Scheduled rows sit between in progress and todo in the unified
@@ -425,36 +474,64 @@ class NotesSelectionMixin:
         for index, entry in enumerate(self.blocked_entries):
             if entry.id in self._marked_ids:
                 indices.append(todo_start + len(self.entries) + index)
-        return indices
+        result = indices
+        print(result)
+        return result
 
     def _store_index_of_id(self, note_id: str) -> int | None:
-        """Return the current sorted-store index of a note by stable id, if present."""
+        """Return the current sorted-store index of a note by stable id, if present.
+
+        Parameters: self - controller; note_id - stable note identifier.
+        Returns: sorted position or None.
+        """
+        print(f"self={object.__repr__(self)} note_id=<private>")
         for store_index, entry in enumerate(self.store.read_entries_sorted()):
             if entry.id == note_id:
-                return store_index
+                result = store_index
+                print(result)
+                return result
         if self.in_progress_store is not None:
             for store_index, entry in enumerate(
                 self.in_progress_store.read_entries_sorted()
             ):
                 if entry.id == note_id:
-                    return store_index
+                    result = store_index
+                    print(result)
+                    return result
         if self.blocked_store is not None:
             for store_index, entry in enumerate(
                 self.blocked_store.read_entries_sorted()
             ):
                 if entry.id == note_id:
-                    return store_index
-        return None
+                    result = store_index
+                    print(result)
+                    return result
+        result = None
+        print(result)
+        return result
 
     def _store_for_note_id(self, note_id: str) -> NotesStore | None:
-        """Return which active store currently holds a note id."""
+        """Return which active store currently holds a note id.
+
+        Parameters: self - controller; note_id - stable note identifier.
+        Returns: active store or None.
+        """
+        print(f"self={object.__repr__(self)} note_id=<private>")
         if any(entry.id == note_id for entry in self.in_progress_entries):
-            return self.in_progress_store
+            result = self.in_progress_store
+            print(None if result is None else "result=<private selection>")
+            return result
         if any(entry.id == note_id for entry in self.entries):
-            return self.store
+            result = self.store
+            print(None if result is None else "result=<private selection>")
+            return result
         if any(entry.id == note_id for entry in self.blocked_entries):
-            return self.blocked_store
-        return None
+            result = self.blocked_store
+            print(None if result is None else "result=<private selection>")
+            return result
+        result = None
+        print(None if result is None else "result=<private selection>")
+        return result
 
     def _store_for_any_note_id(self, note_id: str) -> NotesStore | None:
         """Return which store holds a note id, including finished phases.
@@ -463,23 +540,29 @@ class NotesSelectionMixin:
         scheduled, done, and used-history collections so key handlers that work
         on a note in *any* phase (F9 restore-original) can resolve its owner.
 
-        Args:
-            note_id: Stable note id to locate.
-
-        Returns:
-            The owning store, or ``None`` when no loaded collection has the id.
+        Parameters: self - controller; note_id - stable note identifier.
+        Returns: owning store or None.
         """
+        print(f"self={object.__repr__(self)} note_id=<private>")
         active = self._store_for_note_id(note_id)
         if active is not None:
-            return active
+            result = active
+            print(None if result is None else "result=<private selection>")
+            return result
         if any(entry.id == note_id for entry in self.scheduled_entries):
-            return self.scheduled_store
+            result = self.scheduled_store
+            print(None if result is None else "result=<private selection>")
+            return result
         for store in (self.done_store, self.history_store):
             if store is None:
                 continue
             if any(entry.id == note_id for entry in store.read_entries_sorted()):
-                return store
-        return None
+                result = store
+                print(None if result is None else "result=<private selection>")
+                return result
+        result = None
+        print(None if result is None else "result=<private selection>")
+        return result
 
     def _consume_marked(self, note_ids: list[str], keep: bool) -> None:
         """Move each marked active note done/archived, resolving ids one at a time.
@@ -487,12 +570,10 @@ class NotesSelectionMixin:
         Store indices shift as notes are removed, so every id is re-resolved
         against the live store before it is moved.
 
-        Args:
-            note_ids: Stable ids of the marked notes to consume.
-            keep: When True keep the notes in place (Ctrl paste), only
-                acknowledging their notification bell; when False mark them done
-                (or archive to the used history when no done store exists).
+        Parameters: self - controller; note_ids - ordered note identifiers; keep - whether to preserve notes after pasting.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)} note_ids=<private> keep={keep}")
         for note_id in note_ids:
             source = self._store_for_note_id(note_id)
             if source is None:
@@ -551,22 +632,23 @@ class NotesSelectionMixin:
             else:
                 if source.remove_at(store_index) is not None:
                     self._deactivate_linked_session(note_id)
+        print(None)
 
     def _select(self, keep: bool) -> RouteDecision:
         """Paste the highlighted note (Enter), optionally keeping it in place.
 
-        Args:
-            keep: When True keep the note in the list (Ctrl+Enter); when False
-                mark it done after pasting (plain Enter).
-
-        Returns:
-            A route decision carrying a synthetic ``paste_command`` binding that
-            pastes the note text, or a swallow decision when the list is empty.
+        Parameters: self - controller; keep - whether to preserve notes after pasting.
+        Returns: route decision with optional paste binding.
         """
+        print(f"self={object.__repr__(self)} keep={keep}")
         if not self.notes:
-            return False, None, None
+            result = False, None, None
+            print(None if result is None else "result=<private selection>")
+            return result
         if self._paste_blocked():
-            return True, None, None
+            result = True, None, None
+            print(None if result is None else "result=<private selection>")
+            return result
         marked = self._marked_display_indices()
         if marked:
             note_ids = [
@@ -580,13 +662,15 @@ class NotesSelectionMixin:
             )
             self._consume_marked(note_ids, keep=keep)
             self.reset()
-            return False, HotkeyBinding(
+            result = False, HotkeyBinding(
                 sequence="",
                 action="paste_command",
                 description="Paste selected notes",
                 command=text,
                 append_enter=False,
             ), None
+            print(None if result is None else "result=<private selection>")
+            return result
         index = min(self.cursor, len(self.notes) - 1)
         text = self.notes[index]
         selected_entry = self._entry_at_unified_index(index)
@@ -617,27 +701,44 @@ class NotesSelectionMixin:
             command=text,
             append_enter=False,
         )
-        return False, binding, None
+        result = False, binding, None
+        print(None if result is None else "result=<private selection>")
+        return result
 
 
     def _unified_index_for_note_id(self, note_id: str) -> int | None:
-        """Find a note's stable display index across the active stores."""
+        """Find a note's stable display index across the active stores.
+
+        Parameters: self - controller; note_id - stable note identifier.
+        Returns: visible position or None.
+        """
+        print(f"self={object.__repr__(self)} note_id=<private>")
         for index, entry in enumerate(self.in_progress_entries):
             if entry.id == note_id:
-                return index
+                result = index
+                print(result)
+                return result
         scheduled_start = self._in_progress_count()
         for index, entry in enumerate(self.scheduled_entries):
             if entry.id == note_id:
-                return scheduled_start + index
+                result = scheduled_start + index
+                print(result)
+                return result
         todo_start = scheduled_start + self._scheduled_count()
         for index, entry in enumerate(self.entries):
             if entry.id == note_id:
-                return todo_start + index
+                result = todo_start + index
+                print(result)
+                return result
         blocked_start = todo_start + len(self.entries)
         for index, entry in enumerate(self.blocked_entries):
             if entry.id == note_id:
-                return blocked_start + index
-        return None
+                result = blocked_start + index
+                print(result)
+                return result
+        result = None
+        print(result)
+        return result
 
     def _navigation_order(self) -> list[int] | None:
         """Choose the order in which the arrow keys visit the active list.
