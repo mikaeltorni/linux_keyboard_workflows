@@ -40,13 +40,18 @@ def _impl_NotesSchedulingMixin__toggle_event_end_editing(self):
     Turning on end editing for a note with no end time yet seeds the end at
     one hour after the start and persists it, so the popup immediately has
     a value to adjust. Toggling off simply returns focus to the start.
+    Parameters: self - notes controller.
+    Returns: None.
     """
+    print(f"self={object.__repr__(self)}")
     if self._event_editing_end:
         self._event_editing_end = False
         self._event_field = 0
+        print(None)
         return
     entry = self._entry_at_unified_index(self.cursor)
     if self._event_value is None or entry is None:
+        print(None)
         return
     if self._event_end_value is None:
         self._event_end_value = (self._event_value + _facade().timedelta(hours=1)).replace(
@@ -63,6 +68,7 @@ def _impl_NotesSchedulingMixin__toggle_event_end_editing(self):
         note_id=entry.id,
         event_end=self._event_end_value.isoformat(),
     )
+    print(None)
 
 
 def _impl_NotesSchedulingMixin__adjust_event_date(self, amount: int):
@@ -72,31 +78,43 @@ def _impl_NotesSchedulingMixin__adjust_event_date(self, amount: int):
     :meth:`NotesStore.update_event_date_at`, the end via
     :meth:`NotesStore.update_event_end_at`, so the row and the pinned
     timeline reflect the edit on the next render.
+    Parameters: self - notes controller; amount - signed field steps.
+    Returns: None.
     """
+    print(f"self={object.__repr__(self)} amount={amount}")
     entry = self._entry_at_unified_index(self.cursor)
     if entry is None:
+        print(None)
         return
     field = self._event_fields[self._event_field]
     store = self._active_store_for_cursor()
     store_index = self._store_index(self.cursor)
     if self._event_editing_end:
         if self._event_end_value is None:
+            print(None)
             return
         value = self._adjust_datetime(self._event_end_value, field, amount)
         store.update_event_end_at(store_index, value)
         self._reload_active_selection(entry.id)
         self._event_end_value = value
+        print(None)
         return
     if self._event_value is None:
+        print(None)
         return
     value = self._adjust_datetime(self._event_value, field, amount)
     store.update_event_date_at(store_index, value)
     self._reload_active_selection(entry.id)
     self._event_value = value
+    print(None)
 
 
 def _impl_NotesSchedulingMixin__shift_calendar_month(self, delta: int):
-    """Move the shown calendar month by ``delta``, rolling over the year."""
+    """Move the shown calendar month by ``delta``, rolling over the year.
+    Parameters: self - notes controller; delta - month step.
+    Returns: None.
+    """
+    print(f"self={object.__repr__(self)} delta={delta}")
     month = self._calendar_month + delta
     if month < 1:
         month = 12
@@ -105,6 +123,7 @@ def _impl_NotesSchedulingMixin__shift_calendar_month(self, delta: int):
         month = 1
         self._calendar_year += 1
     self._calendar_month = month
+    print(None)
 
 
 def _impl_NotesSchedulingMixin__calendar_month_occurrences(self):
