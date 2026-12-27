@@ -70,6 +70,12 @@ def test_ctrl_c_does_not_remove_note(tmp_path):
 
 
 def test_ctrl_c_shows_confirmation_toast(tmp_path):
+    """Verify successful copy feedback.
+
+    Parameters: tmp_path - isolated notes directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
     clipboard = _ClipboardManagerSpy()
     notifier = _copy_notifier()
     controller, overlay, store = _controller(
@@ -88,6 +94,7 @@ def test_ctrl_c_shows_confirmation_toast(tmp_path):
     )
     assert "Copied to clipboard" in toast
     assert "ship the release" in toast
+    print(None)
 
 
 
@@ -156,8 +163,21 @@ def test_ctrl_c_copies_full_multiline_note(tmp_path):
 
 
 def test_ctrl_c_toast_reports_failure(tmp_path):
+    """Verify failed copy feedback.
+
+    Parameters: tmp_path - isolated notes directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
     class _FailingClipboard:
         def write_text(self, text):
+            """Simulate a rejected clipboard write.
+
+            Parameters: self - clipboard double; text - private content.
+            Returns: False.
+            """
+            print(f"self={object.__repr__(self)} text=<private>")
+            print(False)
             return False
 
     notifier = _copy_notifier()
@@ -176,3 +196,4 @@ def test_ctrl_c_toast_reports_failure(tmp_path):
         call[1] for call in notifier.overlay.calls if call[0] == "toast"
     )
     assert "Copy failed" in toast
+    print(None)
