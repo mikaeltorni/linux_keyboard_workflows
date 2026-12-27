@@ -63,7 +63,12 @@ def test_ctrl_v_arms_paste_confirmation_with_preview(tmp_path):
 
 
 def test_ctrl_v_shows_confirmation_popup_window(tmp_path):
-    """Ctrl+V uses the same centered confirmation popup as Shift+Delete."""
+    """Ctrl+V uses the same centered confirmation popup as Shift+Delete.
+
+    Parameters: tmp_path - isolated notes directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
     clipboard = _ReadableClipboard("from the clipboard")
     confirm = RecordingOverlay()
     controller, overlay, _ = _controller(
@@ -89,6 +94,7 @@ def test_ctrl_v_shows_confirmation_popup_window(tmp_path):
     assert _wait_for_paste_prompt(controller) is not None
     controller.handle(_event(ecodes.KEY_ENTER), shift_down=set())
     assert confirm.calls[-1] == ("hide",)
+    print(None)
 
 
 
