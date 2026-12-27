@@ -148,51 +148,56 @@ class NotesBrowseMixin:
     ) -> bool:
         """Return whether ``code`` changes note collection membership in browse.
 
-        Args:
-            code: Evdev keycode for the pressed key.
-            shift_down: Shift keycodes currently held (Shift+Left demotes).
-            ctrl_down: Whether Ctrl is held; Ctrl chords are never move keys.
-            alt_down: Whether Alt is held for unrelated browse chords; date/time
-                editing is owned by the centered popup and uses plain arrows.
-
-        Returns:
-            True when the key is a collection-moving browse action that must
-            fire at most once per physical hold (Right promote/done, ``f``
-            mark-done, ``b`` block toggle, Shift+Left demote, Delete archive,
-            history recover). Plain Up/Down navigation is never included.
+        Parameters: self - controller; code - evdev key; shift_down - held Shift keys; ctrl_down - Ctrl state; alt_down - Alt state.
+        Returns: whether the key moves a note.
         """
+        print(f"self={object.__repr__(self)} code={code} shift_down={shift_down} ctrl_down={ctrl_down} alt_down={alt_down}")
         if self.mode != "view" or ctrl_down or alt_down:
-            return False
+            result = False
+            print(result)
+            return result
         if code == ecodes.KEY_RIGHT:
-            return True
+            result = True
+            print(result)
+            return result
         if code == ecodes.KEY_DELETE:
-            return True
+            result = True
+            print(result)
+            return result
         if self.list_kind in ("history", "done"):
             # Shift+R on a done note only toggles a continue-resume schedule; it
             # moves the note nowhere, so it must stay immediately re-pressable
             # (pressing it again disarms) instead of being hold-suppressed.
             if self.list_kind == "done" and shift_down and code == ecodes.KEY_R:
-                return False
-            return code == ecodes.KEY_R
+                result = False
+                print(result)
+                return result
+            result = code == ecodes.KEY_R
+            print(result)
+            return result
         if code == TODO_DONE_KEYCODE:
-            return True
+            result = True
+            print(result)
+            return result
         if code == ecodes.KEY_B:
-            return True
+            result = True
+            print(result)
+            return result
         if code == ecodes.KEY_LEFT and shift_down:
-            return self._cursor_section() in ("in_progress", "blocked")
-        return False
+            result = self._cursor_section() in ("in_progress", "blocked")
+            print(result)
+            return result
+        result = False
+        print(result)
+        return result
 
     def _note_browse_move_press(self, code: int) -> bool:
         """Register a value-1 press for a collection-moving browse key.
 
-        Args:
-            code: Evdev keycode being pressed (possibly from a second device).
-
-        Returns:
-            True when this press must be suppressed (already fired this hold,
-            unmatched multi-device depth remains, still in cooldown, or a
-            multi-device duplicate).
+        Parameters: self - controller; code - evdev key.
+        Returns: whether the move is suppressed.
         """
+        print(f"self={object.__repr__(self)} code={code}")
         now = time.monotonic()
         if code in self._browse_move_fired or now < self._browse_move_cool_until.get(
             code, 0.0
@@ -212,39 +217,46 @@ class NotesBrowseMixin:
             # Depth still positive means another interface has not released yet.
             if self._browse_move_press_depth.get(code, 0) > 0:
                 self._browse_move_fired.add(code)
-            return True
+            result = True
+            print(result)
+            return result
         self._browse_move_fired.add(code)
         self._browse_move_press_depth[code] = 1
         self._browse_move_first_press_at[code] = now
         self._browse_move_cool_until[code] = now + self._BROWSE_MOVE_COOLDOWN_S
-        return False
+        result = False
+        print(result)
+        return result
 
     def _note_browse_move_repeat(self, code: int) -> None:
         """Treat value-2 as proof the key is still down after a partial release.
 
-        Args:
-            code: Evdev keycode delivering autorepeat while a move hold is armed
-                or still cooling down from a recent collection move.
+        Parameters: self - controller; code - evdev key.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)} code={code}")
         now = time.monotonic()
         if (
             code not in self._browse_move_fired
             and code not in self._browse_move_press_depth
             and now >= self._browse_move_cool_until.get(code, 0.0)
         ):
+            print(None)
             return
         self._browse_move_fired.add(code)
         if self._browse_move_press_depth.get(code, 0) <= 0:
             self._browse_move_press_depth[code] = 1
             self._browse_move_first_press_at[code] = now
         self._browse_move_cool_until[code] = now + self._BROWSE_MOVE_COOLDOWN_S
+        print(None)
 
     def _note_browse_move_release(self, code: int) -> None:
         """Drop one unmatched press; clear the latch only when depth hits zero.
 
-        Args:
-            code: Evdev keycode that received a value-0 release event.
+        Parameters: self - controller; code - evdev key.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)} code={code}")
         depth = self._browse_move_press_depth.get(code, 0) - 1
         if depth <= 0:
             self._browse_move_press_depth.pop(code, None)
@@ -254,29 +266,50 @@ class NotesBrowseMixin:
         else:
             # Another grabbed interface still has the key down.
             self._browse_move_press_depth[code] = depth
+        print(None)
 
     def _clear_browse_move_hold_state(self) -> None:
-        """Reset single-fire latch/cooldown state for collection-moving keys."""
+        """Reset single-fire latch/cooldown state for collection-moving keys.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         self._browse_move_fired.clear()
         self._browse_move_press_depth.clear()
         self._browse_move_first_press_at.clear()
         self._browse_move_cool_until.clear()
         self._browse_move_suppression_logged.clear()
+        print(None)
 
     def _esc_close_active_browse(self) -> RouteDecision:
         """Close the main active browse list — the Esc path users expect.
 
         Ctrl+Shift+E save uses this same helper so VS Code return closes the session
         identically to pressing Esc in the browse menu.
+
+        Parameters: self - controller.
+        Returns: routing decision for the triggering key.
         """
+        print(f"self={object.__repr__(self)}")
         if self._draft_pending:
-            return self.enter_compose(preserve=True)
+            result = self.enter_compose(preserve=True)
+            print("result=<private>")
+            return result
         self.reset()
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
 
     def _refresh_live_browse_ticks(self) -> None:
-        """Re-render browse rows whose Sch: or agent elapsed prefixes use wall-clock time."""
+        """Re-render browse rows whose Sch: or agent elapsed prefixes use wall-clock time.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         if not self.active or self.mode != "view" or self.list_kind != "active":
+            print(None)
             return
         needs_tick = False
         for entry in self.in_progress_entries:
@@ -292,27 +325,29 @@ class NotesBrowseMixin:
                     needs_tick = True
                     break
         if not needs_tick:
+            print(None)
             return
         self._agent_monitor_prefix_snapshot = self._current_agent_prefix_snapshot()
         self._reload_active_lists()
         self.overlay.update(self._render_view())
+        print(None)
 
     def _browse_from_compose(self, from_top: bool) -> RouteDecision:
         """Open the browse list from compose while holding the current draft.
 
-        Args:
-            from_top: Place the selection on the newest note (Down) or the
-                oldest (Up), matching the §Down/§Up openers.
-
-        Returns:
-            A route decision swallowing the key; the list opens when notes exist,
-            otherwise composition simply continues with nothing to browse.
+        Parameters: self - controller; from_top - start at newest row.
+        Returns: routing decision for the triggering key.
         """
+        print(f"self={object.__repr__(self)} from_top={from_top}")
         self.log_entry("notes_mode.py__browse_from_compose", from_top=from_top)
         if not self.store.read_newest_first():
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         self._draft_pending = True
-        return self.enter_view(from_top=from_top, paginated=False)
+        result = self.enter_view(from_top=from_top, paginated=False)
+        print("result=<private>")
+        return result
 
     def _filter_entries(
         self,
@@ -574,7 +609,12 @@ class NotesBrowseMixin:
         return tuple(rows)
 
     def _load_applied_filters_from_store(self) -> None:
-        """Load persisted browse filters and apply them to the active list."""
+        """Load persisted browse filters and apply them to the active list.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         state = self.store.read_browse_filters()
         sets = state.as_sets()
         self._project_filter = sets["projects"]
@@ -592,9 +632,15 @@ class NotesBrowseMixin:
             model=sorted(self._model_filter),
             effort=sorted(self._effort_filter),
         )
+        print(None)
 
     def _persist_applied_filters(self) -> None:
-        """Write the applied browse filters back to ``notes.json``."""
+        """Write the applied browse filters back to ``notes.json``.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         state = BrowseFilterState.from_sets(
             {
                 "projects": self._project_filter,
@@ -606,9 +652,15 @@ class NotesBrowseMixin:
             }
         )
         self.store.write_browse_filters(state)
+        print(None)
 
     def _begin_filter_draft(self) -> None:
-        """Snapshot the applied browse filters into the in-menu draft."""
+        """Snapshot the applied browse filters into the in-menu draft.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         self._filter_draft = {
             "projects": set(self._project_filter),
             "groups": set(self._group_filter),
@@ -617,21 +669,35 @@ class NotesBrowseMixin:
             "model": set(self._model_filter),
             "effort": set(self._effort_filter),
         }
+        print(None)
 
     def _commit_filter_draft(self) -> None:
-        """Promote the in-menu draft to the applied browse filters."""
+        """Promote the in-menu draft to the applied browse filters.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         self._project_filter = set(self._filter_draft["projects"])
         self._group_filter = set(self._filter_draft["groups"])
         self._tag_filter = set(self._filter_draft["tags"])
         self._harness_filter = set(self._filter_draft["harness"])
         self._model_filter = set(self._filter_draft["model"])
         self._effort_filter = set(self._filter_draft["effort"])
+        print(None)
 
     def _filter_set_for_category(self, category: str, *, draft: bool = False) -> set[str]:
-        """Return the applied or in-menu draft filter set for ``category``."""
+        """Return the applied or in-menu draft filter set for ``category``.
+
+        Parameters: self - controller; category - filter dimension; draft - use pending choices.
+        Returns: selected IDs.
+        """
+        print(f"self={object.__repr__(self)} category={category} draft={draft}")
         if draft:
-            return self._filter_draft[category]
-        return {
+            result = self._filter_draft[category]
+            print("result=<private>")
+            return result
+        result = {
             "projects": self._project_filter,
             "groups": self._group_filter,
             "tags": self._tag_filter,
@@ -639,6 +705,8 @@ class NotesBrowseMixin:
             "model": self._model_filter,
             "effort": self._effort_filter,
         }[category]
+        print("result=<private>")
+        return result
 
     def _filter_rows_for_category(self, category: str) -> list[tuple[str, str, str]]:
         """Return ``(row_id, label, kind)`` rows for the active filter category.
@@ -694,23 +762,36 @@ class NotesBrowseMixin:
         *,
         ensure_present: bool = False,
     ) -> None:
-        """Toggle a row in the active filter dimension."""
+        """Toggle a row in the active filter dimension.
+
+        Parameters: self - controller; category - filter dimension; row_id - filter row; kind - row type; ensure_present - force selection.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} category={category} row_id=<private> kind={kind} ensure_present={ensure_present}")
         if kind == "clear":
             self._set_filter_for_category(category, set(), draft=True)
+            print(None)
             return
         active = self._filter_set_for_category(category, draft=True)
         if row_id in active and not ensure_present:
             active.discard(row_id)
         else:
             active.add(row_id)
+        print(None)
 
     def _set_filter_for_category(
         self, category: str, values: set[str], *, draft: bool = False
     ) -> None:
-        """Replace the applied or in-menu draft filter set for one dimension."""
+        """Replace the applied or in-menu draft filter set for one dimension.
+
+        Parameters: self - controller; category - filter dimension; values - selected IDs; draft - use pending choices.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} category={category} values=<private> draft={draft}")
         values = set(values)
         if draft:
             self._filter_draft[category] = values
+            print(None)
             return
         if category == "projects":
             self._project_filter = values
@@ -724,9 +805,15 @@ class NotesBrowseMixin:
             self._model_filter = values
         elif category == "effort":
             self._effort_filter = values
+        print(None)
 
     def _apply_filters(self) -> RouteDecision:
-        """Apply every active filter dimension and return to the browse list."""
+        """Apply every active filter dimension and return to the browse list.
+
+        Parameters: self - controller.
+        Returns: routing decision for the triggering key.
+        """
+        print(f"self={object.__repr__(self)}")
         self._commit_filter_draft()
         self._projects = self.store.read_projects()
         self._groups = self.store.read_groups()
@@ -749,12 +836,21 @@ class NotesBrowseMixin:
         self.cursor = 0
         self.expanded = False
         self.overlay.update(self._render_view())
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
 
     def _clear_all_filters(self) -> RouteDecision:
-        """Clear every browse-list filter dimension and reopen the list."""
+        """Clear every browse-list filter dimension and reopen the list.
+
+        Parameters: self - controller.
+        Returns: routing decision for the triggering key.
+        """
+        print(f"self={object.__repr__(self)}")
         self._filter_draft = {category: set() for category in FILTER_CATEGORIES}
-        return self._apply_filters()
+        result = self._apply_filters()
+        print("result=<private>")
+        return result
 
 
     def _load_persisted_workspace_filter_modes(self) -> dict[int, bool]:
