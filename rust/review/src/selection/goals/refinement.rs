@@ -74,7 +74,7 @@ pub(super) fn prepare_refinement<'py>(
             id,
             targets,
             c.getattr("_goal_questions")?,
-            stores(c)?.into_any(),
+            notes_project_export_stores(c, true)?.into_any(),
         )
     };
     trace!("result=({id},<private>,<private>,<stores>)");
