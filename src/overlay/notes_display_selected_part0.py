@@ -6,6 +6,9 @@ monkeypatching the facade module keeps affecting callers.
 """
 from __future__ import annotations
 
+import os
+import sys
+import threading
 import colorsys
 import json
 import math
@@ -32,6 +35,8 @@ from .commit_graph import (
     COMMIT_GRID_LABEL_STRIDE,
 )
 from ..lazy_facade import facade_loader
+
+_DISPLAY_DEBUG = os.environ.get("KBW_DEBUG") == "1"
 
 _facade = facade_loader(__package__, "notes_display")
 
@@ -288,54 +293,89 @@ _AGE_TRIM_MAX_PASSES = 6
 def _split_age_pad(line: str) -> tuple[str, str, int, int]:
     """Split a pixel-exact age padding run out of a row.
 
-    Args:
-        line: One overlay row that may contain an age padding run.
+    Parameters: line - One overlay row that may contain an age padding run.
 
-    Returns:
-        ``(head, tail, spaces, extra_px)`` with the run removed between ``head``
+    Returns: ``(head, tail, spaces, extra_px)`` with the run removed between ``head``
         and ``tail``; ``spaces`` is ``-1`` when the row carries no (well-formed)
         padding run, in which case ``head`` holds the untouched line.
     """
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print(f"line=<private>", file=sys.stderr)
     start = line.find(_facade().AGE_PAD_MARKER)
     if start == -1:
-        return line, "", -1, 0
+        result = line, "", -1, 0
+        if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+            print("result=<private display>", file=sys.stderr)
+        return result
     end = line.find(_facade().AGE_PAD_END, start)
     if end == -1:
-        return line, "", -1, 0
+        result = line, "", -1, 0
+        if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+            print("result=<private display>", file=sys.stderr)
+        return result
     payload = line[start + 1 : end]
     spaces_text, _, extra_text = payload.partition(",")
     try:
         spaces = int(spaces_text)
         extra_px = int(extra_text)
     except ValueError:
-        return line, "", -1, 0
-    return line[:start], line[end + 1 :], max(spaces, 0), extra_px
+        result = line, "", -1, 0
+        if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+            print("result=<private display>", file=sys.stderr)
+        return result
+    result = line[:start], line[end + 1 :], max(spaces, 0), extra_px
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print("result=<private display>", file=sys.stderr)
+    return result
 
 def split_age_suffix(line: str) -> tuple[str, str]:
     """Split a trailing age run off an overlay row.
 
-    Args:
-        line: One overlay row that may end with an age run.
+    Parameters: line - One overlay row that may end with an age run.
 
-    Returns:
-        ``(body, age_text)``; ``age_text`` is ``""`` when the row carries no
+    Returns: ``(body, age_text)``; ``age_text`` is ``""`` when the row carries no
         (well-formed) trailing age run, leaving ``body`` untouched.
     """
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print(f"line=<private>", file=sys.stderr)
     if not line.endswith(_facade().AGE_SUFFIX_END):
-        return line, ""
+        result = line, ""
+        if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+            print("result=<private display>", file=sys.stderr)
+        return result
     start = line.rfind(_facade().AGE_SUFFIX_MARKER)
     if start == -1:
-        return line, ""
-    return line[:start], line[start + 1 : -1]
+        result = line, ""
+        if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+            print("result=<private display>", file=sys.stderr)
+        return result
+    result = line[:start], line[start + 1 : -1]
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print("result=<private display>", file=sys.stderr)
+    return result
 
 def split_history_timestamp_suffix(line: str) -> tuple[str, str]:
-    """Extract a history timestamp without treating arbitrary row text as one."""
+    """Extract a history timestamp without treating arbitrary row text as one.
+    Parameters: line - input display row.
+    Returns: body and timestamp.
+    """
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print(f"line=<private>", file=sys.stderr)
     if not line.endswith(_facade().HISTORY_TIMESTAMP_FG_END):
-        return line, ""
+        result = line, ""
+        if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+            print("result=<private display>", file=sys.stderr)
+        return result
     start = line.rfind(_facade().HISTORY_TIMESTAMP_FG_MARKER)
     if start == -1:
-        return line, ""
-    return line[:start], line[start + 1 : -1]
+        result = line, ""
+        if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+            print("result=<private display>", file=sys.stderr)
+        return result
+    result = line[:start], line[start + 1 : -1]
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print("result=<private display>", file=sys.stderr)
+    return result
 
 # Project rows are prefixed with this marker followed by six hex digits
 # (``RRGGBB``); the row is rendered with a square in that color at its left
@@ -366,19 +406,25 @@ def slot_display_number(index: int, *, banks: int = 1) -> str:
     numbers its rows shares this function so the numbering never disagrees
     between two views of the same list.
 
-    Args:
-        index: Zero-based position of the row within its addressable range
+    Parameters: index - Zero-based position of the row within its addressable range
             (for paged menus, the offset inside the visible page).
         banks: How many ten-key banks the menu can address; rows past
             ``banks * SLOT_BANK_SIZE`` have no chord.
 
-    Returns:
-        The 1-based label (``"1"``-``"20"``), or ``""`` when the row is out of
+    Returns: The 1-based label (``"1"``-``"20"``), or ``""`` when the row is out of
         reach of any hotkey so the UI never advertises a dead chord.
     """
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print(f"index={index} banks={banks}", file=sys.stderr)
     if index < 0 or index >= banks * _facade().SLOT_BANK_SIZE:
-        return ""
-    return str(index + 1)
+        result = ""
+        if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+            print(result, file=sys.stderr)
+        return result
+    result = str(index + 1)
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print(result, file=sys.stderr)
+    return result
 
 # One marker per note priority; the overdue marker outranks these when both apply.
 PRIORITY_ROW_MARKERS = {
@@ -715,13 +761,24 @@ _COMPLETION_GAUGE_RE = re.compile(
 MONITOR_EDGE_MARGIN_PX = 24
 
 def _split_completion_footer_segments(line: str) -> list[str]:
-    """Split a packed footer row into per-project segments."""
+    """Split a packed footer row into per-project segments.
+    Parameters: line - input display row.
+    Returns: per-project footer segments.
+    """
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print(f"line=<private>", file=sys.stderr)
     parts = line.split(f"  {_facade().PROJECT_ROW_MARKER}")
     if not parts:
-        return [line]
+        result = [line]
+        if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+            print("result=<private display>", file=sys.stderr)
+        return result
     segments = [parts[0]]
     segments.extend(f"{_facade().PROJECT_ROW_MARKER}{part}" for part in parts[1:])
-    return segments
+    result = segments
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print("result=<private display>", file=sys.stderr)
+    return result
 
 # Character wrap budget measured by :meth:`SequenceOverlayWindow.set_max_width`.
 _COMPLETION_FOOTER_WRAP_BUDGET: int | None = None
@@ -729,12 +786,16 @@ _COMPLETION_FOOTER_WRAP_BUDGET: int | None = None
 def set_completion_footer_wrap_char_count(budget: int) -> None:
     """Cache the overlay wrap budget for completion-footer packing.
 
-    Args:
-        budget: Character budget from the GTK monospace probe
+    Parameters: budget - Character budget from the GTK monospace probe
             (:func:`overlay_wrap_char_count`).
+    Returns: None.
     """
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print(f"budget={budget}", file=sys.stderr)
     global _COMPLETION_FOOTER_WRAP_BUDGET
     _COMPLETION_FOOTER_WRAP_BUDGET = max(int(budget), 1)
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print(None, file=sys.stderr)
 
 # Gap between the header's status clusters (UNPUSHED COMMITS and TOTAL).
 # A single fixed separator keeps the two runs a visually grouped cluster and
