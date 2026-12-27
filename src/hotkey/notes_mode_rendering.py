@@ -306,14 +306,14 @@ input handling so screens can be rendered in tests."""
                 now - painted_at < _FOOTER_MAX_AGE_SECONDS
                 and projects is self._projects
                 and completion is not None
-                and completion is self._project_completion_cache
+                and completion is getattr(self, "_project_completion_cache", None)
                 and self._project_completion_file_token_value() == self._project_completion_file_token
             ):
                 print("result=<private footer>", file=sys.stderr)
                 return lines
 
         lines = _impl_NotesRenderingMixin__render_completion_footer(self)
-        self._browse_footer = (now, self._projects, self._project_completion_cache, lines)
+        self._browse_footer = (now, self._projects, getattr(self, "_project_completion_cache", None), lines)
         print("result=<private footer>", file=sys.stderr)
         return lines
 
