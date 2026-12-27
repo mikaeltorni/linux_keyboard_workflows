@@ -6,6 +6,7 @@ monkeypatching the facade module keeps affecting callers.
 """
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from collections.abc import (
     Callable,
@@ -80,26 +81,46 @@ _facade = facade_loader(__package__, "notes_mode_projects")
 
 
 def _impl_NotesProjectsMixin_set_github_activity_refresh(self, request: Callable[[], None] | None):
-    """Register the monitor's nonblocking, on-demand refresh request."""
+    """Register the monitor's nonblocking, on-demand refresh request.
+
+    Parameters: self - notes controller; request - optional monitor refresh callback.
+    Returns: None.
+    """
+    print(f"self=<private> request=<private>", file=sys.stderr)
     self._github_activity_refresh_request = request
+    print(None, file=sys.stderr)
 
 
 def _impl_NotesProjectsMixin_queue_github_activity_poll_complete(self, entries: Sequence[GithubActivityEntry]):
-    """Cache worker-loaded entries and repaint an open log after a scan."""
+    """Cache worker-loaded entries and repaint an open log after a scan.
+
+    Parameters: self - notes controller; entries - activity rows.
+    Returns: None.
+    """
+    print(f"self=<private> entries=<private>", file=sys.stderr)
     self._github_activity_entries = tuple(entries)
     if not self.active or self.mode != "github_activity":
+        print(None, file=sys.stderr)
         return
     self._github_activity_poll_pending.set()
     wakeup = self._external_edit_wakeup
     if wakeup is not None:
         wakeup()
+    print(None, file=sys.stderr)
 
 
 def _impl_NotesProjectsMixin__selected_entry_project(self):
-    """Return the project id of the currently selected list note, if any."""
+    """Return the project id of the currently selected list note, if any.
+
+    Parameters: self - notes controller.
+    Returns: selected project ID or None.
+    """
+    print(f"self=<private>", file=sys.stderr)
     entry = self._entry_at_unified_index(min(self.cursor, max(len(self.notes) - 1, 0)))
     if entry is None:
+        print(None, file=sys.stderr)
         return None
+    print("<private project>", file=sys.stderr)
     return entry.project
 
 
@@ -111,14 +132,15 @@ def _impl_NotesProjectsMixin__resolve_export_project(self):
     that filter project is used so a project-scoped view can still export
     with **I** without opening the projects submenu.
 
-    Returns:
-        The :class:`ProjectEntry` to export, or ``None`` when no single
-        project can be resolved (caller may fall back to image manager).
+    Parameters: self - notes controller.
+    Returns: export project or None.
     """
+    print(f"self=<private>", file=sys.stderr)
     project_id = self._selected_entry_project()
     if project_id is None and len(self._project_filter) == 1:
         project_id = next(iter(self._project_filter))
     if not project_id:
+        print(None, file=sys.stderr)
         return None
     self._projects = self.store.read_projects()
     project = next((p for p in self._projects if p.id == project_id), None)
@@ -127,6 +149,7 @@ def _impl_NotesProjectsMixin__resolve_export_project(self):
             "notes_mode.py:export_project_missing",
             project_id=project_id,
         )
+    print("<private project>", file=sys.stderr)
     return project
 
 
@@ -138,15 +161,10 @@ def _impl_NotesProjectsMixin__start_project_export_compress(self, project: Proje
     while one job runs. Falls back to the legacy modal progress path when
     no coordinator is configured (tests without the panel).
 
-    Args:
-        project: Highlighted project-menu entry or resolved list project.
-        stores: Read-only status→store map for compression input.
-        note_count: Tagged-note total for toasts/diagnostics.
-        status_counts: Per-status breakdown for the result toast.
-
-    Returns:
-        A swallow decision; browse/project mode is left open when queued.
+    Parameters: self - notes controller; project - selected project; stores - status stores; note_count - tagged note count; status_counts - optional counts by status.
+    Returns: consumed key decision.
     """
+    print(f"self=<private> project=<private> stores=<private> note_count={note_count} status_counts=<private>", file=sys.stderr)
     self.logger.info(
         "notes_mode.py:project_export_compress_start",
         project_id=project.id,
@@ -156,8 +174,21 @@ def _impl_NotesProjectsMixin__start_project_export_compress(self, project: Proje
     )
     if self.job_coordinator is not None:
         def work(progress) -> None:
+            """Execute the queued project job.
+
+            Parameters: progress - worker progress.
+            Returns: None.
+            """
+            print(f"progress=<private>", file=sys.stderr)
             def on_stage(stage: _facade().ProjectExportCompressProgress) -> None:
+                """Forward stage progress to the panel.
+
+                Parameters: stage - current stage.
+                Returns: None.
+                """
+                print(f"stage=<private>", file=sys.stderr)
                 progress(stage.percent, stage.message)
+                print(None, file=sys.stderr)
 
             self._export_project_notes_compress_worker(
                 project,
@@ -166,12 +197,14 @@ def _impl_NotesProjectsMixin__start_project_export_compress(self, project: Proje
                 status_counts,
                 progress_callback=on_stage,
             )
+            print(None, file=sys.stderr)
 
         self.job_coordinator.enqueue(
             kind=_facade().KIND_EXPORT_COMPRESS,
             label=project.name,
             work=work,
         )
+        print((False,None,None), file=sys.stderr)
         return False, None, None
 
     # Legacy single-job modal path (no multi-job panel).
@@ -179,6 +212,7 @@ def _impl_NotesProjectsMixin__start_project_export_compress(self, project: Proje
     self.overlay.set_color(_facade().PROJECT_EXPORT_OVERLAY_COLOR)
     if self._project_export_running:
         self.overlay.update(self._render_project_export())
+        print((False,None,None), file=sys.stderr)
         return False, None, None
     self._project_export_project_id = project.id
     self._project_export_project_name = project.name
@@ -189,26 +223,34 @@ def _impl_NotesProjectsMixin__start_project_export_compress(self, project: Proje
     self.overlay.update(self._render_project_export())
 
     def _run() -> None:
+        """Execute the modal project job.
+
+        Parameters: none.
+        Returns: None.
+        """
+        print(f"parameters=none", file=sys.stderr)
         self._export_project_notes_compress_worker(
             project, stores, note_count, status_counts
         )
+        print(None, file=sys.stderr)
 
     self._project_export_thread_runner(_run)
+    print((False,None,None), file=sys.stderr)
     return False, None, None
 
 
 def _impl_NotesProjectsMixin__queue_project_export_progress(self, progress: ProjectExportCompressProgress, *, result: ProjectExportCompressResult | None=None, clipboard_success: bool | None=None):
     """Queue a compress-worker update and wake the interceptor event loop.
 
-    Args:
-        progress: Latest stage percent/message for the progress screen.
-        result: Final structured compress result when the worker finishes.
-        clipboard_success: Whether the clipboard write succeeded (final only).
+    Parameters: self - notes controller; progress - worker progress; result - final worker result; clipboard_success - clipboard write status.
+    Returns: None.
     """
+    print(f"self=<private> progress=<private> result=<private> clipboard_success={clipboard_success}", file=sys.stderr)
     with self._project_export_lock:
         self._project_export_pending = (progress, result, clipboard_success)
     if self._external_edit_wakeup is not None:
         self._external_edit_wakeup()
+    print(None, file=sys.stderr)
 
 
 def _impl_NotesProjectsMixin__start_project_prompt(self, project: ProjectEntry, *, copy_to_clipboard: bool=False):
@@ -219,17 +261,10 @@ def _impl_NotesProjectsMixin__start_project_prompt(self, project: ProjectEntry, 
     the second start being ignored while the first is running. Without a
     coordinator the legacy modal progress screen is used.
 
-    Args:
-        project: Highlighted project-menu entry.
-        copy_to_clipboard: When True (plain **P**), copy the marker-free
-            saved prompt body to the system clipboard after a successful
-            status. When False (**Ctrl+P**), only update the NOTES artifact.
-            Clipboard I/O runs on the project-prompt worker path so the
-            evdev hotkey loop never blocks on ``wl-copy``/``xclip``.
-
-    Returns:
-        A swallow decision; project mode stays open when queued to the panel.
+    Parameters: self - notes controller; project - selected project; copy_to_clipboard - copy generated body.
+    Returns: consumed key decision.
     """
+    print(f"self=<private> project=<private> copy_to_clipboard={copy_to_clipboard}", file=sys.stderr)
     self.logger.info(
         "notes_mode.py:project_prompt_start",
         project_id=project.id,
@@ -240,6 +275,12 @@ def _impl_NotesProjectsMixin__start_project_prompt(self, project: ProjectEntry, 
     if not self.project_prompt_service.available:
         if self.job_coordinator is not None:
             def fail(_progress) -> None:
+                """Report missing Git storage.
+
+                Parameters: _progress - unused callback.
+                Returns: None.
+                """
+                print(f"_progress=<private>", file=sys.stderr)
                 raise RuntimeError("Git-backed NOTES repository required")
 
             self.job_coordinator.enqueue(
@@ -247,6 +288,7 @@ def _impl_NotesProjectsMixin__start_project_prompt(self, project: ProjectEntry, 
                 label=project.name,
                 work=fail,
             )
+            print((False,None,None), file=sys.stderr)
             return False, None, None
         self.mode = "project_prompt"
         self.overlay.set_color(_facade().PROJECT_PROMPT_OVERLAY_COLOR)
@@ -260,6 +302,7 @@ def _impl_NotesProjectsMixin__start_project_prompt(self, project: ProjectEntry, 
             detail="Git-backed NOTES repository required",
         )
         self.overlay.update(self._render_project_prompt())
+        print((False,None,None), file=sys.stderr)
         return False, None, None
 
     stores = {
@@ -273,8 +316,21 @@ def _impl_NotesProjectsMixin__start_project_prompt(self, project: ProjectEntry, 
 
     if self.job_coordinator is not None:
         def work(progress) -> None:
+            """Execute the queued project job.
+
+            Parameters: progress - worker progress.
+            Returns: None.
+            """
+            print(f"progress=<private>", file=sys.stderr)
             def on_stage(stage: _facade().ProjectPromptProgress) -> None:
+                """Forward stage progress to the panel.
+
+                Parameters: stage - current stage.
+                Returns: None.
+                """
+                print(f"stage=<private>", file=sys.stderr)
                 progress(stage.percent, stage.message)
+                print(None, file=sys.stderr)
 
             try:
                 result = self.project_prompt_service.generate(
@@ -293,14 +349,17 @@ def _impl_NotesProjectsMixin__start_project_prompt(self, project: ProjectEntry, 
                 self._copy_project_prompt_body_to_clipboard(result)
             if result.status in ("created", "updated", "tracked", "unchanged"):
                 progress(100, "Project prompt complete.")
+                print(None, file=sys.stderr)
                 return
             raise RuntimeError(self._project_prompt_error_message(result))
+            print(None, file=sys.stderr)
 
         self.job_coordinator.enqueue(
             kind=_facade().KIND_PROJECT_PROMPT,
             label=project.name,
             work=work,
         )
+        print((False,None,None), file=sys.stderr)
         return False, None, None
 
     # Legacy single-job modal path.
@@ -308,6 +367,7 @@ def _impl_NotesProjectsMixin__start_project_prompt(self, project: ProjectEntry, 
     self.overlay.set_color(_facade().PROJECT_PROMPT_OVERLAY_COLOR)
     if self._project_prompt_running:
         self.overlay.update(self._render_project_prompt())
+        print((False,None,None), file=sys.stderr)
         return False, None, None
     self._project_prompt_project_id = project.id
     self._project_prompt_project_name = project.name
@@ -317,6 +377,12 @@ def _impl_NotesProjectsMixin__start_project_prompt(self, project: ProjectEntry, 
     self.overlay.update(self._render_project_prompt())
 
     def _run() -> None:
+        """Execute the modal project job.
+
+        Parameters: none.
+        Returns: None.
+        """
+        print(f"parameters=none", file=sys.stderr)
         try:
             result = self.project_prompt_service.generate(
                 project,
@@ -345,17 +411,25 @@ def _impl_NotesProjectsMixin__start_project_prompt(self, project: ProjectEntry, 
             _facade().ProjectPromptProgress(100, final_message),
             result=result,
         )
+        print(None, file=sys.stderr)
 
     self._project_prompt_thread_runner(_run)
+    print((False,None,None), file=sys.stderr)
     return False, None, None
 
 
 def _impl_NotesProjectsMixin__queue_project_prompt_progress(self, progress: ProjectPromptProgress, *, result: ProjectPromptResult | None=None):
-    """Queue a worker update and wake the interceptor event loop."""
+    """Queue a worker update and wake the interceptor event loop.
+
+    Parameters: self - notes controller; progress - worker progress; result - final worker result.
+    Returns: None.
+    """
+    print(f"self=<private> progress=<private> result=<private>", file=sys.stderr)
     with self._project_prompt_lock:
         self._project_prompt_pending = (progress, result)
     if self._external_edit_wakeup is not None:
         self._external_edit_wakeup()
+    print(None, file=sys.stderr)
 
 
 def _impl_NotesProjectsMixin__reorder_selected_project(self, direction: int, *, to_edge: bool):
@@ -377,7 +451,12 @@ def _impl_NotesProjectsMixin__reorder_selected_project(self, direction: int, *, 
 
 
 def _impl_NotesProjectsMixin__save_project_config(self):
-    """Persist the config submenu (add or update) and return to the selector."""
+    """Persist the config submenu (add or update) and return to the selector.
+
+    Parameters: self - notes controller.
+    Returns: consumed key decision.
+    """
+    print(f"self=<private>", file=sys.stderr)
     name = self._project_name_editor.buffer
     label = self._project_label_editor.buffer
     color = (
@@ -399,6 +478,7 @@ def _impl_NotesProjectsMixin__save_project_config(self):
     if saved is None:
         # Blank name or a full list (10 projects): stay in the editor.
         self.overlay.update(self._render_project_config())
+        print((False,None,None), file=sys.stderr)
         return False, None, None
     self._projects = self.store.read_projects()
     self._project_cursor = next(
@@ -406,25 +486,35 @@ def _impl_NotesProjectsMixin__save_project_config(self):
     )
     self.mode = "project"
     self.overlay.update(self._render_project_menu())
+    print((False,None,None), file=sys.stderr)
     return False, None, None
 
 
 def _impl_NotesProjectsMixin__save_project_rename(self):
-    """Start the deterministic repository rename on a worker thread."""
+    """Start the deterministic repository rename on a worker thread.
+
+    Parameters: self - notes controller.
+    Returns: consumed key decision.
+    """
+    print(f"self=<private>", file=sys.stderr)
     project_id = self._project_rename_id
     new_name = _facade().normalize_project_name(self._project_rename_editor.buffer)
     if project_id is None:
+        print((False,None,None), file=sys.stderr)
         return False, None, None
     project = next((item for item in self._projects if item.id == project_id), None)
     if project is None or not new_name:
         self._project_rename_status = "Enter a non-empty new name."
         self.overlay.update(self._render_project_rename())
+        print((False,None,None), file=sys.stderr)
         return False, None, None
     if not project.path:
         self._project_rename_status = "Link a repository with R before renaming."
         self.overlay.update(self._render_project_rename())
+        print((False,None,None), file=sys.stderr)
         return False, None, None
     if self._project_rename_running:
+        print((False,None,None), file=sys.stderr)
         return False, None, None
     self._project_rename_running = True
     self._project_rename_status = "Queued repository rename…"
@@ -438,7 +528,12 @@ def _impl_NotesProjectsMixin__save_project_rename(self):
     self.overlay.update(self._render_project_rename())
 
     def work() -> None:
-        """Move/commit the repository, then repoint its stable Notes tag."""
+        """Move/commit the repository, then repoint its stable Notes tag.
+
+        Parameters: none.
+        Returns: None.
+        """
+        print(f"parameters=none", file=sys.stderr)
         try:
             result = self.project_rename_service.rename(
                 project.path,
@@ -492,8 +587,10 @@ def _impl_NotesProjectsMixin__save_project_rename(self):
             self._project_rename_pending = result
         if self._external_edit_wakeup is not None:
             self._external_edit_wakeup()
+        print(None, file=sys.stderr)
 
     self._project_rename_thread_runner(work)
+    print((False,None,None), file=sys.stderr)
     return False, None, None
 
 
@@ -503,15 +600,22 @@ def _impl_NotesProjectsMixin__show_project_delete_confirm_popup(self):
     Uses the same danger-red confirmation overlay as permanent note delete.
     When no popup overlay is wired, the projects menu footer shows the same
     instruction via :meth:`_project_delete_confirmation_line`.
+
+    Parameters: self - notes controller.
+    Returns: None.
     """
+    print(f"self=<private>", file=sys.stderr)
     if self._pending_project_delete is None:
+        print(None, file=sys.stderr)
         return
     body = self._project_delete_confirmation_line()
     if self.confirm_overlay is None:
         # Fallback: refresh the project menu so the footer shows the prompt.
         self.overlay.update(self._render_project_menu())
+        print(None, file=sys.stderr)
         return
     self._show_confirmation_popup(body, color=_facade().CONFIRM_OVERLAY_COLOR)
+    print(None, file=sys.stderr)
 
 
 def _impl_NotesProjectsMixin__project_merge_confirmation_line(self):
@@ -519,6 +623,9 @@ def _impl_NotesProjectsMixin__project_merge_confirmation_line(self):
 
     Names both the source project being absorbed and the destination that
     keeps its definition so the user can verify the direction before Enter.
+
+    Parameters: self - notes controller.
+    Returns: merge prompt or empty text.
     """
     pending = self._pending_project_merge
     if pending is None:
@@ -538,17 +645,24 @@ def _impl_NotesProjectsMixin__show_project_merge_confirm_popup(self):
     Uses the same danger-red confirmation overlay as permanent note delete
     and project delete. When no popup overlay is wired, the projects menu
     footer shows the same text via :meth:`_project_merge_confirmation_line`.
+
+    Parameters: self - notes controller.
+    Returns: None.
     """
+    print(f"self=<private>", file=sys.stderr)
     if (
         self._pending_project_merge is None
         or self._pending_project_merge.get("stage") != "confirm"
     ):
+        print(None, file=sys.stderr)
         return
     body = self._project_merge_confirmation_line()
     if self.confirm_overlay is None:
         self.overlay.update(self._render_project_menu())
+        print(None, file=sys.stderr)
         return
     self._show_confirmation_popup(body, color=_facade().CONFIRM_OVERLAY_COLOR)
+    print(None, file=sys.stderr)
 
 
 def _impl_NotesProjectsMixin__project_cycle_ids(self):
@@ -565,9 +679,10 @@ def _impl_NotesProjectsMixin__project_cycle_ids(self):
     case seeds it with a match-nothing sentinel, neither of which is a
     project id. The assignment is re-read from the store instead.
 
-    Returns:
-        Project ids in store order; empty when no project exists.
+    Parameters: self - notes controller.
+    Returns: ordered project IDs.
     """
+    print(f"self=<private>", file=sys.stderr)
     projects = self.store.read_projects()
     workspace = self._workspace_filter_workspace
     if self._workspace_filter_active and workspace is not None:
@@ -577,12 +692,19 @@ def _impl_NotesProjectsMixin__project_cycle_ids(self):
             if project.workspace == workspace
         ]
         if scoped:
+            print("<private project>", file=sys.stderr)
             return scoped
+    print("<private project>", file=sys.stderr)
     return [project.id for project in projects]
 
 
 def _impl_NotesProjectsMixin__save_group_config(self):
-    """Persist the group name editor and return to the group submenu."""
+    """Persist the group name editor and return to the group submenu.
+
+    Parameters: self - notes controller.
+    Returns: consumed key decision.
+    """
+    print(f"self=<private>", file=sys.stderr)
     name = self._group_name_editor.buffer
     if self._group_config_id is None:
         saved = self.store.add_group(name)
@@ -595,6 +717,7 @@ def _impl_NotesProjectsMixin__save_group_config(self):
     )
     if saved is None:
         self.overlay.update(self._render_group_config())
+        print((False,None,None), file=sys.stderr)
         return False, None, None
     self._groups = self.store.read_groups()
     self._group_cursor = next(
@@ -602,21 +725,15 @@ def _impl_NotesProjectsMixin__save_group_config(self):
     )
     self.mode = "group"
     self.overlay.update(self._render_group_menu())
+    print((False,None,None), file=sys.stderr)
     return False, None, None
 
 
 def _impl_NotesProjectsMixin__project_for_entry(self, entry: NoteEntry | None, *, refresh: bool=False):
     """Resolve project metadata without disk I/O during browse rendering.
 
-    Args:
-        entry: Note whose project id should be resolved.
-        refresh: Read the shared project catalog for an external action such
-            as launching a terminal. Browse redraws leave this false and use
-            the catalog loaded when the menu opened, avoiding one full notes
-            document read for every visible row and key repeat.
-
-    Returns:
-        The matching project entry, or ``None`` for an untagged/unknown id.
+    Parameters: self - notes controller; entry - optional note; refresh - reload catalog.
+    Returns: matching project or None.
     """
     if entry is None or not entry.project:
         return None
@@ -630,14 +747,8 @@ def _impl_NotesProjectsMixin__project_for_entry(self, entry: NoteEntry | None, *
 def _impl_NotesProjectsMixin__slot_page_indicator(page: int, page_count: int, cycle_hint: str):
     """Return the bold pager row shown under a paginated project/tag list.
 
-    Args:
-        page: Zero-based current page.
-        page_count: Total number of slot pages.
-        cycle_hint: Key combo that cycles pages (``ctrl+←/→`` or ``alt+←/→``).
-
-    Returns:
-        A single centred-looking status row, e.g. ``⟨ page 2/3 · ctrl+←/→
-        cycle ⟩``, making the paging affordance obvious near the rows.
+    Parameters: page - zero-based page; page_count - total pages; cycle_hint - paging shortcut.
+    Returns: pager text.
     """
     return f"   ⟨ page {page + 1}/{page_count} · {cycle_hint} cycle ⟩"
 
