@@ -6,6 +6,16 @@ use super::*;
 pub(super) fn type_key(c: &Obj, k: &Key, context: &str) -> PyResult<()> {
     trace!("c=<notes> k=<private> context={context}");
     let (field, screen, insert) = match context {
+        "project_config" => ("_project_name_editor", "project_config", true),
+        "project_label" => ("_project_label_editor", "project_config", true),
+        "project_rename" => ("_project_rename_editor", "project_rename", true),
+        "project_delete" => ("_project_delete_name_editor", "project_delete", true),
+        "goal_refinement" => ("_goal_answer_editor", "goal_refinement", !(k.ctrl || k.alt)),
+        "task_split_prompt" => (
+            "_task_split_prompt_editor",
+            "task_split_prompt",
+            !(k.ctrl || k.alt),
+        ),
         "retry_prompt" => ("_retry_editor", "retry_prompt", true),
         "transfer" => ("_transfer_editor", "transfer", true),
         "dispatch_prompt" => ("_dispatch_prompt_editor", "dispatch_prompt", true),
@@ -14,13 +24,19 @@ pub(super) fn type_key(c: &Obj, k: &Key, context: &str) -> PyResult<()> {
         "agent" => ("_handoff_editor", "agent_menu", !k.ctrl),
         _ => ("_editor", "view", !(k.ctrl || k.alt || k.meta)),
     };
-    let name = matches!(context, "group_config" | "tag_config");
+    let name = context.starts_with("project_") || matches!(context, "group_config" | "tag_config");
     let editor = c.getattr(field)?;
     let mut changed = editor
         .call_method1("apply_editing_key", (k.code, k.ctrl))?
         .is_truthy()?;
     if !changed && insert {
-        if !name && context != "text_edit" && k.is("KEY_SPACE")? {
+        if !name
+            && !matches!(
+                context,
+                "text_edit" | "goal_refinement" | "task_split_prompt"
+            )
+            && k.is("KEY_SPACE")?
+        {
             editor.call_method1("insert", (" ",))?;
             changed = true;
         } else {
@@ -36,7 +52,15 @@ pub(super) fn type_key(c: &Obj, k: &Key, context: &str) -> PyResult<()> {
         if context == "transfer" {
             c.call_method0("_refresh_transfer_token_estimate_from_prompt")?;
         }
-        paint(c, screen)?;
+        match context {
+            "project_delete" => {
+                c.call_method0("_show_project_delete_confirm_popup")?;
+            }
+            "task_split_prompt" => {
+                c.call_method0("_refresh_task_split_prompt")?;
+            }
+            _ => paint(c, screen)?,
+        }
     }
     trace!("result=()");
     Ok(())
