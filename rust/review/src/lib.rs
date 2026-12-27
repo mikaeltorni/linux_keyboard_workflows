@@ -22,6 +22,8 @@ mod acceptance;
 mod opening;
 mod lifecycle;
 mod editor;
+mod time_fields;
+mod timeline;
 mod workspace;
 mod resume;
 mod screen;
@@ -359,6 +361,8 @@ fn keyboard_review(module: &Bound<'_, PyModule>) -> PyResult<()> {
     opening::register(module)?;
     lifecycle::register(module)?;
     editor::register(module)?;
+    time_fields::register(module)?;
+    timeline::register(module)?;
     workspace::register(module)?;
     resume::register(module)?;
     screen::register(module)?;
