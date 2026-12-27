@@ -29,6 +29,7 @@ from .notes_mode_constants import (
     TIMELINE_WINDOW_STEP_HOURS,
 )
 
+from .. import native
 from ..lazy_facade import facade_loader
 
 _facade = facade_loader(__package__, "notes_mode_scheduling")
@@ -100,6 +101,22 @@ def _impl_NotesSchedulingMixin_reset_scheduling_available(self):
     return self._reset_schedule is not None
 
 
+def _reset_or_warn(controller, target):
+    """Resolve the reset or show the unavailable-provider warning.
+    Parameters: controller - notes controller; target - selected note.
+    Returns: optional reset timing and optional warning route decision.
+    """
+    print(f"controller={object.__repr__(controller)} target=<private>")
+    now = _facade().datetime.now(_facade().timezone.utc)
+    timing = native.review_module().reset_timing(controller, target, now, _facade().timedelta)
+    warning = None
+    if timing is None:
+        cli = controller._reset_schedule.cli_for_harness(target.agent_harness) or target.agent_harness
+        warning = controller._warn_reset_schedule(f"⚠ no rate-limit reset time available for {cli}")
+    print((None if timing is None else ("<account>", *timing[1:]), warning))
+    return timing, warning
+
+
 def _impl_NotesSchedulingMixin__toggle_reset_schedule(self):
     """Arm or disarm the selected note to fire when its CLI next resets.
 
@@ -140,42 +157,17 @@ def _impl_NotesSchedulingMixin__toggle_reset_schedule(self):
         result = self._remove_schedule()
         print(result)
         return result
-    # OpenRouter pins its model server-side, so an oa note is launchable with
-    # no explicitly persisted model id — mirror run_due_schedules' rule.
-    model_id = target.agent_model or (
-        "stealth/ox-alpha" if target.agent_harness == "oa" else None
-    )
-    if not (target.agent_harness and model_id):
+    if not native.review_module().launchable(target):
         result = self._warn_reset_schedule(
             "⚠ select a model first (u) to schedule for the next reset"
         )
         print(result)
         return result
-    now = _facade().datetime.now(_facade().timezone.utc)
-    codex_instance = (
-        self._effective_codex_instance(target)
-        if target.agent_harness == "ca"
-        else None
-    )
-    reset_at = self._reset_schedule.next_reset_for(
-        target.agent_harness, now, codex_instance=codex_instance
-    )
-    if reset_at is None:
-        cli = (
-            self._reset_schedule.cli_for_harness(target.agent_harness)
-            or target.agent_harness
-        )
-        result = self._warn_reset_schedule(
-            f"⚠ no rate-limit reset time available for {cli}"
-        )
-        print(result)
-        return result
-    # Fire the whole minute after the reset instant so the limit has truly
-    # rolled over before the note launches ("fired off the next minute").
-    fire_at = reset_at.replace(second=0, microsecond=0) + _facade().timedelta(minutes=1)
-    duration = fire_at - now
-    if duration <= _facade().timedelta(0):
-        duration = _facade().timedelta(minutes=1)
+    timing, warning = _reset_or_warn(self, target)
+    if timing is None:
+        print(warning)
+        return warning
+    codex_instance, reset_at, fire_at, duration = timing
     source = self._active_store_for_cursor()
     source.update_schedule_at(self._store_index(index), duration)
     self._sync_schedule_collection(target.id)
@@ -235,30 +227,11 @@ def _impl_NotesSchedulingMixin__toggle_continue_schedule(self):
         )
         print(result)
         return result
-    now = _facade().datetime.now(_facade().timezone.utc)
-    codex_instance = (
-        self._effective_codex_instance(target)
-        if target.agent_harness == "ca"
-        else None
-    )
-    reset_at = self._reset_schedule.next_reset_for(
-        target.agent_harness, now, codex_instance=codex_instance
-    )
-    if reset_at is None:
-        cli = (
-            self._reset_schedule.cli_for_harness(target.agent_harness)
-            or target.agent_harness
-        )
-        result = self._warn_reset_schedule(
-            f"⚠ no rate-limit reset time available for {cli}"
-        )
-        print(result)
-        return result
-    # Fire the whole minute after the reset instant, mirroring plain R.
-    fire_at = reset_at.replace(second=0, microsecond=0) + _facade().timedelta(minutes=1)
-    duration = fire_at - now
-    if duration <= _facade().timedelta(0):
-        duration = _facade().timedelta(minutes=1)
+    timing, warning = _reset_or_warn(self, target)
+    if timing is None:
+        print(warning)
+        return warning
+    codex_instance, reset_at, fire_at, duration = timing
     aux_store.update_schedule_at(index, duration)
     self.logger.info(
         "notes_mode.py:continue_schedule_armed",
@@ -292,14 +265,9 @@ def _impl_NotesSchedulingMixin__run_due_continues(self, now: datetime):
         return 0
     fired = 0
     consumed = 0
-    for entry in list(store.read_entries_sorted()):
-        due = entry.schedule_due_at()
-        if due is None or due > now:
-            continue
-        entries = store.read_entries_sorted()
-        index = next(
-            (i for i, value in enumerate(entries) if value.id == entry.id), None
-        )
+    scheduler = native.review_module()
+    for entry, due in scheduler.due_notes(store, now):
+        index = scheduler.scheduled_index(store, entry)
         if index is None:
             continue
         store.clear_schedule_at(index)

@@ -129,30 +129,22 @@ def _impl_NotesSchedulingMixin_run_due_schedules(self, now: datetime | None=None
     source_stores = [
         store for store in (self.scheduled_store, self.store) if store is not None
     ]
+    scheduler = native.review_module()
     due_pairs = [
-        (source, entry)
+        (source, entry, due)
         for source in source_stores
-        for entry in source.read_entries_sorted()
-        if (due := entry.schedule_due_at()) is not None and due <= current
+        for entry, due in scheduler.due_notes(source, current)
     ]
     if not due_pairs:
         print(continued)
         return continued
     launched = continued
     refreshed_view = False
-    for source, entry in due_pairs:
-        # OpenRouter owns a fixed model server-side, so legacy OA notes do
-        # not need a separately persisted model id to be schedulable.
-        model_id = entry.agent_model or (
-            "stealth/ox-alpha" if entry.agent_harness == "oa" else None
-        )
-        launchable = bool(entry.agent_harness and model_id)
-        entries = source.read_entries_sorted()
-        index = next((i for i, value in enumerate(entries) if value.id == entry.id), None)
+    for source, entry, due in due_pairs:
+        index = scheduler.scheduled_index(source, entry)
         if index is None:
             continue
-        due = entry.schedule_due_at()
-        if launchable:
+        if scheduler.launchable(entry):
             moved = source.move_at_to(
                 index, "in_progress_notes", clear_schedule=True
             )
