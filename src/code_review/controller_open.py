@@ -170,7 +170,7 @@ def _impl_CodeReviewController_open_for_title(self, title: str, *, tmux_name: st
     Parameters: self - review controller; title - console title; tmux_name - exact hovered tmux name, if supplied.
     Returns: a decision swallowing the review shortcut.
     """
-    print(f"self={object.__repr__(self)} title={title} tmux_name={tmux_name}")
+    print(f"self={object.__repr__(self)} title=<private> tmux_name=<private>")
     result = self._queue_open(_facade().partial(self._prepare_title_review, title, tmux_name=tmux_name))
     print(result)
     return result
@@ -182,7 +182,7 @@ def _impl_CodeReviewController__prepare_title_review(self, title: str, *, tmux_n
     Parameters: self - review controller; title - console title; tmux_name - exact hovered tmux name, if supplied.
     Returns: operation that shows the scoped review or completion confirmation.
     """
-    print(f"self={object.__repr__(self)} title={title} tmux_name={tmux_name}")
+    print(f"self={object.__repr__(self)} title=<private> tmux_name=<private>")
     all_sessions = list(self.session_provider())
     compact = " ".join(title.split())
     empty_message = (
@@ -190,32 +190,22 @@ def _impl_CodeReviewController__prepare_title_review(self, title: str, *, tmux_n
         f"“{compact[:80]}”."
     )
     vibe_names = self._read_vibe_project_names()
-    if tmux_name:
-        sessions = self._sessions_for_tmux(all_sessions, tmux_name)
-        title_note_ids = [session.note_id for session in sessions if session.note_id]
-    else:
-        title_note_ids = self._note_ids_for_title(compact)
-        sessions = self._sessions_for_title_notes(all_sessions, title_note_ids) if title_note_ids else (
-            _facade().match_sessions_for_title(all_sessions, title)
-        )
+    sessions, title_note_ids = native.review_module().focused_target(
+        self, _facade(), all_sessions, title, compact, tmux_name,
+    )
     self._log("focused_target_resolved", title=compact,
               tokens=[s.token for s in sessions], note_ids=[s.note_id for s in sessions])
-    vibe_sessions, normal_sessions = _facade()._classify_vibe(sessions, vibe_names)
-    sessions_are_vibe = bool(vibe_sessions) and not normal_sessions
-    # Recovered vibe notes without edits retain their normal confirmation.
-    empty_vibe_note = (
-        len(sessions) == 1 and sessions_are_vibe
-        and sessions[0].review_worktrees == () and bool(sessions[0].note_id)
+    mode, vibe_sessions, normal_sessions = native.review_module().focused_mode(
+        _facade(), sessions, vibe_names, title_note_ids, compact,
     )
-    if any((session.review_worktrees is not None and not empty_vibe_note)
-           or _facade()._session_requires_stack_review(session) for session in sessions):
+    if mode == "required":
         result = _facade().partial(
             self._open_scoped, sessions=sessions if len(sessions) == 1 else [],
             origin="kitty_title", empty_message="Select one exact ACC session to review and close.",
             vibe_names=vibe_names, required_close=True,
             box_center=self._read_close_box_anchor(tmux_name),
         )
-        print(result)
+        print("result=<review callback>")
         return result
     self._log(
         "title_mode_resolved",
@@ -223,12 +213,7 @@ def _impl_CodeReviewController__prepare_title_review(self, title: str, *, tmux_n
         normal_sessions=len(normal_sessions),
         source_projects=[session.source_project_path for session in sessions],
     )
-    title_only_vibe = (
-        not sessions
-        and len(title_note_ids) == 1
-        and any(key and key in compact.casefold() for key in vibe_names)
-    )
-    if sessions_are_vibe or title_only_vibe:
+    if mode == "confirm":
         result = _facade().partial(
             self._vibe_confirm_matched_sessions,
             sessions=sessions if sessions else vibe_sessions,
@@ -243,7 +228,7 @@ def _impl_CodeReviewController__prepare_title_review(self, title: str, *, tmux_n
             empty_message=empty_message, vibe_names=vibe_names,
             box_center=self._read_close_box_anchor(tmux_name),
         )
-    print(result)
+    print("result=<review callback>")
     return result
 
 
@@ -264,7 +249,7 @@ def _impl_CodeReviewController_open_for_title_action(self, title: str, action: s
         falls back to that key's normal handling (so § + Home keeps opening
         the paginated browse list outside an agent console).
     """
-    print(f"self={object.__repr__(self)} title={title} action={action} tmux_name={tmux_name}")
+    print(f"self={object.__repr__(self)} title=<private> action={action} tmux_name=<private>")
     if action not in _facade().WINDOW_NOTE_ACTION_SPECS:
         self._log("window_action_unknown", action=action, level="warn")
         print(None)
@@ -276,12 +261,9 @@ def _impl_CodeReviewController_open_for_title_action(self, title: str, action: s
         print(None)
         return None
     compact = " ".join(title.split())
-    if tmux_name:
-        sessions = self._sessions_for_tmux(list(self.session_provider()), tmux_name)
-        note_ids = [session.note_id for session in sessions if session.note_id]
-    else:
-        note_ids = self._note_ids_for_title(compact)
-        sessions = self._sessions_for_title_notes(list(self.session_provider()), note_ids) if note_ids else []
+    sessions, note_ids = native.review_module().focused_target(
+        self, _facade(), None, title, compact, tmux_name,
+    )
     if not note_ids:
         self._log("window_action_unresolved", action=action, title=compact)
         print(None)
@@ -311,64 +293,14 @@ def _impl_CodeReviewController__open_scoped(self, generation: int, *, sessions: 
     Returns: a decision swallowing the review shortcut.
     """
     print(f"self={object.__repr__(self)} generation={generation} sessions={len(sessions)} origin={origin} empty_message={len(empty_message)} chars on_close={object.__repr__(on_close) if on_close is not None else None} vibe_names={vibe_names} required_close={required_close} window_action={window_action} box_center={box_center}")
-    result = (False, None, None)
     with self._lock:
-        if generation != self._generation:
-            print(result)
-            return result
-        if vibe_names is not None:
-            self.vibe_project_names = vibe_names
-        self._cancel_vibe_result_timer()
-        self._push_review = False
-        self._push_candidate = None
-        self._push_on_project = None
-        self._push_on_reviewed = None
-        self._push_on_close = None
-        self._push_review_notified = False
-        self._required_close = required_close
-        self._window_action = window_action
-        self._close_push_candidate = None
-        self._accepted_worktrees = set()
-        self._scope = _facade().CompletionScope()
-        self._scope_progress = {}
-        self.workspace = None
-        self.sessions = [
-            _facade().replace(session, project_path=session.review_worktrees[0])
-            if session.review_worktrees else session
-            for session in sessions
-        ]
-        self._included_vibe = bool(
-            self.sessions
-            and _facade()._classify_vibe(self.sessions, self.vibe_project_names)[0]
+        opened = native.review_module().open_scoped(
+            self, _facade(), generation, sessions, empty_message, on_close,
+            vibe_names, required_close, window_action, box_center,
         )
-        self.session_index = 0
-        self.active = True
-        self.loading = bool(self.sessions)
-        self.accepting = False
-        self.confirm_accept = False
-        self._confirm_completion = True
-        self._completion_review = True
-        self._completion_on_close = on_close
-        self.pending_completion = None
-        self.reader.clear()
-        self._review_notice = ""
-        self._vibe_confirm_ui = False
-        self._vibe_confirm_center = box_center
-        self._vibe_result_visible = False
-        self.message = (
-            "Loading complete task diff…" if self.sessions else empty_message
-        )
-        if len(self.sessions) == 1 and self.sessions[0].review_worktrees == ():
-            session = self.sessions[0]
-            self.loading = False
-            self._completion_without_review = True
-            self.pending_completion = (session.note_id, "", "", "No edited worktrees")
-            self.message = f"No edited worktrees reported by ACC. No diff reviewed.\n{self._close_confirmation_text(session)}"
-        self._present(reopen=True)
-        if self.loading:
-            self._queue_initial_load()
-        self.preparing_open = False
-    self._log("open_scoped", origin=origin, sessions=len(self.sessions))
+    if opened:
+        self._log("open_scoped", origin=origin, sessions=len(self.sessions))
+    result = (False, None, None)
     print(result)
     return result
 

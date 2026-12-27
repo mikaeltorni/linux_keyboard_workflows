@@ -122,7 +122,7 @@ fn switch_patch(c: &Object, offset: &Object) -> PyResult<()> {
 /// Replace only the selected session's project path.
 /// Parameters: c - locked controller; session - original session; path - new checkout; facade - Python controller module.
 /// Returns: None.
-fn retarget(c: &Object, session: &Object, path: &Object, facade: &Object) -> PyResult<()> {
+pub(crate) fn retarget(c: &Object, session: &Object, path: &Object, facade: &Object) -> PyResult<()> {
     trace!("retarget: c=<c> session=<redacted> path=<redacted> facade=<facade>");
     let kwargs = [("project_path", path)].into_py_dict(c.py())?;
     let updated = facade.call_method("replace", (session,), Some(&kwargs))?;

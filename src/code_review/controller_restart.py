@@ -86,60 +86,12 @@ def _impl_CodeReviewController__show_global_review(self, generation: int, *, all
         vibe_names - refreshed vibe projects; force - include vibe-mode projects.
     Returns: a decision swallowing the review shortcut.
     """
-    print(f"self={object.__repr__(self)} generation={generation} all_sessions={all_sessions} vibe_names={vibe_names} force={force}")
-    result = (False, None, None)
+    print(f"self={object.__repr__(self)} generation={generation} all_sessions={len(all_sessions)} vibe_names={vibe_names} force={force}")
     with self._lock:
-        if generation != self._generation:
-            print(result)
-            return result
-        self.vibe_project_names = vibe_names
-        self._cancel_vibe_result_timer()
-        self._push_review = False
-        self._push_candidate = None
-        self._push_on_project = None
-        self._push_on_reviewed = None
-        self._push_on_close = None
-        self._push_review_notified = False
-        if force:
-            vibe_sessions, normal_sessions = _facade()._classify_vibe(
-                all_sessions, self.vibe_project_names
-            )
-            # Honor vibe ordering but keep matched sessions reachable.
-            self.sessions = normal_sessions + vibe_sessions
-            self._included_vibe = bool(vibe_sessions)
-        else:
-            _vibe, self.sessions = _facade()._classify_vibe(all_sessions, self.vibe_project_names)
-            self._included_vibe = False
-        self.session_index = 0
-        self.active = True
-        self.loading = bool(self.sessions)
-        self.accepting = False
-        self.confirm_accept = False
-        self._confirm_completion = False
-        self._completion_review = False
-        self._required_close = False
-        self._completion_on_close = None
-        self.pending_completion = None
-        self.reader.clear()
-        self._review_notice = ""
-        self._vibe_confirm_ui = False
-        self._vibe_confirm_center = None
-        self._vibe_result_visible = False
-        if not self.sessions:
-            if _facade()._vibe_and_skipped(all_sessions, self.vibe_project_names):
-                self.message = (
-                    "No reviewable sessions — vibe-mode projects are skipped. "
-                    "Hold Ctrl + Right to force a review."
-                )
-            else:
-                self.message = "No live in-progress agent sessions to review."
-        else:
-            self.message = "Loading exact worktree diff…"
-        self._present(reopen=True)
-        if self.sessions:
-            self._queue_initial_load()
-        self.preparing_open = False
-    self._log("open", sessions=len(self.sessions), force=force)
+        opened = native.review_module().open_global(self, _facade(), generation, all_sessions, vibe_names, force)
+    if opened:
+        self._log("open", sessions=len(self.sessions), force=force)
+    result = (False, None, None)
     print(result)
     return result
 
@@ -150,10 +102,9 @@ def _impl_CodeReviewController__sessions_for_tmux(self, sessions: list[ReviewSes
     Parameters: self - review controller; sessions - live review sessions; tmux_name - exact tmux name.
     Returns: one session, or an empty list when missing or ambiguous.
     """
-    print(f"self={object.__repr__(self)} sessions={sessions} tmux_name={tmux_name}")
-    matches = [session for session in sessions if session.tmux_name == tmux_name]
-    result = matches if len(matches) == 1 else []
-    print(result)
+    print(f"self={object.__repr__(self)} sessions=<private> tmux_name=<private>")
+    result = native.review_module().terminal_sessions(sessions, tmux_name)
+    print(f"matches={len(result)}")
     return result
 
 
@@ -165,18 +116,13 @@ def _impl_CodeReviewController__sessions_for_title_notes(self, all_sessions: lis
     match (several notes, or one note claimed by sessions in different
     checkouts) resolves to nothing so no action can hit the wrong task.
 
-    Args:
-        all_sessions: Every live review session in the snapshot.
-        title_note_ids: Note ids resolved from the focused window title.
-
-    Returns:
-        A list holding at most one session.
+    Parameters: self - review controller; all_sessions - live sessions; title_note_ids - focused note identifiers.
+    Returns: a list holding at most one session.
     """
-    linked = [s for s in all_sessions if s.note_id in title_note_ids]
-    identities = {(s.note_id, s.project_path) for s in linked}
-    if len(title_note_ids) == 1 and len(identities) == 1:
-        return linked[:1]
-    return []
+    print(f"self={object.__repr__(self)} all_sessions=<private> title_note_ids=<private>")
+    result = native.review_module().note_sessions(all_sessions, title_note_ids)
+    print(f"matches={len(result)}")
+    return result
 
 
 def _impl_CodeReviewController__run_window_action(self, note_ids: list[str], display: str, action: str, *, tmux_name: str=''):
