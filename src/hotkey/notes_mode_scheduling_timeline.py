@@ -29,6 +29,7 @@ from .notes_mode_constants import (
     TIMELINE_WINDOW_STEP_HOURS,
 )
 
+from .. import native
 from ..lazy_facade import facade_loader
 
 _facade = facade_loader(__package__, "notes_mode_scheduling")
@@ -45,12 +46,9 @@ def _impl_NotesSchedulingMixin__timeline_axis_hours(self, when: datetime, now: d
     Returns: position clamped to the displayed window.
     """
     print(f"self={object.__repr__(self)} when={when} now={now} duration={duration}")
-    offset = (when - now).total_seconds() / 3600.0
-    if self._timeline_direction == "past":
-        # offset is ≤ 0 inside the past window; shift so left = furthest past.
-        result = min(max(duration + offset, 0.0), duration)
-    else:
-        result = min(max(offset, 0.0), duration)
+    result = native.review_module().timeline_axis(
+        when, now, duration, self._timeline_direction == "past",
+    )
     print(result)
     return result
 
@@ -100,44 +98,10 @@ def _impl_NotesSchedulingMixin__refresh_event_timeline(self):
         )
     )
     spans.sort(key=lambda span: (span[0], span[2]))
-    items: list[_facade().TimelineItem] = []
-    for start, end, text in spans:
-        start_local = start.astimezone()
-        end_local = end.astimezone() if end is not None else None
-        items.append(
-            _facade().TimelineItem(
-                kind="event",
-                start_hours=self._timeline_axis_hours(
-                    start_local, now, duration
-                ),
-                end_hours=(
-                    self._timeline_axis_hours(end_local, now, duration)
-                    if end_local is not None
-                    else None
-                ),
-                start_label=start_local.strftime("%H:%M"),
-                end_label=end_local.strftime("%H:%M") if end_local else None,
-                text=text,
-            )
-        )
-    for entry in deadline_entries:
-        due = entry.deadline_datetime()
-        if due is None:
-            continue
-        due_local = due.astimezone()
-        items.append(
-            _facade().TimelineItem(
-                kind="deadline",
-                start_hours=self._timeline_axis_hours(
-                    due_local, now, duration
-                ),
-                end_hours=None,
-                start_label=due_local.strftime("%H:%M"),
-                end_label=None,
-                text=entry.text,
-            )
-        )
-    items.sort(key=lambda item: item.start_hours)
+    items, events = native.review_module().timeline_items(
+        spans, deadline_entries, now, duration, self._timeline_direction == "past",
+        _facade().TimelineItem,
+    )
     # Ship items + window metadata as a one-line payload rather than a
     # pre-rendered box: only the GTK overlay helper knows the real monospace
     # character budget, so it expands this into the full-width framed
@@ -153,8 +117,8 @@ def _impl_NotesSchedulingMixin__refresh_event_timeline(self):
     self._event_timeline_items = len(items)
     self.log_entry(
         "notes_mode.py__refresh_event_timeline",
-        events=sum(1 for i in items if i.kind == "event"),
-        deadlines=sum(1 for i in items if i.kind == "deadline"),
+        events=events,
+        deadlines=len(items) - events,
         direction=self._timeline_direction,
         hours=duration_hours,
         force_empty=force_empty,
@@ -174,16 +138,11 @@ def _impl_NotesSchedulingMixin__cycle_timeline_window(self, direction: str):
     Returns: swallow decision after rendering the new window.
     """
     print(f"self={object.__repr__(self)} direction={direction}")
-    if direction not in ("past", "next"):
-        direction = _facade().TIMELINE_DEFAULT_DIRECTION
-    if self._timeline_direction != direction:
-        self._timeline_direction = direction
-        self._timeline_hours = _facade().TIMELINE_WINDOW_STEP_HOURS
-    else:
-        self._timeline_hours = min(
-            self._timeline_hours + _facade().TIMELINE_WINDOW_STEP_HOURS,
-            _facade().TIMELINE_WINDOW_MAX_HOURS,
-        )
+    self._timeline_direction, self._timeline_hours = native.review_module().cycle_timeline(
+        self._timeline_direction, self._timeline_hours, direction,
+        _facade().TIMELINE_DEFAULT_DIRECTION, _facade().TIMELINE_WINDOW_STEP_HOURS,
+        _facade().TIMELINE_WINDOW_MAX_HOURS,
+    )
     self._timeline_user_cycled = True
     self.logger.info(
         "notes_mode.py:cycle_timeline_window",
