@@ -6,7 +6,7 @@ use pyo3::{
     types::{PyDict, PySet},
 };
 
-const FIELDS: [(&str, &str); 6] = [
+pub(super) const FIELDS: [(&str, &str); 6] = [
     ("projects", "_project_filter"),
     ("groups", "_group_filter"),
     ("tags", "_tag_filter"),
