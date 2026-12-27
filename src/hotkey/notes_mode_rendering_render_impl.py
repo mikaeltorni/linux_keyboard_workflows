@@ -7,6 +7,7 @@ monkeypatching the facade module keeps affecting callers.
 from __future__ import annotations
 
 import os
+import sys
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -122,7 +123,11 @@ _facade = facade_loader(__package__, "notes_mode_rendering")
 
 
 def _impl_NotesRenderingMixin__render_commit_log(self):
-    """Return the commit-log submenu body for the selected project."""
+    """Return the commit-log submenu body for the selected project.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
     log = self._commit_log
     header = f"⎇ commits — {self._project_metrics_for_name(self._commit_log_project_name)}"
     if log is not None:
@@ -162,10 +167,15 @@ def _impl_NotesRenderingMixin__render_commit_log(self):
             "←/esc-back",
         )
     )
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_unpushed_push_menu(self):
-    """Render a bounded branch picker with the selected commit preview."""
+    """Render a bounded branch picker with the selected commit preview.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
     candidates = self._unpushed_push_candidates
     if candidates:
         self._unpushed_push_cursor %= len(candidates)
@@ -181,6 +191,7 @@ def _impl_NotesRenderingMixin__render_unpushed_push_menu(self):
     if not candidates:
         lines.append("No local branches with outgoing commits.")
         lines.append("Enter ignored · ←/esc-back")
+        print("result=<private rendering>", file=sys.stderr)
         return "\n".join(lines)
     for index, candidate in enumerate(visible, start=start):
         marker = "▶ " if index == self._unpushed_push_cursor else "  "
@@ -213,6 +224,7 @@ def _impl_NotesRenderingMixin__render_unpushed_push_menu(self):
     lines.append(
         "↑↓ project · → review · Enter push selected · ←/esc-back"
     )
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_worktree_diff(self):
@@ -224,7 +236,10 @@ def _impl_NotesRenderingMixin__render_worktree_diff(self):
     total shown there. Clean checkouts render a ``clean`` word instead of a
     ``+0/-0`` marker, and placeholder rows explain projects that have
     nothing to show yet.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
     """
+    print("self=<private>", file=sys.stderr)
     rows = self._worktree_diff_rows
     entries = [row.entry for row in rows if row.entry is not None]
     added = sum(entry.stat.added for entry in entries)
@@ -302,10 +317,15 @@ def _impl_NotesRenderingMixin__render_worktree_diff(self):
     if _facade()._slot_page_count(len(self._worktree_diff_projects)) > 1:
         hint_segments.insert(2, "ctrl+←/→-page")
     lines.append(_facade()._join_hint_segments(*hint_segments))
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_note_worktree(self):
-    """Return the worktree picker for the selected note."""
+    """Return the worktree picker for the selected note.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
     entry = self._entry_at_unified_index(self.cursor)
     preview = _facade()._one_line_preview(entry.text, 40) if entry is not None else ""
     lines = [f"⎇ WIP worktree — {preview}"]
@@ -329,6 +349,7 @@ def _impl_NotesRenderingMixin__render_note_worktree(self):
             "←/esc-back",
         )
     )
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_transfer(self):
@@ -337,6 +358,7 @@ def _impl_NotesRenderingMixin__render_transfer(self):
     Parameters: self - controller with the active transfer state.
     Returns: the transfer overlay text.
     """
+    print("self=<private>", file=sys.stderr)
     entry = self._entry_by_id(self._transfer_note_id or "")
     preview = _facade()._one_line_preview(entry.text, 40) if entry is not None else ""
     section = self._transfer_section or ""
@@ -409,10 +431,15 @@ def _impl_NotesRenderingMixin__render_transfer(self):
                 "esc-back",
             )
         )
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_model_catalog(self):
-    """Render Ctrl+Shift+M's provider and model enablement menu."""
+    """Render Ctrl+Shift+M's provider and model enablement menu.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
     if self._model_catalog_stage == "harness":
         lines = ["🧩 model catalog — choose harness"]
         rows = self._model_catalog_harness_rows()
@@ -422,6 +449,7 @@ def _impl_NotesRenderingMixin__render_model_catalog(self):
             marker = "▶ " if index == self._model_catalog_harness_cursor else "  "
             lines.append(f"{marker}{_facade().slot_display_number(index)} {label} [{enabled}/{total}]")
         lines.append("↑↓-move  →/enter-models  esc-back")
+        print("result=<private rendering>", file=sys.stderr)
         return "\n".join(lines)
 
     cli = self._model_catalog_harness or ""
@@ -439,6 +467,7 @@ def _impl_NotesRenderingMixin__render_model_catalog(self):
             f"  [{effort_names}]"
         )
     lines.append("↑↓-move  space-toggle  a-all  n-none  r-refresh  ←/esc-harness")
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_agent_presets(self, *, picking: bool=False):
@@ -447,7 +476,7 @@ def _impl_NotesRenderingMixin__render_agent_presets(self, *, picking: bool=False
     Parameters: self - notes controller; picking - whether selecting a preset.
     Returns: marker-encoded menu text.
     """
-    print(f"self={self}, picking={picking}")
+    print(f"self=<private> picking={picking}", file=sys.stderr)
     title = "🤖 apply agent preset" if picking else "🤖 agent presets"
     lines = [title]
     if not self._agent_presets:
@@ -473,11 +502,15 @@ def _impl_NotesRenderingMixin__render_agent_presets(self, *, picking: bool=False
     )
     lines.append(hint)
     result = "\n".join(lines)
-    print(result)
+    print("result=<private rendering>", file=sys.stderr)
     return result
 
 def _impl_NotesRenderingMixin__render_agent_menu(self):
-    """Return the current stage of the send-to-agent menu."""
+    """Return the current stage of the send-to-agent menu.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
     handoff = self._handoff_session_id is not None
     # The same selector drives the send flow and the per-note configuration
     # editor; the title prefix tells them apart so the user knows whether
@@ -532,5 +565,6 @@ def _impl_NotesRenderingMixin__render_agent_menu(self):
     if self._agent_stage == "project":
         hint_segments[1:1] = ["r-tag repo", "saved-to-note"]
     lines.append(_facade()._join_hint_segments(*hint_segments))
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 

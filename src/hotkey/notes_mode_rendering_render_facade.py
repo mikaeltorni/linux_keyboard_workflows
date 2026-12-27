@@ -7,6 +7,7 @@ monkeypatching the facade module keeps affecting callers.
 from __future__ import annotations
 
 import os
+import sys
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -123,11 +124,10 @@ _facade = facade_loader(__package__, "notes_mode_rendering")
 
 def _impl_NotesRenderingMixin__render_merge_instance_picker(self):
     """Return the conflict-fix LLM instance picker overlay text.
-
-    Returns:
-        A title naming how many worktrees conflicted, one row per live
-        instance with a cursor marker, and the key hints.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
     """
+    print("self=<private>", file=sys.stderr)
     pending = getattr(self, "_merge_instance_picker", None) or {}
     instances = tuple(pending.get("instances") or ())
     cursor = int(pending.get("cursor") or 0)
@@ -148,16 +148,15 @@ def _impl_NotesRenderingMixin__render_merge_instance_picker(self):
             "esc-leave conflicted",
         )
     )
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_dispatch_prompt(self):
     """Return the note-less dispatch-run picker overlay text.
-
-    Returns:
-        A title naming the stage, one row per skill (stage 1) or per
-        repo-tagged project (stage 2) with ☑ pick-order checkmarks, the
-        typed context line with a caret, and the key hints.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
     """
+    print("self=<private>", file=sys.stderr)
     picking_projects = self._dispatch_prompt_stage == "projects"
     skills = self._dispatch_prompt_skills
     if picking_projects:
@@ -203,10 +202,15 @@ def _impl_NotesRenderingMixin__render_dispatch_prompt(self):
             "esc-back",
         )
     )
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_group_members(self):
-    """Return the project membership picker for the active group."""
+    """Return the project membership picker for the active group.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
     group = next(
         (g for g in self._groups if g.id == self._group_members_id), None
     )
@@ -230,10 +234,15 @@ def _impl_NotesRenderingMixin__render_group_members(self):
             "←/esc-back",
         )
     )
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_tag_markers_for_entry(self, entry: NoteEntry):
-    """Return the full trailing tag block for one note entry."""
+    """Return the full trailing tag block for one note entry.
+    Parameters: self - notes controller; entry - selected entry.
+    Returns: formatted overlay text.
+    """
+    print("self=<private> entry=<private>", file=sys.stderr)
     user_tags = "".join(
         self._tag_marker_for_id(tag_id)
         for tag_id in entry.tags
@@ -242,10 +251,15 @@ def _impl_NotesRenderingMixin__render_tag_markers_for_entry(self, entry: NoteEnt
     system_tags = "".join(
         self._system_tag_marker(tag) for tag in entry.system_tags
     )
+    print("result=<private rendering>", file=sys.stderr)
     return user_tags + system_tags
 
 def _impl_NotesRenderingMixin__render_tag_menu(self):
-    """Return the tag selector submenu shown beside the note text."""
+    """Return the tag selector submenu shown beside the note text.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
     if self._tag_return == "compose":
         target_text = self._editor.buffer or "(empty note)"
         current = set(self._compose_tags)
@@ -288,10 +302,15 @@ def _impl_NotesRenderingMixin__render_tag_menu(self):
     if page_count > 1:
         hint_segments.insert(2, "alt+←/→-page")
     lines.append(_facade()._join_hint_segments(*hint_segments))
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_tag_config(self):
-    """Return the tag config submenu with name, RGB fields, and preview."""
+    """Return the tag config submenu with name, RGB fields, and preview.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
     title = "new tag" if self._tag_config_id is None else "edit tag"
     fields = []
     for index, label in enumerate(_facade()._PROJECT_CONFIG_FIELDS):
@@ -323,10 +342,15 @@ def _impl_NotesRenderingMixin__render_tag_config(self):
         "enter-save",
         "esc-save",
     )
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join([f"🏷 {title}", *fields, preview, hint])
 
 def _impl_NotesRenderingMixin__render_project_repo(self):
-    """Return the repository picker shown for the project being tagged."""
+    """Return the repository picker shown for the project being tagged.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
     projects = self.store.read_projects()
     name = next(
         (p.name for p in projects if p.id == self._repo_project_id),
@@ -356,10 +380,15 @@ def _impl_NotesRenderingMixin__render_project_repo(self):
             "←/esc-back",
         )
     )
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_clone_menu(self):
-    """Return the GitHub clone browser overlay body (full-monitor list)."""
+    """Return the GitHub clone browser overlay body (full-monitor list).
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
     owners = self._clone_owners_query or [self._clone_owner]
     owner_label = ", ".join(owners)
     visible = self._clone_visible_rows()
@@ -443,10 +472,15 @@ def _impl_NotesRenderingMixin__render_clone_menu(self):
         "←/esc-back",
     )
     lines.append(hint)
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_clone_owner(self):
-    """Return the owner line-editor overlay."""
+    """Return the owner line-editor overlay.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
     lines = [
         "⬇ clone — set GitHub owner",
         f"   {self._clone_owner_editor.render()}",
@@ -457,10 +491,15 @@ def _impl_NotesRenderingMixin__render_clone_owner(self):
             "esc-cancel",
         ),
     ]
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_clone_progress(self):
-    """Return the dedicated multi-repo git progress window body."""
+    """Return the dedicated multi-repo git progress window body.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
     with self._clone_lock:
         index = self._clone_run_index
         total = max(self._clone_run_total, 1)
@@ -493,10 +532,15 @@ def _impl_NotesRenderingMixin__render_clone_progress(self):
         lines.append(
             _facade()._join_hint_segments("finished", "assign project id next or esc")
         )
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_clone_setup(self):
-    """Return the post-clone project name + identifier form."""
+    """Return the post-clone project name + identifier form.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
     item = self._clone_setup_item
     repo = item.full_name if item else "?"
     path = item.target_path if item else ""
@@ -538,10 +582,15 @@ def _impl_NotesRenderingMixin__render_clone_setup(self):
             "esc-skip",
         )
     )
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_clone_favourites(self):
-    """Return the favourite-owners submenu body."""
+    """Return the favourite-owners submenu body.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
     lines = [f"⭐ favourite owners — load with enter (current: {self._clone_owner})"]
     if not self._clone_favourites:
         lines.append("   no favourites yet — press a to star the current owner")
@@ -559,5 +608,6 @@ def _impl_NotesRenderingMixin__render_clone_favourites(self):
             "←/esc-back",
         )
     )
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
