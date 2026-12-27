@@ -119,7 +119,7 @@ fn begin_filters(c: &Obj, clear: bool) -> PyResult<()> {
 /// Parameters: c - controller; category - dimension; draft - read pending choices.
 /// Returns: selected IDs.
 #[pyfunction]
-fn filter_set<'py>(c: &Obj<'py>, category: &str, draft: bool) -> PyResult<Obj<'py>> {
+pub(super) fn filter_set<'py>(c: &Obj<'py>, category: &str, draft: bool) -> PyResult<Obj<'py>> {
     trace!("c=<notes> category={category} draft={draft}");
     let result = if draft {
         c.getattr("_filter_draft")?.get_item(category)?

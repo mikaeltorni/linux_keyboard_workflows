@@ -24,76 +24,46 @@ from .notes_mode_constants import (
 )
 from .notes_repo_discovery import discover_git_repos, list_repo_worktrees
 
+from .. import native
 from ..lazy_facade import facade_loader
 
 _facade = facade_loader(__package__, "notes_mode_screens")
 
 
 def _impl_NotesScreensMixin__enter_time_editor(self):
-    """Begin inline time editing: notify-before for events, deadline otherwise."""
-    if not self.notes:
-        return False, None, None
-    index = min(self.cursor, len(self.notes) - 1)
-    target = self._entry_at_unified_index(index)
-    if target is None:
-        return False, None, None
-    if target.event_date_datetime() is not None:
-        return self._enter_notify_before_editor(target, index)
-    return self._enter_deadline_editor(target, index)
+    """Begin inline time editing: notify-before for events, deadline otherwise.
+
+    Parameters: self - controller.
+    Returns: routing decision for the triggering key.
+    """
+    print(f"self={object.__repr__(self)}")
+    result = native.review_module().date_editor(self, _facade(), "time")
+    print("result=<private>")
+    return result
 
 
 def _impl_NotesScreensMixin__enter_deadline_editor(self, target: NoteEntry | None=None, index: int | None=None):
-    """Begin editing the selected note's deadline inline within the list."""
-    if target is None or index is None:
-        if not self.notes:
-            return False, None, None
-        index = min(self.cursor, len(self.notes) - 1)
-        target = self._entry_at_unified_index(index)
-        if target is None:
-            return False, None, None
-    value = target.deadline_datetime()
-    source = self._active_store_for_cursor()
-    if value is None:
-        value = (_facade().datetime.now().astimezone() + _facade().timedelta(hours=1)).replace(
-            second=0, microsecond=0
-        )
-        source.update_deadline_at(self._store_index(index), value)
-        self._reload_active_selection(target.id)
-    self.mode = "deadline"
-    self._deadline_field = 0
-    self._deadline_value = value
-    self._inline_edit_help_visible = False
-    self.logger.info(
-        "notes_mode.py:enter_deadline",
-        note_id=target.id,
-        deadline=value.isoformat(),
-    )
-    return self._open_date_editor_popup("deadline", origin="view", note_id=target.id)
+    """Begin editing the selected note's deadline inline within the list.
+
+    Parameters: self - controller; target - selected note; index - unified index.
+    Returns: routing decision for the triggering key.
+    """
+    print(f"self={object.__repr__(self)} target=<private> index={index}")
+    result = native.review_module().date_editor(self, _facade(), "deadline", target, index)
+    print("result=<private>")
+    return result
 
 
 def _impl_NotesScreensMixin__enter_notify_before_editor(self, target: NoteEntry, index: int):
-    """Begin editing an event note's notify-before offset inline."""
-    value = target.notify_before_duration()
-    source = self._active_store_for_cursor()
-    if value is None:
-        value = _facade().timedelta(hours=1)
-    # Rewrite unconditionally: besides defaulting a missing offset this arms
-    # the note's bell, so a pre-existing offset on a muted note also starts
-    # firing instead of silently staying unnotified.
-    source.update_notify_before_at(self._store_index(index), value)
-    self._reload_active_selection(target.id)
-    self.mode = "notify_before"
-    self._notify_before_field = 0
-    self._notify_before_value = value
-    self._inline_edit_help_visible = False
-    self.logger.info(
-        "notes_mode.py:enter_notify_before",
-        note_id=target.id,
-        notify_before=str(value),
-    )
-    return self._open_date_editor_popup(
-        "notify_before", origin="view", note_id=target.id
-    )
+    """Begin editing an event note's notify-before offset inline.
+
+    Parameters: self - controller; target - selected note; index - unified index.
+    Returns: routing decision for the triggering key.
+    """
+    print(f"self={object.__repr__(self)} target=<private> index={index}")
+    result = native.review_module().date_editor(self, _facade(), "notify_before", target, index)
+    print("result=<private>")
+    return result
 
 
 def _impl_NotesScreensMixin__enter_event_editor(self):
@@ -101,35 +71,14 @@ def _impl_NotesScreensMixin__enter_event_editor(self):
 
     Mirrors the inline deadline editor (hour/minute/day/month/year). A note
     with an event date is an *event*; use T to set its notify-before offset.
+
+    Parameters: self - controller.
+    Returns: routing decision for the triggering key.
     """
-    if not self.notes:
-        return False, None, None
-    index = min(self.cursor, len(self.notes) - 1)
-    target = self._entry_at_unified_index(index)
-    if target is None:
-        return False, None, None
-    value = target.event_date_datetime()
-    source = self._active_store_for_cursor()
-    if value is None:
-        value = (_facade().datetime.now().astimezone() + _facade().timedelta(hours=1)).replace(
-            second=0, microsecond=0
-        )
-        source.update_event_date_at(self._store_index(index), value)
-        self._reload_active_selection(target.id)
-    self.mode = "event"
-    self._event_field = 0
-    self._recurrence_window_pending = False
-    self._event_value = value
-    self._event_end_value = target.event_end_datetime()
-    self._event_editing_end = False
-    self._inline_edit_help_visible = False
-    self.logger.info(
-        "notes_mode.py:enter_event",
-        note_id=target.id,
-        event_date=value.isoformat(),
-        event_end=target.event_end,
-    )
-    return self._open_date_editor_popup("event", origin="view", note_id=target.id)
+    print(f"self={object.__repr__(self)}")
+    result = native.review_module().date_editor(self, _facade(), "event")
+    print("result=<private>")
+    return result
 
 
 def _impl_NotesScreensMixin__enter_schedule_editor(self):
@@ -142,48 +91,30 @@ def _impl_NotesScreensMixin__enter_schedule_editor(self):
     In-progress rows remain in their running-task collection; any schedule
     metadata stays attached to that task instead of moving it to the
     Scheduled tab.
+
+    Parameters: self - controller.
+    Returns: routing decision for the triggering key.
     """
-    if not self.notes:
-        return False, None, None
-    index = min(self.cursor, len(self.notes) - 1)
-    target = self._entry_at_unified_index(index)
-    if target is None:
-        return False, None, None
-    value = target.schedule_duration_value()
-    source = self._active_store_for_cursor()
-    if value is None:
-        value = _facade().timedelta(hours=1)
-        source.update_schedule_at(self._store_index(index), value)
-        self._sync_schedule_collection(target.id)
-        self._reload_active_selection(target.id)
-    self.mode = "schedule"
-    self._schedule_field = 0
-    self._schedule_value = value
-    self._inline_edit_help_visible = False
-    self.logger.info(
-        "notes_mode.py:enter_schedule",
-        note_id=target.id,
-        schedule=str(value),
-    )
-    return self._open_date_editor_popup("schedule", origin="view", note_id=target.id)
+    print(f"self={object.__repr__(self)}")
+    result = native.review_module().date_editor(self, _facade(), "schedule")
+    print("result=<private>")
+    return result
 
 
 def _impl_NotesScreensMixin__enter_help(self):
     """Open help and remember the menu to restore when it closes.
 
-    Parameters: self - notes controller.
-    Returns: the swallowed input decision.
+    Parameters: self - controller.
+    Returns: routing decision for the triggering key.
     """
+    print(f"self={object.__repr__(self)}")
     origin = self.mode
     self.log_entry("notes_mode.py_enter_help", return_mode=origin)
-    self._help_return_mode = origin
-    self._help_page = 0
-    self._help_search_query = ""
-    self._help_search_active = False
-    self.mode = "help"
+    native.review_module().note_menu(self, _facade(), "help", origin)
     self.overlay.update("Loading hotkey help…")
     self._queue_help_update()
     result = (False, None, None)
+    print("result=<private>")
     return result
 
 
@@ -194,31 +125,32 @@ def _impl_NotesScreensMixin__enter_calendar(self):
     template's own date is only the rule's start (often long past), so it
     must not drag the view backwards — with recurrences alone the calendar
     opens on the current month, where the rule is still firing.
+
+    Parameters: self - controller.
+    Returns: routing decision for the triggering key.
     """
+    print(f"self={object.__repr__(self)}")
     self.log_entry("notes_mode.py_enter_calendar")
-    events = [
-        entry for entry in self.store.read_events() if not entry.is_recurring()
-    ]
-    if events:
-        soonest = events[0].event_date_datetime().astimezone()
-        self._calendar_year = soonest.year
-        self._calendar_month = soonest.month
-    else:
-        today = _facade().datetime.now().astimezone()
-        self._calendar_year = today.year
-        self._calendar_month = today.month
-    self.mode = "calendar"
+    native.review_module().calendar_month(self, _facade())
     self.overlay.update(self._render_calendar())
-    return False, None, None
+    result = False, None, None
+    print(result)
+    return result
 
 
 def _impl_NotesScreensMixin__enter_recurring(self):
-    """Open the recurring tab on the current week."""
+    """Open the recurring tab on the current week.
+
+    Parameters: self - controller.
+    Returns: routing decision for the triggering key.
+    """
+    print(f"self={object.__repr__(self)}")
     self.log_entry("notes_mode.py_enter_recurring")
-    self._recurring_week_offset = 0
-    self.mode = "recurring"
+    native.review_module().note_menu(self, _facade(), "recurring", None)
     self.overlay.update(self._render_recurring())
-    return False, None, None
+    result = False, None, None
+    print(result)
+    return result
 
 
 def _impl_NotesScreensMixin__enter_retry_prompt(self):
@@ -293,24 +225,13 @@ def _impl_NotesScreensMixin__enter_agent_menu_multi(self, note_ids: list[str]):
 
 
 def _impl_NotesScreensMixin__enter_filter(self):
-    """Open the unified browse-list filter menu (S)."""
-    self._projects = self.store.read_projects()
-    self._groups = self.store.read_groups()
-    self._tags = self.store.read_tags()
-    self._begin_filter_draft()
-    self._filter_category = 0
-    self._filter_cursor = 0
-    for index, (category, _label) in enumerate(_facade()._FILTER_CATEGORY_LABELS):
-        active = self._filter_set_for_category(category, draft=True)
-        if active:
-            self._filter_category = index
-            rows = self._filter_rows_for_category(category)
-            for slot, (row_id, _name, _kind) in enumerate(rows):
-                if row_id and row_id in active:
-                    self._filter_cursor = slot
-                    break
-            break
-    self.mode = "filter"
+    """Open the unified browse-list filter menu (S).
+
+    Parameters: self - controller.
+    Returns: routing decision for the triggering key.
+    """
+    print(f"self={object.__repr__(self)}")
+    native.review_module().note_menu(self, _facade(), "filter", None)
     self.log_entry(
         "notes_mode.py__enter_filter",
         projects=len(self._projects),
@@ -318,36 +239,43 @@ def _impl_NotesScreensMixin__enter_filter(self):
         tags=len(self._tags),
     )
     self.overlay.update(self._render_filter())
-    return False, None, None
+    result = False, None, None
+    print(result)
+    return result
 
 
 def _impl_NotesScreensMixin__enter_group_menu(self):
-    """Open the group management submenu (Ctrl+G)."""
-    self._groups = self.store.read_groups()
-    self._group_cursor = 0
-    self._group_members_id = None
-    self.mode = "group"
+    """Open the group management submenu (Ctrl+G).
+
+    Parameters: self - controller.
+    Returns: routing decision for the triggering key.
+    """
+    print(f"self={object.__repr__(self)}")
+    native.review_module().note_menu(self, _facade(), "group", None)
     self.log_entry(
         "notes_mode.py__enter_group_menu", groups=len(self._groups)
     )
     self.overlay.update(self._render_group_menu())
-    return False, None, None
+    result = False, None, None
+    print(result)
+    return result
 
 
 def _impl_NotesScreensMixin__enter_group_config(self, group_id: str | None):
-    """Open the group name editor for a new or existing group."""
-    self._group_config_id = group_id
-    entry = next((g for g in self._groups if g.id == group_id), None)
-    if entry is not None:
-        self._group_name_editor.reset(entry.name)
-    else:
-        self._group_name_editor.reset("")
-    self.mode = "group_config"
+    """Open the group name editor for a new or existing group.
+
+    Parameters: self - controller; group_id - group identity.
+    Returns: routing decision for the triggering key.
+    """
+    print(f"self={object.__repr__(self)} group_id=<private>")
+    native.review_module().note_menu(self, _facade(), "group_config", group_id)
     self.log_entry(
         "notes_mode.py__enter_group_config", group_id=group_id
     )
     self.overlay.update(self._render_group_config())
-    return False, None, None
+    result = False, None, None
+    print(result)
+    return result
 
 
 def _impl_NotesScreensMixin__enter_dispatch_skills(self):
@@ -492,73 +420,54 @@ def _impl_NotesScreensMixin__enter_dispatch_prompt_for_project(self, project: Pr
 
 
 def _impl_NotesScreensMixin__enter_group_members(self, group_id: str):
-    """Open the project membership picker for one group."""
-    self._projects = self.store.read_projects()
-    self._groups = self.store.read_groups()
-    self._group_members_id = group_id
-    self._group_member_cursor = 0
-    self.mode = "group_members"
+    """Open the project membership picker for one group.
+
+    Parameters: self - controller; group_id - group identity.
+    Returns: routing decision for the triggering key.
+    """
+    print(f"self={object.__repr__(self)} group_id=<private>")
+    native.review_module().note_menu(self, _facade(), "group_members", group_id)
     self.log_entry(
         "notes_mode.py__enter_group_members",
         group_id=group_id,
         projects=len(self._projects),
     )
     self.overlay.update(self._render_group_members())
-    return False, None, None
+    result = False, None, None
+    print(result)
+    return result
 
 
 def _impl_NotesScreensMixin__enter_tag_menu(self, source: str):
-    """Open the tag selector submenu beside the note text (G / Ctrl+G)."""
-    self._tags = self.store.read_tags()
-    self._tag_return = source
-    if source == "compose" or not self.notes:
-        self._tag_target_note_id = None
-    else:
-        entry = self._entry_at_unified_index(
-            min(self.cursor, len(self.notes) - 1)
-        )
-        self._tag_target_note_id = entry.id if entry is not None else None
-    current = (
-        self._compose_tags
-        if source == "compose"
-        else self._selected_entry_tags()
-    )
-    self._tag_cursor = next(
-        (i for i, t in enumerate(self._tags) if t.id == current[0]), 0
-    ) if current else 0
-    # Open on the page holding the current selection so a tag past the first
-    # ten is visible immediately (see _SLOT_PAGE_SIZE).
-    self._tag_page = _facade()._slot_page_for_index(self._tag_cursor)
-    self.mode = "tag"
+    """Open the tag selector submenu beside the note text (G / Ctrl+G).
+
+    Parameters: self - controller; source - return menu.
+    Returns: routing decision for the triggering key.
+    """
+    print(f"self={object.__repr__(self)} source={source}")
+    native.review_module().note_menu(self, _facade(), "tag", source)
     self.log_entry(
         "notes_mode.py__enter_tag_menu", opened_from=source, tags=len(self._tags)
     )
     self.overlay.update(self._render_tag_menu())
-    return False, None, None
+    result = False, None, None
+    print(result)
+    return result
 
 
 def _impl_NotesScreensMixin__enter_tag_config(self, tag_id: str | None):
     """Open the tag config submenu configuring a tag's name and color.
 
-    Args:
-        tag_id: The tag to edit, or ``None`` to create a new one.
-
-    Returns:
-        A route decision swallowing the key.
+    Parameters: self - controller; tag_id - tag identity.
+    Returns: routing decision for the triggering key.
     """
-    self._tag_config_id = tag_id
-    entry = next((t for t in self._tags if t.id == tag_id), None)
-    if entry is not None:
-        self._tag_name_editor.reset(entry.name)
-        self._tag_color = list(entry.color)
-    else:
-        self._tag_name_editor.reset("")
-        self._tag_color = list(_facade()._PROJECT_DEFAULT_COLOR)
-    self._tag_field = 0
-    self.mode = "tag_config"
+    print(f"self={object.__repr__(self)} tag_id=<private>")
+    native.review_module().note_menu(self, _facade(), "tag_config", tag_id)
     self.log_entry("notes_mode.py__enter_tag_config", tag_id=tag_id)
     self.overlay.update(self._render_tag_config())
-    return False, None, None
+    result = False, None, None
+    print(result)
+    return result
 
 
 def _impl_NotesScreensMixin__enter_project_repo(self, project_id: str, *, return_to: str='project'):

@@ -11,6 +11,8 @@ mod daily;
 mod edit;
 mod browse;
 mod filters;
+mod dates;
+mod menus;
 mod views;
 type Obj<'py> = Bound<'py, PyAny>;
 const BLOCKS: [(&str, &str); 4] = [
@@ -248,6 +250,8 @@ pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     edit::register(module)?;
     browse::register(module)?;
     filters::register(module)?;
+    dates::register(module)?;
+    menus::register(module)?;
     views::register(module)?;
     module.add_function(wrap_pyfunction!(consume_notes, module)?)?;
     trace!("result=()");
