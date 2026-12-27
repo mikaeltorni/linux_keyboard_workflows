@@ -9,7 +9,7 @@ use pyo3::{
 /// Clamp the cursor to the last surviving row.
 /// Parameters: c - notes controller; notes - visible text list.
 /// Returns: row index, absent when empty.
-fn cursor(c: &Obj, notes: &Obj) -> PyResult<Option<isize>> {
+pub(super) fn cursor(c: &Obj, notes: &Obj) -> PyResult<Option<isize>> {
     trace!("c=<notes> notes=<private>");
     let count = notes.len()?;
     let result = if count == 0 {

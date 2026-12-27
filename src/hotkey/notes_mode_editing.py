@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import sys
 import uuid
+from .. import native
 
 from evdev import (
     ecodes,
@@ -62,32 +63,7 @@ class NotesEditingMixin:
         Returns: swallowed routing decision.
         """
         print(f"self={object.__repr__(self)} is_history={is_history}", file=sys.stderr)
-        if not self.notes:
-            print((False, None, None), file=sys.stderr)
-            return False, None, None
-        index = min(self.cursor, len(self.notes) - 1)
-        if is_history:
-            self._editing_store = self._aux_store()
-            self._editing_index = index
-            target = self.entries[index]
-        else:
-            section = self._cursor_section()
-            self._editing_store = self._store_for_section(section)
-            self._editing_index = self._store_index(index)
-            target = self._entry_at_unified_index(index)
-            if target is None:
-                print((False, None, None), file=sys.stderr)
-                return False, None, None
-        self._editing_note_id = target.id
-        self._editor.reset(target.text)
-        drafts = getattr(self.store, "drafts", None)
-        if drafts is not None:
-            drafts.restore(self._editor, note_id=target.id)
-        self.mode = "text_edit"
-        self.log_entry(
-            "notes_mode.py__edit_selected", index=index, is_history=is_history
-        )
-        self.overlay.update(self._render_view())
+        native.review_module().edit_selected(self, is_history)
         print((False, None, None), file=sys.stderr)
         return False, None, None
 
@@ -264,105 +240,10 @@ class NotesEditingMixin:
         self.log_entry(
             "notes_mode.py__save_compose", note=note, send_to_agent=send_to_agent
         )
-        edited = None
-        added = False
-        note_id: str | None = None
-        editing_store = self._editing_store
-        editing_index = self._editing_index
-        if note.strip():
-            if editing_store is not None and editing_index is not None:
-                edited = editing_store.update_text_and_metadata_at(
-                    editing_index,
-                    note,
-                    multiline=True,
-                    deadline=self._deadline_value,
-                    event_date=self._event_value,
-                    notify_before=self._notify_before_value,
-                    notify=self._compose_notify,
-                    priority=self._compose_priority,
-                    project=self._compose_project,
-                    daily=self._compose_daily,
-                    tags=self._compose_tags,
-                    agent_harness=self._compose_agent_harness,
-                    agent_model=self._compose_agent_model,
-                    agent_effort=self._compose_agent_effort,
-                    night_mode=self._compose_night_mode,
-                    cannot_one_agent=self._compose_cannot_one_agent,
-                    schedule_duration=self._schedule_value,
-                    images=self._compose_images,
-                )
-            elif self._brain_dump:
-                self._save_brain_dump(note)
-                self._compose_images = []
-                self.reset()
-                print((False, None, None), file=sys.stderr)
-                return False, None, None
-            else:
-                quick_in_progress = (
-                    self._todo_quick and self.in_progress_store is not None
-                )
-                target_store = (
-                    self.in_progress_store if quick_in_progress else self.store
-                )
-                if self._todo_quick and self.in_progress_store is None:
-                    self.log_entry(
-                        "notes_mode.py__save_compose_in_progress_unavailable",
-                    )
-                # On a Trello-bound desktop a plain new note becomes a card on
-                # that board instead of a row in notes.json.
-                if not quick_in_progress and self._trello_push_note(note):
-                    self._compose_images = []
-                    self.reset()
-                    print((False, None, None), file=sys.stderr)
-                    return False, None, None
-                # A stable id is generated up front so an Alt+Enter send can
-                # find this exact note again after the list reloads, instead of
-                # re-matching on text (which duplicates would break).
-                note_id = str(uuid.uuid4())
-                added = target_store.add(
-                    note,
-                    note_id=note_id,
-                    multiline=True,
-                    deadline=self._deadline_value,
-                    event_date=self._event_value,
-                    notify_before=self._notify_before_value,
-                    notify=self._compose_notify,
-                    priority=self._compose_priority,
-                    project=self._compose_project,
-                    daily=self._compose_daily,
-                    tags=self._compose_tags,
-                    agent_harness=self._compose_agent_harness,
-                    agent_model=self._compose_agent_model,
-                    agent_effort=self._compose_agent_effort,
-                    night_mode=self._compose_night_mode,
-                    cannot_one_agent=self._compose_cannot_one_agent,
-                    pinned=self._compose_pinned,
-                    schedule_duration=self._schedule_value,
-                    images=self._compose_images,
-                )
-                if quick_in_progress and added:
-                    newest = self.in_progress_store.read_newest_first()
-                    if newest:
-                        saved_text = newest[0]
-                        for entry in self.in_progress_store.read_entries_sorted():
-                            if entry.text == saved_text:
-                                self._notify_in_progress(entry)
-                                break
-        if edited is not None and editing_store is not None:
-            self._compose_images = []
-            self._return_to_edited_view(editing_store, edited.id)
-            if send_to_agent:
-                result = self._send_saved_note_to_agent(edited.id)
-                print("result=<private route>", file=sys.stderr)
-                return result
-            print((False, None, None), file=sys.stderr)
-            return False, None, None
-        if note.strip() and added:
-            self._compose_images = []
-            if send_to_agent and note_id is not None:
-                result = self._send_saved_note_to_agent(note_id)
-                print("result=<private route>", file=sys.stderr)
-                return result
-        self.reset()
+        note_id = native.review_module().save_compose(self, note, send_to_agent, uuid.uuid4)
+        if note_id is not None:
+            result = self._send_saved_note_to_agent(note_id)
+            print("result=<private route>", file=sys.stderr)
+            return result
         print((False, None, None), file=sys.stderr)
         return False, None, None
