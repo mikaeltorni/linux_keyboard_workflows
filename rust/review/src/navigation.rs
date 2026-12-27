@@ -240,7 +240,7 @@ fn skip_review(c: &Object, facade: &Object) -> PyResult<()> {
         )?;
     }
     let note = session.getattr("note_id")?;
-    c.setattr("_generation", c.getattr("_generation")?.add(1)?)?;
+    crate::lifecycle::advance(c)?;
     c.setattr("_completion_without_review", true)?;
     c.setattr(
         "pending_completion",

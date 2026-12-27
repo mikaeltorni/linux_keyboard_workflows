@@ -16,16 +16,7 @@ fn begin(c: &Object, generation: &Object, names: &Object) -> PyResult<bool> {
             c.setattr("vibe_project_names", names)?;
         }
         c.call_method0("_cancel_vibe_result_timer")?;
-        c.setattr("_push_review", false)?;
-        for attr in [
-            "_push_candidate",
-            "_push_on_project",
-            "_push_on_reviewed",
-            "_push_on_close",
-        ] {
-            c.setattr(attr, c.py().None())?;
-        }
-        c.setattr("_push_review_notified", false)?;
+        crate::lifecycle::reset_push(c)?;
     }
     trace!("result={current}");
     Ok(current)
