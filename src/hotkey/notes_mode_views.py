@@ -49,18 +49,15 @@ class NotesViewsMixin:
         per-project Git decorations are primed in the background and appear
         on a later paint.
 
-        Args:
-            from_top: Place the selection on the newest note (top) when True, or
-                the oldest note (bottom) when False.
-            paginated: Reveal only the most recent :data:`PAGE_SIZE` notes and
-                grow on scroll when True; reveal every note when False.
-
-        Returns:
-            A route decision swallowing the trigger key while the overlay opens.
+        Parameters: self - controller; from_top - start at the newest note; paginated - reveal one page at a time.
+        Returns: route decision for the triggering key.
         """
+        print(f"self={object.__repr__(self)} from_top={from_top} paginated={paginated}")
         self.log_entry("notes_mode.py_enter_view", from_top=from_top, paginated=paginated)
         if self._suspended_session is not None:
-            return self._resume_suspended_session()
+            result = self._resume_suspended_session()
+            print("result=<private route>")
+            return result
         if not self.active:
             self.store.begin_sync_batch()
         self.mode = "view"
@@ -119,6 +116,7 @@ class NotesViewsMixin:
             f"z skills, "
             f"{archive_hint}home {home_label}, esc close."
         )
+        print((False, None, None))
         return False, None, None
 
     def enter_compose(self, preserve: bool = False) -> RouteDecision:
@@ -204,14 +202,10 @@ class NotesViewsMixin:
         In Progress list. Reached with ``Ctrl+Left`` from the § sequence overlay
         (any point after the prefix) or from inside the notes menu at any point.
 
-        Args:
-            preserve: When True keep the current editor buffer (e.g. upgrading an
-                in-progress plain compose draft to the quick-add variant); when
-                False start a brand-new, empty note.
-
-        Returns:
-            A route decision swallowing the trigger key while the overlay opens.
+        Parameters: self - controller; preserve - retain the editor buffer.
+        Returns: route decision for the triggering key.
         """
+        print(f"self={object.__repr__(self)} preserve={preserve}")
         decision = self.enter_compose(preserve=preserve)
         self._todo_quick = True
         self.overlay.set_color(TODO_QUICK_OVERLAY_COLOR)
@@ -223,6 +217,7 @@ class NotesViewsMixin:
             "§ quick-add open. Type a note and press Enter/Esc to add it "
             "straight to the In Progress list."
         )
+        print(decision)
         return decision
 
     def enter_history_view(self) -> RouteDecision:
@@ -232,9 +227,10 @@ class NotesViewsMixin:
         this only swaps the rendered list. The newest used note sits on top, and
         the history is shown in full because it is capped at the store.
 
-        Returns:
-            A route decision swallowing the Home key while the view swaps.
+        Parameters: self - controller.
+        Returns: route decision for the triggering key.
         """
+        print(f"self={object.__repr__(self)}")
         self.log_entry("notes_mode.py_enter_history_view")
         self.active = True
         self.mode = "view"
@@ -256,6 +252,7 @@ class NotesViewsMixin:
             f"§ archive open ({total} note(s)). ↑↓ move, → paste, "
             "F2 edit, del permanent(confirm), x expand, PgDn back, home/← back, esc back."
         )
+        print((False, None, None))
         return False, None, None
 
     def enter_done_view(self) -> RouteDecision:
@@ -264,9 +261,10 @@ class NotesViewsMixin:
         Mirrors :meth:`enter_history_view` but backed by the ``done_notes``
         collection; opened with D while browsing.
 
-        Returns:
-            A route decision swallowing the D key while the view swaps.
+        Parameters: self - controller.
+        Returns: route decision for the triggering key.
         """
+        print(f"self={object.__repr__(self)}")
         self.log_entry("notes_mode.py_enter_done_view")
         self.active = True
         self.mode = "view"
@@ -292,6 +290,7 @@ class NotesViewsMixin:
             "Shift+R continue, F2 edit, x expand, PgDn archive, home/← back, "
             "esc back."
         )
+        print((False, None, None))
         return False, None, None
 
     def _refresh_daily_box(self) -> None:
@@ -301,8 +300,13 @@ class NotesViewsMixin:
         is still undone for the day; when every daily task is done (or none
         exist) it is hidden. Done tasks stay listed, struck through, until the
         6 AM reset restores them. The DAILY marker itself is never shown here.
+
+        Parameters: self - controller.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)}")
         if self.daily_overlay is None:
+            print(None)
             return
         now = datetime.now().astimezone()
         entries = self.store.read_daily_entries()
@@ -310,31 +314,36 @@ class NotesViewsMixin:
         items = [(entry.text, entry.is_daily_done(now)) for entry in entries]
         if not items or all(done for _, done in items):
             self._hide_daily_box()
+            print(None)
             return
         self.daily_overlay.set_color(DAILY_BOX_COLOR)
         self.daily_overlay.set_position("right")
         self.daily_overlay.update(format_daily_box(items))
         self._daily_box_shown = True
+        print(None)
 
     def _hide_daily_box(self) -> None:
-        """Hide the daily box if it is currently shown."""
+        """Hide the daily box if it is currently shown.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         if self.daily_overlay is not None and self._daily_box_shown:
             self.daily_overlay.hide()
         self._daily_box_shown = False
+        print(None)
 
     def _mark_daily_slot(self, slot: int) -> RouteDecision:
         """Toggle the done state of the daily task in a numpad slot.
 
-        Args:
-            slot: Zero-based index of the task within the daily box (numpad 1-9
-                map to 0-8 and numpad 0 to the tenth task).
-
-        Returns:
-            A swallow decision; out-of-range slots are ignored so stray numpad
-            presses never leak to the focused window.
+        Parameters: self - controller; slot - zero-based daily position.
+        Returns: route decision for the triggering key.
         """
+        print(f"self={object.__repr__(self)} slot={slot}")
         entries = self._daily_entries
         if slot >= len(entries):
+            print((False, None, None))
             return False, None, None
         now = datetime.now().astimezone()
         entry = entries[slot]
@@ -342,6 +351,7 @@ class NotesViewsMixin:
         self.store.mark_daily_done(entry.id, done, now)
         self.log_entry("notes_mode.py__mark_daily_slot", slot=slot, done=done)
         self._refresh_daily_box()
+        print((False, None, None))
         return False, None, None
 
     def enter_daily_view(self) -> RouteDecision:
@@ -352,9 +362,10 @@ class NotesViewsMixin:
         list (F2 edits, priorities/deadlines/projects apply) but filtered to
         daily tasks, giving a focused place to review and edit them.
 
-        Returns:
-            A route decision swallowing the D key while the view swaps.
+        Parameters: self - controller.
+        Returns: route decision for the triggering key.
         """
+        print(f"self={object.__repr__(self)}")
         self.log_entry("notes_mode.py_enter_daily_view")
         self.active = True
         self.mode = "view"
@@ -374,6 +385,7 @@ class NotesViewsMixin:
         self.overlay.update(self._render_view())
         self._refresh_daily_box()
         show_message(f"§ daily tasks open ({total} task(s)). ↑↓ move, numpad-mark done, F2 edit, d/←/esc back.")
+        print((False, None, None))
         return False, None, None
 
     def _reselect_editing_note(self) -> None:
