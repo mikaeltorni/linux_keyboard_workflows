@@ -63,7 +63,14 @@ def test_ctrl_v_arms_paste_confirmation_with_preview(tmp_path):
 
 
 def test_ctrl_v_shows_confirmation_popup_window(tmp_path):
-    """Ctrl+V uses the same centered confirmation popup as Shift+Delete."""
+    """Ctrl+V uses the same centered confirmation popup as Shift+Delete.
+
+    Parameters: tmp_path - isolated notes directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    from threading import Event
+
     clipboard = _ReadableClipboard("from the clipboard")
     confirm = RecordingOverlay()
     controller, overlay, _ = _controller(
@@ -72,9 +79,26 @@ def test_ctrl_v_shows_confirmation_popup_window(tmp_path):
         clipboard_manager=clipboard,
         confirm_overlay=confirm,
     )
+    rendered = Event()
+    update = confirm.update
+
+    def record(text):
+        """Signal only after the confirmation has rendered.
+
+        Parameters: text - private confirmation body.
+        Returns: None.
+        """
+        print("text=<private>")
+        update(text)
+        rendered.set()
+        print(None)
+
+    confirm.update = record
     controller.open_for_trigger(ecodes.KEY_DOWN)
+    rendered.clear()
     controller.handle(_event(ecodes.KEY_V, 1), shift_down=set(), ctrl_down=True)
 
+    assert rendered.wait(2)
     assert _wait_for_paste_prompt(controller) is not None
     assert ("show", "", True) in confirm.calls
     assert "paste text from clipboard" in confirm.last_update()
@@ -85,10 +109,13 @@ def test_ctrl_v_shows_confirmation_popup_window(tmp_path):
     controller.handle(_event(ecodes.KEY_ESC), shift_down=set())
     assert confirm.calls[-1] == ("hide",)
 
+    rendered.clear()
     controller.handle(_event(ecodes.KEY_V, 1), shift_down=set(), ctrl_down=True)
+    assert rendered.wait(2)
     assert _wait_for_paste_prompt(controller) is not None
     controller.handle(_event(ecodes.KEY_ENTER), shift_down=set())
     assert confirm.calls[-1] == ("hide",)
+    print(None)
 
 
 
@@ -139,3 +166,52 @@ def test_ctrl_v_result_dropped_after_close(tmp_path):
     import time
     time.sleep(0.1)
     assert controller._pending_paste is None
+
+
+def test_ctrl_v_cancel_during_render_preserves_restored_view(tmp_path):
+    """Cancel a paste while its worker still holds a rendered preview.
+
+    Parameters: tmp_path - isolated notes directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    from threading import Event, current_thread
+
+    controller, overlay, store = _controller(
+        tmp_path, notes=["existing"], clipboard_manager=_ReadableClipboard("pending")
+    )
+    controller.open_for_trigger(ecodes.KEY_DOWN)
+    render = controller._render_view
+    ready, resume = Event(), Event()
+    workers = []
+
+    def paused_render():
+        """Pause the first paste preview until the cancel key has rendered.
+
+        Parameters: none.
+        Returns: the captured overlay content.
+        """
+        print("parameters=none")
+        body = render()
+        if "paste text from clipboard" in body:
+            workers.append(current_thread())
+            ready.set()
+            assert resume.wait(3)
+        print("result=<private>")
+        return body
+
+    controller._render_view = paused_render
+    controller.handle(_event(ecodes.KEY_V, 1), shift_down=set(), ctrl_down=True)
+    try:
+        assert ready.wait(2)
+        controller.handle(_event(ecodes.KEY_ESC), shift_down=set())
+        restored = overlay.last_update()
+        assert "paste text from clipboard" not in restored
+    finally:
+        resume.set()
+    workers[0].join(timeout=2)
+    assert not workers[0].is_alive()
+    assert overlay.last_update() == restored
+    assert controller._pending_paste is None
+    assert store.read_newest_first() == ["existing"]
+    print(None)
