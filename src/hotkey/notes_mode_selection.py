@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from functools import cached_property
 
+from .. import native
+
 from ..hotkey_binding import (
     HotkeyBinding,
 )
@@ -119,13 +121,14 @@ class NotesSelectionMixin:
         self._screen.anchor = -1 if row is None else row
 
     def _sync_combined_notes(self) -> None:
-        """Rebuild the unified browse list (in progress / scheduled / todo / blocked)."""
-        self.notes = (
-            [entry.text for entry in self.in_progress_entries]
-            + [entry.text for entry in self.scheduled_entries]
-            + [entry.text for entry in self.entries]
-            + [entry.text for entry in self.blocked_entries]
-        )
+        """Rebuild the unified browse list (in progress / scheduled / todo / blocked).
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        self.notes = native.review_module().note_rows(self, False)[2]
+        print(None)
 
     def _section_entries(self, section: str) -> list[NoteEntry]:
         """Return the display entry list backing an active-list block."""
@@ -201,26 +204,15 @@ class NotesSelectionMixin:
         return self._store_for_section(self._cursor_section())
 
     def _store_index_for_section(self, section: str, local_index: int) -> int:
-        """Translate a block-local display index into a store sorted index."""
-        if section == "in_progress":
-            entries = self.in_progress_entries
-            store = self.in_progress_store
-        elif section == "scheduled":
-            entries = self.scheduled_entries
-            store = self.scheduled_store
-        elif section == "blocked":
-            entries = self.blocked_entries
-            store = self.blocked_store
-        else:
-            entries = self.entries
-            store = self.store
-        if store is None or local_index < 0 or local_index >= len(entries):
-            return local_index
-        target_id = entries[local_index].id
-        for store_index, entry in enumerate(store.read_entries_sorted()):
-            if entry.id == target_id:
-                return store_index
-        return local_index
+        """Translate a block-local display index into a store sorted index.
+
+        Parameters: self - controller; section - active block; local_index - row inside the block.
+        Returns: sorted row or original position when missing.
+        """
+        print(f"self={object.__repr__(self)} section={section} local_index={local_index}")
+        result = native.review_module().section_index(self, section, local_index)
+        print(result)
+        return result
 
     def _store_index(self, index: int) -> int:
         """Translate a unified row into its position in the store's sorted list.
@@ -246,30 +238,13 @@ class NotesSelectionMixin:
     def _select_history(self) -> RouteDecision:
         """Paste a previously used note again, keeping it in the history.
 
-        Returns:
-            A route decision carrying a synthetic ``paste_command`` binding, or a
-            swallow decision when the history is empty.
+        Parameters: self - controller.
+        Returns: route decision with an optional archived note binding.
         """
-        if not self.notes:
-            return False, None, None
-        if self._paste_blocked():
-            return True, None, None
-        index = min(self.cursor, len(self.notes) - 1)
-        text = self.notes[index]
-        self.log_entry("notes_mode.py__select_history", index=index, text=text)
-        # Re-using a note bumps it back to the newest position in the history
-        # without touching its metadata; done tasks stay where they are.
-        if self.list_kind == "history" and self.history_store is not None:
-            self.history_store.touch_at(index)
-        self.reset()
-        binding = HotkeyBinding(
-            sequence="",
-            action="paste_command",
-            description="Paste archived note",
-            command=text,
-            append_enter=False,
-        )
-        return False, binding, None
+        print(f"self={object.__repr__(self)}")
+        result = native.review_module().paste_notes(self, HotkeyBinding, True, True)
+        print(result if result[1] is None else "result=(False, <private binding>, None)")
+        return result
 
     def _move_up(self) -> None:
         """Move up one row, wrapping to the bottom.
@@ -314,36 +289,14 @@ class NotesSelectionMixin:
         Marking advances the selection so pressing space repeatedly checks a
         run of consecutive notes. Marks only apply to the active list.
 
-        Returns:
-            A swallow decision; the list re-renders with the mark updated.
+        Parameters: self - controller.
+        Returns: swallow decision.
         """
-        if not self.notes:
-            return False, None, None
-        index = min(self.cursor, len(self.notes) - 1)
-        entry = self._entry_at_unified_index(index)
-        if entry is None:
-            return False, None, None
-        if self._cursor_section() == "scheduled":
-            self.logger.info(
-                "notes_mode.py:scheduled_multi_select_noop",
-                note_id=entry.id,
-            )
-            return False, None, None
-        note_id = entry.id
-        # Space commits any Shift-range in progress: its marks stay merged
-        # into the selection, but the anchor drops so a later Shift+arrow
-        # starts a fresh range instead of resizing the old one.
-        self._shift_select_anchor = None
-        self._shift_range_ids = set()
-        if note_id in self._marked_ids:
-            self._marked_ids.discard(note_id)
-        else:
-            self._marked_ids.add(note_id)
-        self.log_entry("notes_mode.py__toggle_mark", note_id=note_id)
-        self._move_down()
-        self.expanded = False
-        self.overlay.update(self._render_view())
-        return False, None, None
+        print(f"self={object.__repr__(self)}")
+        native.review_module().toggle_mark(self)
+        result = False, None, None
+        print(result)
+        return result
 
     def _shift_select_move(self, direction: int) -> RouteDecision:
         """Grow or shrink the Shift selection by one row.
@@ -369,20 +322,18 @@ class NotesSelectionMixin:
         Only marks from the current range are replaced, so spacebar marks and
         earlier ranges survive when it shrinks.
 
-        Parameters: self - the controller; rows - the selected rows.
+        Parameters: self - controller; rows - selected display positions.
         Returns: None.
         """
-        entries = map(self._entry_at_unified_index, rows)
-        selected = {entry.id for entry in entries if entry is not None}
-        self._marked_ids -= self._shift_range_ids
-        self._shift_range_ids = selected
-        self._marked_ids |= selected
+        print(f"self={object.__repr__(self)} rows={rows}")
+        native.review_module().mark_range(self, rows)
         self.log_entry(
             "notes_mode.py__shift_select_range",
             anchor=self._shift_select_anchor,
             cursor=self.cursor,
             selected=len(self._marked_ids),
         )
+        print(None)
 
 
     def _clear_multi_select(self) -> None:
@@ -392,69 +343,59 @@ class NotesSelectionMixin:
         self._shift_select_anchor = None
 
     def _marked_note_ids(self) -> list[str]:
-        """Return marked active-note ids in visible top-to-bottom order."""
-        return [
-            entry.id
-            for index in self._marked_display_indices()
-            if (entry := self._entry_at_unified_index(index)) is not None
-        ]
+        """Return marked active-note ids in visible top-to-bottom order.
+
+        Parameters: self - controller.
+        Returns: ordered note identifiers.
+        """
+        print(f"self={object.__repr__(self)}")
+        result = native.review_module().note_rows(self, True)[1]
+        print(None if result is None else "result=<private selection>")
+        return result
 
     def _marked_texts(self) -> list[str]:
-        """Return the text of every marked active note, top-to-bottom."""
-        return [
-            entry.text
-            for index in self._marked_display_indices()
-            if (entry := self._entry_at_unified_index(index)) is not None
-        ]
+        """Return the text of every marked active note, top-to-bottom.
+
+        Parameters: self - controller.
+        Returns: ordered note texts.
+        """
+        print(f"self={object.__repr__(self)}")
+        result = native.review_module().note_rows(self, True)[2]
+        print(None if result is None else "result=<private selection>")
+        return result
 
     def _marked_display_indices(self) -> list[int]:
-        """Return the display indices of marked notes, in top-to-bottom order."""
-        if not self._marked_ids:
-            return []
-        indices: list[int] = []
-        ip = self._in_progress_count()
-        # Scheduled rows sit between in progress and todo in the unified
-        # order, so the todo/blocked offsets must skip past them.
-        todo_start = ip + self._scheduled_count()
-        for index, entry in enumerate(self.in_progress_entries):
-            if entry.id in self._marked_ids:
-                indices.append(index)
-        for index, entry in enumerate(self.entries):
-            if entry.id in self._marked_ids:
-                indices.append(todo_start + index)
-        for index, entry in enumerate(self.blocked_entries):
-            if entry.id in self._marked_ids:
-                indices.append(todo_start + len(self.entries) + index)
-        return indices
+        """Return the display indices of marked notes, in top-to-bottom order.
+
+        Parameters: self - controller.
+        Returns: marked visible rows.
+        """
+        print(f"self={object.__repr__(self)}")
+        result = native.review_module().note_rows(self, True)[0]
+        print(result)
+        return result
 
     def _store_index_of_id(self, note_id: str) -> int | None:
-        """Return the current sorted-store index of a note by stable id, if present."""
-        for store_index, entry in enumerate(self.store.read_entries_sorted()):
-            if entry.id == note_id:
-                return store_index
-        if self.in_progress_store is not None:
-            for store_index, entry in enumerate(
-                self.in_progress_store.read_entries_sorted()
-            ):
-                if entry.id == note_id:
-                    return store_index
-        if self.blocked_store is not None:
-            for store_index, entry in enumerate(
-                self.blocked_store.read_entries_sorted()
-            ):
-                if entry.id == note_id:
-                    return store_index
-        return None
+        """Return the current sorted-store index of a note by stable id, if present.
+
+        Parameters: self - controller; note_id - stable note identifier.
+        Returns: sorted position or None.
+        """
+        print(f"self={object.__repr__(self)} note_id=<private>")
+        result = native.review_module().note_index(self, note_id, False)
+        print(result)
+        return result
 
     def _store_for_note_id(self, note_id: str) -> NotesStore | None:
-        """Return which active store currently holds a note id."""
-        if any(entry.id == note_id for entry in self.in_progress_entries):
-            return self.in_progress_store
-        if any(entry.id == note_id for entry in self.entries):
-            return self.store
-        if any(entry.id == note_id for entry in self.blocked_entries):
-            return self.blocked_store
-        return None
+        """Return which active store currently holds a note id.
+
+        Parameters: self - controller; note_id - stable note identifier.
+        Returns: active store or None.
+        """
+        print(f"self={object.__repr__(self)} note_id=<private>")
+        result = native.review_module().note_owner(self, note_id, False)
+        print(None if result is None else "result=<private selection>")
+        return result
 
     def _store_for_any_note_id(self, note_id: str) -> NotesStore | None:
         """Return which store holds a note id, including finished phases.
@@ -463,23 +404,13 @@ class NotesSelectionMixin:
         scheduled, done, and used-history collections so key handlers that work
         on a note in *any* phase (F9 restore-original) can resolve its owner.
 
-        Args:
-            note_id: Stable note id to locate.
-
-        Returns:
-            The owning store, or ``None`` when no loaded collection has the id.
+        Parameters: self - controller; note_id - stable note identifier.
+        Returns: owning store or None.
         """
-        active = self._store_for_note_id(note_id)
-        if active is not None:
-            return active
-        if any(entry.id == note_id for entry in self.scheduled_entries):
-            return self.scheduled_store
-        for store in (self.done_store, self.history_store):
-            if store is None:
-                continue
-            if any(entry.id == note_id for entry in store.read_entries_sorted()):
-                return store
-        return None
+        print(f"self={object.__repr__(self)} note_id=<private>")
+        result = native.review_module().note_owner(self, note_id, True)
+        print(None if result is None else "result=<private selection>")
+        return result
 
     def _consume_marked(self, note_ids: list[str], keep: bool) -> None:
         """Move each marked active note done/archived, resolving ids one at a time.
@@ -487,157 +418,35 @@ class NotesSelectionMixin:
         Store indices shift as notes are removed, so every id is re-resolved
         against the live store before it is moved.
 
-        Args:
-            note_ids: Stable ids of the marked notes to consume.
-            keep: When True keep the notes in place (Ctrl paste), only
-                acknowledging their notification bell; when False mark them done
-                (or archive to the used history when no done store exists).
+        Parameters: self - controller; note_ids - ordered note identifiers; keep - whether to preserve notes after pasting.
+        Returns: None.
         """
-        for note_id in note_ids:
-            source = self._store_for_note_id(note_id)
-            if source is None:
-                continue
-            store_index = next(
-                (
-                    index
-                    for index, entry in enumerate(source.read_entries_sorted())
-                    if entry.id == note_id
-                ),
-                None,
-            )
-            if store_index is None:
-                continue
-            entry = next(
-                (
-                    e
-                    for e in source.read_entries_sorted()
-                    if e.id == note_id
-                ),
-                None,
-            )
-            if keep:
-                source.acknowledge_notification_at(store_index)
-                continue
-            target = completion_collection_for_note(
-                transferred=bool(
-                    entry is not None
-                    and getattr(entry, "agent_transferred", False)
-                )
-            )
-            if target == "used_notes" and self.history_store is not None:
-                moved = source.move_at_to(
-                    store_index,
-                    "used_notes",
-                    target_cap=self.history_store.max_entries,
-                )
-                if moved is not None:
-                    self._deactivate_linked_session(note_id)
-            elif self.done_store is not None and target == "done_notes":
-                moved = source.move_at_to(
-                    store_index,
-                    "done_notes",
-                    target_cap=self.done_store.max_entries,
-                )
-                if moved is not None:
-                    self._deactivate_linked_session(note_id)
-            elif self.history_store is not None:
-                moved = source.move_at_to(
-                    store_index,
-                    "used_notes",
-                    target_cap=self.history_store.max_entries,
-                )
-                if moved is not None:
-                    self._deactivate_linked_session(note_id)
-            else:
-                if source.remove_at(store_index) is not None:
-                    self._deactivate_linked_session(note_id)
+        print(f"self={object.__repr__(self)} note_ids=<private> keep={keep}")
+        native.review_module().consume_notes(self, note_ids, keep, completion_collection_for_note)
+        print(None)
 
     def _select(self, keep: bool) -> RouteDecision:
         """Paste the highlighted note (Enter), optionally keeping it in place.
 
-        Args:
-            keep: When True keep the note in the list (Ctrl+Enter); when False
-                mark it done after pasting (plain Enter).
-
-        Returns:
-            A route decision carrying a synthetic ``paste_command`` binding that
-            pastes the note text, or a swallow decision when the list is empty.
+        Parameters: self - controller; keep - whether to preserve notes after pasting.
+        Returns: route decision with optional paste binding.
         """
-        if not self.notes:
-            return False, None, None
-        if self._paste_blocked():
-            return True, None, None
-        marked = self._marked_display_indices()
-        if marked:
-            note_ids = [
-                self._entry_at_unified_index(i).id
-                for i in marked
-                if self._entry_at_unified_index(i) is not None
-            ]
-            text = "\n\n".join(self.notes[i] for i in marked)
-            self.log_entry(
-                "notes_mode.py__select_multi", count=len(note_ids), keep=keep
-            )
-            self._consume_marked(note_ids, keep=keep)
-            self.reset()
-            return False, HotkeyBinding(
-                sequence="",
-                action="paste_command",
-                description="Paste selected notes",
-                command=text,
-                append_enter=False,
-            ), None
-        index = min(self.cursor, len(self.notes) - 1)
-        text = self.notes[index]
-        selected_entry = self._entry_at_unified_index(index)
-        self.log_entry("notes_mode.py__select", index=index, keep=keep, text=text)
-        section = self._cursor_section()
-        source = self._store_for_section(section)
-        if keep:
-            source.acknowledge_notification_at(self._store_index(index))
-        elif self.done_store is not None:
-            # Using up a note marks the task done: it moves to the done_notes
-            # collection surfaced by the D view instead of the used history.
-            moved = source.move_at_to(
-                self._store_index(index),
-                "done_notes",
-                target_cap=self.done_store.max_entries,
-            )
-            if moved is not None:
-                self._deactivate_linked_session(moved.id)
-        else:
-            if self._archive_active_at(index) is not None:
-                if selected_entry is not None:
-                    self._deactivate_linked_session(selected_entry.id)
-        self.reset()
-        binding = HotkeyBinding(
-            sequence="",
-            action="paste_command",
-            description="Paste selected note",
-            command=text,
-            append_enter=False,
-        )
-        return False, binding, None
+        print(f"self={object.__repr__(self)} keep={keep}")
+        result = native.review_module().paste_notes(self, HotkeyBinding, False, keep)
+        print(result if result[1] is None else "result=(False, <private binding>, None)")
+        return result
 
 
     def _unified_index_for_note_id(self, note_id: str) -> int | None:
-        """Find a note's stable display index across the active stores."""
-        for index, entry in enumerate(self.in_progress_entries):
-            if entry.id == note_id:
-                return index
-        scheduled_start = self._in_progress_count()
-        for index, entry in enumerate(self.scheduled_entries):
-            if entry.id == note_id:
-                return scheduled_start + index
-        todo_start = scheduled_start + self._scheduled_count()
-        for index, entry in enumerate(self.entries):
-            if entry.id == note_id:
-                return todo_start + index
-        blocked_start = todo_start + len(self.entries)
-        for index, entry in enumerate(self.blocked_entries):
-            if entry.id == note_id:
-                return blocked_start + index
-        return None
+        """Find a note's stable display index across the active stores.
+
+        Parameters: self - controller; note_id - stable note identifier.
+        Returns: visible position or None.
+        """
+        print(f"self={object.__repr__(self)} note_id=<private>")
+        result = native.review_module().note_index(self, note_id, True)
+        print(result)
+        return result
 
     def _navigation_order(self) -> list[int] | None:
         """Choose the order in which the arrow keys visit the active list.

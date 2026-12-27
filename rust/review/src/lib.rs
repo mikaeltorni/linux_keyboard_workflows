@@ -28,6 +28,7 @@ mod timeline;
 mod recurrence;
 mod event_editor;
 mod scheduler;
+mod selection;
 mod workspace;
 mod resume;
 mod screen;
@@ -371,6 +372,7 @@ fn keyboard_review(module: &Bound<'_, PyModule>) -> PyResult<()> {
     recurrence::register(module)?;
     event_editor::register(module)?;
     scheduler::register(module)?;
+    selection::register(module)?;
     workspace::register(module)?;
     resume::register(module)?;
     screen::register(module)?;
