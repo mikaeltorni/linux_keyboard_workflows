@@ -1,5 +1,10 @@
 """Tests for test_notes_mode: ctrl_c scenarios (moved from tests/test_notes_mode.py)."""
 
+from threading import Event
+from types import SimpleNamespace
+
+import pytest
+
 from tests.test_notes_mode_support_base import *  # noqa: F401,F403
 from tests.test_notes_mode_support_base import _ARCHIVE_HINT_TOKENS, _COMPOSE_HINT_TOKENS, _DONE_HINT_TOKENS, _FAKE_WORKTREES, _FILTER_CATEGORY_INDEX, _FILTER_PICKER_HINT_TOKENS, _MAIN_BROWSE_HINT_TOKENS, _PIXELS_PER_CHAR, _REASONING_EFFORT_LEVELS, _SHIFT, _SHIPPED_BASE_WIDTH, _SHIPPED_MONITOR, _SHIPPED_WRAP, _TYPING_KEYS, _agent_launch_env, _default_agent_launcher, _make_reusable_overlay  # noqa: F401
 from tests.test_notes_mode_support_1 import *  # noqa: F401,F403
@@ -69,15 +74,31 @@ def test_ctrl_c_does_not_remove_note(tmp_path):
 
 
 
-def test_ctrl_c_shows_confirmation_toast(tmp_path):
-    """Verify successful copy feedback.
+@pytest.mark.parametrize("success,expected", [(True, "Copied to clipboard"), (False, "Copy failed")])
+def test_ctrl_c_shows_confirmation_toast(tmp_path, success, expected):
+    """Wait for the worker to present feedback before checking its content.
 
-    Parameters: tmp_path - isolated notes directory.
+    Parameters: tmp_path - isolated notes directory; success - clipboard result; expected - toast title.
     Returns: None.
     """
-    print(f"tmp_path={tmp_path}")
-    clipboard = _ClipboardManagerSpy()
+    print(f"tmp_path={tmp_path} success={success} expected={expected}")
+    clipboard = SimpleNamespace(write_text=lambda text: success)
     notifier = _copy_notifier()
+    shown = Event()
+    present = notifier.overlay.present_corner_toast
+
+    def record(text, **kwargs):
+        """Signal only after the overlay recorded the message.
+
+        Parameters: text - private toast content; kwargs - presentation settings.
+        Returns: None.
+        """
+        print(f"text=<private> kwargs={kwargs}")
+        present(text, **kwargs)
+        shown.set()
+        print(None)
+
+    notifier.overlay.present_corner_toast = record
     controller, overlay, store = _controller(
         tmp_path,
         notes=["ship the release"],
@@ -88,12 +109,14 @@ def test_ctrl_c_shows_confirmation_toast(tmp_path):
     controller.handle(
         _event(ecodes.KEY_C, 1), shift_down=set(), ctrl_down=True
     )
+    assert shown.wait(2), expected
     notifier.wait_for_dismiss()
     toast = next(
         call[1] for call in notifier.overlay.calls if call[0] == "toast"
     )
-    assert "Copied to clipboard" in toast
-    assert "ship the release" in toast
+    assert expected in toast
+    if success:
+        assert "ship the release" in toast
     print(None)
 
 
@@ -158,42 +181,3 @@ def test_ctrl_c_copies_full_multiline_note(tmp_path):
     )
     # The full stored text (all lines) is copied, not just the first line.
     assert _wait_for_copy(clipboard) == "line one line two line three"
-
-
-
-
-def test_ctrl_c_toast_reports_failure(tmp_path):
-    """Verify failed copy feedback.
-
-    Parameters: tmp_path - isolated notes directory.
-    Returns: None.
-    """
-    print(f"tmp_path={tmp_path}")
-    class _FailingClipboard:
-        def write_text(self, text):
-            """Simulate a rejected clipboard write.
-
-            Parameters: self - clipboard double; text - private content.
-            Returns: False.
-            """
-            print(f"self={object.__repr__(self)} text=<private>")
-            print(False)
-            return False
-
-    notifier = _copy_notifier()
-    controller, overlay, store = _controller(
-        tmp_path,
-        notes=["won't copy"],
-        clipboard_manager=_FailingClipboard(),
-        copy_notifier=notifier,
-    )
-    controller.open_for_trigger(ecodes.KEY_DOWN)
-    controller.handle(
-        _event(ecodes.KEY_C, 1), shift_down=set(), ctrl_down=True
-    )
-    notifier.wait_for_dismiss()
-    toast = next(
-        call[1] for call in notifier.overlay.calls if call[0] == "toast"
-    )
-    assert "Copy failed" in toast
-    print(None)
