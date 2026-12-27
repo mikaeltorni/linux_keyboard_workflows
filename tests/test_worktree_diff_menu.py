@@ -30,14 +30,19 @@ def _press(controller, code, *, alt=False, ctrl=False, shift=False):
     Alt+W and the submenu's own keys are bound in ``handle`` (like the sibling
     Ctrl+W workspace filter), so presses must go through it rather than the
     browse-list handler.
+    Parameters: controller - notes router, code - key, alt - Alt state, ctrl - Ctrl state, shift - Shift state.
+    Returns: key decision.
     """
-    return controller.handle(
-        SimpleNamespace(code=code, value=1),
+    print(f"controller=<notes> code={code} alt={alt} ctrl={ctrl} shift={shift}")
+    result = controller.handle(
+        SimpleNamespace(type=ecodes.EV_KEY, code=code, value=1),
         {ecodes.KEY_LEFTSHIFT} if shift else set(),
         ctrl_down=ctrl,
         alt_down=alt,
         meta_down=False,
     )
+    print("result=<decision>")
+    return result
 
 
 class _StubCache:
@@ -218,7 +223,11 @@ def test_breakdown_lists_every_project_with_digit_slots(tmp_path):
 
 
 def test_right_ctrl_digit_selects_the_second_bank_of_projects(tmp_path):
-    """Right Ctrl+digit reaches projects 11–20 like the browse-list banks."""
+    """Right Ctrl+digit reaches projects 11–20 like the browse-list banks.
+    Parameters: tmp_path - isolated store directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
     controller, _overlay, store = _setup(tmp_path)
     # Pad the list out past the first ten slots; project 11 is the target.
     for index in range(9):
@@ -231,7 +240,7 @@ def test_right_ctrl_digit_selects_the_second_bank_of_projects(tmp_path):
 
     # Right Ctrl + "1" toggles the eleventh project without paging first.
     controller.handle(
-        SimpleNamespace(code=ecodes.KEY_1, value=1),
+        SimpleNamespace(type=ecodes.EV_KEY, code=ecodes.KEY_1, value=1),
         set(),
         ctrl_down=True,
         alt_down=False,
@@ -245,7 +254,7 @@ def test_right_ctrl_digit_selects_the_second_bank_of_projects(tmp_path):
 
     # Left Ctrl + "1" stays on the first bank (project 1).
     controller.handle(
-        SimpleNamespace(code=ecodes.KEY_1, value=1),
+        SimpleNamespace(type=ecodes.EV_KEY, code=ecodes.KEY_1, value=1),
         set(),
         ctrl_down=True,
         alt_down=False,
@@ -255,6 +264,7 @@ def test_right_ctrl_digit_selects_the_second_bank_of_projects(tmp_path):
     )
     first = controller._worktree_diff_projects[0]
     assert controller._worktree_diff_filter == {target.id, first.id}
+    print(None)
 
 
 def test_digit_filters_breakdown_to_one_project(tmp_path):
