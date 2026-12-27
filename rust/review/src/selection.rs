@@ -13,6 +13,7 @@ mod paste;
 #[macro_use]
 mod screens;
 mod actions;
+mod attributes;
 mod clipboard;
 mod input;
 mod hints;
@@ -259,6 +260,7 @@ pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     screens::register(module)?;
     session::register(module)?;
     actions::register(module)?;
+    attributes::register(module)?;
     clipboard::register(module)?;
     input::register(module)?;
     hints::register(module)?;
