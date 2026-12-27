@@ -197,9 +197,14 @@ class NotesTimeFieldsMixin:
             self._show_date_editor_popup()
 
     def _date_editor_adjust(self, amount: int) -> None:
-        """Adjust the popup's focused field and persist or update its draft."""
+        """Adjust the popup's focused field and persist or update its draft.
+        Parameters: self - notes controller; amount - signed step count.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} amount={amount}")
         popup = self._date_editor_popup
         if popup is None:
+            print(None)
             return
         kind = str(popup["kind"])
         field_index = int(popup["field"])
@@ -208,6 +213,7 @@ class NotesTimeFieldsMixin:
             field_name = self._event_fields[field_index]
             if popup.get("editing_end"):
                 if self._event_end_value is None:
+                    print(None)
                     return
                 value = self._adjust_datetime(self._event_end_value, field_name, amount)
                 self._event_end_value = value
@@ -216,6 +222,7 @@ class NotesTimeFieldsMixin:
                 value = self._adjust_datetime(self._event_value, field_name, amount)
                 self._event_value = value
                 self._persist_date_editor_value(kind, value)
+            print(None)
             return
         if kind == "deadline" and self._deadline_value is not None:
             field_name = self._deadline_fields[field_index]
@@ -241,16 +248,17 @@ class NotesTimeFieldsMixin:
             amount=amount,
             origin=popup.get("origin"),
         )
+        print(None)
 
     def _date_editor_type_digit(self, digit: int) -> None:
         """Apply a typed numeric field value without requiring arrow stepping.
-
-        Two-digit fields commit after two keystrokes and the year commits after
-        four. A partial value stays visible in brackets, so entering a date is
-        as direct as typing it while arrows remain available for small nudges.
+        Parameters: self - notes controller; digit - typed number.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)} digit={digit}")
         popup = self._date_editor_popup
         if popup is None:
+            print(None)
             return
         kind = str(popup["kind"])
         field_index = int(popup["field"])
@@ -271,6 +279,7 @@ class NotesTimeFieldsMixin:
             if len(buffer) == width:
                 popup["digits"] = str(digit)
             self._refresh_date_editor_popup()
+            print(None)
             return
         if kind in {"event", "deadline"}:
             current = (
@@ -281,6 +290,7 @@ class NotesTimeFieldsMixin:
                 else self._deadline_value
             )
             if current is None:
+                print(None)
                 return
             field_name = (
                 self._event_fields[field_index]
@@ -291,6 +301,7 @@ class NotesTimeFieldsMixin:
                 current.year, current.month
             )[1]:
                 self._refresh_date_editor_popup()
+                print(None)
                 return
             value = current.replace(**{field_name: value_number})
             if kind == "event" and popup.get("editing_end"):
@@ -338,6 +349,7 @@ class NotesTimeFieldsMixin:
         if len(buffer) >= width:
             popup["digits"] = ""
         self._refresh_date_editor_popup()
+        print(None)
 
     def _persist_date_editor_value(
         self, kind: str, value: datetime | timedelta, *, end: bool = False
@@ -485,7 +497,11 @@ class NotesTimeFieldsMixin:
 
     @staticmethod
     def _adjust_duration(value: timedelta, field: str, amount: int) -> timedelta:
-        """Adjust one notify-before field, wrapping minutes and seconds."""
+        """Adjust a duration, wrapping minutes and seconds.
+        Parameters: value - current time or duration; field - selected field; amount - signed step count.
+        Returns: adjusted value.
+        """
+        print(f"value={value} field={field} amount={amount}")
         total = int(value.total_seconds())
         hours, remainder = divmod(total, 3600)
         minutes, seconds = divmod(remainder, 60)
@@ -497,31 +513,23 @@ class NotesTimeFieldsMixin:
             seconds = (seconds + amount) % 60
         else:
             raise ValueError(f"unknown notify-before field: {field}")
-        return timedelta(hours=hours, minutes=minutes, seconds=seconds)
+        result = timedelta(hours=hours, minutes=minutes, seconds=seconds)
+        print(result)
+        return result
 
     @staticmethod
     def _adjust_notify_before_duration(
         value: timedelta, field: str, amount: int
     ) -> timedelta:
         """Adjust one notify-before field, stepping minutes by five at a time.
-
-        The notify-before value answers "notify me X before the event", so the
-        minute field moves on a ``NOTIFY_BEFORE_MINUTE_STEP`` grid (…, 50, 55,
-        00, 05, …) and wraps like the plain minute editor. An off-grid minute
-        value (e.g. an imported ``00:07:00``) snaps onto the grid in the
-        travelled direction: 07 steps up to 10 and down to 05. Hour and second
-        fields fall through to :meth:`_adjust_duration` unchanged.
-
-        Args:
-            value: Current notify-before lead time.
-            field: One of ``"hour"``, ``"minute"`` or ``"second"``.
-            amount: Number of steps to move, negative to decrease.
-
-        Returns:
-            The adjusted lead time.
+        Parameters: value - current time or duration; field - selected field; amount - signed step count.
+        Returns: adjusted value.
         """
+        print(f"value={value} field={field} amount={amount}")
         if field != "minute" or amount == 0:
-            return NotesTimeFieldsMixin._adjust_duration(value, field, amount)
+            result = NotesTimeFieldsMixin._adjust_duration(value, field, amount)
+            print(result)
+            return result
         total = int(value.total_seconds())
         hours, remainder = divmod(total, 3600)
         minutes, seconds = divmod(remainder, 60)
@@ -533,15 +541,23 @@ class NotesTimeFieldsMixin:
         else:
             grid_index = -(-minutes // step)
         minutes = ((grid_index + amount) * step) % 60
-        return timedelta(hours=hours, minutes=minutes, seconds=seconds)
+        result = timedelta(hours=hours, minutes=minutes, seconds=seconds)
+        print(result)
+        return result
 
     @staticmethod
     def _format_duration(value: timedelta) -> tuple[str, str, str]:
-        """Return zero-padded hour, minute, and second strings for a duration."""
+        """Return zero-padded hour, minute, and second strings for a duration.
+        Parameters: value - current time or duration.
+        Returns: padded duration fields.
+        """
+        print(f"value={value}")
         total = int(value.total_seconds())
         hours, remainder = divmod(total, 3600)
         minutes, seconds = divmod(remainder, 60)
-        return f"{hours:02d}", f"{minutes:02d}", f"{seconds:02d}"
+        result = f"{hours:02d}", f"{minutes:02d}", f"{seconds:02d}"
+        print(result)
+        return result
 
     def _bracketed_duration_fields(
         self, value: timedelta, active: int | None
@@ -556,30 +572,35 @@ class NotesTimeFieldsMixin:
     @staticmethod
     def _adjust_datetime(value: datetime, field: str, amount: int) -> datetime:
         """Adjust one deadline field, wrapping values and clamping month days.
-
-        Args:
-            value: Current timezone-aware deadline.
-            field: One of hour, minute, day, month, or year.
-            amount: Signed number of field units to apply.
-
-        Returns:
-            The adjusted datetime with the original timezone preserved.
+        Parameters: value - current time or duration; field - selected field; amount - signed step count.
+        Returns: adjusted value.
         """
+        print(f"value={value} field={field} amount={amount}")
         if field == "hour":
-            return value.replace(hour=(value.hour + amount) % 24)
+            result = value.replace(hour=(value.hour + amount) % 24)
+            print(result)
+            return result
         elif field == "minute":
-            return value.replace(minute=(value.minute + amount) % 60)
+            result = value.replace(minute=(value.minute + amount) % 60)
+            print(result)
+            return result
         elif field == "day":
             maximum = calendar.monthrange(value.year, value.month)[1]
-            return value.replace(day=((value.day - 1 + amount) % maximum) + 1)
+            result = value.replace(day=((value.day - 1 + amount) % maximum) + 1)
+            print(result)
+            return result
         elif field == "month":
             month = ((value.month - 1 + amount) % 12) + 1
             day = min(value.day, calendar.monthrange(value.year, month)[1])
-            return value.replace(month=month, day=day)
+            result = value.replace(month=month, day=day)
+            print(result)
+            return result
         if field == "year":
             year = max(1, min(value.year + amount, 9999))
             day = min(value.day, calendar.monthrange(year, value.month)[1])
-            return value.replace(year=year, day=day)
+            result = value.replace(year=year, day=day)
+            print(result)
+            return result
         raise ValueError(f"unknown deadline field: {field}")
 
     def _bracketed_time_fields(
