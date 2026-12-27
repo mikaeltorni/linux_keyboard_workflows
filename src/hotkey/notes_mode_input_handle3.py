@@ -98,9 +98,11 @@ _facade = facade_loader(__package__, "notes_mode_input")
 
 def _impl_NotesInputMixin__handle_text_edit(self, event: InputEvent, shift_down: set[int], ctrl_down: bool, alt_down: bool, meta_down: bool, caps_lock: bool, left_ctrl_down: bool | None=None, right_ctrl_down: bool=False):
     """Route a key while editing the selected note's text inline in the list.
-    Parameters: self - Notes controller, event - private key event, shift_down - held Shift keys, ctrl_down - Ctrl state, alt_down - Alt state, meta_down - Super state, caps_lock - Caps Lock state, left_ctrl_down - left Ctrl state, right_ctrl_down - right Ctrl state.
-    Returns: routing decision.
+
+    Parameters: self - controller; event - private key event; shift_down - held Shift keys; ctrl_down - ctrl down state; alt_down - alt down state; meta_down - meta down state; caps_lock - Caps Lock state; left_ctrl_down - left ctrl down state; right_ctrl_down - right ctrl down state.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private> shift_down={shift_down} ctrl_down={ctrl_down} alt_down={alt_down} meta_down={meta_down} caps_lock={caps_lock} left_ctrl_down={left_ctrl_down} right_ctrl_down={right_ctrl_down}")
     code = event.code
     if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
         # Shift+Enter breaks the line; plain Enter saves and stops editing.
@@ -108,12 +110,18 @@ def _impl_NotesInputMixin__handle_text_edit(self, event: InputEvent, shift_down:
             self._editor.insert("\n")
             self.logger.info("notes_mode.py:text_edit_newline")
             self.overlay.update(self._render_view())
-            return False, None, None
-        return self._exit_text_edit(save=True)
+            decision = False, None, None
+            print("decision=<private route>")
+            return decision
+        decision = self._exit_text_edit(save=True)
+        print("decision=<private route>")
+        return decision
     # Esc saves too, matching the compose editor: editing a note never
     # discards the text, it just stops the edit.
     if code == _facade().ecodes.KEY_ESC:
-        return self._exit_text_edit(save=True)
+        decision = self._exit_text_edit(save=True)
+        print("decision=<private route>")
+        return decision
     # Metadata hotkeys: only for editable active notes (not the archived
     # used/done views), and always under a modifier so plain typing is never
     # intercepted. Each delegates to the same instant in-place operation the
@@ -135,10 +143,14 @@ def _impl_NotesInputMixin__handle_text_edit(self, event: InputEvent, shift_down:
             # then re-select the note (its row may have moved) and re-render.
             self.mode = "text_edit"
             self._reselect_editing_note()
-            return handled
+            decision = handled
+            print("decision=<private route>")
+            return decision
     if self._editor.apply_editing_key(code, ctrl_down):
         self.overlay.update(self._render_view())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     # Never type while a metadata modifier is held (e.g. Ctrl+Super+1 must not
     # fall through and insert "1"; Alt+k must not insert "k").
     if not ctrl_down and not alt_down and not meta_down:
@@ -146,15 +158,24 @@ def _impl_NotesInputMixin__handle_text_edit(self, event: InputEvent, shift_down:
         if char:
             self._editor.insert(char)
             self.overlay.update(self._render_view())
-    return False, None, None
+    decision = False, None, None
+    print("decision=<private route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_images(self, event: InputEvent, ctrl_down: bool, shift_down: set[int]):
-    """Route image-manager navigation, picker, paste, and removal controls."""
+    """Route image-manager navigation, picker, paste, and removal controls.
+
+    Parameters: self - controller; event - private key event; ctrl_down - ctrl down state; shift_down - held Shift keys.
+    Returns: the key routing decision.
+    """
+    print(f"self={object.__repr__(self)} event=<private> ctrl_down={ctrl_down} shift_down={shift_down}")
     code = event.code
     names = self._image_names()
     if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_LEFT):
-        return self._leave_images()
+        decision = self._leave_images()
+        print("decision=<private route>")
+        return decision
     if code == _facade().ecodes.KEY_UP and names:
         self._image_cursor = max(0, self._image_cursor - 1)
     elif code == _facade().ecodes.KEY_DOWN and names:
@@ -168,11 +189,18 @@ def _impl_NotesInputMixin__handle_images(self, event: InputEvent, ctrl_down: boo
         self.mode = "image_confirm"
         self._show_image_confirm_popup()
     self.overlay.update(self._render_images())
-    return False, None, None
+    decision = False, None, None
+    print("decision=<private route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_image_confirmation(self, event: InputEvent):
-    """Confirm or cancel removal of the selected copied image attachment."""
+    """Confirm or cancel removal of the selected copied image attachment.
+
+    Parameters: self - controller; event - private key event.
+    Returns: the key routing decision.
+    """
+    print(f"self={object.__repr__(self)} event=<private>")
     if event.code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_LEFT):
         self._pending_image_delete = None
         self.mode = "images"
@@ -185,20 +213,18 @@ def _impl_NotesInputMixin__handle_image_confirmation(self, event: InputEvent):
         if pending is not None:
             self._queue_image_remove(str(pending["name"]))
     self.overlay.update(self._render_images())
-    return False, None, None
+    decision = False, None, None
+    print("decision=<private route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_paste_confirmation(self, event):
     """Resolve or cancel a pending paste-from-clipboard confirmation.
 
-    Args:
-        event: The pressed key while the confirmation prompt is shown.
-
-    Returns:
-        A swallow decision; Enter stores the clipboard text as a new
-        note, Esc restores the list unchanged. Every other key is
-        swallowed until the prompt resolves.
+    Parameters: self - controller; event - private key event.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private>")
     code = event.code
     if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
         pending = self._pending_paste
@@ -218,25 +244,29 @@ def _impl_NotesInputMixin__handle_paste_confirmation(self, event):
         if note_id is not None and self._focus_note_id(note_id):
             self.log_entry("notes_mode.py__focus_pasted_note", note_id=note_id)
             self.overlay.update(self._render_view())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
         self.log_entry("notes_mode.py__cancel_paste_confirmation")
         self._pending_paste = None
         self._hide_confirm_popup()
         self.overlay.update(self._render_view())
-        return False, None, None
-    return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
+    decision = False, None, None
+    print("decision=<private route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_delete_confirmation(self, event):
     """Resolve or cancel a pending permanent-delete confirmation.
 
-    Args:
-        event: The pressed key while the confirmation prompt is shown.
-
-    Returns:
-        A swallow decision; Enter executes the delete, Esc restores the list.
+    Parameters: self - controller; event - private key event.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private>")
     code = event.code
     if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
         self._execute_pending_delete()
@@ -244,7 +274,9 @@ def _impl_NotesInputMixin__handle_delete_confirmation(self, event):
         self._hide_confirm_popup()
         is_history = self.list_kind not in ("active", "daily")
         self._refresh_after_mutation(is_history)
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
         self.log_entry("notes_mode.py__cancel_delete_confirmation")
         self._pending_delete = None
@@ -255,22 +287,21 @@ def _impl_NotesInputMixin__handle_delete_confirmation(self, event):
         # of being swallowed as hold spam from the press that armed it.
         self._clear_browse_move_hold_state()
         self.overlay.update(self._render_view())
-        return False, None, None
-    return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
+    decision = False, None, None
+    print("decision=<private route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_cannot_one_agent_confirmation(self, event):
     """Resolve or cancel a pending cannot-one-agent send confirmation.
 
-    Enter sets the one-shot bypass and resumes the original send path.
-    Esc cancels without launching an agent.
-
-    Args:
-        event: The pressed key while the confirmation prompt is shown.
-
-    Returns:
-        A swallow decision; resume path's decision when Enter confirms.
+    Parameters: self - controller; event - private key event.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private>")
     code = event.code
     if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
         pending = self._pending_cannot_one_agent
@@ -286,10 +317,16 @@ def _impl_NotesInputMixin__handle_cannot_one_agent_confirmation(self, event):
         # Bypass must be set before the resume call re-enters the gate.
         self._cannot_one_agent_bypass = True
         if resume == "send_marked":
-            return self._send_marked_to_agent()
+            decision = self._send_marked_to_agent()
+            print("decision=<private route>")
+            return decision
         if resume == "send_saved" and note_id:
-            return self._send_saved_note_to_agent(str(note_id))
-        return self._promote_todo_to_in_progress_and_agent()
+            decision = self._send_saved_note_to_agent(str(note_id))
+            print("decision=<private route>")
+            return decision
+        decision = self._promote_todo_to_in_progress_and_agent()
+        print("decision=<private route>")
+        return decision
     if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
         self.log_entry("notes_mode.py__cancel_cannot_one_agent_send")
         self._pending_cannot_one_agent = None
@@ -297,20 +334,21 @@ def _impl_NotesInputMixin__handle_cannot_one_agent_confirmation(self, event):
         self._hide_confirm_popup()
         if self.active:
             self.overlay.update(self._render_view())
-        return False, None, None
-    return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
+    decision = False, None, None
+    print("decision=<private route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_unpushed_push_confirmation(self, event):
     """Resolve or cancel a pending public unpushed-push confirmation.
 
-    Args:
-        event: The pressed key while the confirmation prompt is shown.
-
-    Returns:
-        A swallow decision; Enter schedules the push worker, Esc cancels
-        without pushing.
+    Parameters: self - controller; event - private key event.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private>")
     code = event.code
     if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
         pending = self._pending_unpushed_push
@@ -340,38 +378,50 @@ def _impl_NotesInputMixin__handle_unpushed_push_confirmation(self, event):
             )
         if self.active:
             self.overlay.update(self._render_view())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
         self.log_entry("notes_mode.py__cancel_unpushed_push")
         self._pending_unpushed_push = None
         self._hide_confirm_popup()
         if self.active:
             self.overlay.update(self._render_view())
-        return False, None, None
-    return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
+    decision = False, None, None
+    print("decision=<private route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_deadline(self, event: InputEvent, alt_down: bool):
     """Compatibility fallback for the selected note's date/time popup.
 
-    Normal routing reaches :meth:`_handle_date_editor_popup` before this
-    legacy mode handler. Keeping the fallback allows older direct callers
-    to finish safely without restoring modifier-dependent date controls.
+    Parameters: self - controller; event - private key event; alt_down - alt down state.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private> alt_down={alt_down}")
     code = event.code
     if code == _facade().INLINE_EDIT_HELP_KEYCODE and not alt_down:
-        return self._toggle_inline_edit_help()
+        decision = self._toggle_inline_edit_help()
+        print("decision=<private route>")
+        return decision
     if alt_down and code in (_facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_RIGHT):
         direction = -1 if code == _facade().ecodes.KEY_LEFT else 1
         self._deadline_field = (
             self._deadline_field + direction
         ) % len(self._deadline_fields)
         self.overlay.update(self._render_view())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     if alt_down and code in (_facade().ecodes.KEY_UP, _facade().ecodes.KEY_DOWN):
         self._adjust_deadline(1 if code == _facade().ecodes.KEY_UP else -1)
         self.overlay.update(self._render_view())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     if code == _facade().ecodes.KEY_DELETE:
         entry = self._entry_at_unified_index(self.cursor)
         if entry is not None:
@@ -379,7 +429,9 @@ def _impl_NotesInputMixin__handle_deadline(self, event: InputEvent, alt_down: bo
                 self._store_index(self.cursor), None
             )
             self._reload_active_selection(entry.id)
-        return self._exit_deadline_editor()
+        decision = self._exit_deadline_editor()
+        print("decision=<private route>")
+        return decision
     if code in (_facade().ecodes.KEY_UP, _facade().ecodes.KEY_DOWN):
         # Plain arrows leave time editing and resume list navigation, so a
         # different note can be selected before pressing T again.
@@ -393,7 +445,9 @@ def _impl_NotesInputMixin__handle_deadline(self, event: InputEvent, alt_down: bo
             self._move_down()
         self.expanded = False
         self.overlay.update(self._render_view())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     if code in (
         _facade().ecodes.KEY_T,
         _facade().ecodes.KEY_ENTER,
@@ -401,31 +455,43 @@ def _impl_NotesInputMixin__handle_deadline(self, event: InputEvent, alt_down: bo
         _facade().ecodes.KEY_ESC,
         _facade().ecodes.KEY_BACKSPACE,
     ):
-        return self._exit_deadline_editor()
+        decision = self._exit_deadline_editor()
+        print("decision=<private route>")
+        return decision
     # Swallow any other key so the temporary editor stays put.
     self.overlay.update(self._render_view())
-    return False, None, None
+    decision = False, None, None
+    print("decision=<private route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_notify_before(self, event: InputEvent, alt_down: bool):
     """Edit an event note's notify-before offset inline.
 
-    F4 toggles a compact notify-before key panel under the note.
+    Parameters: self - controller; event - private key event; alt_down - alt down state.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private> alt_down={alt_down}")
     code = event.code
     if code == _facade().INLINE_EDIT_HELP_KEYCODE and not alt_down:
-        return self._toggle_inline_edit_help()
+        decision = self._toggle_inline_edit_help()
+        print("decision=<private route>")
+        return decision
     if alt_down and code in (_facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_RIGHT):
         direction = -1 if code == _facade().ecodes.KEY_LEFT else 1
         self._notify_before_field = (
             self._notify_before_field + direction
         ) % len(self._notify_before_fields)
         self.overlay.update(self._render_view())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     if alt_down and code in (_facade().ecodes.KEY_UP, _facade().ecodes.KEY_DOWN):
         self._adjust_notify_before(1 if code == _facade().ecodes.KEY_UP else -1)
         self.overlay.update(self._render_view())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     if code == _facade().ecodes.KEY_DELETE:
         entry = self._entry_at_unified_index(self.cursor)
         if entry is not None:
@@ -433,7 +499,9 @@ def _impl_NotesInputMixin__handle_notify_before(self, event: InputEvent, alt_dow
                 self._store_index(self.cursor), None
             )
             self._reload_active_selection(entry.id)
-        return self._exit_notify_before_editor()
+        decision = self._exit_notify_before_editor()
+        print("decision=<private route>")
+        return decision
     if code in (_facade().ecodes.KEY_UP, _facade().ecodes.KEY_DOWN):
         self.mode = "view"
         self._notify_before_value = None
@@ -445,7 +513,9 @@ def _impl_NotesInputMixin__handle_notify_before(self, event: InputEvent, alt_dow
             self._move_down()
         self.expanded = False
         self.overlay.update(self._render_view())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     if code in (
         _facade().ecodes.KEY_T,
         _facade().ecodes.KEY_ENTER,
@@ -453,29 +523,37 @@ def _impl_NotesInputMixin__handle_notify_before(self, event: InputEvent, alt_dow
         _facade().ecodes.KEY_ESC,
         _facade().ecodes.KEY_BACKSPACE,
     ):
-        return self._exit_notify_before_editor()
+        decision = self._exit_notify_before_editor()
+        print("decision=<private route>")
+        return decision
     self.overlay.update(self._render_view())
-    return False, None, None
+    decision = False, None, None
+    print("decision=<private route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_recurrence_window(self, event: InputEvent):
     """Route one key inside the optional recurrence-window popup.
 
-    Args:
-        event: The key press to interpret.
-
-    Returns:
-        The standard route decision (every key is swallowed).
+    Parameters: self - controller; event - private key event.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private>")
     draft = self._recurrence_window
     if draft is None:
-        return self._close_recurrence_window()
+        decision = self._close_recurrence_window()
+        print("decision=<private route>")
+        return decision
     code = event.code
     if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
         self.logger.info("notes_mode.py:recurrence_window_skipped")
-        return self._close_recurrence_window()
+        decision = self._close_recurrence_window()
+        print("decision=<private route>")
+        return decision
     if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
-        return self._save_recurrence_window()
+        decision = self._save_recurrence_window()
+        print("decision=<private route>")
+        return decision
     if code == _facade().ecodes.KEY_TAB:
         draft["editing_end"] = not draft.get("editing_end", False)
         draft["field"] = 0
@@ -491,20 +569,18 @@ def _impl_NotesInputMixin__handle_recurrence_window(self, event: InputEvent):
         draft["end" if draft.get("editing_end") else "start"] = None
         draft["error"] = None
     self._show_recurrence_window_popup()
-    return False, None, None
+    decision = False, None, None
+    print("decision=<private route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_event_editor(self, event: InputEvent, alt_down: bool, ctrl_down: bool=False, shift_down: set[int] | None=None):
     """Edit the selected note's event date inline, writing each change immediately.
 
-    Plain arrows pick and adjust a date field; Delete clears the event date;
-    1-7 pick weekly repeat days while M/Y repeat monthly on the event's
-    day or yearly on its date; Ctrl+E removes the event (and its
-    notify-before offset) and exits
-    to the browse view, mirroring the view-mode Ctrl+E shortcut; plain ↑/↓
-    leave editing to move the selection; V/Enter/Esc finish. F4 toggles a
-    compact event-edit key panel under the note (browse F3 stays recurring).
+    Parameters: self - controller; event - private key event; alt_down - alt down state; ctrl_down - ctrl down state; shift_down - held Shift keys.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private> alt_down={alt_down} ctrl_down={ctrl_down} shift_down={shift_down}")
     if shift_down is None:
         shift_down = set()
     code = event.code
@@ -512,7 +588,9 @@ def _impl_NotesInputMixin__handle_event_editor(self, event: InputEvent, alt_down
     # Browse-list F3 keeps the recurring tab; F4 is editor-only so the two
     # never steal each other's meaning.
     if code == _facade().INLINE_EDIT_HELP_KEYCODE and not ctrl_down and not alt_down:
-        return self._toggle_inline_edit_help()
+        decision = self._toggle_inline_edit_help()
+        print("decision=<private route>")
+        return decision
     # Ctrl+E inside the editor removes the event outright (matching the
     # view-mode Ctrl+E "cancel event" shortcut). Ctrl+Shift+E is reserved
     # for the external editor, so it is forwarded to that path instead.
@@ -520,18 +598,24 @@ def _impl_NotesInputMixin__handle_event_editor(self, event: InputEvent, alt_down
     # mirroring the schedule editor's Ctrl+Y-while-editing exit.
     if ctrl_down and code == _facade().ecodes.KEY_E:
         if shift_down:
-            return self._external_edit_selected(
+            decision = self._external_edit_selected(
                 self.list_kind not in ("active", "daily")
             )
+            print("decision=<private route>")
+            return decision
         self._remove_event()
-        return self._exit_event_editor()
+        decision = self._exit_event_editor()
+        print("decision=<private route>")
+        return decision
     # ``e`` (no modifiers) toggles between editing the event's start and its
     # end time. Enabling the end for the first time seeds it at start + 1h so
     # Alt+↑/↓ have something to adjust; toggling back returns to the start.
     if code == _facade().ecodes.KEY_E and not ctrl_down and not alt_down and not shift_down:
         self._toggle_event_end_editing()
         self.overlay.update(self._render_view())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     # ``w`` reopens the optional "repeat from/until day" popup on demand, so
     # bounds can be revisited later without deleting and recreating the
     # rule. It is a no-op on a note that does not repeat.
@@ -540,17 +624,25 @@ def _impl_NotesInputMixin__handle_event_editor(self, event: InputEvent, alt_down
         if entry is not None and entry.is_recurring():
             self._recurrence_window_pending = False
             self._reset_event_editor_state()
-            return self._open_recurrence_window_prompt(entry)
-        return False, None, None
+            decision = self._open_recurrence_window_prompt(entry)
+            print("decision=<private route>")
+            return decision
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     if alt_down and code in (_facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_RIGHT):
         direction = -1 if code == _facade().ecodes.KEY_LEFT else 1
         self._event_field = (self._event_field + direction) % len(self._event_fields)
         self.overlay.update(self._render_view())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     if alt_down and code in (_facade().ecodes.KEY_UP, _facade().ecodes.KEY_DOWN):
         self._adjust_event_date(1 if code == _facade().ecodes.KEY_UP else -1)
         self.overlay.update(self._render_view())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     if code == _facade().ecodes.KEY_DELETE:
         # While editing the end, Delete clears just the end and drops back to
         # the start; on the start it removes the whole event and exits.
@@ -565,22 +657,30 @@ def _impl_NotesInputMixin__handle_event_editor(self, event: InputEvent, alt_down
             self._event_editing_end = False
             self._event_field = 0
             self.overlay.update(self._render_view())
-            return False, None, None
+            decision = False, None, None
+            print("decision=<private route>")
+            return decision
         entry = self._entry_at_unified_index(self.cursor)
         if entry is not None:
             self._remove_event()
-        return self._exit_event_editor()
+        decision = self._exit_event_editor()
+        print("decision=<private route>")
+        return decision
     # 1-7 toggle the weekly repeat weekdays, 0 clears the rule. The editor
     # stays open so several weekdays can be picked in one visit.
     if not ctrl_down and not alt_down and not shift_down:
         if code in _facade()._EVENT_WEEKDAY_KEYCODES:
             self._toggle_event_weekday(_facade()._EVENT_WEEKDAY_KEYCODES[code])
             self.overlay.update(self._render_view())
-            return False, None, None
+            decision = False, None, None
+            print("decision=<private route>")
+            return decision
         if code == _facade().ecodes.KEY_0:
             self._clear_event_recurrence()
             self.overlay.update(self._render_view())
-            return False, None, None
+            decision = False, None, None
+            print("decision=<private route>")
+            return decision
         # ``m``/``y`` repeat the event monthly on its day, or yearly on its
         # month and day. Both derive everything from the event's own date,
         # so they toggle in one press like the weekday digits do.
@@ -589,7 +689,9 @@ def _impl_NotesInputMixin__handle_event_editor(self, event: InputEvent, alt_down
                 "monthly" if code == _facade().ecodes.KEY_M else "yearly"
             )
             self.overlay.update(self._render_view())
-            return False, None, None
+            decision = False, None, None
+            print("decision=<private route>")
+            return decision
     if code in (_facade().ecodes.KEY_UP, _facade().ecodes.KEY_DOWN):
         self.mode = "view"
         self._reset_event_editor_state()
@@ -599,42 +701,52 @@ def _impl_NotesInputMixin__handle_event_editor(self, event: InputEvent, alt_down
             self._move_down()
         self.expanded = False
         self.overlay.update(self._render_view())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     if code in (
         _facade().ecodes.KEY_ENTER,
         _facade().ecodes.KEY_KPENTER,
         _facade().ecodes.KEY_ESC,
         _facade().ecodes.KEY_BACKSPACE,
     ):
-        return self._exit_event_editor()
+        decision = self._exit_event_editor()
+        print("decision=<private route>")
+        return decision
     # Swallow any other key so the temporary editor stays put.
     self.overlay.update(self._render_view())
-    return False, None, None
+    decision = False, None, None
+    print("decision=<private route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_schedule_editor(self, event: InputEvent, alt_down: bool, ctrl_down: bool=False):
     """Edit the selected note's relative schedule inline, writing each change.
 
-    Plain arrows pick and adjust a duration field (hour/minute/second);
-    Delete or Ctrl+Y clears the schedule;
-    plain ↑/↓ leave schedule editing to move the selection so a different
-    note can be selected before pressing Y again; Y/Enter/Esc finish.
-    F4 toggles a compact schedule-edit key panel under the note.
+    Parameters: self - controller; event - private key event; alt_down - alt down state; ctrl_down - ctrl down state.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private> alt_down={alt_down} ctrl_down={ctrl_down}")
     code = event.code
     if code == _facade().INLINE_EDIT_HELP_KEYCODE and not alt_down and not ctrl_down:
-        return self._toggle_inline_edit_help()
+        decision = self._toggle_inline_edit_help()
+        print("decision=<private route>")
+        return decision
     if alt_down and code in (_facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_RIGHT):
         direction = -1 if code == _facade().ecodes.KEY_LEFT else 1
         self._schedule_field = (
             self._schedule_field + direction
         ) % len(self._schedule_fields)
         self.overlay.update(self._render_view())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     if alt_down and code in (_facade().ecodes.KEY_UP, _facade().ecodes.KEY_DOWN):
         self._adjust_schedule(1 if code == _facade().ecodes.KEY_UP else -1)
         self.overlay.update(self._render_view())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     if code == _facade().ecodes.KEY_DELETE:
         entry = self._entry_at_unified_index(self.cursor)
         if entry is not None:
@@ -643,7 +755,9 @@ def _impl_NotesInputMixin__handle_schedule_editor(self, event: InputEvent, alt_d
             )
             self._sync_schedule_collection(entry.id)
             self._reload_active_selection(entry.id)
-        return self._exit_schedule_editor()
+        decision = self._exit_schedule_editor()
+        print("decision=<private route>")
+        return decision
     if code in (_facade().ecodes.KEY_UP, _facade().ecodes.KEY_DOWN):
         # Plain arrows leave schedule editing and resume list navigation so
         # a different note can be selected before pressing Y again.
@@ -657,7 +771,9 @@ def _impl_NotesInputMixin__handle_schedule_editor(self, event: InputEvent, alt_d
             self._move_down()
         self.expanded = False
         self.overlay.update(self._render_view())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     if ctrl_down and code == _facade().ecodes.KEY_Y:
         # Ctrl+Y again inside the editor clears the schedule, matching the
         # toggle behaviour from the plain list and the compose editor.
@@ -668,7 +784,9 @@ def _impl_NotesInputMixin__handle_schedule_editor(self, event: InputEvent, alt_d
             )
             self._sync_schedule_collection(entry.id)
             self._reload_active_selection(entry.id)
-        return self._exit_schedule_editor()
+        decision = self._exit_schedule_editor()
+        print("decision=<private route>")
+        return decision
     if code in (
         _facade().ecodes.KEY_Y,
         _facade().ecodes.KEY_ENTER,
@@ -676,18 +794,23 @@ def _impl_NotesInputMixin__handle_schedule_editor(self, event: InputEvent, alt_d
         _facade().ecodes.KEY_ESC,
         _facade().ecodes.KEY_BACKSPACE,
     ):
-        return self._exit_schedule_editor()
+        decision = self._exit_schedule_editor()
+        print("decision=<private route>")
+        return decision
     # Swallow any other key so the temporary editor stays put.
     self.overlay.update(self._render_view())
-    return False, None, None
+    decision = False, None, None
+    print("decision=<private route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_help(self, event: InputEvent, shift_down: set[int] | None=None, ctrl_down: bool=False, caps_lock: bool=False):
     """Navigate or close help without waiting for the renderer.
 
-    Parameters: self - controller; event - key event; shift_down - held Shift keys; ctrl_down - Ctrl state; caps_lock - Caps Lock state.
-    Returns: the swallowed input decision.
+    Parameters: self - controller; event - private key event; shift_down - held Shift keys; ctrl_down - ctrl down state; caps_lock - Caps Lock state.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private> shift_down={shift_down} ctrl_down={ctrl_down} caps_lock={caps_lock}")
     code = event.code
     if ctrl_down and code == _facade().HELP_SEARCH_KEYCODE:
         result = self._toggle_help_search()
@@ -713,15 +836,18 @@ def _impl_NotesInputMixin__handle_help(self, event: InputEvent, shift_down: set[
         result = (False, None, None)
     else:
         result = (False, None, None)
-    return result
+    decision = result
+    print("decision=<private route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_help_search(self, event: InputEvent, shift_down: set[int], caps_lock: bool):
     """Edit the help filter and queue the newest matching page.
 
-    Parameters: self - controller; event - key event; shift_down - held Shift keys; caps_lock - Caps Lock state.
-    Returns: the swallowed input decision.
+    Parameters: self - controller; event - private key event; shift_down - held Shift keys; caps_lock - Caps Lock state.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private> shift_down={shift_down} caps_lock={caps_lock}")
     code = event.code
     if code == _facade().HELP_KEYCODE:
         result = self._exit_help()
@@ -741,14 +867,23 @@ def _impl_NotesInputMixin__handle_help_search(self, event: InputEvent, shift_dow
         self._help_page = 0
         self._queue_help_update()
         result = (False, None, None)
-    return result
+    decision = result
+    print("decision=<private route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_calendar(self, event: InputEvent):
-    """Navigate the calendar: arrows move month/year, c/Esc close."""
+    """Navigate the calendar: arrows move month/year, c/Esc close.
+
+    Parameters: self - controller; event - private key event.
+    Returns: the key routing decision.
+    """
+    print(f"self={object.__repr__(self)} event=<private>")
     code = event.code
     if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE, _facade().ecodes.KEY_C):
-        return self._exit_calendar()
+        decision = self._exit_calendar()
+        print("decision=<private route>")
+        return decision
     if code == _facade().ecodes.KEY_LEFT:
         self._shift_calendar_month(-1)
     elif code == _facade().ecodes.KEY_RIGHT:
@@ -758,23 +893,27 @@ def _impl_NotesInputMixin__handle_calendar(self, event: InputEvent):
     elif code == _facade().ecodes.KEY_DOWN:
         self._calendar_year += 1
     else:
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     self.overlay.update(self._render_calendar())
-    return False, None, None
+    decision = False, None, None
+    print("decision=<private route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_recurring(self, event: InputEvent):
     """Navigate the recurring tab: ←/→ move a week, F3/Esc close.
 
-    Args:
-        event: The key press delivered while the recurring tab is open.
-
-    Returns:
-        A route decision; the tab always swallows the key.
+    Parameters: self - controller; event - private key event.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private>")
     code = event.code
     if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE, _facade().RECURRING_TAB_KEYCODE):
-        return self._exit_recurring()
+        decision = self._exit_recurring()
+        print("decision=<private route>")
+        return decision
     if code == _facade().ecodes.KEY_LEFT:
         self._recurring_week_offset -= 1
     elif code == _facade().ecodes.KEY_RIGHT:
@@ -782,32 +921,38 @@ def _impl_NotesInputMixin__handle_recurring(self, event: InputEvent):
     elif code == _facade().ecodes.KEY_HOME:
         self._recurring_week_offset = 0
     else:
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     self.logger.info(
         "notes_mode.py:_handle_recurring.week",
         offset=self._recurring_week_offset,
     )
     self.overlay.update(self._render_recurring())
-    return False, None, None
+    decision = False, None, None
+    print("decision=<private route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_chain_pick(self, code: int):
     """Handle a key while a picked-up note hovers for chaining.
 
-    Args:
-        code: The pressed key code.
-
-    Returns:
-        A route decision; every key is swallowed while hovering.
+    Parameters: self - controller; code - private key code.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} code=<private>")
     if code == _facade().ecodes.KEY_UP:
         self._move_up()
         self.overlay.update(self._render_view())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     if code == _facade().ecodes.KEY_DOWN:
         self._move_down()
         self.overlay.update(self._render_view())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
         picked = self._chain_pick
         # A re-chained task was already waiting on another parent before
@@ -840,29 +985,25 @@ def _impl_NotesInputMixin__handle_chain_pick(self, code: int):
         )
         self._chain_pick = None
         self.overlay.update(self._render_view())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
-        return self._chain_confirm()
-    return False, None, None
+        decision = self._chain_confirm()
+        print("decision=<private route>")
+        return decision
+    decision = False, None, None
+    print("decision=<private route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_retry_prompt(self, event: InputEvent, shift_down: set[int], ctrl_down: bool, caps_lock: bool):
     """Route keys while the Ctrl+R retry-context popup is open.
 
-    Enter relaunches the note's stored agent with the original prompt plus
-    the typed context (blank input retries unchanged), Esc cancels back to
-    the browse list, and every other key edits the single context line via
-    the shared :class:`LineEditor` shortcuts.
-
-    Args:
-        event: Incoming evdev key event (key-down/repeat).
-        shift_down: Shift keycodes currently held (character resolution).
-        ctrl_down: Whether Ctrl is held (word-wise editing variants).
-        caps_lock: Whether Caps Lock is toggled on (character resolution).
-
-    Returns:
-        A swallow decision; the popup re-renders after every edit.
+    Parameters: self - controller; event - private key event; shift_down - held Shift keys; ctrl_down - ctrl down state; caps_lock - Caps Lock state.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private> shift_down={shift_down} ctrl_down={ctrl_down} caps_lock={caps_lock}")
     code = event.code
     if code == _facade().ecodes.KEY_ESC:
         self.log_entry(
@@ -872,18 +1013,26 @@ def _impl_NotesInputMixin__handle_retry_prompt(self, event: InputEvent, shift_do
         self._retry_note_id = None
         self.mode = "view"
         self.overlay.update(self._render_view())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
-        return self._launch_retry()
+        decision = self._launch_retry()
+        print("decision=<private route>")
+        return decision
     if self._retry_editor.apply_editing_key(code, ctrl_down):
         self.overlay.update(self._render_retry_prompt())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<private route>")
+        return decision
     char = " " if code == _facade().ecodes.KEY_SPACE else self._resolve_char(
         code, shift_down, caps_lock
     )
     if char:
         self._retry_editor.insert(char)
         self.overlay.update(self._render_retry_prompt())
-    return False, None, None
+    decision = False, None, None
+    print("decision=<private route>")
+    return decision
 
 
