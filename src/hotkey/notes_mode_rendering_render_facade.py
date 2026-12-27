@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sys
+from .notes_mode_rendering_constants import rendering_diagnostics_enabled
 
 from ..notes.notes_store import NoteEntry
 from ..lazy_facade import facade_loader
@@ -14,7 +15,8 @@ def _impl_NotesRenderingMixin__render_merge_instance_picker(self):
     Parameters: self - notes controller.
     Returns: formatted overlay text.
     """
-    print("self=<private>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("self=<private>", file=sys.stderr)
     pending = getattr(self, "_merge_instance_picker", None) or {}
     instances = tuple(pending.get("instances") or ())
     cursor = int(pending.get("cursor") or 0)
@@ -35,7 +37,8 @@ def _impl_NotesRenderingMixin__render_merge_instance_picker(self):
             "esc-leave conflicted",
         )
     )
-    print("result=<private rendering>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_dispatch_prompt(self):
@@ -43,7 +46,8 @@ def _impl_NotesRenderingMixin__render_dispatch_prompt(self):
     Parameters: self - notes controller.
     Returns: formatted overlay text.
     """
-    print("self=<private>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("self=<private>", file=sys.stderr)
     picking_projects = self._dispatch_prompt_stage == "projects"
     skills = self._dispatch_prompt_skills
     if picking_projects:
@@ -89,7 +93,8 @@ def _impl_NotesRenderingMixin__render_dispatch_prompt(self):
             "esc-back",
         )
     )
-    print("result=<private rendering>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_group_members(self):
@@ -97,7 +102,8 @@ def _impl_NotesRenderingMixin__render_group_members(self):
     Parameters: self - notes controller.
     Returns: formatted overlay text.
     """
-    print("self=<private>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("self=<private>", file=sys.stderr)
     group = next(
         (g for g in self._groups if g.id == self._group_members_id), None
     )
@@ -121,7 +127,8 @@ def _impl_NotesRenderingMixin__render_group_members(self):
             "←/esc-back",
         )
     )
-    print("result=<private rendering>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_tag_markers_for_entry(self, entry: NoteEntry):
@@ -129,7 +136,8 @@ def _impl_NotesRenderingMixin__render_tag_markers_for_entry(self, entry: NoteEnt
     Parameters: self - notes controller; entry - selected entry.
     Returns: formatted overlay text.
     """
-    print("self=<private> entry=<private>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("self=<private> entry=<private>", file=sys.stderr)
     user_tags = "".join(
         self._tag_marker_for_id(tag_id)
         for tag_id in entry.tags
@@ -138,7 +146,8 @@ def _impl_NotesRenderingMixin__render_tag_markers_for_entry(self, entry: NoteEnt
     system_tags = "".join(
         self._system_tag_marker(tag) for tag in entry.system_tags
     )
-    print("result=<private rendering>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("result=<private rendering>", file=sys.stderr)
     return user_tags + system_tags
 
 def _impl_NotesRenderingMixin__render_tag_menu(self):
@@ -146,7 +155,8 @@ def _impl_NotesRenderingMixin__render_tag_menu(self):
     Parameters: self - notes controller.
     Returns: formatted overlay text.
     """
-    print("self=<private>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("self=<private>", file=sys.stderr)
     if self._tag_return == "compose":
         target_text = self._editor.buffer or "(empty note)"
         current = set(self._compose_tags)
@@ -189,7 +199,8 @@ def _impl_NotesRenderingMixin__render_tag_menu(self):
     if page_count > 1:
         hint_segments.insert(2, "alt+←/→-page")
     lines.append(_facade()._join_hint_segments(*hint_segments))
-    print("result=<private rendering>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_tag_config(self):
@@ -197,7 +208,8 @@ def _impl_NotesRenderingMixin__render_tag_config(self):
     Parameters: self - notes controller.
     Returns: formatted overlay text.
     """
-    print("self=<private>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("self=<private>", file=sys.stderr)
     title = "new tag" if self._tag_config_id is None else "edit tag"
     fields = []
     for index, label in enumerate(_facade()._PROJECT_CONFIG_FIELDS):
@@ -229,7 +241,8 @@ def _impl_NotesRenderingMixin__render_tag_config(self):
         "enter-save",
         "esc-save",
     )
-    print("result=<private rendering>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("result=<private rendering>", file=sys.stderr)
     return "\n".join([f"🏷 {title}", *fields, preview, hint])
 
 def _impl_NotesRenderingMixin__render_project_repo(self):
@@ -237,7 +250,8 @@ def _impl_NotesRenderingMixin__render_project_repo(self):
     Parameters: self - notes controller.
     Returns: formatted overlay text.
     """
-    print("self=<private>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("self=<private>", file=sys.stderr)
     projects = self.store.read_projects()
     name = next(
         (p.name for p in projects if p.id == self._repo_project_id),
@@ -267,7 +281,8 @@ def _impl_NotesRenderingMixin__render_project_repo(self):
             "←/esc-back",
         )
     )
-    print("result=<private rendering>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_clone_menu(self):
@@ -275,7 +290,8 @@ def _impl_NotesRenderingMixin__render_clone_menu(self):
     Parameters: self - notes controller.
     Returns: formatted overlay text.
     """
-    print("self=<private>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("self=<private>", file=sys.stderr)
     owners = self._clone_owners_query or [self._clone_owner]
     owner_label = ", ".join(owners)
     visible = self._clone_visible_rows()
@@ -359,7 +375,8 @@ def _impl_NotesRenderingMixin__render_clone_menu(self):
         "←/esc-back",
     )
     lines.append(hint)
-    print("result=<private rendering>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_clone_owner(self):
@@ -367,7 +384,8 @@ def _impl_NotesRenderingMixin__render_clone_owner(self):
     Parameters: self - notes controller.
     Returns: formatted overlay text.
     """
-    print("self=<private>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("self=<private>", file=sys.stderr)
     lines = [
         "⬇ clone — set GitHub owner",
         f"   {self._clone_owner_editor.render()}",
@@ -378,7 +396,8 @@ def _impl_NotesRenderingMixin__render_clone_owner(self):
             "esc-cancel",
         ),
     ]
-    print("result=<private rendering>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_clone_progress(self):
@@ -386,7 +405,8 @@ def _impl_NotesRenderingMixin__render_clone_progress(self):
     Parameters: self - notes controller.
     Returns: formatted overlay text.
     """
-    print("self=<private>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("self=<private>", file=sys.stderr)
     with self._clone_lock:
         index = self._clone_run_index
         total = max(self._clone_run_total, 1)
@@ -419,7 +439,8 @@ def _impl_NotesRenderingMixin__render_clone_progress(self):
         lines.append(
             _facade()._join_hint_segments("finished", "assign project id next or esc")
         )
-    print("result=<private rendering>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_clone_setup(self):
@@ -427,7 +448,8 @@ def _impl_NotesRenderingMixin__render_clone_setup(self):
     Parameters: self - notes controller.
     Returns: formatted overlay text.
     """
-    print("self=<private>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("self=<private>", file=sys.stderr)
     item = self._clone_setup_item
     repo = item.full_name if item else "?"
     path = item.target_path if item else ""
@@ -469,7 +491,8 @@ def _impl_NotesRenderingMixin__render_clone_setup(self):
             "esc-skip",
         )
     )
-    print("result=<private rendering>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 def _impl_NotesRenderingMixin__render_clone_favourites(self):
@@ -477,7 +500,8 @@ def _impl_NotesRenderingMixin__render_clone_favourites(self):
     Parameters: self - notes controller.
     Returns: formatted overlay text.
     """
-    print("self=<private>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("self=<private>", file=sys.stderr)
     lines = [f"⭐ favourite owners — load with enter (current: {self._clone_owner})"]
     if not self._clone_favourites:
         lines.append("   no favourites yet — press a to star the current owner")
@@ -495,6 +519,7 @@ def _impl_NotesRenderingMixin__render_clone_favourites(self):
             "←/esc-back",
         )
     )
-    print("result=<private rendering>", file=sys.stderr)
+    if rendering_diagnostics_enabled():
+        print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 

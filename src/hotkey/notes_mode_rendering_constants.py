@@ -6,6 +6,7 @@ monkeypatching the facade module keeps affecting callers.
 """
 from __future__ import annotations
 
+from contextvars import ContextVar
 import os
 import threading
 import time
@@ -133,3 +134,14 @@ _BROWSE_GIT_REPAINT_DELAY_SECONDS = 0.1
 # ("20"), keeping the names at the same start column in both blocks.
 _COMPOSE_SLOT_WIDTH = 2
 
+
+# Help closes on the input thread. Other redraws can run concurrently.
+RESTORING_HELP = ContextVar("restoring_help", default=False)
+
+
+def rendering_diagnostics_enabled() -> bool:
+    """Keep synchronous output away from F1 handling and daemon shutdown.
+    Parameters: none
+    Returns: whether this redraw can safely write diagnostics.
+    """
+    return not RESTORING_HELP.get() and not threading.current_thread().daemon
