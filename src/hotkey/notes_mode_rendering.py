@@ -295,7 +295,8 @@ input handling so screens can be rendered in tests."""
         Parameters: self - Notes controller.
         Returns: footer lines including any activity graph.
         """
-        print("self=<private>", file=sys.stderr)
+        if not threading.current_thread().daemon:
+            print("self=<private>", file=sys.stderr)
         # Rebuilding the footer resolves each checkout in multiple Git caches.
         # Keep updating the task rows independently, including live badges.
         now = time.monotonic()
@@ -309,12 +310,14 @@ input handling so screens can be rendered in tests."""
                 and completion is getattr(self, "_project_completion_cache", None)
                 and self._project_completion_file_token_value() == self._project_completion_file_token
             ):
-                print("result=<private footer>", file=sys.stderr)
+                if not threading.current_thread().daemon:
+                    print("result=<private footer>", file=sys.stderr)
                 return lines
 
         lines = _impl_NotesRenderingMixin__render_completion_footer(self)
         self._browse_footer = (now, self._projects, getattr(self, "_project_completion_cache", None), lines)
-        print("result=<private footer>", file=sys.stderr)
+        if not threading.current_thread().daemon:
+            print("result=<private footer>", file=sys.stderr)
         return lines
 
     def _notes_auto_push_disabled(self):

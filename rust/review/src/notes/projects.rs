@@ -76,7 +76,7 @@ pub fn render_github_activity(c: &Obj, f: &Obj) -> PyResult<String> {
 /// Mark the selected row or editor field.
 /// Parameters: selected - whether the cursor is here.
 /// Returns: fixed-width marker.
-fn marker(selected: bool) -> &'static str {
+pub(super) fn marker(selected: bool) -> &'static str {
     trace!("selected={selected}");
     let value = if selected { "▶ " } else { "  " };
     trace!("result={value}");
@@ -411,13 +411,7 @@ pub fn render_project_menu(c: &Obj, f: &Obj) -> PyResult<String> {
             String::new()
         };
         let label = entry.getattr("label")?;
-        let prefix = f.call_method1(
-            "project_row_prefix",
-            (
-                f.call_method1("_color_hex", (entry.getattr("color")?,))?,
-                &label,
-            ),
-        )?;
+        let prefix = super::catalog::project_prefix(f, &entry)?;
         let body = metadata(c, f, &entry, &placements, &current)?;
         lines.append(format!("{prefix}{hidden}{}{slot}{body}", marker(selected)))?;
         if selected {
