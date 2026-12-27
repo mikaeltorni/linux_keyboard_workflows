@@ -146,7 +146,12 @@ def _impl_NotesInputMixin__handle_project(self, event: InputEvent, alt_down: boo
 
 
 def _impl_NotesInputMixin__handle_github_activity(self, event: InputEvent):
-    """Close the read-only GitHub activity log back to projects."""
+    """Close the read-only GitHub activity log back to projects.
+
+    Parameters: self - notes controller; event - private press.
+    Returns: the key routing decision.
+    """
+    print(f"self={object.__repr__(self)} event=<private>")
     if event.code in (
         _facade().ecodes.KEY_LEFT,
         _facade().ecodes.KEY_ESC,
@@ -156,48 +161,50 @@ def _impl_NotesInputMixin__handle_github_activity(self, event: InputEvent):
     ):
         self.mode = "project"
         self.overlay.update(self._render_project_menu())
-    return False, None, None
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_project_merge_confirmation(self, event: InputEvent):
     """Resolve or cancel the project-merge confirmation popup.
 
-    Args:
-        event: Key event while the merge confirmation popup is open.
-
-    Returns:
-        A swallow decision. Enter runs the store merge; Esc aborts with no
-        data change.
+    Parameters: self - notes controller; event - private press.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private>")
     code = event.code
     pending = self._pending_project_merge
     if pending is None or pending.get("stage") != "confirm":
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
-        return self._execute_project_merge()
+        decision = self._execute_project_merge()
+        print("decision=<route>")
+        return decision
     if code == _facade().ecodes.KEY_ESC:
-        return self._cancel_project_merge()
-    return False, None, None
+        decision = self._cancel_project_merge()
+        print("decision=<route>")
+        return decision
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_project_delete_confirmation(self, event: InputEvent, shift_down: set[int], ctrl_down: bool, caps_lock: bool):
     """Resolve, cancel, or edit the type-name project delete confirmation.
 
-    Args:
-        event: Key event while the red project-delete popup is open.
-        shift_down: Shift keycodes currently held (for typed characters).
-        ctrl_down: Whether Ctrl is held (LineEditor word/line shortcuts).
-        caps_lock: Whether Caps Lock is on (letter case for typed name).
-
-    Returns:
-        A swallow decision. Enter deletes only on exact name match; wrong or
-        empty name is a silent failed confirm (prompt stays open). Esc
-        cancels without removing the project.
+    Parameters: self - notes controller; event - private press; shift_down - shift down state; ctrl_down - ctrl down state; caps_lock - caps lock state.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private> shift_down={shift_down} ctrl_down={ctrl_down} caps_lock={caps_lock}")
     code = event.code
     pending = self._pending_project_delete
     if pending is None:
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
         typed = self._project_delete_name_editor.buffer
         expected = pending["name"]
@@ -210,8 +217,12 @@ def _impl_NotesInputMixin__handle_project_delete_confirmation(self, event: Input
             )
             # Stay open: silent failure of the delete attempt.
             self._show_project_delete_confirm_popup()
-            return False, None, None
-        return self._execute_project_delete()
+            decision = False, None, None
+            print("decision=<route>")
+            return decision
+        decision = self._execute_project_delete()
+        print("decision=<route>")
+        return decision
     if code == _facade().ecodes.KEY_ESC:
         self.log_entry(
             "notes_mode.py__cancel_project_delete",
@@ -221,26 +232,30 @@ def _impl_NotesInputMixin__handle_project_delete_confirmation(self, event: Input
         self._project_delete_name_editor.reset("")
         self._hide_confirm_popup()
         self.overlay.update(self._render_project_menu())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if self._project_delete_name_editor.apply_editing_key(code, ctrl_down):
         self._show_project_delete_confirm_popup()
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     char = self._resolve_char(code, shift_down, caps_lock)
     if char is not None:
         self._project_delete_name_editor.insert(char)
         self._show_project_delete_confirm_popup()
-    return False, None, None
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_project_export(self, event: InputEvent):
     """Handle the project-export compress progress/result screen.
 
-    Args:
-        event: Key event while the export progress overlay is shown.
-
-    Returns:
-        A swallow decision; leave with ←/Esc/Backspace (or Enter when done).
+    Parameters: self - notes controller; event - private press.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private>")
     if event.code in (
         _facade().ecodes.KEY_LEFT,
         _facade().ecodes.KEY_ESC,
@@ -252,11 +267,18 @@ def _impl_NotesInputMixin__handle_project_export(self, event: InputEvent):
         self.mode = "project"
         self.overlay.set_color(_facade().NOTES_OVERLAY_COLOR)
         self.overlay.update(self._render_project_menu())
-    return False, None, None
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_project_prompt(self, event: InputEvent):
-    """Handle the project-prompt progress/result screen."""
+    """Handle the project-prompt progress/result screen.
+
+    Parameters: self - notes controller; event - private press.
+    Returns: the key routing decision.
+    """
+    print(f"self={object.__repr__(self)} event=<private>")
     if event.code in (
         _facade().ecodes.KEY_LEFT,
         _facade().ecodes.KEY_ESC,
@@ -268,19 +290,18 @@ def _impl_NotesInputMixin__handle_project_prompt(self, event: InputEvent):
         self.mode = "project"
         self.overlay.set_color(_facade().NOTES_OVERLAY_COLOR)
         self.overlay.update(self._render_project_menu())
-    return False, None, None
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_original_restore_confirmation(self, event):
     """Resolve or cancel a pending F9 restore-original confirmation.
 
-    Args:
-        event: The pressed key while the restore prompt is shown.
-
-    Returns:
-        A swallow decision; Enter puts the saved text back, Esc/Backspace
-        leaves the note as it is.
+    Parameters: self - notes controller; event - private press.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private>")
     code = event.code
     pending = self._pending_original_restore
     if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
@@ -296,73 +317,115 @@ def _impl_NotesInputMixin__handle_original_restore_confirmation(self, event):
                 restored=restored is not None,
             )
         self._refresh_after_mutation(self.list_kind not in ("active", "daily"))
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
         self.log_entry("notes_mode.py__cancel_original_restore")
         self._pending_original_restore = None
         self._hide_confirm_popup()
         self.overlay.update(self._render_view())
-        return False, None, None
-    return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_goal_refinement(self, event: InputEvent, shift_down: set[int], ctrl_down: bool, alt_down: bool, caps_lock: bool):
-    """Route clarification entry and text-only acceptance keys."""
+    """Route clarification entry and text-only acceptance keys.
+
+    Parameters: self - notes controller; event - private press; shift_down - shift down state; ctrl_down - ctrl down state; alt_down - alt down state; caps_lock - caps lock state.
+    Returns: the key routing decision.
+    """
+    print(f"self={object.__repr__(self)} event=<private> shift_down={shift_down} ctrl_down={ctrl_down} alt_down={alt_down} caps_lock={caps_lock}")
     code = event.code
     if self._goal_refinement_running:
         if self._goal_refinement_applying:
-            return False, None, None
+            decision = False, None, None
+            print("decision=<route>")
+            return decision
         if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_LEFT):
             self._cancel_goal_generation()
             self._return_from_backlog_action()
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     result = self._goal_refinement_result
     if result is None:
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if result.status == "questions":
         if code in (_facade().ecodes.KEY_ESC,):
             self._return_from_backlog_action()
-            return False, None, None
+            decision = False, None, None
+            print("decision=<route>")
+            return decision
         if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
             answers = self._goal_answer_editor.buffer.strip()
             if answers:
                 self._queue_goal_generation(answers)
-            return False, None, None
+            decision = False, None, None
+            print("decision=<route>")
+            return decision
         if self._goal_answer_editor.apply_editing_key(code, ctrl_down):
             self.overlay.update(self._render_goal_refinement())
-            return False, None, None
+            decision = False, None, None
+            print("decision=<route>")
+            return decision
         if not ctrl_down and not alt_down:
             char = self._resolve_char(code, shift_down, caps_lock)
             if char:
                 self._goal_answer_editor.insert(char)
                 self.overlay.update(self._render_goal_refinement())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if result.status == "ready":
         if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
             self._goal_accept_enter_held = True
             self._queue_goal_apply()
-            return False, None, None
+            decision = False, None, None
+            print("decision=<route>")
+            return decision
         elif code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_LEFT):
             self._return_from_backlog_action()
-            return False, None, None
+            decision = False, None, None
+            print("decision=<route>")
+            return decision
         self.overlay.update(self._render_goal_refinement())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_ENTER):
         self._return_from_backlog_action()
-    return False, None, None
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_task_split(self, event: InputEvent):
-    """Accept a ready split with Enter or close it without changing notes."""
+    """Accept a ready split with Enter or close it without changing notes.
+
+    Parameters: self - notes controller; event - private press.
+    Returns: the key routing decision.
+    """
+    print(f"self={object.__repr__(self)} event=<private>")
     if self._task_split_running:
         if self._task_split_applying:
-            return False, None, None
+            decision = False, None, None
+            print("decision=<route>")
+            return decision
         if event.code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_LEFT):
             self._task_split_request_id += 1
             self._task_split_running = False
             self._task_split_result = None
             self._return_from_backlog_action()
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if (
         self._task_split_result is not None
         and self._task_split_result.status == "ready"
@@ -370,23 +433,34 @@ def _impl_NotesInputMixin__handle_task_split(self, event: InputEvent):
     ):
         self._goal_accept_enter_held = True
         self._queue_task_split_apply()
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if (
         self._task_split_result is not None
         and self._task_split_result.status == "ready"
         and event.code == _facade().TASK_SPLIT_REPROMPT_KEYCODE
     ):
-        return self._open_task_split_prompt()
+        decision = self._open_task_split_prompt()
+        print("decision=<route>")
+        return decision
     if event.code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_LEFT):
         self._task_split_request_id += 1
         self._task_split_running = False
         self._task_split_result = None
         self._return_from_backlog_action()
-    return False, None, None
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_backlog_review(self, event: InputEvent, ctrl_down: bool, alt_down: bool, shift_down: set[int]):
-    """Navigate the captured todo queue or start one AI review action."""
+    """Navigate the captured todo queue or start one AI review action.
+
+    Parameters: self - notes controller; event - private press; ctrl_down - ctrl down state; alt_down - alt down state; shift_down - shift down state.
+    Returns: the key routing decision.
+    """
+    print(f"self={object.__repr__(self)} event=<private> ctrl_down={ctrl_down} alt_down={alt_down} shift_down={shift_down}")
     code = event.code
     if code == _facade().ecodes.KEY_ESC:
         self._backlog_review_active = False
@@ -411,21 +485,34 @@ def _impl_NotesInputMixin__handle_backlog_review(self, event: InputEvent, ctrl_d
             self.overlay.update(self._render_backlog_review())
         elif (target := self._backlog_review_target()) is not None:
             if code == _facade().GOAL_REFINEMENT_KEYCODE:
-                return self._start_goal_refinement(target)
+                decision = self._start_goal_refinement(target)
+                print("decision=<route>")
+                return decision
             if code == _facade().TASK_SPLIT_KEYCODE:
-                return self._start_task_split(target)
-    return False, None, None
+                decision = self._start_task_split(target)
+                print("decision=<route>")
+                return decision
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_task_split_prompt(self, event: InputEvent, shift_down: set[int], ctrl_down: bool, alt_down: bool, caps_lock: bool):
-    """Edit, submit, or cancel the centered task-split revision prompt."""
+    """Edit, submit, or cancel the centered task-split revision prompt.
+
+    Parameters: self - notes controller; event - private press; shift_down - shift down state; ctrl_down - ctrl down state; alt_down - alt down state; caps_lock - caps lock state.
+    Returns: the key routing decision.
+    """
+    print(f"self={object.__repr__(self)} event=<private> shift_down={shift_down} ctrl_down={ctrl_down} alt_down={alt_down} caps_lock={caps_lock}")
     code = event.code
     if code == _facade().ecodes.KEY_ESC:
         self._hide_confirm_popup()
         self.mode = "task_split"
         self.overlay.update(self._render_task_split())
         self.logger.info("notes_mode.py:task_split_reprompt_cancelled")
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
         instructions = self._task_split_prompt_editor.buffer.strip()
         if instructions and self._task_split_target is not None:
@@ -434,30 +521,36 @@ def _impl_NotesInputMixin__handle_task_split_prompt(self, event: InputEvent, shi
             self._queue_task_split_generation(
                 self._task_split_target, instructions=instructions
             )
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if self._task_split_prompt_editor.apply_editing_key(code, ctrl_down):
         self._refresh_task_split_prompt()
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if not ctrl_down and not alt_down:
         char = self._resolve_char(code, shift_down, caps_lock)
         if char:
             self._task_split_prompt_editor.insert(char)
             self._refresh_task_split_prompt()
-    return False, None, None
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_project_config(self, event: InputEvent, shift_down: set[int], ctrl_down: bool, caps_lock: bool):
     """Route keys inside the project config submenu.
 
-    ↑/↓ cycle the highlighted field (name, R, G, B); the name field takes
-    normal typing, color fields take ←/→ ±1, typed digits (0-255), and r
-    rerolls all three channels at random; Enter saves, Esc goes back to
-    the selector without saving. r only works on the color fields because
-    typing on the name field must be able to insert the letter r.
+    Parameters: self - notes controller; event - private press; shift_down - shift down state; ctrl_down - ctrl down state; caps_lock - caps lock state.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private> shift_down={shift_down} ctrl_down={ctrl_down} caps_lock={caps_lock}")
     code = event.code
     if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
-        return self._save_project_config()
+        decision = self._save_project_config()
+        print("decision=<route>")
+        return decision
     if code == _facade().ecodes.KEY_ESC:
         # Esc commits the edit like Enter, then leaves. Unlike Enter, an
         # unsavable (blank-name) draft does not trap the editor: Esc still
@@ -466,14 +559,18 @@ def _impl_NotesInputMixin__handle_project_config(self, event: InputEvent, shift_
         if self.mode == "project_config":
             self.mode = "project"
             self.overlay.update(self._render_project_menu())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code in (_facade().ecodes.KEY_UP, _facade().ecodes.KEY_DOWN):
         step = -1 if code == _facade().ecodes.KEY_UP else 1
         self._project_field = (self._project_field + step) % len(
             _facade()._PROJECT_CONFIG_FIELDS_WITH_LABEL
         )
         self.overlay.update(self._render_project_config())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if self._project_field in (0, 1):
         editor = (
             self._project_name_editor
@@ -482,12 +579,16 @@ def _impl_NotesInputMixin__handle_project_config(self, event: InputEvent, shift_
         )
         if editor.apply_editing_key(code, ctrl_down):
             self.overlay.update(self._render_project_config())
-            return False, None, None
+            decision = False, None, None
+            print("decision=<route>")
+            return decision
         char = self._resolve_char(code, shift_down, caps_lock)
         if char is not None:
             editor.insert(char)
             self.overlay.update(self._render_project_config())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code == _facade().ecodes.KEY_R:
         # Reroll the whole color at once; the preview square updates live.
         self._project_color = [_facade().random.randint(0, 255) for _ in range(3)]
@@ -496,7 +597,9 @@ def _impl_NotesInputMixin__handle_project_config(self, event: InputEvent, shift_
             color=_facade()._color_hex(tuple(self._project_color)),
         )
         self.overlay.update(self._render_project_config())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     channel = self._project_field - 2
     value = self._project_color[channel]
     if code == _facade().ecodes.KEY_LEFT:
@@ -514,16 +617,27 @@ def _impl_NotesInputMixin__handle_project_config(self, event: InputEvent, shift_
                 appended if appended <= 255 else int(char)
             )
     self.overlay.update(self._render_project_config())
-    return False, None, None
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_project_rename(self, event: InputEvent, shift_down: set[int], ctrl_down: bool, caps_lock: bool):
-    """Edit, submit, or cancel the dedicated project rename screen."""
+    """Edit, submit, or cancel the dedicated project rename screen.
+
+    Parameters: self - notes controller; event - private press; shift_down - shift down state; ctrl_down - ctrl down state; caps_lock - caps lock state.
+    Returns: the key routing decision.
+    """
+    print(f"self={object.__repr__(self)} event=<private> shift_down={shift_down} ctrl_down={ctrl_down} caps_lock={caps_lock}")
     code = event.code
     if self._project_rename_running:
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
-        return self._save_project_rename()
+        decision = self._save_project_rename()
+        print("decision=<route>")
+        return decision
     if code == _facade().ecodes.KEY_ESC:
         self.log_entry(
             "notes_mode.py__cancel_project_rename",
@@ -533,14 +647,20 @@ def _impl_NotesInputMixin__handle_project_rename(self, event: InputEvent, shift_
         self._project_rename_editor.reset("")
         self.mode = "project"
         self.overlay.update(self._render_project_menu())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if self._project_rename_editor.apply_editing_key(code, ctrl_down):
         self.overlay.update(self._render_project_rename())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     char = self._resolve_char(code, shift_down, caps_lock)
     if char is not None:
         self._project_rename_editor.insert(char)
         self.overlay.update(self._render_project_rename())
-    return False, None, None
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
