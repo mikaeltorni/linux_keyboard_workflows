@@ -20,6 +20,8 @@ mod loading;
 mod advancement;
 mod acceptance;
 mod opening;
+mod lifecycle;
+mod editor;
 mod workspace;
 mod resume;
 mod screen;
@@ -355,6 +357,8 @@ fn keyboard_review(module: &Bound<'_, PyModule>) -> PyResult<()> {
     advancement::register(module)?;
     acceptance::register(module)?;
     opening::register(module)?;
+    lifecycle::register(module)?;
+    editor::register(module)?;
     workspace::register(module)?;
     resume::register(module)?;
     screen::register(module)?;

@@ -152,8 +152,7 @@ fn load_selected_review<'py>(
 fn submit(c: &Object, facade: &Object, worker: &Object, args: &Object, name: &str) -> PyResult<()> {
     trace!("c=<controller> facade=<module> worker=<callback> args=<private> name={name}");
     c.setattr("_completion_without_review", false)?;
-    let generation = c.getattr("_generation")?.add(1)?;
-    c.setattr("_generation", &generation)?;
+    let generation = crate::lifecycle::advance(c)?;
     let work = facade.call_method1("partial", (worker, c, facade, generation, args))?;
     let kwargs = [("name", name)].into_py_dict(c.py())?;
     c.call_method("_submit", (work,), Some(&kwargs))?;

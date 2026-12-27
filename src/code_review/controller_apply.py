@@ -80,44 +80,7 @@ def _impl_CodeReviewController_close(self):
     """
     print(f"self={object.__repr__(self)}")
     with self._lock:
-        self._cancel_vibe_result_timer()
-        self._generation += 1
-        position = None
-        if not (self.preparing_open or self.loading or self.accepting):
-            position = self._stage_current_review()
-        self._edits = self._baseline = None
-        self.preparing_open = False
-        self._open_request = None
-        self._scan_message = ""
-        self._scan_handoff = False
-        self._completion_without_review = False
-        self.active = False
-        self.reader.release()
-        self.pending_vibe_complete = None
-        self._vibe_confirm_center = None
-        self._vibe_confirm_ui = False
-        self._window_action = _facade().WINDOW_ACTION_COMPLETE
-        self._vibe_result_visible = False
-        on_close = (
-            self._push_on_close
-            if self._push_review
-            else self._completion_on_close
-        )
-        self._session_plan = None
-        self._queue_skip = None
-        self._scope = None
-        self._scope_progress = None
-        self._push_review = False
-        self._push_candidate = None
-        self._push_on_project = None
-        self._push_on_reviewed = None
-        self._push_on_close = None
-        self._push_review_notified = False
-        self._completion_review = False
-        self._required_close = False
-        self._close_push_candidate = None
-        self._completion_on_close = None
-        self._present(visible=False, after=on_close)
+        position = native.review_module().close_review(self, _facade())
     if position is not None:
         self._submit(
             self.state_store.flush if isinstance(self.state_store, _facade().ReviewStateStore)
@@ -137,17 +100,9 @@ def _impl_CodeReviewController__auto_close_vibe_result(self, timer: threading.Ti
     """
     print(f"self={object.__repr__(self)} timer={object.__repr__(timer)}")
     with self._lock:
-        if (
-            self._vibe_result_timer is not timer
-            or not self.active
-            or not self._vibe_confirm_ui
-            or self.pending_vibe_complete is not None
-            or self.accepting
-        ):
+        if not native.review_module().expire_result(self, timer):
             print(None)
             return
-        self._vibe_result_timer = None
-        self.close()
     self._log("vibe_complete_result_auto_closed")
     print(None)
 
@@ -158,10 +113,7 @@ def _impl_CodeReviewController__cancel_vibe_result_timer(self):
     Returns: None.
     """
     print(f"self={object.__repr__(self)}")
-    timer = self._vibe_result_timer
-    self._vibe_result_timer = None
-    if timer is not None:
-        timer.cancel()
+    native.review_module().cancel_result(self)
     print(None)
 
 
@@ -315,20 +267,7 @@ def _impl_CodeReviewController__check_push_approval(self, *, push: bool):
     Returns: None.
     """
     print(f"{self=} {push=}")
-    if isinstance(self._push_candidate, _facade().LocalRange):
-        print(None)
-        return
-    if self.accepting:
-        self._push_after_check |= push
-    elif self._baseline:
-        self._push_after_check = push
-        self.accepting = True
-        self._submit(_facade().partial(self._verify_push, self._generation, self._baseline),
-                     name="review-verify-saves")
-    elif push:
-        self._request_unpushed_push()
-    else:
-        self._notify_unpushed_reviewed()
+    native.review_module().check_approval(self, _facade(), push)
     print(None)
 
 
@@ -338,14 +277,7 @@ def _impl_CodeReviewController__approve_edits(self):
     Returns: None.
     """
     print(f"{self=}")
-    if self._edits.combined and not self._combined:
-        self._show_edits(combined=True)
-    else:
-        self.accepting = True
-        self.message = "Checking saved changes…"
-        self._present()
-        self._submit(_facade().partial(self._commit_edits, self._generation, self._edits),
-                     name="review-commit-edits")
+    native.review_module().approve_edits(self, _facade())
     print(None)
 
 
@@ -380,13 +312,7 @@ def _impl_CodeReviewController__can_decline(self):
     Returns: whether a file can be offered for decline.
     """
     print(f"{self=}")
-    allowed = bool(self.active and self.workspace and self.workspace.files and self.workspace.review_base
-                   and self._baseline and self.workspace.branch == self._baseline.branch
-                   and self.workspace.review_base != self._baseline.head
-                   and not is_push_copy(self.workspace, self.file_index)
-                   and not self.workspace.viewing_published and not isinstance(self._push_candidate, _facade().LocalRange)
-                   and not (self._edits or self.loading or self.accepting or self.pending_completion
-                            or self.preparing_open or self._vibe_confirm_ui))
+    allowed = native.review_module().editable_review(self, _facade(), is_push_copy, True)
     print(allowed)
     return allowed
 
@@ -413,12 +339,7 @@ def _impl_CodeReviewController__can_suspend_for_editor(self):
     Returns: whether the current review can be suspended safely.
     """
     print(f"self={object.__repr__(self)}")
-    result = bool(self.active and self._decline_generation != self._generation
-                  and not self._edits and self.workspace and self.workspace.files
-                  and not isinstance(self._push_candidate, _facade().LocalRange)
-                  and not is_push_copy(self.workspace, self.file_index)
-                  and not self.workspace.viewing_published
-                  and not (self.loading or self.accepting or self.pending_completion or self._vibe_confirm_ui))
+    result = native.review_module().editable_review(self, _facade(), is_push_copy, False)
     print(result)
     return result
 
