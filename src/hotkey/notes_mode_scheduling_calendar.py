@@ -29,6 +29,7 @@ from .notes_mode_constants import (
     TIMELINE_WINDOW_STEP_HOURS,
 )
 
+from .. import native
 from ..lazy_facade import facade_loader
 
 _facade = facade_loader(__package__, "notes_mode_scheduling")
@@ -44,30 +45,13 @@ def _impl_NotesSchedulingMixin__toggle_event_end_editing(self):
     Returns: None.
     """
     print(f"self={object.__repr__(self)}")
-    if self._event_editing_end:
-        self._event_editing_end = False
-        self._event_field = 0
-        print(None)
-        return
-    entry = self._entry_at_unified_index(self.cursor)
-    if self._event_value is None or entry is None:
-        print(None)
-        return
-    if self._event_end_value is None:
-        self._event_end_value = (self._event_value + _facade().timedelta(hours=1)).replace(
-            second=0, microsecond=0
+    entry = native.review_module().toggle_event_end(self, _facade().timedelta)
+    if entry is not None:
+        self.logger.info(
+            "notes_mode.py:event_edit_end",
+            note_id=entry.id,
+            event_end=self._event_end_value.isoformat(),
         )
-        self._active_store_for_cursor().update_event_end_at(
-            self._store_index(self.cursor), self._event_end_value
-        )
-        self._reload_active_selection(entry.id)
-    self._event_editing_end = True
-    self._event_field = 0
-    self.logger.info(
-        "notes_mode.py:event_edit_end",
-        note_id=entry.id,
-        event_end=self._event_end_value.isoformat(),
-    )
     print(None)
 
 
@@ -82,30 +66,7 @@ def _impl_NotesSchedulingMixin__adjust_event_date(self, amount: int):
     Returns: None.
     """
     print(f"self={object.__repr__(self)} amount={amount}")
-    entry = self._entry_at_unified_index(self.cursor)
-    if entry is None:
-        print(None)
-        return
-    field = self._event_fields[self._event_field]
-    store = self._active_store_for_cursor()
-    store_index = self._store_index(self.cursor)
-    if self._event_editing_end:
-        if self._event_end_value is None:
-            print(None)
-            return
-        value = self._adjust_datetime(self._event_end_value, field, amount)
-        store.update_event_end_at(store_index, value)
-        self._reload_active_selection(entry.id)
-        self._event_end_value = value
-        print(None)
-        return
-    if self._event_value is None:
-        print(None)
-        return
-    value = self._adjust_datetime(self._event_value, field, amount)
-    store.update_event_date_at(store_index, value)
-    self._reload_active_selection(entry.id)
-    self._event_value = value
+    native.review_module().adjust_event(self, amount)
     print(None)
 
 
@@ -115,14 +76,9 @@ def _impl_NotesSchedulingMixin__shift_calendar_month(self, delta: int):
     Returns: None.
     """
     print(f"self={object.__repr__(self)} delta={delta}")
-    month = self._calendar_month + delta
-    if month < 1:
-        month = 12
-        self._calendar_year -= 1
-    elif month > 12:
-        month = 1
-        self._calendar_year += 1
-    self._calendar_month = month
+    self._calendar_year, self._calendar_month = native.review_module().calendar_step(
+        self._calendar_year, self._calendar_month, delta,
+    )
     print(None)
 
 

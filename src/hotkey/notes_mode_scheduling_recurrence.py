@@ -29,6 +29,7 @@ from .notes_mode_constants import (
     TIMELINE_WINDOW_STEP_HOURS,
 )
 
+from .. import native
 from ..lazy_facade import facade_loader
 
 _facade = facade_loader(__package__, "notes_mode_scheduling")
@@ -56,11 +57,7 @@ def _impl_NotesSchedulingMixin__write_event_recurrence(self, weekdays: list[int]
     Returns: None.
     """
     print(f"self={object.__repr__(self)} weekdays={weekdays}")
-    rule = (
-        f"weekly:{','.join(_facade().RECURRENCE_WEEKDAY_CODES[d] for d in sorted(weekdays))}"
-        if weekdays
-        else None
-    )
+    rule = native.review_module().weekly_rule(weekdays, None)
     self._write_event_recurrence_rule(rule)
     print(None)
 
@@ -71,12 +68,8 @@ def _impl_NotesSchedulingMixin__toggle_event_weekday(self, weekday: int):
     Returns: None.
     """
     print(f"self={object.__repr__(self)} weekday={weekday}")
-    weekdays = self._selected_recurrence_weekdays()
-    if weekday in weekdays:
-        weekdays.remove(weekday)
-    else:
-        weekdays.append(weekday)
-    self._write_event_recurrence(weekdays)
+    rule = native.review_module().weekly_rule(self._selected_recurrence_weekdays(), weekday)
+    self._write_event_recurrence_rule(rule)
     print(None)
 
 
@@ -148,12 +141,8 @@ def _impl_NotesSchedulingMixin__toggle_event_frequency(self, kind: str):
         print(None)
         return
     local = moment.astimezone()
-    rule = (
-        f"monthly:{local.day}"
-        if kind == "monthly"
-        else f"yearly:{local.month:02d}-{local.day:02d}"
-    )
-    self._write_event_recurrence_rule(None if entry.recurrence == rule else rule)
+    rule = native.review_module().frequency_rule(kind, local.month, local.day, entry.recurrence)
+    self._write_event_recurrence_rule(rule)
     print(None)
 
 
@@ -163,11 +152,7 @@ def _impl_NotesSchedulingMixin__reset_event_editor_state(self):
     Returns: None.
     """
     print(f"self={object.__repr__(self)}")
-    self._event_value = None
-    self._event_end_value = None
-    self._event_editing_end = False
-    self._event_field = 0
-    self._inline_edit_help_visible = False
+    native.review_module().reset_event(self)
     print(None)
 
 
@@ -183,20 +168,7 @@ def _impl_NotesSchedulingMixin__open_recurrence_window_prompt(self, entry: NoteE
     """
     print(f"self={object.__repr__(self)} entry=<private>")
     self.log_entry("notes_mode.py_open_recurrence_window_prompt")
-    moment = entry.event_date_datetime()
-    self._recurrence_window = {
-        "note_id": entry.id,
-        "start": entry.recurrence_start_date(),
-        "end": entry.recurrence_end_date(),
-        "seed": (
-            moment.date()
-            if moment is not None
-            else _facade().datetime.now().astimezone().date()
-        ),
-        "editing_end": False,
-        "field": 0,
-        "error": None,
-    }
+    self._recurrence_window = native.review_module().recurrence_draft(entry, _facade().datetime)
     self.mode = "recurrence_window"
     self.overlay.update(self._render_view())
     self._show_recurrence_window_popup()
@@ -216,42 +188,16 @@ def _impl_NotesSchedulingMixin__recurrence_window_body(self):
     Returns: popup text.
     """
     print(f"self={object.__repr__(self)}")
-    draft = self._recurrence_window or {}
     entry = self._entry_at_unified_index(self.cursor)
     text = entry.text if entry is not None else ""
-    preview = text if len(text) <= 40 else text[:37] + "…"
     rule = _facade().recurrence_label(entry.recurrence) if entry is not None else ""
-    parts = []
-    for key, label in (("start", "from"), ("end", "until")):
-        value = draft.get(key)
-        focused = draft.get("editing_end", False) is (key == "end")
-        if value is None:
-            shown = "—"
-        else:
-            pieces = [f"{value:%d}", f"{value:%m}", f"{value:%Y}"]
-            if focused:
-                index = int(draft.get("field", 0))
-                pieces[index] = f"[{pieces[index]}]"
-            shown = ".".join(pieces)
-        marker = "▸" if focused else " "
-        parts.append(f"{marker}{label} {shown}")
-    header = f"🔁 repeat window — «{preview}»"
-    if rule:
-        header = f"{header} {rule}"
-    lines = [header, "   ".join(parts)]
-    if draft.get("error"):
-        lines.append(f"⚠ {draft['error']}")
-    lines.append(
-        _facade()._join_hint_segments(
-            "↑↓-adjust",
-            "←→-day/month/year",
-            "tab-from/until",
-            "del-clear",
-            "enter-save",
-            "esc-skip",
-        )
+    hints = _facade()._join_hint_segments(
+        "↑↓-adjust", "←→-day/month/year", "tab-from/until",
+        "del-clear", "enter-save", "esc-skip",
     )
-    result = '\n'.join(lines)
+    result = native.review_module().recurrence_body(
+        self._recurrence_window or {}, text, rule, hints,
+    )
     print("result=<private popup>")
     return result
 
@@ -280,23 +226,10 @@ def _impl_NotesSchedulingMixin__adjust_recurrence_window(self, amount: int):
     Returns: None.
     """
     print(f"self={object.__repr__(self)} amount={amount}")
-    draft = self._recurrence_window
-    if draft is None:
-        print(None)
-        return
-    key = "end" if draft.get("editing_end") else "start"
-    current = draft.get(key)
-    if current is None:
-        draft[key] = draft["seed"]
-        draft["error"] = None
-        print(None)
-        return
-    field = self._recurrence_window_fields[int(draft.get("field", 0))]
-    # Reuse the deadline editor's wrap/clamp rules so a bound's day, month,
-    # and year behave exactly like every other date field in this UI.
-    moment = _facade().datetime(current.year, current.month, current.day)
-    draft[key] = self._adjust_datetime(moment, field, amount).date()
-    draft["error"] = None
+    if self._recurrence_window is not None:
+        native.review_module().adjust_bound(
+            self, self._recurrence_window, _facade().datetime, amount,
+        )
     print(None)
 
 

@@ -102,6 +102,54 @@ fn parse(value: &Value) -> Outcome<Rule> {
     Ok(rule)
 }
 
+/// Build the weekly editor selection using the same codes as stored rules.
+/// Parameters: days - selected Monday-first indexes; toggle - optional weekday to flip.
+/// Returns: canonical weekly rule or None for a cleared selection.
+pub fn weekly_selection(days: Vec<usize>, toggle: Option<usize>) -> Outcome<Option<String>> {
+    trace!("days={days:?} toggle={toggle:?}");
+    let mut rule = Rule {
+        kind: "weekly".into(),
+        weekdays: days.into_iter().collect(),
+        ..Rule::default()
+    };
+    if let Some(day) = toggle {
+        if !rule.weekdays.remove(&day) {
+            rule.weekdays.insert(day);
+        }
+    }
+    let result = if rule.weekdays.is_empty() {
+        None
+    } else {
+        Some(rule.format()?.0)
+    };
+    trace!("result={result:?}");
+    Ok(result)
+}
+
+/// Toggle a date-based recurrence anchored to the event's local day.
+/// Parameters: monthly - select monthly instead of annual repetition; month - local month; day - local day; previous - stored rule.
+/// Returns: replacement rule or None when the active frequency is cleared.
+pub fn date_selection(
+    monthly: bool,
+    month: i64,
+    day: i64,
+    previous: Option<&str>,
+) -> Outcome<Option<String>> {
+    trace!("monthly={monthly} month={month} day={day} previous={previous:?}");
+    let mut rule = Rule::default();
+    if monthly {
+        rule.kind = "monthly".into();
+        rule.monthdays.insert(day);
+    } else {
+        rule.kind = "yearly".into();
+        rule.yeardays.insert((month, day));
+    }
+    let stored = rule.format()?.0;
+    let result = (previous != Some(stored.as_str())).then_some(stored);
+    trace!("result={result:?}");
+    Ok(result)
+}
+
 impl Rule {
     /// Format a stored selection and its short display label together.
     /// Parameters: self - parsed recurrence rule.
