@@ -27,30 +27,27 @@ class NotesLifecycleMixin:
     def _duplicate_selected(self) -> RouteDecision:
         """Clone the highlighted note as a fresh duplicate kept in the list.
 
-        Used by ``Ctrl+D`` while browsing the active or daily list: the selected
-        note is copied verbatim (a new id/timestamp, daily-done reset) into the
-        same collection, a green corner toast confirms the clone, and the list
-        stays open on the original selection. The used/done history views are
-        read-only for duplication -- ``Ctrl+D`` there is a silent no-op swallow
-        (nothing leaks to the focused window). The daily-task view edits notes in
-        the active stash, so duplicating there adds the clone back into the
-        daily list it was opened from.
-
-        Returns:
-            A swallow decision; the overlay is re-rendered so the count and any
-            expanded content stay consistent.
+        Parameters: self - controller.
+        Returns: the triggering key decision.
         """
+        print(f"self={object.__repr__(self)}")
         if self.list_kind not in ("active", "daily") or not self.notes:
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         marked_ids = self._marked_note_ids()
         if marked_ids:
-            return self._duplicate_marked(marked_ids)
+            result = self._duplicate_marked(marked_ids)
+            print(result)
+            return result
         index = min(self.cursor, len(self.notes) - 1)
         store_index = self._store_index(index)
         store = self._active_store_for_cursor()
         clone = store.duplicate_at(store_index)
         if clone is None:
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         self.log_entry(
             "notes_mode.py__duplicate_selected",
             index=index,
@@ -71,24 +68,17 @@ class NotesLifecycleMixin:
         notifier = self.copy_notifier
         if notifier is not None:
             notifier.show_duplicate(clone.text)
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
 
     def _duplicate_marked(self, note_ids: list[str]) -> RouteDecision:
         """Clone every marked note, resolving stable ids one at a time.
 
-        Each clone is appended to its own source collection, so store indices
-        shift as we go and every id is re-resolved against the live store just
-        before it is duplicated. The marks are left in place: duplication does
-        not consume the selection, so the user can follow it with another
-        multi-note action.
-
-        Args:
-            note_ids: Stable ids of the marked notes, top-to-bottom.
-
-        Returns:
-            A swallow decision; the overlay is re-rendered so the new count and
-            any expanded content stay consistent.
+        Parameters: self - controller; note_ids - selected note identities.
+        Returns: the triggering key decision.
         """
+        print(f"self={object.__repr__(self)} note_ids=<private>")
         clones = 0
         last_text: str | None = None
         for note_id in note_ids:
@@ -116,7 +106,9 @@ class NotesLifecycleMixin:
             clones=clones,
         )
         if not clones:
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         self._refresh_after_mutation(is_history=False)
         # The daily view is a filtered slice of the active stash; the generic
         # refresh re-reads every active block, so re-apply the daily filter so
@@ -133,54 +125,45 @@ class NotesLifecycleMixin:
             notifier.show_duplicate(
                 last_text if clones == 1 else f"{clones} notes duplicated"
             )
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
 
     def _toggle_used_archive(self, in_used_archive: bool) -> RouteDecision:
         """Switch between the active list and the used-notes archive.
 
-        Page Down always targets the used archive, even when Home opens the done
-        view because a done store is configured.
-
-        Args:
-            in_used_archive: Whether the used archive is currently shown.
-
-        Returns:
-            A route decision swallowing Page Down while the view swaps.
+        Parameters: self - controller; in_used_archive - used archive is visible.
+        Returns: the triggering key decision.
         """
+        print(f"self={object.__repr__(self)} in_used_archive={in_used_archive}")
         self._pending_delete = None
         self._pending_paste = None
         self._pending_prompt_copy = None
         self._hide_confirm_popup()
         if in_used_archive:
-            return self.enter_view(from_top=True, paginated=self._return_paginated)
+            result = self.enter_view(from_top=True, paginated=self._return_paginated)
+            print(result)
+            return result
         if self.history_store is None:
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         self._return_paginated = self.paginated
-        return self.enter_history_view()
+        result = self.enter_history_view()
+        print(result)
+        return result
 
     def _delete_selected(self, is_history: bool, shift_down: set[int]) -> RouteDecision:
         """Delete the highlighted note without leaving the list.
 
-        Active-list Delete archives into the used-notes history; Shift+Delete
-        permanently removes after confirmation. Used-archive Delete permanently
-        drops the entry after confirmation; done-view Delete still drops immediately.
-        Successful active-list deletes also queue cleanup for any linked agent
-        session.
-
-        With a spacebar multi-selection active the whole selection is deleted,
-        not just the highlighted row: plain Delete archives every marked note
-        and Shift+Delete arms a single confirmation covering all of them.
-
-        Args:
-            is_history: Whether a drill-in list (used/done) is currently shown.
-            shift_down: Shift keycodes currently held.
-
-        Returns:
-            A swallow decision; the overlay is re-rendered with the entry gone
-            or a confirmation prompt shown.
+        Parameters: self - controller; is_history - secondary list is visible; shift_down - held Shift keys.
+        Returns: the triggering key decision.
         """
+        print(f"self={object.__repr__(self)} is_history={is_history} shift_down={shift_down}")
         if not self.notes:
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         index = min(self.cursor, len(self.notes) - 1)
         text = self.notes[index]
         preview = text if len(text) <= 60 else text[:57] + "…"
@@ -196,12 +179,16 @@ class NotesLifecycleMixin:
                 }
                 self._show_confirm_popup()
                 self.overlay.update(self._render_view())
-                return False, None, None
+                result = False, None, None
+                print(result)
+                return result
             aux_store = self._aux_store()
             if aux_store is not None:
                 aux_store.remove_at(index)
             self._refresh_after_mutation(is_history)
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         selected_entry = self._entry_at_unified_index(index)
         marked_ids = self._marked_note_ids()
         if shift_down:
@@ -228,7 +215,9 @@ class NotesLifecycleMixin:
                 }
             self._show_confirm_popup()
             self.overlay.update(self._render_view())
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         if marked_ids:
             self.log_entry(
                 "notes_mode.py__delete_selected_multi", count=len(marked_ids)
@@ -236,7 +225,9 @@ class NotesLifecycleMixin:
             self._delete_marked(marked_ids, permanent=False)
             self._clear_multi_select()
             self._refresh_after_mutation(is_history)
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         self.log_entry(
             "notes_mode.py__delete_selected", index=index, is_history=False, text=text
         )
@@ -244,38 +235,29 @@ class NotesLifecycleMixin:
         if archived is not None and selected_entry is not None:
             self._cleanup_deleted_session(selected_entry.id)
         self._refresh_after_mutation(is_history)
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
 
     @staticmethod
     def _multi_delete_preview(count: int) -> str:
         """Return the confirmation preview text for a multi-selection delete.
 
-        Args:
-            count: Number of marked notes the pending delete covers.
-
-        Returns:
-            A human-readable stand-in for the single-note text preview.
+        Parameters: count - selection size.
+        Returns: selection preview.
         """
-        return f"{count} selected notes" if count != 1 else "1 selected note"
+        print(f"count={count}")
+        result = f"{count} selected notes" if count != 1 else "1 selected note"
+        print(result)
+        return result
 
     def _delete_marked(self, note_ids: list[str], permanent: bool) -> int:
         """Archive or permanently drop every marked active note.
 
-        Store indices shift as notes are removed, so each stable id is
-        re-resolved against its own live source store immediately before it is
-        deleted -- the same one-at-a-time discipline
-        :meth:`_consume_marked` uses.
-
-        Args:
-            note_ids: Stable ids of the marked notes to delete.
-            permanent: When True the notes are dropped outright; otherwise
-                they are archived into the used-notes history (falling back to
-                removal when no history store is configured).
-
-        Returns:
-            Number of notes actually deleted. Each successful deletion queues
-            cleanup for its linked agent session, if one exists.
+        Parameters: self - controller; note_ids - selected note identities; permanent - remove without archiving.
+        Returns: number of affected notes.
         """
+        print(f"self={object.__repr__(self)} note_ids=<private> permanent={permanent}")
         deleted = 0
         for note_id in note_ids:
             source = self._store_for_note_id(note_id)
@@ -308,12 +290,20 @@ class NotesLifecycleMixin:
                 count=deleted,
                 permanent=permanent,
             )
-        return deleted
+        result = deleted
+        print(result)
+        return result
 
     def _execute_pending_delete(self) -> None:
-        """Permanently remove the note named by :attr:`_pending_delete`."""
+        """Permanently remove the note named by :attr:`_pending_delete`.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         pending = self._pending_delete
         if pending is None:
+            print(None)
             return
         kind = pending["kind"]
         index = pending["index"]
@@ -332,30 +322,32 @@ class NotesLifecycleMixin:
             self._clear_multi_select()
         elif kind == "history" and self.history_store is not None:
             self.history_store.remove_at(index)
+        print(None)
 
     def _toggle_selected_pin(
         self, sweep_code: int | None = None
     ) -> RouteDecision:
         """Toggle pin on the selected active note and re-render.
 
-        Pin lifts the note above every unpinned note in the same collection
-        (todo, in-progress, blocked, scheduled). The selector stays on its
-        row instead of following the moved note; multi-select converges
-        marked notes on the cursor note's resulting pin state.
-
-        Args:
-            sweep_code: Keycode of the pressed J key when invoked from the
-                browse list, arming hold-to-sweep with the resulting pin state.
+        Parameters: self - controller; sweep_code - held pin key.
+        Returns: the triggering key decision.
         """
+        print(f"self={object.__repr__(self)} sweep_code={sweep_code}")
         if not self.notes:
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         index = min(self.cursor, len(self.notes) - 1)
         target = self._entry_at_unified_index(index)
         if target is None:
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         source = self._active_store_for_cursor()
         if source is None:
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         new_pinned = not target.pinned
         self.log_entry(
             "notes_mode.py__toggle_selected_pin",
@@ -374,71 +366,65 @@ class NotesLifecycleMixin:
         # ride along with it, so keep the selection on its current row.
         self._reload_active_keeping_cursor()
         self.overlay.update(self._render_view())
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
 
     def _archive_active_at(self, index: int) -> NoteEntry | str | None:
         """Move an active note into the used-notes history with all metadata.
 
-        The full entry (deadline, priority, project, timestamps) is preserved
-        so recovering it later restores the note exactly; the move switches
-        its notification bell off so archived notes never alarm.
-
-        Args:
-            index: Unified index of the note in the display-sorted active list.
-
-        Returns:
-            The moved entry, removed note text, or ``None`` when the index no
-            longer exists.
+        Parameters: self - controller; index - unified row.
+        Returns: archived entry or removed text, if found.
         """
+        print(f"self={object.__repr__(self)} index={index}")
         section = self._cursor_section()
         source = self._store_for_section(section)
         store_index = self._store_index(index)
         if self.history_store is not None:
-            return source.move_at_to(
+            result = source.move_at_to(
                 store_index, "used_notes", target_cap=self.history_store.max_entries
             )
-        return source.remove_at(store_index)
+            print("result=<private>")
+            return result
+        result = source.remove_at(store_index)
+        print("result=<private>")
+        return result
 
     def _permanently_delete_active_at(self, index: int) -> str | None:
         """Remove an active note without recording it in the used archive.
 
-        Args:
-            index: Unified index of the note in the display-sorted active list.
-
-        Returns:
-            The removed note text, or ``None`` when the index no longer exists.
+        Parameters: self - controller; index - unified row.
+        Returns: removed text or None.
         """
+        print(f"self={object.__repr__(self)} index={index}")
         section = self._cursor_section()
         source = self._store_for_section(section)
         store_index = self._store_index(index)
-        return source.remove_at(store_index)
+        result = source.remove_at(store_index)
+        print("result=<private>")
+        return result
 
     def _cleanup_deleted_session(self, note_id: str) -> None:
         """Queue cleanup for an agent session owned by a deleted note.
 
-        Session lookup is a cached read, while the actual tmux and Kitty
-        teardown remains in ``_deactivate_linked_session``'s worker path. This
-        keeps delete handling responsive even when the session is already gone.
-
-        Args:
-            note_id: Stable id of the note that was successfully removed or
-                archived from the active list.
+        Parameters: self - controller; note_id - stable note identifier.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)} note_id=<private>")
         self.log_entry("notes_mode.py:delete_session_cleanup", note_id=note_id)
         self._deactivate_linked_session(note_id)
+        print(None)
 
     def _move_section_at(self, index: int, target: str) -> None:
         """Move the note under ``index`` into another active block/store.
 
-        Args:
-            index: Unified browse-list index of the note to move.
-            target: Destination block name (``in_progress``, ``todo``, or
-                ``blocked``). When the destination block has no store the note
-                falls back into ``todo`` (``current_notes``) so the move never
-                silently drops text.
+        Parameters: self - controller; index - unified row; target - destination section.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)} index={index} target={target}")
         source_section = self._cursor_section()
         if source_section == target:
+            print(None)
             return
         source = self._store_for_section(source_section)
         store_index = self._store_index(index)
@@ -455,22 +441,20 @@ class NotesLifecycleMixin:
             "blocked": "blocked_notes",
         }[dest]
         source.move_at_to(store_index, dest_collection)
+        print(None)
 
     def _move_marked_to_section(self, target: str) -> int:
         """Move every marked active note into one active-list section.
 
-        Args:
-            target: Destination section name (``"todo"`` or ``"blocked"``).
-                A missing blocked store falls back to the todo collection, as
-                the single-note movement path does.
-
-        Returns:
-            Number of notes moved. Stable ids are resolved against each live
-            source store because every move changes sorted indices.
+        Parameters: self - controller; target - destination section.
+        Returns: number of affected notes.
         """
+        print(f"self={object.__repr__(self)} target={target}")
         note_ids = self._marked_note_ids()
         if not note_ids:
-            return 0
+            result = 0
+            print(result)
+            return result
         destination = target
         if destination == "blocked" and self.blocked_store is None:
             destination = "todo"
@@ -501,22 +485,22 @@ class NotesLifecycleMixin:
                 count=moved,
                 target=destination,
             )
-        return moved
+        result = moved
+        print(result)
+        return result
 
     def _promote_todo_to_in_progress(self) -> str | None:
         """Move the selected todo (or blocked) note into in progress.
 
-        Works from the todo and blocked tabs alike: the selected note leaves
-        its source store and lands in ``in_progress_notes`` (Right promotes a
-        todo; on the blocked tab the same key first returns the note to the
-        todo list, then promotes it — both paths converge here).
-
-        Returns:
-            The promoted note's stable id, or ``None`` when nothing moved.
+        Parameters: self - controller.
+        Returns: promoted note identifier or None.
         """
+        print(f"self={object.__repr__(self)}")
         section = self._cursor_section()
         if section == "in_progress":
-            return None
+            result = None
+            print(result)
+            return result
         if section == "todo":
             entries, source_store = self.entries, self.store
         elif section == "scheduled":
@@ -524,7 +508,9 @@ class NotesLifecycleMixin:
         else:
             entries, source_store = self.blocked_entries, self.blocked_store
         if not entries or source_store is None or self.in_progress_store is None:
-            return None
+            result = None
+            print(result)
+            return result
         local = self._section_local_index()
         note_id = entries[local].id
         self.log_entry(
@@ -543,27 +529,47 @@ class NotesLifecycleMixin:
                 self.cursor = index
                 self._notify_in_progress(entry)
                 break
-        return note_id
+        result = note_id
+        print("result=<private>")
+        return result
 
     def _promote_todo_to_in_progress_route(self) -> RouteDecision:
-        """Move the selected todo into in progress and refresh the browse view."""
+        """Move the selected todo into in progress and refresh the browse view.
+
+        Parameters: self - controller.
+        Returns: the triggering key decision.
+        """
+        print(f"self={object.__repr__(self)}")
         if self._marked_ids:
             note_ids = self._marked_note_ids()
             self._promote_marked_to_in_progress(note_ids)
             self._clear_multi_select()
             self.expanded = False
             self.overlay.update(self._render_view())
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         if self._promote_todo_to_in_progress() is None:
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         self.expanded = False
         self.overlay.update(self._render_view())
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
 
     def _unblock_to_todo_route(self) -> RouteDecision:
-        """Move the selected blocked note back into the todo list and redraw."""
+        """Move the selected blocked note back into the todo list and redraw.
+
+        Parameters: self - controller.
+        Returns: the triggering key decision.
+        """
+        print(f"self={object.__repr__(self)}")
         if not self.blocked_entries or self.blocked_store is None:
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         local = self._section_local_index()
         note_id = self.blocked_entries[local].id
         self.log_entry(
@@ -581,31 +587,40 @@ class NotesLifecycleMixin:
         self._keep_cursor_in_section("blocked", local)
         self.expanded = False
         self.overlay.update(self._render_view())
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
 
     def _demote_marked_to_todo(self) -> RouteDecision:
-        """Demote every marked In Progress or Blocked note back to Todo."""
+        """Demote every marked In Progress or Blocked note back to Todo.
+
+        Parameters: self - controller.
+        Returns: the triggering key decision.
+        """
+        print(f"self={object.__repr__(self)}")
         moved = self._move_marked_to_section("todo")
         if not moved:
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         self._clear_multi_select()
         self._reload_active_lists()
         self.cursor = min(self.cursor, max(len(self.notes) - 1, 0))
         self.expanded = False
         self.overlay.update(self._render_view())
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
 
     def _promote_marked_to_in_progress(self, note_ids: list[str]) -> None:
         """Move every selected todo/blocked note into the In Progress block.
 
-        Store indices shift as notes move, so each id is re-resolved against
-        its live source store, exactly like :meth:`_consume_marked`. Notes
-        already in progress are left untouched.
-
-        Args:
-            note_ids: Stable ids of the selected notes, top-to-bottom.
+        Parameters: self - controller; note_ids - selected note identities.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)} note_ids=<private>")
         if self.in_progress_store is None:
+            print(None)
             return
         promoted: list[str] = []
         for note_id in note_ids:
@@ -635,12 +650,20 @@ class NotesLifecycleMixin:
                 "notes_mode.py__promote_marked_to_in_progress",
                 count=len(promoted),
             )
+        print(None)
 
 
     def _demote_in_progress_to_todo(self) -> RouteDecision:
-        """Move the selected in-progress task back to the todo list."""
+        """Move the selected in-progress task back to the todo list.
+
+        Parameters: self - controller.
+        Returns: the triggering key decision.
+        """
+        print(f"self={object.__repr__(self)}")
         if not self.in_progress_entries or self.in_progress_store is None:
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         local = self._section_local_index()
         note_id = self.in_progress_entries[local].id
         self.log_entry(
@@ -658,24 +681,21 @@ class NotesLifecycleMixin:
         self._keep_cursor_in_section("in_progress", local)
         self.expanded = False
         self.overlay.update(self._render_view())
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
 
     def _toggle_blocked(self) -> RouteDecision:
         """Move the selected active note into or out of the Blocked tab.
 
-        Pressing ``b`` from the todo or in-progress list moves the note to
-        blocked; pressing it while already on the Blocked tab moves the note
-        back into the todo list (it is not done, after all). When no blocked
-        store is configured the note simply demotes into the todo list.
-
-        Returns:
-            A swallow decision; the view re-renders in place with the cursor
-            kept on the row slot it already occupied (the note travels to its
-            new block without dragging the selection along), or the list stays
-            put when nothing moved (e.g. an empty list).
+        Parameters: self - controller.
+        Returns: the triggering key decision.
         """
+        print(f"self={object.__repr__(self)}")
         if not self.notes:
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         index = min(self.cursor, len(self.notes) - 1)
         section = self._cursor_section()
         local_index = self._section_local_index()
@@ -688,7 +708,9 @@ class NotesLifecycleMixin:
                 self.cursor = min(self.cursor, max(len(self.notes) - 1, 0))
                 self.expanded = False
                 self.overlay.update(self._render_view())
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         note_id = (
             self._entry_at_unified_index(index).id
             if self._entry_at_unified_index(index) is not None
@@ -707,35 +729,49 @@ class NotesLifecycleMixin:
         self._keep_cursor_in_section(section, local_index)
         self.expanded = False
         self.overlay.update(self._render_view())
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
 
     def _notify_in_progress(self, entry: NoteEntry) -> None:
-        """Show the yellow in-progress toast for one promoted note."""
+        """Show the yellow in-progress toast for one promoted note.
+
+        Parameters: self - controller; entry - candidate note.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} entry=<private>")
         notifier = self.workflow_notifier
         if notifier is None:
+            print(None)
             return
         notifier.show_in_progress(entry)
+        print(None)
 
     def _notify_done(self, entry: NoteEntry) -> None:
-        """Show the green done toast with post-move project completion stats."""
+        """Show the green done toast with post-move project completion stats.
+
+        Parameters: self - controller; entry - candidate note.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} entry=<private>")
         notifier = self.workflow_notifier
         if notifier is None or self.done_store is None:
+            print(None)
             return
         notifier.show_done(entry, self.store)
+        print(None)
 
     def _mark_done(self) -> RouteDecision:
         """Mark the highlighted note (or every marked note) done without pasting.
 
-        Plain Right marks the selection done; when notes are checked with the
-        spacebar it marks all of them done at once.
-
-        Returns:
-            A swallow decision; the note(s) move to the done_notes collection
-            (or the used history when no done store is configured) and the
-            view re-renders in place.
+        Parameters: self - controller.
+        Returns: the triggering key decision.
         """
+        print(f"self={object.__repr__(self)}")
         if not self.notes:
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         marked = self._marked_display_indices()
         if marked:
             done_entries = [
@@ -752,7 +788,9 @@ class NotesLifecycleMixin:
                     if entry.id in in_progress_ids:
                         review = self._open_completion_review(entry)
                         if review is not None:
-                            return review
+                            result = review
+                            print(result)
+                            return result
             note_ids = [entry.id for entry in done_entries]
             self.log_entry("notes_mode.py__mark_done_multi", count=len(note_ids))
             self._consume_marked(note_ids, keep=False)
@@ -762,7 +800,9 @@ class NotesLifecycleMixin:
             self._refresh_after_mutation(is_history=False)
             if not self.notes:
                 self.reset()
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         index = min(self.cursor, len(self.notes) - 1)
         text = self.notes[index]
         section = self._cursor_section()
@@ -773,11 +813,15 @@ class NotesLifecycleMixin:
         if done_entry is not None and self._trello_complete_note(done_entry):
             self.log_entry("notes_mode.py__mark_done_trello", index=index)
             self._refresh_after_mutation(is_history=False)
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         if section == "in_progress" and done_entry is not None:
             review = self._open_completion_review(done_entry)
             if review is not None:
-                return review
+                result = review
+                print(result)
+                return result
         self.log_entry(
             "notes_mode.py__mark_done",
             index=index,
@@ -810,7 +854,9 @@ class NotesLifecycleMixin:
         self._refresh_after_mutation(is_history=False)
         if not self.notes:
             self.reset()
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
     def _open_completion_review(
         self, entry: NoteEntry
     ) -> RouteDecision | None:
@@ -819,7 +865,7 @@ class NotesLifecycleMixin:
         Parameters: self - Notes controller; entry - selected In Progress note.
         Returns: the review decision, or None when review does not apply.
         """
-        print(f"self={object.__repr__(self)} note_id={entry.id}")
+        print(f"self={object.__repr__(self)} entry=<private>")
         project = self._project_for_entry(entry, refresh=True)
         required = project is not None and native.call("stack_known", text=str(project.path))
         if project is not None and project.vibe and not required:
@@ -854,11 +900,18 @@ class NotesLifecycleMixin:
         return result
 
     def _return_from_completion_review(self) -> None:
-        """Restore and refresh the notes list after the reviewer closes."""
+        """Restore and refresh the notes list after the reviewer closes.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         if not self.active:
+            print(None)
             return
         self._resume_browse_overlay()
         self.overlay.set_color(NOTES_OVERLAY_COLOR)
         self.overlay.show("", centered=True)
         self._refresh_after_mutation(is_history=False)
         self.log_entry("notes_mode.py__completion_review_return")
+        print(None)
