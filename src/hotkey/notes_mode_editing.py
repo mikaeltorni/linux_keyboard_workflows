@@ -256,17 +256,10 @@ class NotesEditingMixin:
     def _save_compose(self, *, send_to_agent: bool = False) -> RouteDecision:
         """Persist a new note, or replace an edit and return to its source menu.
 
-        Args:
-            send_to_agent: When ``True`` (Alt+Enter) the saved note is handed to
-                the browse list's agent-send flow instead of closing the
-                overlay: a fully configured note insta-launches, anything else
-                opens the interactive selector. Brain dumps ignore the flag —
-                a dump has no single note to send.
-
-        Returns:
-            A route decision swallowing the key; the send flow's decision when
-            ``send_to_agent`` reached an agent path.
+        Parameters: self - controller; send_to_agent - send an individual saved note to the agent workflow.
+        Returns: the send decision or a swallowed key.
         """
+        print(f"self={object.__repr__(self)} send_to_agent={send_to_agent}", file=sys.stderr)
         note = self._editor.buffer
         self.log_entry(
             "notes_mode.py__save_compose", note=note, send_to_agent=send_to_agent
@@ -302,6 +295,7 @@ class NotesEditingMixin:
                 self._save_brain_dump(note)
                 self._compose_images = []
                 self.reset()
+                print((False, None, None), file=sys.stderr)
                 return False, None, None
             else:
                 quick_in_progress = (
@@ -319,6 +313,7 @@ class NotesEditingMixin:
                 if not quick_in_progress and self._trello_push_note(note):
                     self._compose_images = []
                     self.reset()
+                    print((False, None, None), file=sys.stderr)
                     return False, None, None
                 # A stable id is generated up front so an Alt+Enter send can
                 # find this exact note again after the list reloads, instead of
@@ -357,11 +352,17 @@ class NotesEditingMixin:
             self._compose_images = []
             self._return_to_edited_view(editing_store, edited.id)
             if send_to_agent:
-                return self._send_saved_note_to_agent(edited.id)
+                result = self._send_saved_note_to_agent(edited.id)
+                print("result=<private route>", file=sys.stderr)
+                return result
+            print((False, None, None), file=sys.stderr)
             return False, None, None
         if note.strip() and added:
             self._compose_images = []
             if send_to_agent and note_id is not None:
-                return self._send_saved_note_to_agent(note_id)
+                result = self._send_saved_note_to_agent(note_id)
+                print("result=<private route>", file=sys.stderr)
+                return result
         self.reset()
+        print((False, None, None), file=sys.stderr)
         return False, None, None
