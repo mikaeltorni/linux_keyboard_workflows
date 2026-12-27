@@ -86,6 +86,9 @@ def _impl_NotesProjectsMixin__project_metrics_name(self, project: ProjectEntry):
     repositories use ``?`` until statistics become available. Keeping this
     in one helper makes every project row use the same indicator order and
     spacing.
+
+    Parameters: self - notes controller; project - catalog entry.
+    Returns: formatted text.
     """
     if not project.path:
         return project.name
@@ -100,7 +103,11 @@ def _impl_NotesProjectsMixin__project_metrics_name(self, project: ProjectEntry):
 
 
 def _impl_NotesProjectsMixin__project_metrics_for_name(self, name: str):
-    """Decorate a stored project name in secondary screens when it still exists."""
+    """Decorate a stored project name in secondary screens when it still exists.
+
+    Parameters: self - notes controller; name - stored display name.
+    Returns: formatted text.
+    """
     project = next((item for item in self._projects if item.name == name), None)
     return self._project_metrics_name(project) if project else name
 
@@ -108,15 +115,8 @@ def _impl_NotesProjectsMixin__project_metrics_for_name(self, name: str):
 def _impl_NotesProjectsMixin__project_marker(self, project_id: str | None):
     """Return the colored-square marker prefix for a tagged note row.
 
-    Args:
-        project_id: Stable project id from the note, or ``None``.
-
-    Returns:
-        A ``PROJECT_ROW_MARKER`` + hex prefix the display layer turns into
-        a colored square at the left edge, or ``""`` when untagged. No
-        space follows the hex digits: any overdue/priority marker must sit
-        directly after them, or the display layer would render the raw
-        private-use marker glyph instead of coloring the row.
+    Parameters: self - notes controller; project_id - stable project identity.
+    Returns: formatted text.
     """
     if project_id is None:
         return ""
@@ -135,9 +135,8 @@ def _impl_NotesProjectsMixin__pick_project_merge_destination(self):
     The highlighted project becomes the destination. Selecting the source
     itself is rejected without opening the popup.
 
-    Returns:
-        A swallow decision with the confirmation popup shown, or still in
-        pick-destination mode when the cursor is on the source.
+    Parameters: self - notes controller.
+    Returns: key routing decision.
     """
     pending = self._pending_project_merge
     if pending is None or pending.get("stage") != "pick_dest":
@@ -176,8 +175,8 @@ def _impl_NotesProjectsMixin__project_export_stores(self, *, full_history: bool=
     Ctrl+I raw path), the used/pasted history store is appended so the
     document is the whole project history without LLM filtering.
 
-    Args:
-        full_history: Include the used/history store when True.
+    Parameters: self - notes controller; full_history - include history store.
+    Returns: ordered status stores.
     """
     stores: dict[str, _facade().NotesStore | None] = {
         "Todo": self.store,
@@ -194,9 +193,8 @@ def _impl_NotesProjectsMixin__project_export_stores(self, *, full_history: bool=
 def _impl_NotesProjectsMixin__project_export_error_message(result: ProjectExportCompressResult | None, clipboard_success: bool | None):
     """Return one concise user-facing project-export failure.
 
-    Args:
-        result: Compress outcome, or None when the worker never finished.
-        clipboard_success: Clipboard write outcome when known.
+    Parameters: result - service result; clipboard_success - clipboard write status.
+    Returns: formatted text.
     """
     if result is None:
         return "Project export failed"
@@ -216,7 +214,11 @@ def _impl_NotesProjectsMixin__project_export_error_message(result: ProjectExport
 
 
 def _impl_NotesProjectsMixin__project_prompt_error_message(result: ProjectPromptResult):
-    """Return one concise user-facing project-prompt failure."""
+    """Return one concise user-facing project-prompt failure.
+
+    Parameters: result - service result.
+    Returns: formatted text.
+    """
     if result.status == "git_notes_required":
         return "Git-backed NOTES repository required"
     if result.status == "project_repo_required":
@@ -241,7 +243,11 @@ def _impl_NotesProjectsMixin__project_prompt_error_message(result: ProjectPrompt
 
 
 def _impl_NotesProjectsMixin__leave_project_menu(self):
-    """Return from the project submenu to wherever it was opened from."""
+    """Return from the project submenu to wherever it was opened from.
+
+    Parameters: self - notes controller.
+    Returns: key routing decision.
+    """
     if self._project_return == "compose":
         self.mode = "compose"
         self.overlay.update(self._render_compose())
@@ -260,13 +266,8 @@ def _impl_NotesProjectsMixin__project_completion_line(self, project_id: str | No
     to reserve a full row between the list and the hint for no reason
     (every project row already carries its own compact gauge).
 
-    Args:
-        project_id: Stable project id, or ``None`` for an untagged draft.
-
-    Returns:
-        A footer-style line ``bar NN% done/total`` when the project has at
-        least one tagged note, otherwise ``""``. The surrounding submenu
-        already shows the project's color/name.
+    Parameters: self - notes controller; project_id - stable project identity.
+    Returns: formatted text.
     """
     if project_id is None:
         return ""
@@ -291,12 +292,8 @@ def _impl_NotesProjectsMixin__project_menu_gauge(self, project_id: str):
     far along the project is and how much work it actually holds — 80% of
     five notes and 80% of a hundred are very different things.
 
-    Args:
-        project_id: Stable project id of the row being rendered.
-
-    Returns:
-        A run like ``██░░░░░░ 25% 5/20`` whose bar is sized to
-        :data:`_MENU_PROGRESS_BAR_WIDTH`.
+    Parameters: self - notes controller; project_id - stable project identity.
+    Returns: formatted text.
     """
     stats = self._project_completion_snapshot().get(project_id)
     percent = stats.percent if stats is not None else 0
@@ -411,8 +408,8 @@ def _impl_NotesProjectsMixin__project_completion_snapshot(self):
     metadata token also forces a refresh for project menus and concurrent
     checkouts that change the document without a list reload.
 
-    Returns:
-        Completion records keyed by stable project id.
+    Parameters: self - notes controller.
+    Returns: completion counts by project.
     """
     project_ids = {project.id for project in self._projects}
     cached = self._project_completion_cache
@@ -440,6 +437,9 @@ def _impl_NotesProjectsMixin__project_completion_file_token_value(self):
     open. Checking metadata preserves live completion updates without
     reparsing JSON for every key repeat; an unavailable file simply leaves
     the current snapshot in place until the next explicit list reload.
+
+    Parameters: self - notes controller.
+    Returns: modification time and size or None.
     """
     try:
         stat_result = self.store.path.stat()
@@ -453,6 +453,9 @@ def _impl_NotesProjectsMixin__project_delete_confirmation_line(self):
 
     Instructs the user to retype the exact project name; wrong or empty
     Enter is a silent failed confirmation (the prompt stays open).
+
+    Parameters: self - notes controller.
+    Returns: formatted text.
     """
     pending = self._pending_project_delete
     if pending is None:
@@ -468,7 +471,11 @@ def _impl_NotesProjectsMixin__project_delete_confirmation_line(self):
 
 
 def _impl_NotesProjectsMixin__leave_group_menu(self):
-    """Return from the group submenu to the browse list."""
+    """Return from the group submenu to the browse list.
+
+    Parameters: self - notes controller.
+    Returns: key routing decision.
+    """
     self._groups = self.store.read_groups()
     self._reload_active_lists()
     self.mode = "view"
@@ -477,7 +484,11 @@ def _impl_NotesProjectsMixin__leave_group_menu(self):
 
 
 def _impl_NotesProjectsMixin__leave_project_repo(self):
-    """Return from the repo picker to the project or agent project stage."""
+    """Return from the repo picker to the project or agent project stage.
+
+    Parameters: self - notes controller.
+    Returns: key routing decision.
+    """
     return_to = self._repo_return
     pending_confirm = self._agent_repo_confirm_after_tag
     self._repo_project_id = None

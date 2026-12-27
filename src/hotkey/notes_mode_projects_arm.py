@@ -85,9 +85,8 @@ def _impl_NotesProjectsMixin__arm_project_merge(self):
     Requires at least two projects so a distinct destination exists. Esc
     cancels; Enter on a different project opens the confirmation popup.
 
-    Returns:
-        A swallow decision with the projects menu redrawn for pick mode,
-        or unchanged when merge cannot start.
+    Parameters: self - notes controller.
+    Returns: key routing decision.
     """
     if len(self._projects) < 2:
         self.log_entry(
@@ -119,8 +118,8 @@ def _impl_NotesProjectsMixin__cancel_project_merge(self):
     cannot leave the controller on a different mode while the projects
     menu is painted (e.g. if a global shortcut ever slipped through).
 
-    Returns:
-        A swallow decision staying in the projects menu.
+    Parameters: self - notes controller.
+    Returns: key routing decision.
     """
     pending = self._pending_project_merge
     if pending is not None:
@@ -144,9 +143,8 @@ def _impl_NotesProjectsMixin__arm_project_delete(self):
     must retype the project's stored name and press Enter; mismatch or empty
     input leaves the confirmation open and the project untouched.
 
-    Returns:
-        A swallow decision with the confirmation popup shown when a project
-        is selected; otherwise leaves the project menu unchanged.
+    Parameters: self - notes controller.
+    Returns: key routing decision.
     """
     if not self._projects:
         return False, None, None
@@ -169,8 +167,8 @@ def _impl_NotesProjectsMixin__copy_project_prompt_body_to_clipboard(self, result
     path). Failures and missing clipboard helpers leave the clipboard
     untouched and never invent content.
 
-    Args:
-        result: Outcome of :meth:`ProjectSystemPromptService.generate`.
+    Parameters: self - notes controller; result - service result.
+    Returns: None.
     """
     if result.status not in ("created", "updated", "tracked", "unchanged"):
         self.logger.info(
@@ -220,11 +218,8 @@ def _impl_NotesProjectsMixin__copy_project_prompt_body_to_clipboard(self, result
 def _impl_NotesProjectsMixin__assign_project(self, project_id: str | None):
     """Tag the target note (or compose draft) and leave the submenu.
 
-    Args:
-        project_id: The chosen project id, or ``None`` to clear the tag.
-
-    Returns:
-        A route decision swallowing the key.
+    Parameters: self - notes controller; project_id - stable project identity.
+    Returns: key routing decision.
     """
     self.log_entry("notes_mode.py__assign_project", project_id=project_id)
     if self._project_return == "compose":
@@ -284,12 +279,8 @@ def _impl_NotesProjectsMixin__assign_project_by_slot(self, slot: int, sweep_code
     out of a tight project filter), so keeping the old row index would
     make it look like the note vanished or select a neighbor.
 
-    Args:
-        slot: Absolute zero-based project index (0–9 Left bank, 10–19 Right).
-        sweep_code: Keycode of the pressed number key.
-
-    Returns:
-        A route decision swallowing the key.
+    Parameters: self - notes controller; slot - zero-based shortcut slot; sweep_code - held key code.
+    Returns: key routing decision.
     """
     if not self.notes:
         return False, None, None
@@ -382,11 +373,8 @@ def _impl_NotesProjectsMixin__assign_compose_project_by_slot(self, slot: int):
     browse-list toggle behavior. The tag lives only in memory until the note
     is saved, so no store mutation happens here.
 
-    Args:
-        slot: Absolute zero-based project index (0–9 Left bank, 10–19 Right).
-
-    Returns:
-        A route decision swallowing the key.
+    Parameters: self - notes controller; slot - zero-based shortcut slot.
+    Returns: key routing decision.
     """
     projects = self.store.read_projects()
     if slot >= len(projects):
@@ -412,9 +400,8 @@ def _impl_NotesProjectsMixin__default_workspace_project(self):
     extra keypress. Ctrl+Alt+←/→ (or the usual Ctrl+digit slot) still
     overrides it before the note is saved.
 
-    Returns:
-        The seed project id, or ``None`` when no workspace filter is active
-        or the workspace has no assigned project.
+    Parameters: self - notes controller.
+    Returns: first workspace project ID or None.
     """
     if not self._workspace_filter_active:
         return None
@@ -437,11 +424,8 @@ def _impl_NotesProjectsMixin__cycle_compose_project(self, direction: int):
     In-memory only, exactly like :meth:`_assign_compose_project_by_slot`;
     the tag reaches the store when the note is saved.
 
-    Args:
-        direction: ``-1`` backwards, ``+1`` forwards.
-
-    Returns:
-        A route decision swallowing the key.
+    Parameters: self - notes controller; direction - signed cycle step.
+    Returns: key routing decision.
     """
     project_id = self._step_project_cycle(self._compose_project, direction)
     if project_id is None:
@@ -467,15 +451,8 @@ def _impl_NotesProjectsMixin__cycle_selected_project(self, direction: int, sweep
     is retagged to the same next project, computed from the note under the
     cursor so a mixed selection converges instead of scattering.
 
-    Args:
-        direction: ``-1`` backwards, ``+1`` forwards.
-        sweep_code: Keycode of the pressed arrow. It is recorded as the
-            sweep key purely so releasing it flushes the batched commit;
-            ``_sweep_action`` stays ``None`` so ↑/↓ during the hold move
-            the cursor normally instead of replicating a tag.
-
-    Returns:
-        A route decision swallowing the key.
+    Parameters: self - notes controller; direction - signed cycle step; sweep_code - held key code.
+    Returns: key routing decision.
     """
     if not self.notes:
         return False, None, None
