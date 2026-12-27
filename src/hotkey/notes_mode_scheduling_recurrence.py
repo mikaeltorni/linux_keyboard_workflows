@@ -29,51 +29,58 @@ from .notes_mode_constants import (
     TIMELINE_WINDOW_STEP_HOURS,
 )
 
+from .. import native
 from ..lazy_facade import facade_loader
 
 _facade = facade_loader(__package__, "notes_mode_scheduling")
 
 
 def _impl_NotesSchedulingMixin__selected_recurrence_weekdays(self):
-    """Return the selected note's repeat weekdays as ``weekday()`` indexes."""
+    """Return the selected note's repeat weekdays as ``weekday()`` indexes.
+    Parameters: self - notes controller.
+    Returns: selected weekday indexes.
+    """
+    print(f"self={object.__repr__(self)}")
     entry = self._entry_at_unified_index(self.cursor)
     if entry is None:
-        return []
-    return list(entry.recurrence_weekdays())
+        result = []
+        print(result)
+        return result
+    result = list(entry.recurrence_weekdays())
+    print(result)
+    return result
 
 
 def _impl_NotesSchedulingMixin__write_event_recurrence(self, weekdays: list[int]):
     """Persist ``weekdays`` as the selected note's weekly recurrence rule.
-
-    Args:
-        weekdays: ``datetime.weekday()`` indexes to repeat on. An empty list
-            clears the rule, so the note becomes a one-off event again.
+    Parameters: self - notes controller; weekdays - repeat day indexes.
+    Returns: None.
     """
-    rule = (
-        f"weekly:{','.join(_facade().RECURRENCE_WEEKDAY_CODES[d] for d in sorted(weekdays))}"
-        if weekdays
-        else None
-    )
+    print(f"self={object.__repr__(self)} weekdays={weekdays}")
+    rule = native.review_module().weekly_rule(weekdays, None)
     self._write_event_recurrence_rule(rule)
+    print(None)
 
 
 def _impl_NotesSchedulingMixin__toggle_event_weekday(self, weekday: int):
     """Add or remove one weekday from the selected note's repeat rule.
-
-    Args:
-        weekday: ``datetime.weekday()`` index (0 = Monday … 6 = Sunday).
+    Parameters: self - notes controller; weekday - weekday index.
+    Returns: None.
     """
-    weekdays = self._selected_recurrence_weekdays()
-    if weekday in weekdays:
-        weekdays.remove(weekday)
-    else:
-        weekdays.append(weekday)
-    self._write_event_recurrence(weekdays)
+    print(f"self={object.__repr__(self)} weekday={weekday}")
+    rule = native.review_module().weekly_rule(self._selected_recurrence_weekdays(), weekday)
+    self._write_event_recurrence_rule(rule)
+    print(None)
 
 
 def _impl_NotesSchedulingMixin__clear_event_recurrence(self):
-    """Drop the selected note's repeat rule, leaving a single-shot event."""
+    """Drop the selected note's repeat rule, leaving a single-shot event.
+    Parameters: self - notes controller.
+    Returns: None.
+    """
+    print(f"self={object.__repr__(self)}")
     self._write_event_recurrence([])
+    print(None)
 
 
 def _impl_NotesSchedulingMixin__write_event_recurrence_rule(self, rule: str | None):
@@ -82,16 +89,17 @@ def _impl_NotesSchedulingMixin__write_event_recurrence_rule(self, rule: str | No
     Shared low-level writer behind every frequency (weekly, monthly and
     yearly) so the bounds popup, logging and reload behave identically no
     matter which key created the rule.
-
-    Args:
-        rule: A stored recurrence string such as ``"monthly:10"``, or
-            ``None`` to clear the rule.
+    Parameters: self - notes controller; rule - stored repeat rule or None.
+    Returns: None.
     """
+    print(f"self={object.__repr__(self)} rule={rule}")
     if not self.notes:
+        print(None)
         return
     index = min(self.cursor, len(self.notes) - 1)
     target = self._entry_at_unified_index(index)
     if target is None:
+        print(None)
         return
     source = self._active_store_for_cursor()
     had_rule = bool(target.recurrence)
@@ -106,6 +114,7 @@ def _impl_NotesSchedulingMixin__write_event_recurrence_rule(self, rule: str | No
     self.logger.info(
         "notes_mode.py:event_recurrence_set", note_id=target.id, rule=rule
     )
+    print(None)
 
 
 def _impl_NotesSchedulingMixin__toggle_event_frequency(self, kind: str):
@@ -116,35 +125,35 @@ def _impl_NotesSchedulingMixin__toggle_event_frequency(self, kind: str):
     that exact rule is already stored clears it, and any other stored rule
     (weekly or the other frequency) is replaced: one event carries one
     frequency.
-
-    Args:
-        kind: ``"monthly"`` or ``"yearly"``.
+    Parameters: self - notes controller; kind - repeat frequency.
+    Returns: None.
     """
+    print(f"self={object.__repr__(self)} kind={kind}")
     entry = self._entry_at_unified_index(self.cursor)
     if entry is None:
+        print(None)
         return
     moment = entry.event_date_datetime()
     if moment is None:
         self.logger.info(
             "notes_mode.py:event_frequency_skipped", kind=kind, reason="no_date"
         )
+        print(None)
         return
     local = moment.astimezone()
-    rule = (
-        f"monthly:{local.day}"
-        if kind == "monthly"
-        else f"yearly:{local.month:02d}-{local.day:02d}"
-    )
-    self._write_event_recurrence_rule(None if entry.recurrence == rule else rule)
+    rule = native.review_module().frequency_rule(kind, local.month, local.day, entry.recurrence)
+    self._write_event_recurrence_rule(rule)
+    print(None)
 
 
 def _impl_NotesSchedulingMixin__reset_event_editor_state(self):
-    """Forget the event popup's draft values and field cursor."""
-    self._event_value = None
-    self._event_end_value = None
-    self._event_editing_end = False
-    self._event_field = 0
-    self._inline_edit_help_visible = False
+    """Forget the event popup's draft values and field cursor.
+    Parameters: self - notes controller.
+    Returns: None.
+    """
+    print(f"self={object.__repr__(self)}")
+    native.review_module().reset_event(self)
+    print(None)
 
 
 def _impl_NotesSchedulingMixin__open_recurrence_window_prompt(self, entry: NoteEntry):
@@ -154,29 +163,12 @@ def _impl_NotesSchedulingMixin__open_recurrence_window_prompt(self, entry: NoteE
     the note already stores (usually nothing), Tab switches between the
     "from" and "until" day, ↑/↓ adjust the focused date part, Delete clears
     a bound back to open, Enter saves and Esc skips the whole question.
-
-    Args:
-        entry: The recurring note whose window is being edited. Its event
-            date seeds an empty bound so ↑/↓ always have a day to move.
-
-    Returns:
-        The standard route decision (event swallowed, nothing typed).
+    Parameters: self - notes controller; entry - selected note.
+    Returns: swallow decision.
     """
+    print(f"self={object.__repr__(self)} entry=<private>")
     self.log_entry("notes_mode.py_open_recurrence_window_prompt")
-    moment = entry.event_date_datetime()
-    self._recurrence_window = {
-        "note_id": entry.id,
-        "start": entry.recurrence_start_date(),
-        "end": entry.recurrence_end_date(),
-        "seed": (
-            moment.date()
-            if moment is not None
-            else _facade().datetime.now().astimezone().date()
-        ),
-        "editing_end": False,
-        "field": 0,
-        "error": None,
-    }
+    self._recurrence_window = native.review_module().recurrence_draft(entry, _facade().datetime)
     self.mode = "recurrence_window"
     self.overlay.update(self._render_view())
     self._show_recurrence_window_popup()
@@ -185,56 +177,44 @@ def _impl_NotesSchedulingMixin__open_recurrence_window_prompt(self, entry: NoteE
         note_id=entry.id,
         rule=entry.recurrence,
     )
-    return False, None, None
+    result = (False, None, None)
+    print(result)
+    return result
 
 
 def _impl_NotesSchedulingMixin__recurrence_window_body(self):
-    """Format the recurrence-window popup text for the current draft."""
-    draft = self._recurrence_window or {}
+    """Format the recurrence-window popup text for the current draft.
+    Parameters: self - notes controller.
+    Returns: popup text.
+    """
+    print(f"self={object.__repr__(self)}")
     entry = self._entry_at_unified_index(self.cursor)
     text = entry.text if entry is not None else ""
-    preview = text if len(text) <= 40 else text[:37] + "…"
     rule = _facade().recurrence_label(entry.recurrence) if entry is not None else ""
-    parts = []
-    for key, label in (("start", "from"), ("end", "until")):
-        value = draft.get(key)
-        focused = draft.get("editing_end", False) is (key == "end")
-        if value is None:
-            shown = "—"
-        else:
-            pieces = [f"{value:%d}", f"{value:%m}", f"{value:%Y}"]
-            if focused:
-                index = int(draft.get("field", 0))
-                pieces[index] = f"[{pieces[index]}]"
-            shown = ".".join(pieces)
-        marker = "▸" if focused else " "
-        parts.append(f"{marker}{label} {shown}")
-    header = f"🔁 repeat window — «{preview}»"
-    if rule:
-        header = f"{header} {rule}"
-    lines = [header, "   ".join(parts)]
-    if draft.get("error"):
-        lines.append(f"⚠ {draft['error']}")
-    lines.append(
-        _facade()._join_hint_segments(
-            "↑↓-adjust",
-            "←→-day/month/year",
-            "tab-from/until",
-            "del-clear",
-            "enter-save",
-            "esc-skip",
-        )
+    hints = _facade()._join_hint_segments(
+        "↑↓-adjust", "←→-day/month/year", "tab-from/until",
+        "del-clear", "enter-save", "esc-skip",
     )
-    return "\n".join(lines)
+    result = native.review_module().recurrence_body(
+        self._recurrence_window or {}, text, rule, hints,
+    )
+    print("result=<private popup>")
+    return result
 
 
 def _impl_NotesSchedulingMixin__show_recurrence_window_popup(self):
-    """Render the current recurrence-window draft in the centred popup."""
+    """Render the current recurrence-window draft in the centred popup.
+    Parameters: self - notes controller.
+    Returns: None.
+    """
+    print(f"self={object.__repr__(self)}")
     if self.confirm_overlay is None or self._recurrence_window is None:
+        print(None)
         return
     self._show_confirmation_popup(
         self._recurrence_window_body(), color=_facade().RECURRENCE_WINDOW_OVERLAY_COLOR
     )
+    print(None)
 
 
 def _impl_NotesSchedulingMixin__adjust_recurrence_window(self, amount: int):
@@ -242,41 +222,33 @@ def _impl_NotesSchedulingMixin__adjust_recurrence_window(self, amount: int):
 
     An empty bound is seeded from the event's own day first, so the first
     ↑ press turns "open" into a concrete date the user can then tune.
-
-    Args:
-        amount: ``+1`` or ``-1``; applied to the focused date part.
+    Parameters: self - notes controller; amount - signed field steps.
+    Returns: None.
     """
-    draft = self._recurrence_window
-    if draft is None:
-        return
-    key = "end" if draft.get("editing_end") else "start"
-    current = draft.get(key)
-    if current is None:
-        draft[key] = draft["seed"]
-        draft["error"] = None
-        return
-    field = self._recurrence_window_fields[int(draft.get("field", 0))]
-    # Reuse the deadline editor's wrap/clamp rules so a bound's day, month,
-    # and year behave exactly like every other date field in this UI.
-    moment = _facade().datetime(current.year, current.month, current.day)
-    draft[key] = self._adjust_datetime(moment, field, amount).date()
-    draft["error"] = None
+    print(f"self={object.__repr__(self)} amount={amount}")
+    if self._recurrence_window is not None:
+        native.review_module().adjust_bound(
+            self, self._recurrence_window, _facade().datetime, amount,
+        )
+    print(None)
 
 
 def _impl_NotesSchedulingMixin__save_recurrence_window(self):
     """Persist the drafted bounds on the selected note and close the popup.
-
-    Returns:
-        The standard route decision. An inverted range (start after end) is
-        rejected by the store; the popup then stays up with the warning so
-        the user can fix it instead of silently losing the answer.
+    Parameters: self - notes controller.
+    Returns: route decision.
     """
+    print(f"self={object.__repr__(self)}")
     draft = self._recurrence_window
     if draft is None:
-        return self._close_recurrence_window()
+        result = self._close_recurrence_window()
+        print(result)
+        return result
     entry = self._entry_at_unified_index(self.cursor)
     if entry is None:
-        return self._close_recurrence_window()
+        result = self._close_recurrence_window()
+        print(result)
+        return result
     start = draft.get("start")
     end = draft.get("end")
     try:
@@ -291,7 +263,9 @@ def _impl_NotesSchedulingMixin__save_recurrence_window(self):
             error=str(error),
         )
         self._show_recurrence_window_popup()
-        return False, None, None
+        result = (False, None, None)
+        print(result)
+        return result
     self._reload_active_selection(entry.id)
     self.logger.info(
         "notes_mode.py:recurrence_window_saved",
@@ -299,20 +273,24 @@ def _impl_NotesSchedulingMixin__save_recurrence_window(self):
         start=start.isoformat() if start else None,
         end=end.isoformat() if end else None,
     )
-    return self._close_recurrence_window()
+    result = self._close_recurrence_window()
+    print(result)
+    return result
 
 
 def _impl_NotesSchedulingMixin__close_recurrence_window(self):
     """Dismiss the recurrence-window popup and return to the browse list.
-
-    Returns:
-        The standard route decision (event swallowed, nothing typed).
+    Parameters: self - notes controller.
+    Returns: swallow decision.
     """
+    print(f"self={object.__repr__(self)}")
     self._recurrence_window = None
     self._recurrence_window_pending = False
     self.mode = "view"
     self._hide_confirm_popup()
     self.overlay.update(self._render_view())
-    return False, None, None
+    result = (False, None, None)
+    print(result)
+    return result
 
 

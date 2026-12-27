@@ -29,6 +29,7 @@ from .notes_mode_constants import (
     TIMELINE_WINDOW_STEP_HOURS,
 )
 
+from .. import native
 from ..lazy_facade import facade_loader
 
 _facade = facade_loader(__package__, "notes_mode_scheduling")
@@ -40,29 +41,18 @@ def _impl_NotesSchedulingMixin__toggle_event_end_editing(self):
     Turning on end editing for a note with no end time yet seeds the end at
     one hour after the start and persists it, so the popup immediately has
     a value to adjust. Toggling off simply returns focus to the start.
+    Parameters: self - notes controller.
+    Returns: None.
     """
-    if self._event_editing_end:
-        self._event_editing_end = False
-        self._event_field = 0
-        return
-    entry = self._entry_at_unified_index(self.cursor)
-    if self._event_value is None or entry is None:
-        return
-    if self._event_end_value is None:
-        self._event_end_value = (self._event_value + _facade().timedelta(hours=1)).replace(
-            second=0, microsecond=0
+    print(f"self={object.__repr__(self)}")
+    entry = native.review_module().toggle_event_end(self, _facade().timedelta)
+    if entry is not None:
+        self.logger.info(
+            "notes_mode.py:event_edit_end",
+            note_id=entry.id,
+            event_end=self._event_end_value.isoformat(),
         )
-        self._active_store_for_cursor().update_event_end_at(
-            self._store_index(self.cursor), self._event_end_value
-        )
-        self._reload_active_selection(entry.id)
-    self._event_editing_end = True
-    self._event_field = 0
-    self.logger.info(
-        "notes_mode.py:event_edit_end",
-        note_id=entry.id,
-        event_end=self._event_end_value.isoformat(),
-    )
+    print(None)
 
 
 def _impl_NotesSchedulingMixin__adjust_event_date(self, amount: int):
@@ -72,39 +62,24 @@ def _impl_NotesSchedulingMixin__adjust_event_date(self, amount: int):
     :meth:`NotesStore.update_event_date_at`, the end via
     :meth:`NotesStore.update_event_end_at`, so the row and the pinned
     timeline reflect the edit on the next render.
+    Parameters: self - notes controller; amount - signed field steps.
+    Returns: None.
     """
-    entry = self._entry_at_unified_index(self.cursor)
-    if entry is None:
-        return
-    field = self._event_fields[self._event_field]
-    store = self._active_store_for_cursor()
-    store_index = self._store_index(self.cursor)
-    if self._event_editing_end:
-        if self._event_end_value is None:
-            return
-        value = self._adjust_datetime(self._event_end_value, field, amount)
-        store.update_event_end_at(store_index, value)
-        self._reload_active_selection(entry.id)
-        self._event_end_value = value
-        return
-    if self._event_value is None:
-        return
-    value = self._adjust_datetime(self._event_value, field, amount)
-    store.update_event_date_at(store_index, value)
-    self._reload_active_selection(entry.id)
-    self._event_value = value
+    print(f"self={object.__repr__(self)} amount={amount}")
+    native.review_module().adjust_event(self, amount)
+    print(None)
 
 
 def _impl_NotesSchedulingMixin__shift_calendar_month(self, delta: int):
-    """Move the shown calendar month by ``delta``, rolling over the year."""
-    month = self._calendar_month + delta
-    if month < 1:
-        month = 12
-        self._calendar_year -= 1
-    elif month > 12:
-        month = 1
-        self._calendar_year += 1
-    self._calendar_month = month
+    """Move the shown calendar month by ``delta``, rolling over the year.
+    Parameters: self - notes controller; delta - month step.
+    Returns: None.
+    """
+    print(f"self={object.__repr__(self)} delta={delta}")
+    self._calendar_year, self._calendar_month = native.review_module().calendar_step(
+        self._calendar_year, self._calendar_month, delta,
+    )
+    print(None)
 
 
 def _impl_NotesSchedulingMixin__calendar_month_occurrences(self):
@@ -154,30 +129,22 @@ def _impl_NotesSchedulingMixin_run_due_schedules(self, now: datetime | None=None
     source_stores = [
         store for store in (self.scheduled_store, self.store) if store is not None
     ]
+    scheduler = native.review_module()
     due_pairs = [
-        (source, entry)
+        (source, entry, due)
         for source in source_stores
-        for entry in source.read_entries_sorted()
-        if (due := entry.schedule_due_at()) is not None and due <= current
+        for entry, due in scheduler.due_notes(source, current)
     ]
     if not due_pairs:
         print(continued)
         return continued
     launched = continued
     refreshed_view = False
-    for source, entry in due_pairs:
-        # OpenRouter owns a fixed model server-side, so legacy OA notes do
-        # not need a separately persisted model id to be schedulable.
-        model_id = entry.agent_model or (
-            "stealth/ox-alpha" if entry.agent_harness == "oa" else None
-        )
-        launchable = bool(entry.agent_harness and model_id)
-        entries = source.read_entries_sorted()
-        index = next((i for i, value in enumerate(entries) if value.id == entry.id), None)
+    for source, entry, due in due_pairs:
+        index = scheduler.scheduled_index(source, entry)
         if index is None:
             continue
-        due = entry.schedule_due_at()
-        if launchable:
+        if scheduler.launchable(entry):
             moved = source.move_at_to(
                 index, "in_progress_notes", clear_schedule=True
             )
