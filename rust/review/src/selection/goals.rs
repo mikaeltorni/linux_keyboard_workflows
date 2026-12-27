@@ -32,7 +32,7 @@ fn snapshot<'py>(rows: &Obj<'py>, field: Option<&str>) -> PyResult<Bound<'py, Py
 /// Set a controller mode and its overlay color.
 /// Parameters: c - controller; mode - new mode; color - overlay color.
 /// Returns: None.
-fn mode(c: &Obj, mode: &str, color: &Obj) -> PyResult<()> {
+pub(super) fn mode(c: &Obj, mode: &str, color: &Obj) -> PyResult<()> {
     trace!("c=<notes> mode={mode} color={color:?}");
     c.setattr("mode", mode)?;
     c.getattr("overlay")?.call_method1("set_color", (color,))?;
@@ -189,7 +189,7 @@ fn source<'py>(c: &Obj<'py>, row: &Obj<'py>) -> PyResult<Obj<'py>> {
 /// Collect all workflow stores for project context.
 /// Parameters: c - controller.
 /// Returns: named workflow stores.
-fn stores<'py>(c: &Obj<'py>) -> PyResult<Bound<'py, PyDict>> {
+pub(super) fn stores<'py>(c: &Obj<'py>) -> PyResult<Bound<'py, PyDict>> {
     trace!("c=<notes>");
     let result = PyDict::new(c.py());
     for (name, field) in [
