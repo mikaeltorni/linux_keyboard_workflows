@@ -242,29 +242,9 @@ class NotesSelectionMixin:
         Returns: route decision with an optional archived note binding.
         """
         print(f"self={object.__repr__(self)}")
-        if not self.notes:
-            print((False, None, None))
-            return False, None, None
-        if self._paste_blocked():
-            print((True, None, None))
-            return True, None, None
-        index = min(self.cursor, len(self.notes) - 1)
-        text = self.notes[index]
-        self.log_entry("notes_mode.py__select_history", index=index, text=text)
-        # Re-using a note bumps it back to the newest position in the history
-        # without touching its metadata; done tasks stay where they are.
-        if self.list_kind == "history" and self.history_store is not None:
-            self.history_store.touch_at(index)
-        self.reset()
-        binding = HotkeyBinding(
-            sequence="",
-            action="paste_command",
-            description="Paste archived note",
-            command=text,
-            append_enter=False,
-        )
-        print("result=(False, <private binding>, None)")
-        return False, binding, None
+        result = native.review_module().paste_notes(self, HotkeyBinding, True, True)
+        print(result if result[1] is None else "result=(False, <private binding>, None)")
+        return result
 
     def _move_up(self) -> None:
         """Move up one row, wrapping to the bottom.
@@ -313,38 +293,7 @@ class NotesSelectionMixin:
         Returns: swallow decision.
         """
         print(f"self={object.__repr__(self)}")
-        if not self.notes:
-            result = False, None, None
-            print(result)
-            return result
-        index = min(self.cursor, len(self.notes) - 1)
-        entry = self._entry_at_unified_index(index)
-        if entry is None:
-            result = False, None, None
-            print(result)
-            return result
-        if self._cursor_section() == "scheduled":
-            self.logger.info(
-                "notes_mode.py:scheduled_multi_select_noop",
-                note_id=entry.id,
-            )
-            result = False, None, None
-            print(result)
-            return result
-        note_id = entry.id
-        # Space commits any Shift-range in progress: its marks stay merged
-        # into the selection, but the anchor drops so a later Shift+arrow
-        # starts a fresh range instead of resizing the old one.
-        self._shift_select_anchor = None
-        self._shift_range_ids = set()
-        if note_id in self._marked_ids:
-            self._marked_ids.discard(note_id)
-        else:
-            self._marked_ids.add(note_id)
-        self.log_entry("notes_mode.py__toggle_mark", note_id=note_id)
-        self._move_down()
-        self.expanded = False
-        self.overlay.update(self._render_view())
+        native.review_module().toggle_mark(self)
         result = False, None, None
         print(result)
         return result
@@ -483,63 +432,8 @@ class NotesSelectionMixin:
         Returns: route decision with optional paste binding.
         """
         print(f"self={object.__repr__(self)} keep={keep}")
-        if not self.notes:
-            result = False, None, None
-            print(None if result is None else "result=<private selection>")
-            return result
-        if self._paste_blocked():
-            result = True, None, None
-            print(None if result is None else "result=<private selection>")
-            return result
-        marked, note_ids, _ = native.review_module().note_rows(self, True)
-        if marked:
-            text = "\n\n".join(self.notes[i] for i in marked)
-            self.log_entry(
-                "notes_mode.py__select_multi", count=len(note_ids), keep=keep
-            )
-            self._consume_marked(note_ids, keep=keep)
-            self.reset()
-            result = False, HotkeyBinding(
-                sequence="",
-                action="paste_command",
-                description="Paste selected notes",
-                command=text,
-                append_enter=False,
-            ), None
-            print(None if result is None else "result=<private selection>")
-            return result
-        index = min(self.cursor, len(self.notes) - 1)
-        text = self.notes[index]
-        selected_entry = self._entry_at_unified_index(index)
-        self.log_entry("notes_mode.py__select", index=index, keep=keep, text=text)
-        section = self._cursor_section()
-        source = self._store_for_section(section)
-        if keep:
-            source.acknowledge_notification_at(self._store_index(index))
-        elif self.done_store is not None:
-            # Using up a note marks the task done: it moves to the done_notes
-            # collection surfaced by the D view instead of the used history.
-            moved = source.move_at_to(
-                self._store_index(index),
-                "done_notes",
-                target_cap=self.done_store.max_entries,
-            )
-            if moved is not None:
-                self._deactivate_linked_session(moved.id)
-        else:
-            if self._archive_active_at(index) is not None:
-                if selected_entry is not None:
-                    self._deactivate_linked_session(selected_entry.id)
-        self.reset()
-        binding = HotkeyBinding(
-            sequence="",
-            action="paste_command",
-            description="Paste selected note",
-            command=text,
-            append_enter=False,
-        )
-        result = False, binding, None
-        print(None if result is None else "result=<private selection>")
+        result = native.review_module().paste_notes(self, HotkeyBinding, False, keep)
+        print(result if result[1] is None else "result=(False, <private binding>, None)")
         return result
 
 

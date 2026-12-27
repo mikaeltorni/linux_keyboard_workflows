@@ -5,6 +5,7 @@ use pyo3::{
     types::{IntoPyDict, PySet},
 };
 
+mod paste;
 type Obj<'py> = Bound<'py, PyAny>;
 const BLOCKS: [(&str, &str); 4] = [
     ("in_progress_entries", "in_progress_store"),
@@ -235,6 +236,7 @@ pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(note_owner, module)?)?;
     module.add_function(wrap_pyfunction!(note_rows, module)?)?;
     module.add_function(wrap_pyfunction!(mark_range, module)?)?;
+    paste::register(module)?;
     module.add_function(wrap_pyfunction!(consume_notes, module)?)?;
     trace!("result=()");
     Ok(())
