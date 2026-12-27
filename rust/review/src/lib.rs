@@ -23,6 +23,7 @@ mod opening;
 mod lifecycle;
 mod editor;
 mod time_fields;
+mod time_popup;
 mod timeline;
 mod recurrence;
 mod event_editor;
@@ -365,6 +366,7 @@ fn keyboard_review(module: &Bound<'_, PyModule>) -> PyResult<()> {
     lifecycle::register(module)?;
     editor::register(module)?;
     time_fields::register(module)?;
+    time_popup::register(module)?;
     timeline::register(module)?;
     recurrence::register(module)?;
     event_editor::register(module)?;
