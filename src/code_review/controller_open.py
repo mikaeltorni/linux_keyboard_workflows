@@ -190,25 +190,15 @@ def _impl_CodeReviewController__prepare_title_review(self, title: str, *, tmux_n
         f"“{compact[:80]}”."
     )
     vibe_names = self._read_vibe_project_names()
-    if tmux_name:
-        sessions = self._sessions_for_tmux(all_sessions, tmux_name)
-        title_note_ids = [session.note_id for session in sessions if session.note_id]
-    else:
-        title_note_ids = self._note_ids_for_title(compact)
-        sessions = self._sessions_for_title_notes(all_sessions, title_note_ids) if title_note_ids else (
-            _facade().match_sessions_for_title(all_sessions, title)
-        )
+    sessions, title_note_ids = native.review_module().focused_target(
+        self, _facade(), all_sessions, title, compact, tmux_name,
+    )
     self._log("focused_target_resolved", title=compact,
               tokens=[s.token for s in sessions], note_ids=[s.note_id for s in sessions])
-    vibe_sessions, normal_sessions = _facade()._classify_vibe(sessions, vibe_names)
-    sessions_are_vibe = bool(vibe_sessions) and not normal_sessions
-    # Recovered vibe notes without edits retain their normal confirmation.
-    empty_vibe_note = (
-        len(sessions) == 1 and sessions_are_vibe
-        and sessions[0].review_worktrees == () and bool(sessions[0].note_id)
+    mode, vibe_sessions, normal_sessions = native.review_module().focused_mode(
+        _facade(), sessions, vibe_names, title_note_ids, compact,
     )
-    if any((session.review_worktrees is not None and not empty_vibe_note)
-           or _facade()._session_requires_stack_review(session) for session in sessions):
+    if mode == "required":
         result = _facade().partial(
             self._open_scoped, sessions=sessions if len(sessions) == 1 else [],
             origin="kitty_title", empty_message="Select one exact ACC session to review and close.",
@@ -223,12 +213,7 @@ def _impl_CodeReviewController__prepare_title_review(self, title: str, *, tmux_n
         normal_sessions=len(normal_sessions),
         source_projects=[session.source_project_path for session in sessions],
     )
-    title_only_vibe = (
-        not sessions
-        and len(title_note_ids) == 1
-        and any(key and key in compact.casefold() for key in vibe_names)
-    )
-    if sessions_are_vibe or title_only_vibe:
+    if mode == "confirm":
         result = _facade().partial(
             self._vibe_confirm_matched_sessions,
             sessions=sessions if sessions else vibe_sessions,
@@ -276,12 +261,9 @@ def _impl_CodeReviewController_open_for_title_action(self, title: str, action: s
         print(None)
         return None
     compact = " ".join(title.split())
-    if tmux_name:
-        sessions = self._sessions_for_tmux(list(self.session_provider()), tmux_name)
-        note_ids = [session.note_id for session in sessions if session.note_id]
-    else:
-        note_ids = self._note_ids_for_title(compact)
-        sessions = self._sessions_for_title_notes(list(self.session_provider()), note_ids) if note_ids else []
+    sessions, note_ids = native.review_module().focused_target(
+        self, _facade(), None, title, compact, tmux_name,
+    )
     if not note_ids:
         self._log("window_action_unresolved", action=action, title=compact)
         print(None)

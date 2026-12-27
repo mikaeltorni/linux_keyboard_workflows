@@ -103,8 +103,7 @@ def _impl_CodeReviewController__sessions_for_tmux(self, sessions: list[ReviewSes
     Returns: one session, or an empty list when missing or ambiguous.
     """
     print(f"self={object.__repr__(self)} sessions=<private> tmux_name=<private>")
-    matches = [session for session in sessions if session.tmux_name == tmux_name]
-    result = matches if len(matches) == 1 else []
+    result = native.review_module().terminal_sessions(sessions, tmux_name)
     print(f"matches={len(result)}")
     return result
 
@@ -121,13 +120,9 @@ def _impl_CodeReviewController__sessions_for_title_notes(self, all_sessions: lis
     Returns: a list holding at most one session.
     """
     print(f"self={object.__repr__(self)} all_sessions=<private> title_note_ids=<private>")
-    linked = [s for s in all_sessions if s.note_id in title_note_ids]
-    identities = {(s.note_id, s.project_path) for s in linked}
-    if len(title_note_ids) == 1 and len(identities) == 1:
-        print("matches=1")
-        return linked[:1]
-    print("matches=0")
-    return []
+    result = native.review_module().note_sessions(all_sessions, title_note_ids)
+    print(f"matches={len(result)}")
+    return result
 
 
 def _impl_CodeReviewController__run_window_action(self, note_ids: list[str], display: str, action: str, *, tmux_name: str=''):

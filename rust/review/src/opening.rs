@@ -1,4 +1,5 @@
 //! Start a global or scoped review while holding the existing controller lock.
+mod target;
 use keyboard_workflows::trace;
 use pyo3::prelude::*;
 use pyo3::types::{IntoPyDict, PyDict, PyList, PySet, PyString, PyTuple};
@@ -227,6 +228,7 @@ fn open_scoped(
 /// Returns: None.
 pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     trace!("module=<keyboard_review>");
+    target::register(module)?;
     module.add_function(wrap_pyfunction!(open_global, module)?)?;
     module.add_function(wrap_pyfunction!(open_scoped, module)?)?;
     trace!("result=()");
