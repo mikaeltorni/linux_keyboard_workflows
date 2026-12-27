@@ -1,99 +1,12 @@
-"""Sibling module of /home/mk/projects/.worktrees/linux_keyboard_workflows/linux_keyboard_workflows_refactor-srp-src/src/hotkey/notes_mode_input.py (SRP split): handle4.
-
-The facade notes_mode_input.py re-exports these names so existing
-imports keep working; cross-module lookups go through the facade so
-monkeypatching the facade module keeps affecting callers.
-"""
+"""Forward menu and compose presses to the native notes controller."""
 from __future__ import annotations
 
-import os
-import random
-import time
-import uuid
-from collections.abc import Callable
-from datetime import datetime, timedelta
-from typing import cast
-from evdev import InputEvent, ecodes
-from ..notes.project_unpushed import UnpushedPushCandidate
-from .notes_keymap import (
-    _ALT_DIGIT_SLOTS,
-    _DAILY_NUMPAD_SLOTS,
-    _MONITOR_DIGIT_SLOTS,
-    _PROJECT_DIGIT_SLOTS,
-    _SLOT_PAGE_SIZE,
-    _TILE_MODE_KEYS,
-    _slot_page_count,
-    _slot_page_for_index,
-    BENCH_REVEAL_KEYCODE,
-    BENCH_TOGGLE_KEYCODE,
-    BRAIN_DUMP_KEYCODE,
-    CANNOT_ONE_AGENT_KEYCODE,
-    COMPOSE_PIN_KEYCODE,
-    CHRONOTYPE_KEYCODE,
-    CHRONOTYPE_SORT_KEYCODE,
-    CLONE_MENU_KEYCODE,
-    CODEX_INSTANCE_KEYCODE,
-    CODEX_INSTANCE_QUICK_DIGITS,
-    PROJECT_CODEX_INSTANCE_KEYCODE,
-    PROJECT_REORDER_DIRECTIONS,
-    PROJECT_ACTIVITY_LOG_KEYCODE,
-    DATE_EDITOR_POPUP_KEYCODE,
-    GOAL_REFINEMENT_KEYCODE,
-    TASK_SPLIT_KEYCODE,
-    BACKLOG_REVIEW_KEYCODE,
-    TASK_SPLIT_REPROMPT_KEYCODE,
-    TRANSFER_COMPACT_TOGGLE_KEYCODE,
-    TRANSFER_CONTINUE_KEYCODE,
-    HELP_KEYCODE,
-    HELP_SEARCH_KEYCODE,
-    INLINE_EDIT_HELP_KEYCODE,
-    LAST_EDITED_KEYCODE,
-    MERGE_PROJECT_KEYCODE,
-    MODEL_CLEAR_KEYCODE,
-    MODEL_CYCLE_BACK_KEYCODE,
-    MODEL_CYCLE_FWD_KEYCODE,
-    MODEL_PROVIDER_BACK_KEYCODE,
-    MODEL_PROVIDER_FWD_KEYCODE,
-    NOTE_EDIT_KEYCODE,
-    ORIGINAL_RESTORE_KEYCODE,
-    PRIORITY_KEYS,
-    PROMPT_COPY_KEYCODE,
-    PROJECT_CYCLE_NEXT_KEYCODE,
-    PROJECT_CYCLE_PREV_KEYCODE,
-    PROJECT_TRELLO_KEYCODE,
-    PROJECT_VIBE_KEYCODE,
-    project_quick_assign_slot,
-    REASONING_EFFORT_DOWN_KEYCODE,
-    REASONING_EFFORT_UP_KEYCODE,
-    RENAME_PROJECT_KEYCODE,
-    RECURRING_TAB_KEYCODE,
-    TIMELINE_CYCLE_NEXT_KEYCODE,
-    TIMELINE_CYCLE_PAST_KEYCODE,
-    TODO_DONE_KEYCODE,
-    UNPUSHED_PUSH_KEYCODE,
-    UNPUSHED_OVERVIEW_KEYCODE,
-    WORKSPACE_FILTER_INCLUDE_UNPROJECTED_KEYCODE,
-    WORKTREE_MERGE_KEYCODE,
-    WORKSPACE_FILTER_KEYCODE,
-)
-from .notes_mode_datephrase import (
-    DATE_PHRASE_KEYCODE,
-)
-from .notes_mode_constants import (
-    _color_hex,
-    _EVENT_WEEKDAY_KEYCODES,
-    _FILTER_CATEGORY_LABELS,
-    _PROJECT_CONFIG_FIELDS,
-    _PROJECT_CONFIG_FIELDS_WITH_LABEL,
-    CONFIRM_OVERLAY_COLOR,
-    NOTES_OVERLAY_COLOR,
-    NOTIFY_BEFORE_MINUTE_STEP,
-    RouteDecision,
-)
+from evdev import InputEvent
 
-from ..lazy_facade import facade_loader
+from .. import native
+from ..key_routing import UNHANDLED
 from .notes_compose_keys import COMPOSE_KEY_HANDLERS, ComposeKeyPress
-from ..key_routing import route_key
+from ..lazy_facade import facade_loader
 
 _facade = facade_loader(__package__, "notes_mode_input")
 
@@ -107,456 +20,129 @@ def _impl_NotesInputMixin__handle_compose(self, event: InputEvent, shift_down: s
         event, event.code, shift_down, ctrl_down, alt_down, caps_lock,
         meta_down, left_ctrl_down, right_ctrl_down,
     )
-    return route_key(self, COMPOSE_KEY_HANDLERS, key)
+    return native.review_module().compose_input(self, COMPOSE_KEY_HANDLERS, key, UNHANDLED)
 
 
 def _impl_NotesInputMixin__handle_filter(self, event: InputEvent, shift_down: set[int]):
-    """Route keys inside the unified filter menu."""
-    code = event.code
-    category, _label = _facade()._FILTER_CATEGORY_LABELS[self._filter_category]
-    rows = self._filter_rows_for_category(category)
-    last = max(len(rows) - 1, 0)
-    if code == _facade().ecodes.KEY_TAB:
-        if shift_down:
-            self._filter_category = (
-                len(_facade()._FILTER_CATEGORY_LABELS) - 1
-                if self._filter_category <= 0
-                else self._filter_category - 1
-            )
-        else:
-            self._filter_category = (
-                0
-                if self._filter_category >= len(_facade()._FILTER_CATEGORY_LABELS) - 1
-                else self._filter_category + 1
-            )
-        self._filter_cursor = 0
-        self.overlay.update(self._render_filter())
-        return False, None, None
-    if code == _facade().ecodes.KEY_UP:
-        self._filter_cursor = last if self._filter_cursor <= 0 else self._filter_cursor - 1
-        self.overlay.update(self._render_filter())
-        return False, None, None
-    if code == _facade().ecodes.KEY_DOWN:
-        self._filter_cursor = 0 if self._filter_cursor >= last else self._filter_cursor + 1
-        self.overlay.update(self._render_filter())
-        return False, None, None
-    if code == _facade().ecodes.KEY_SPACE:
-        if self._filter_cursor < len(rows):
-            row_id, _name, kind = rows[self._filter_cursor]
-            self._toggle_filter_row(category, row_id, kind)
-        self.overlay.update(self._render_filter())
-        return False, None, None
-    if code in _facade()._PROJECT_DIGIT_SLOTS and category in ("projects", "groups", "tags"):
-        slot = _facade()._PROJECT_DIGIT_SLOTS[code]
-        # rows[0] = clear, rows[1] = none (untagged); items follow.
-        items = rows[2:]
-        if slot < len(items):
-            row_id, _name, kind = items[slot]
-            self._toggle_filter_row(category, row_id, kind, ensure_present=True)
-            return self._apply_filters()
-        return False, None, None
-    if code in (_facade().ecodes.KEY_RIGHT, _facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
-        if self._filter_cursor < len(rows):
-            row_id, _name, kind = rows[self._filter_cursor]
-            if kind == "clear":
-                self._set_filter_for_category(category, set(), draft=True)
-            else:
-                self._toggle_filter_row(category, row_id, kind, ensure_present=True)
-        return self._apply_filters()
-    if code == _facade().ecodes.KEY_DELETE:
-        return self._clear_all_filters()
-    if code == _facade().ecodes.KEY_ESC:
-        return self._apply_filters()
-    if code in (_facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_BACKSPACE):
-        self.mode = "view"
-        self.overlay.update(self._render_view())
-        return False, None, None
-    return False, None, None
+    """Route keys inside the unified filter menu.
+
+    Parameters: self - notes controller; event - private press; shift_down - shift down state.
+    Returns: the key routing decision.
+    """
+    print(f"self={object.__repr__(self)} event=<private> shift_down={shift_down}")
+    decision = native.review_module().note_input(
+        self, _facade(), "filter", event.code,
+        shift=shift_down,
+    )
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_group(self, event: InputEvent):
-    """Route keys inside the group management submenu."""
-    code = event.code
-    if code == _facade().ecodes.KEY_UP and self._groups:
-        last_group = len(self._groups) - 1
-        self._group_cursor = (
-            last_group if self._group_cursor <= 0 else self._group_cursor - 1
-        )
-        self.overlay.update(self._render_group_menu())
-        return False, None, None
-    if code == _facade().ecodes.KEY_DOWN and self._groups:
-        last_group = len(self._groups) - 1
-        self._group_cursor = (
-            0 if self._group_cursor >= last_group else self._group_cursor + 1
-        )
-        self.overlay.update(self._render_group_menu())
-        return False, None, None
-    if code == _facade().ecodes.KEY_A:
-        return self._enter_group_config(None)
-    if code == _facade().ecodes.KEY_E and self._groups:
-        return self._enter_group_config(self._groups[self._group_cursor].id)
-    if (
-        code in (_facade().ecodes.KEY_RIGHT, _facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER)
-        and self._groups
-    ):
-        return self._enter_group_members(self._groups[self._group_cursor].id)
-    if code == _facade().ecodes.KEY_DELETE and self._groups:
-        return self._delete_selected_group()
-    if code in (_facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
-        return self._leave_group_menu()
-    return False, None, None
+    """Route keys inside the group management submenu.
+
+    Parameters: self - notes controller; event - private press.
+    Returns: the key routing decision.
+    """
+    print(f"self={object.__repr__(self)} event=<private>")
+    decision = native.review_module().note_input(
+        self, _facade(), "group", event.code,
+    )
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_group_config(self, event: InputEvent, shift_down: set[int], ctrl_down: bool, caps_lock: bool):
-    """Route keys inside the group name editor."""
-    code = event.code
-    if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
-        return self._save_group_config()
-    if code == _facade().ecodes.KEY_ESC:
-        # Esc commits the edit like Enter, then leaves; an unsavable
-        # (blank-name) draft still exits cleanly instead of trapping.
-        self._save_group_config()
-        if self.mode == "group_config":
-            self.mode = "group"
-            self.overlay.update(self._render_group_menu())
-        return False, None, None
-    if code == _facade().ecodes.KEY_LEFT and not ctrl_down:
-        # Plain Left still backs out to the group submenu without saving;
-        # Ctrl+Left falls through to the LineEditor for word-left motion.
-        self.mode = "group"
-        self.overlay.update(self._render_group_menu())
-        return False, None, None
-    if self._group_name_editor.apply_editing_key(code, ctrl_down):
-        self.overlay.update(self._render_group_config())
-        return False, None, None
-    char = self._resolve_char(code, shift_down, caps_lock)
-    if char is not None:
-        self._group_name_editor.insert(char)
-        self.overlay.update(self._render_group_config())
-    return False, None, None
+    """Route keys inside the group name editor.
+
+    Parameters: self - notes controller; event - private press; shift_down - shift down state; ctrl_down - ctrl down state; caps_lock - caps lock state.
+    Returns: the key routing decision.
+    """
+    print(f"self={object.__repr__(self)} event=<private> shift_down={shift_down} ctrl_down={ctrl_down} caps_lock={caps_lock}")
+    decision = native.review_module().note_input(
+        self, _facade(), "group_config", event.code,
+        shift=shift_down,
+        ctrl=ctrl_down,
+        caps=caps_lock,
+    )
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_dispatch_skills(self, event: InputEvent):
     """Route keys inside the dispatchable-skill picker.
 
-    ↑↓ move, space/→ toggle the highlighted skill (pick order is preserved
-    so the prompt lists skills in the order the user chose them), Enter
-    saves the selection onto the note, and Esc/←/Backspace discard it. Both
-    exits return to the browse view.
-
-    Args:
-        event: Key-down event to route.
-
-    Returns:
-        A no-consume route decision.
+    Parameters: self - notes controller; event - private press.
+    Returns: the key routing decision.
     """
-    code = event.code
-    rows = len(self._dispatch_skill_catalog)
-    if code == _facade().ecodes.KEY_UP and rows:
-        last = rows - 1
-        self._dispatch_skill_cursor = (
-            last
-            if self._dispatch_skill_cursor <= 0
-            else self._dispatch_skill_cursor - 1
-        )
-        self.overlay.update(self._render_dispatch_skills())
-        return False, None, None
-    if code == _facade().ecodes.KEY_DOWN and rows:
-        last = rows - 1
-        self._dispatch_skill_cursor = (
-            0
-            if self._dispatch_skill_cursor >= last
-            else self._dispatch_skill_cursor + 1
-        )
-        self.overlay.update(self._render_dispatch_skills())
-        return False, None, None
-    if code in (_facade().ecodes.KEY_SPACE, _facade().ecodes.KEY_RIGHT) and rows:
-        name = self._dispatch_skill_catalog[self._dispatch_skill_cursor].name
-        if name in self._dispatch_skill_picked:
-            self._dispatch_skill_picked.remove(name)
-        else:
-            self._dispatch_skill_picked.append(name)
-        self.overlay.update(self._render_dispatch_skills())
-        return False, None, None
-    if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
-        return self._save_dispatch_skills()
-    if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_BACKSPACE):
-        return self._cancel_dispatch_skills()
-    return False, None, None
+    print(f"self={object.__repr__(self)} event=<private>")
+    decision = native.review_module().note_input(
+        self, _facade(), "dispatch_skills", event.code,
+    )
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_dispatch_prompt(self, event: InputEvent, shift_down: set[int], ctrl_down: bool=False, caps_lock: bool=False):
     """Route keys inside the note-less dispatch-run picker.
 
-    ↑↓ move the row cursor and Space toggles the highlighted row, so the
-    two stages (skills, then projects) are multi-select. Shift+↑/↓ toggles
-    the current row *and* steps, which is how contiguous ranges are picked
-    without leaving the home row. Because the same overlay also hosts a
-    free-text context line, plain characters type into it and ←/→ (plus
-    Home/End, Ctrl+←/→ for word motion) drive the text caret — stage
-    navigation is Enter (forward) and Esc (back) only. Shift+Space types a
-    literal space so the toggle key stays available.
-
-    Args:
-        event: Key-down event to route.
-        shift_down: Shift keycodes currently held.
-        ctrl_down: Whether Ctrl is held (word-wise caret motion).
-        caps_lock: Whether Caps Lock is active (character resolution).
-
-    Returns:
-        A no-consume route decision.
+    Parameters: self - notes controller; event - private press; shift_down - shift down state; ctrl_down - ctrl down state; caps_lock - caps lock state.
+    Returns: the key routing decision.
     """
-    code = event.code
-    shift = bool(shift_down)
-    rows = self._dispatch_prompt_row_count()
-    if code == _facade().ecodes.KEY_ESC:
-        if self._dispatch_prompt_stage == "projects":
-            # Step back to the skill stage with the picks intact.
-            self._dispatch_prompt_stage = "skills"
-            self._dispatch_prompt_cursor = 0
-            self.overlay.update(self._render_dispatch_prompt())
-            return False, None, None
-        scoped = self._dispatch_prompt_scoped
-        self.log_entry(
-            "notes_mode.py__cancel_dispatch_prompt",
-            skills=list(self._dispatch_prompt_skills),
-            projects=len(self._dispatch_prompt_projects),
-            scoped=scoped,
-        )
-        self._clear_dispatch_prompt()
-        if scoped and self._projects:
-            # Scoped runs are entered from the project submenu, so Esc
-            # hands the user back there instead of the browse list.
-            self.mode = "project"
-            self.overlay.update(self._render_project_menu())
-            return False, None, None
-        self.mode = "view"
-        self.overlay.update(self._render_view())
-        return False, None, None
-    if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
-        return self._advance_dispatch_prompt()
-    if code == _facade().ecodes.KEY_UP and rows:
-        if shift:
-            self._toggle_dispatch_prompt_row()
-        self._dispatch_prompt_cursor = (
-            rows - 1
-            if self._dispatch_prompt_cursor <= 0
-            else self._dispatch_prompt_cursor - 1
-        )
-        self.overlay.update(self._render_dispatch_prompt())
-        return False, None, None
-    if code == _facade().ecodes.KEY_DOWN and rows:
-        if shift:
-            self._toggle_dispatch_prompt_row()
-        self._dispatch_prompt_cursor = (
-            0
-            if self._dispatch_prompt_cursor >= rows - 1
-            else self._dispatch_prompt_cursor + 1
-        )
-        self.overlay.update(self._render_dispatch_prompt())
-        return False, None, None
-    if code == _facade().ecodes.KEY_TAB and rows:
-        # Tab also toggles: a familiar "check this one" key that never
-        # collides with the free-text line.
-        self._toggle_dispatch_prompt_row()
-        self.overlay.update(self._render_dispatch_prompt())
-        return False, None, None
-    if code == _facade().ecodes.KEY_SPACE and not shift and rows:
-        self._toggle_dispatch_prompt_row()
-        self.overlay.update(self._render_dispatch_prompt())
-        return False, None, None
-    # -- free-text context line ---------------------------------------
-    # The same LineEditor the command and compose overlays use, so caret
-    # motion and the readline deletions behave identically here.
-    if self._dispatch_prompt_editor.apply_editing_key(code, ctrl_down):
-        self.overlay.update(self._render_dispatch_prompt())
-        return False, None, None
-    char = (
-        " "
-        if code == _facade().ecodes.KEY_SPACE
-        else self._resolve_char(code, shift_down, caps_lock)
+    print(f"self={object.__repr__(self)} event=<private> shift_down={shift_down} ctrl_down={ctrl_down} caps_lock={caps_lock}")
+    decision = native.review_module().note_input(
+        self, _facade(), "dispatch_prompt", event.code,
+        shift=shift_down,
+        ctrl=ctrl_down,
+        caps=caps_lock,
     )
-    if char:
-        self._dispatch_prompt_editor.insert(char)
-        self.overlay.update(self._render_dispatch_prompt())
-    return False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_group_members(self, event: InputEvent):
-    """Route keys inside the group project membership picker."""
-    code = event.code
-    rows = len(self._projects)
-    if code == _facade().ecodes.KEY_UP and self._projects:
-        last = rows - 1
-        self._group_member_cursor = (
-            last if self._group_member_cursor <= 0 else self._group_member_cursor - 1
-        )
-        self.overlay.update(self._render_group_members())
-        return False, None, None
-    if code == _facade().ecodes.KEY_DOWN and self._projects:
-        last = rows - 1
-        self._group_member_cursor = (
-            0 if self._group_member_cursor >= last else self._group_member_cursor + 1
-        )
-        self.overlay.update(self._render_group_members())
-        return False, None, None
-    if code == _facade().ecodes.KEY_SPACE and self._projects and self._group_members_id:
-        project = self._projects[self._group_member_cursor]
-        self.store.toggle_group_project(self._group_members_id, project.id)
-        self._groups = self.store.read_groups()
-        self.overlay.update(self._render_group_members())
-        return False, None, None
-    if (
-        code in (_facade().ecodes.KEY_RIGHT, _facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER)
-        and self._projects
-        and self._group_members_id
-    ):
-        project = self._projects[self._group_member_cursor]
-        self.store.toggle_group_project(self._group_members_id, project.id)
-        self._groups = self.store.read_groups()
-        self.overlay.update(self._render_group_members())
-        return False, None, None
-    if code in (_facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
-        self.mode = "group"
-        self.overlay.update(self._render_group_menu())
-        return False, None, None
-    return False, None, None
+    """Route keys inside the group project membership picker.
+
+    Parameters: self - notes controller; event - private press.
+    Returns: the key routing decision.
+    """
+    print(f"self={object.__repr__(self)} event=<private>")
+    decision = native.review_module().note_input(
+        self, _facade(), "group_members", event.code,
+    )
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_tag(self, event: InputEvent, alt_down: bool):
     """Route keys inside the tag selector submenu.
 
-    ↑/↓ move the selector, Alt+↑/↓ reorder the list (renumbering the
-    quick-assign slots), →/Enter toggle the tag on the note, 1-9/0 toggle by
-    slot number, a adds a new tag, e edits the selected one, Del/Backspace
-    delete the highlighted tag (and untag every note), and ←/Esc go back
-    without changes. Tags reuse the project submenu's colour component, so
-    there is no separate repo option.
+    Parameters: self - notes controller; event - private press; alt_down - alt down state.
+    Returns: the key routing decision.
     """
-    code = event.code
-    page_count = _facade()._slot_page_count(len(self._tags))
-    # Alt+←/→ pages the quick-assign slots when the tag list overflows one
-    # page; it runs before the plain ←/Esc back handler so a held Alt never
-    # leaves the submenu. Cycling wraps and parks the selector on the first
-    # row of the new page. (Alt+↑/↓ stays reserved for reordering below.)
-    if (
-        alt_down
-        and code in (_facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_RIGHT)
-        and page_count > 1
-    ):
-        step = -1 if code == _facade().ecodes.KEY_LEFT else 1
-        self._tag_page = (self._tag_page + step) % page_count
-        self._tag_cursor = min(
-            self._tag_page * _facade()._SLOT_PAGE_SIZE, len(self._tags) - 1
-        )
-        self.overlay.update(self._render_tag_menu())
-        return False, None, None
-    if alt_down and code in (_facade().ecodes.KEY_UP, _facade().ecodes.KEY_DOWN) and self._tags:
-        moved = self._tags[self._tag_cursor]
-        offset = -1 if code == _facade().ecodes.KEY_UP else 1
-        self._tags = self.store.move_tag(moved.id, offset)
-        self._tag_cursor = next(
-            (i for i, t in enumerate(self._tags) if t.id == moved.id), 0
-        )
-        self._tag_page = _facade()._slot_page_for_index(self._tag_cursor)
-        self.overlay.update(self._render_tag_menu())
-        return False, None, None
-    if code == _facade().ecodes.KEY_UP and self._tags:
-        last_tag = len(self._tags) - 1
-        self._tag_cursor = last_tag if self._tag_cursor <= 0 else self._tag_cursor - 1
-        self._tag_page = _facade()._slot_page_for_index(self._tag_cursor)
-        self.overlay.update(self._render_tag_menu())
-        return False, None, None
-    if code == _facade().ecodes.KEY_DOWN and self._tags:
-        last_tag = len(self._tags) - 1
-        self._tag_cursor = 0 if self._tag_cursor >= last_tag else self._tag_cursor + 1
-        self._tag_page = _facade()._slot_page_for_index(self._tag_cursor)
-        self.overlay.update(self._render_tag_menu())
-        return False, None, None
-    if code == _facade().ecodes.KEY_A:
-        return self._enter_tag_config(None)
-    if code == _facade().ecodes.KEY_E and self._tags:
-        return self._enter_tag_config(self._tags[self._tag_cursor].id)
-    if code in _facade()._ALT_DIGIT_SLOTS:
-        index = self._tag_page * _facade()._SLOT_PAGE_SIZE + _facade()._ALT_DIGIT_SLOTS[code]
-        if index < len(self._tags):
-            return self._toggle_tag(self._tags[index].id)
-        return False, None, None
-    if (
-        code in (_facade().ecodes.KEY_RIGHT, _facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER)
-        and self._tags
-    ):
-        return self._toggle_tag(self._tags[self._tag_cursor].id)
-    # Delete alone removes the highlighted tag definition; Backspace backs
-    # out of the submenu like Left/Esc. This matches every sibling submenu
-    # (project, group, repo, worktree, agent presets) where Backspace is a
-    # non-destructive "back" — the tag menu previously deleted on Backspace,
-    # so a user backing out as usual would silently drop a tag.
-    if code == _facade().ecodes.KEY_DELETE:
-        return self._delete_selected_tag()
-    if code in (_facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
-        return self._leave_tag_menu()
-    return False, None, None
+    print(f"self={object.__repr__(self)} event=<private> alt_down={alt_down}")
+    decision = native.review_module().note_input(
+        self, _facade(), "tag", event.code,
+        alt=alt_down,
+    )
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_tag_config(self, event: InputEvent, shift_down: set[int], ctrl_down: bool, caps_lock: bool):
     """Route keys inside the tag config submenu.
 
-    Reuses the project config component verbatim (name field + R/G/B color
-    fields, r rerolls all three channels) so tags and projects share one
-    colour picker. The only difference is the persisted store call
-    (``add_tag``/``update_tag`` instead of ``add_project``/``update_project``),
-    and that tags have no git-repository binding, so there is no repo key.
+    Parameters: self - notes controller; event - private press; shift_down - shift down state; ctrl_down - ctrl down state; caps_lock - caps lock state.
+    Returns: the key routing decision.
     """
-    code = event.code
-    if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
-        return self._save_tag_config()
-    if code == _facade().ecodes.KEY_ESC:
-        # Esc commits the edit like Enter, then leaves; an unsavable
-        # (blank-name) draft still exits cleanly instead of trapping.
-        self._save_tag_config()
-        if self.mode == "tag_config":
-            self.mode = "tag"
-            self.overlay.update(self._render_tag_menu())
-        return False, None, None
-    if code in (_facade().ecodes.KEY_UP, _facade().ecodes.KEY_DOWN):
-        step = -1 if code == _facade().ecodes.KEY_UP else 1
-        self._tag_field = (self._tag_field + step) % len(_facade()._PROJECT_CONFIG_FIELDS)
-        self.overlay.update(self._render_tag_config())
-        return False, None, None
-    if self._tag_field == 0:
-        if self._tag_name_editor.apply_editing_key(code, ctrl_down):
-            self.overlay.update(self._render_tag_config())
-            return False, None, None
-        char = self._resolve_char(code, shift_down, caps_lock)
-        if char is not None:
-            self._tag_name_editor.insert(char)
-            self.overlay.update(self._render_tag_config())
-        return False, None, None
-    if code == _facade().ecodes.KEY_R:
-        self._tag_color = [_facade().random.randint(0, 255) for _ in range(3)]
-        self.log_entry(
-            "notes_mode.py__randomize_tag_color",
-            color=_facade()._color_hex(tuple(self._tag_color)),
-        )
-        self.overlay.update(self._render_tag_config())
-        return False, None, None
-    channel = self._tag_field - 1
-    value = self._tag_color[channel]
-    if code == _facade().ecodes.KEY_LEFT:
-        self._tag_color[channel] = (value - 1) % 256
-    elif code == _facade().ecodes.KEY_RIGHT:
-        self._tag_color[channel] = (value + 1) % 256
-    elif code == _facade().ecodes.KEY_BACKSPACE:
-        self._tag_color[channel] = value // 10
-    else:
-        char = self._resolve_char(code, shift_down, caps_lock)
-        if char is not None and char.isdigit():
-            appended = value * 10 + int(char)
-            self._tag_color[channel] = (
-                appended if appended <= 255 else int(char)
-            )
-    self.overlay.update(self._render_tag_config())
-    return False, None, None
+    print(f"self={object.__repr__(self)} event=<private> shift_down={shift_down} ctrl_down={ctrl_down} caps_lock={caps_lock}")
+    decision = native.review_module().note_input(
+        self, _facade(), "tag_config", event.code,
+        shift=shift_down,
+        ctrl=ctrl_down,
+        caps=caps_lock,
+    )
+    print("decision=<route>")
+    return decision
 
 

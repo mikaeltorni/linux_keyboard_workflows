@@ -8,20 +8,25 @@ pub(super) fn type_key(c: &Obj, k: &Key, context: &str) -> PyResult<()> {
     let (field, screen, insert) = match context {
         "retry_prompt" => ("_retry_editor", "retry_prompt", true),
         "transfer" => ("_transfer_editor", "transfer", true),
+        "dispatch_prompt" => ("_dispatch_prompt_editor", "dispatch_prompt", true),
+        "group_config" => ("_group_name_editor", "group_config", true),
+        "tag_config" => ("_tag_name_editor", "tag_config", true),
         "agent" => ("_handoff_editor", "agent_menu", !k.ctrl),
         _ => ("_editor", "view", !(k.ctrl || k.alt || k.meta)),
     };
+    let name = matches!(context, "group_config" | "tag_config");
     let editor = c.getattr(field)?;
     let mut changed = editor
         .call_method1("apply_editing_key", (k.code, k.ctrl))?
         .is_truthy()?;
     if !changed && insert {
-        if context != "text_edit" && k.is("KEY_SPACE")? {
+        if !name && context != "text_edit" && k.is("KEY_SPACE")? {
             editor.call_method1("insert", (" ",))?;
             changed = true;
         } else {
             let ch = c.call_method1("_resolve_char", (k.code, &k.shift, k.caps))?;
-            if ch.is_truthy()? {
+            let resolved = if name { !ch.is_none() } else { ch.is_truthy()? };
+            if resolved {
                 editor.call_method1("insert", (ch,))?;
                 changed = true;
             }

@@ -7,8 +7,10 @@ use pyo3::{
     types::{IntoPyDict, PyDict, PyList, PySet, PyTuple},
 };
 mod agents;
+mod categories;
 mod confirm;
 mod date;
+mod dispatch;
 mod navigation;
 mod presets;
 mod projects;
@@ -153,6 +155,12 @@ fn note_input<'py>(
 ) -> Decision<'py> {
     let k = decode(api, code, shift, ctrl, alt, meta, caps, left, right)?;
     match mode {
+        "filter" => categories::filter(c, &k),
+        "group" | "tag" => categories::menu(c, &k, mode == "tag"),
+        "group_config" | "tag_config" => categories::config(c, &k, mode == "tag_config"),
+        "group_members" => categories::members(c, &k),
+        "dispatch_prompt" => dispatch::prompt(c, &k),
+        "dispatch_skills" => dispatch::skills(c, &k),
         "project_repo" | "note_worktree" => projects::pick(c, &k, mode == "project_repo"),
         "commit_log" => projects::commits(c, &k),
         "worktree_diff" => projects::diff(c, &k),
@@ -185,6 +193,7 @@ fn note_input<'py>(
 pub(super) fn register(module: &Bound<PyModule>) -> PyResult<()> {
     trace!("module=<keyboard_review>");
     module.add_function(wrap_pyfunction!(note_input, module)?)?;
+    module.add_function(wrap_pyfunction!(dispatch::compose_input, module)?)?;
     trace!("result=()");
     Ok(())
 }
