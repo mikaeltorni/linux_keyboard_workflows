@@ -260,11 +260,17 @@ def _impl_NotesStore_touch_at(self, sorted_index: int):
 
 
 def _impl_NotesStore_toggle_notification_at(self, sorted_index: int):
-    """Toggle deadline alerts for the selected note and persist immediately."""
+    """Toggle deadline alerts for the selected note and persist immediately.
+
+    Parameters: self - notes store; sorted_index - position in sorted collection.
+    Returns: selected note after the edit, or None for a missing position.
+    """
+    print(f"self={object.__repr__(self)} sorted_index={sorted_index}")
     with self._lock:
         document = self._read_document()
         target = self._entry_at(document, sorted_index)
         if target is None:
+            print(None)
             return None
         updated = _facade().NoteEntry(
             **{
@@ -283,6 +289,7 @@ def _impl_NotesStore_toggle_notification_at(self, sorted_index: int):
     self._record_change("Toggle note notification")
     if not updated.notify:
         self._emit_notification_dismissed(updated.id)
+    print("result=<private note>")
     return updated
 
 
@@ -295,16 +302,15 @@ def _impl_NotesStore_toggle_night_mode_at(self, sorted_index: int):
     preserved unchanged by other worktrees (see AGENTS.md "Shared Notes Store
     Compatibility").
 
-    Args:
-        sorted_index: Index in :meth:`read_entries_sorted`.
-
-    Returns:
-        The updated note, or ``None`` when the index is out of range.
+    Parameters: self - notes store; sorted_index - position in sorted collection.
+    Returns: selected note after the edit, or None for a missing position.
     """
+    print(f"self={object.__repr__(self)} sorted_index={sorted_index}")
     with self._lock:
         document = self._read_document()
         target = self._entry_at(document, sorted_index)
         if target is None:
+            print(None)
             return None
         updated = _facade().NoteEntry(
             **{
@@ -320,6 +326,7 @@ def _impl_NotesStore_toggle_night_mode_at(self, sorted_index: int):
         night_mode=updated.night_mode,
     )
     self._record_change("Toggle note night mode")
+    print("result=<private note>")
     return updated
 
 
@@ -331,16 +338,15 @@ def _impl_NotesStore_toggle_cannot_one_agent_at(self, sorted_index: int):
     schema version and is preserved unchanged by other worktrees (see
     AGENTS.md "Shared Notes Store Compatibility").
 
-    Args:
-        sorted_index: Index in :meth:`read_entries_sorted`.
-
-    Returns:
-        The updated note, or ``None`` when the index is out of range.
+    Parameters: self - notes store; sorted_index - position in sorted collection.
+    Returns: selected note after the edit, or None for a missing position.
     """
+    print(f"self={object.__repr__(self)} sorted_index={sorted_index}")
     with self._lock:
         document = self._read_document()
         target = self._entry_at(document, sorted_index)
         if target is None:
+            print(None)
             return None
         updated = _facade().NoteEntry(
             **{
@@ -356,6 +362,7 @@ def _impl_NotesStore_toggle_cannot_one_agent_at(self, sorted_index: int):
         cannot_one_agent=updated.cannot_one_agent,
     )
     self._record_change("Toggle note cannot-one-agent mark")
+    print("result=<private note>")
     return updated
 
 
@@ -370,16 +377,15 @@ def _impl_NotesStore_toggle_pin_at(self, sorted_index: int):
     AGENTS.md "Shared Notes Store Compatibility"). Done and used collections
     do not use pin for ordering.
 
-    Args:
-        sorted_index: Index in :meth:`read_entries_sorted`.
-
-    Returns:
-        The updated note, or ``None`` when the index is out of range.
+    Parameters: self - notes store; sorted_index - position in sorted collection.
+    Returns: selected note after the edit, or None for a missing position.
     """
+    print(f"self={object.__repr__(self)} sorted_index={sorted_index}")
     with self._lock:
         document = self._read_document()
         target = self._entry_at(document, sorted_index)
         if target is None:
+            print(None)
             return None
         updated = _facade().NoteEntry(
             **{
@@ -395,6 +401,7 @@ def _impl_NotesStore_toggle_pin_at(self, sorted_index: int):
         pinned=updated.pinned,
     )
     self._record_change("Toggle note pin")
+    print("result=<private note>")
     return updated
 
 
@@ -409,16 +416,15 @@ def _impl_NotesStore_toggle_benched_at(self, sorted_index: int):
     the document schema version and is preserved by other worktrees (see
     AGENTS.md "Shared Notes Store Compatibility").
 
-    Args:
-        sorted_index: Index in :meth:`read_entries_sorted`.
-
-    Returns:
-        The updated note, or ``None`` when the index is out of range.
+    Parameters: self - notes store; sorted_index - position in sorted collection.
+    Returns: selected note after the edit, or None for a missing position.
     """
+    print(f"self={object.__repr__(self)} sorted_index={sorted_index}")
     with self._lock:
         document = self._read_document()
         target = self._entry_at(document, sorted_index)
         if target is None:
+            print(None)
             return None
         updated = _facade().NoteEntry(
             **{
@@ -434,6 +440,7 @@ def _impl_NotesStore_toggle_benched_at(self, sorted_index: int):
         benched=updated.benched,
     )
     self._record_change("Toggle note bench")
+    print("result=<private note>")
     return updated
 
 
