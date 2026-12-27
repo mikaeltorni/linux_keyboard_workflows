@@ -92,17 +92,15 @@ def _impl_CodeReviewController__apply_confirmed_note(self, action: str, note_id:
 
 
 def _impl_CodeReviewController__apply_vibe_complete_result(self, display: str, completed: list[str], errors: list[str], *, action: str=WINDOW_ACTION_COMPLETE):
-    """Render the outcome of one window-scoped § action.
-
-    Args:
-        display: Human-facing task/title string shown in the confirm.
-        completed: Note ids successfully moved out of In Progress.
-        errors: Human-readable failures for ids that did not move.
-        action: Key of :data:`WINDOW_NOTE_ACTION_SPECS`.
+    """Show the result of a window-scoped action.
+    Parameters: self - controller; display - task name; completed - moved ids; errors - failures; action - selected command.
+    Returns: None.
     """
+    print(f"self={object.__repr__(self)} display=<private> completed={len(completed)} errors={len(errors)} action={action}")
     spec = _facade().WINDOW_NOTE_ACTION_SPECS[action]
     with self._lock:
         if not self.active:
+            print(None)
             return
         self.accepting = False
         self.pending_vibe_complete = None
@@ -138,6 +136,7 @@ def _impl_CodeReviewController__apply_vibe_complete_result(self, display: str, c
         completed=len(completed),
         errors=len(errors),
     )
+    print(None)
 
 
 def _impl_CodeReviewController__apply_workspace(self, generation: int, requested: Path, workspace: ReviewWorkspace, *, restore: ReviewPosition | None=None, session_index: int | None=None, continue_published: bool=False, selected: bool=False):
@@ -248,7 +247,7 @@ def _impl_CodeReviewController__apply_load_error(self, generation: int, error: E
         error - exception from the review worker.
     Returns: None.
     """
-    print(f"self={object.__repr__(self)} generation={generation} error={error}")
+    print(f"self={object.__repr__(self)} generation={generation} error=<private>")
     with self._lock:
         if generation != self._generation or not self.active:
             print(None)
@@ -311,9 +310,14 @@ def _impl_CodeReviewController__accept(self, action=None, *, advance_only=False)
 
 
 def _impl_CodeReviewController__apply_review_refresh(self, root: Path, workspace: ReviewWorkspace, message: str):
-    """Replace a stale review after concurrent worktree edits are detected."""
+    """Replace a stale review after concurrent worktree edits are detected.
+    Parameters: self - review controller; root - checkout; workspace - new diff; message - change notice.
+    Returns: None.
+    """
+    print(f"self={object.__repr__(self)} root={root} workspace=<private> message=<private>")
     with self._lock:
         if not self.active:
+            print(None)
             return
         self.workspace = workspace
         self._warm_visual_cache()
@@ -331,5 +335,6 @@ def _impl_CodeReviewController__apply_review_refresh(self, root: Path, workspace
         self.message = message
         self._present()
     self._log("review_refreshed", worktree=str(root), files=len(workspace.files))
+    print(None)
 
 

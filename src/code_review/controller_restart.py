@@ -86,7 +86,7 @@ def _impl_CodeReviewController__show_global_review(self, generation: int, *, all
         vibe_names - refreshed vibe projects; force - include vibe-mode projects.
     Returns: a decision swallowing the review shortcut.
     """
-    print(f"self={object.__repr__(self)} generation={generation} all_sessions={all_sessions} vibe_names={vibe_names} force={force}")
+    print(f"self={object.__repr__(self)} generation={generation} all_sessions={len(all_sessions)} vibe_names={vibe_names} force={force}")
     result = (False, None, None)
     with self._lock:
         if generation != self._generation:
