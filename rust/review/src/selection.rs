@@ -13,6 +13,7 @@ mod paste;
 #[macro_use]
 mod screens;
 mod actions;
+mod goals;
 mod lists;
 mod reset;
 mod session;
@@ -254,6 +255,7 @@ pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     screens::register(module)?;
     session::register(module)?;
     actions::register(module)?;
+    goals::register(module)?;
     lists::register(module)?;
     workspaces::register(module)?;
     views::register(module)?;

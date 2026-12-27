@@ -71,12 +71,15 @@ fn edit_selected(c: &Obj, history: bool) -> PyResult<()> {
 }
 
 /// Collect shared metadata for a replacement or insertion.
-/// Parameters: c - controller.
+/// Parameters: c - controller; multiline - include images and multiline mode.
 /// Returns: private store keyword arguments.
-fn metadata<'py>(c: &Obj<'py>) -> PyResult<Bound<'py, PyDict>> {
-    trace!("c=<notes>");
+pub(super) fn metadata<'py>(c: &Obj<'py>, multiline: bool) -> PyResult<Bound<'py, PyDict>> {
+    trace!("c=<notes> multiline={multiline}");
     let fields = PyDict::new(c.py());
-    fields.set_item("multiline", true)?;
+    if multiline {
+        fields.set_item("multiline", true)?;
+        fields.set_item("images", c.getattr("_compose_images")?)?;
+    }
     for (key, source) in [
         ("deadline", "_deadline_value"),
         ("event_date", "_event_value"),
@@ -92,7 +95,6 @@ fn metadata<'py>(c: &Obj<'py>) -> PyResult<Bound<'py, PyDict>> {
         ("night_mode", "_compose_night_mode"),
         ("cannot_one_agent", "_compose_cannot_one_agent"),
         ("schedule_duration", "_schedule_value"),
-        ("images", "_compose_images"),
     ] {
         fields.set_item(key, c.getattr(source)?)?;
     }
@@ -140,7 +142,7 @@ fn insert<'py>(c: &Obj<'py>, note: &Obj<'py>, uuid: &Obj<'py>) -> PyResult<Optio
         return Ok(None);
     }
     let id = uuid.call0()?.str()?.into_any();
-    let fields = metadata(c)?;
+    let fields = metadata(c, true)?;
     fields.set_item("note_id", &id)?;
     fields.set_item("pinned", c.getattr("_compose_pinned")?)?;
     let added = store
@@ -173,7 +175,7 @@ fn save_compose<'py>(
             let edited = store.call_method(
                 "update_text_and_metadata_at",
                 (index, note),
-                Some(&metadata(c)?),
+                Some(&metadata(c, true)?),
             )?;
             if !edited.is_none() {
                 let id = edited.getattr("id")?;
