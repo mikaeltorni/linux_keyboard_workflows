@@ -7,6 +7,7 @@ monkeypatching the facade module keeps affecting callers.
 from __future__ import annotations
 
 import os
+import sys
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -123,7 +124,11 @@ _facade = facade_loader(__package__, "notes_mode_rendering")
 
 
 def _impl_NotesRenderingMixin__render_images(self):
-    """Render image controls and pass absolute attachment paths to GTK thumbnails."""
+    """Render image controls and pass absolute attachment paths to GTK thumbnails.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
     names = self._image_names()
     paths: list[str] = []
     for name in names:
@@ -148,110 +153,155 @@ def _impl_NotesRenderingMixin__render_images(self):
             "←/esc-back",
         )
     )
+    print("result=<private rendering>", file=sys.stderr)
     return _facade().image_manager_payload(paths, "\n".join(rows))
 
 
 def _impl_NotesRenderingMixin__render_text_for_mode(self, mode: str):
     """Return the main-overlay body for ``mode``.
-
-    Args:
-        mode: Notes controller mode string (``view``, ``project``, …).
-
-    Returns:
-        Overlay text for that mode. Modes that only use a confirm popup
-        still get a sensible main-overlay body underneath.
+    Parameters: self - notes controller; mode - overlay mode.
+    Returns: formatted overlay text.
     """
+    print(f"self=<private> mode={mode}", file=sys.stderr)
     if mode == "help":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_help()
     if mode == "project":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_project_menu()
     if mode == "github_activity":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_github_activity()
     if mode == "unpushed_overview":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_unpushed_overview()
     if mode == "tag":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_tag_menu()
     if mode == "filter":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_filter()
     if mode == "calendar":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_calendar()
     if mode == "recurring":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_recurring()
     if mode == "agent":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_agent_menu()
     if mode == "agent_presets":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_agent_presets(picking=False)
     if mode == "agent_preset_pick":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_agent_presets(picking=True)
     if mode == "model_catalog":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_model_catalog()
     if mode == "group":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_group_menu()
     if mode == "group_config":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_group_config()
     if mode == "dispatch_skills":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_dispatch_skills()
     if mode == "dispatch_prompt":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_dispatch_prompt()
     if mode == "group_members":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_group_members()
     if mode == "tag_config":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_tag_config()
     if mode == "project_config":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_project_config()
     if mode == "project_rename":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_project_rename()
     if mode == "project_repo":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_project_repo()
     if mode == "trello":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_trello_menu()
     if mode == "clone_menu":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_clone_menu()
     if mode == "clone_owner":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_clone_owner()
     if mode == "clone_favourites":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_clone_favourites()
     if mode == "clone_progress":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_clone_progress()
     if mode == "clone_setup":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_clone_setup()
     if mode == "commit_log":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_commit_log()
     if mode == "unpushed_push":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_unpushed_push_menu()
     if mode == "codex_instance":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_codex_instance_picker()
     if mode == "worktree_diff":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_worktree_diff()
     if mode == "worktree":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_note_worktree()
     if mode == "project_export":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_project_export()
     if mode == "project_prompt":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_project_prompt()
     if mode == "goal_refinement":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_goal_refinement()
     if mode == "task_split":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_task_split()
     if mode == "task_split_prompt":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_task_split()
     if mode == "backlog_review":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_backlog_review()
     if mode == "retry_prompt":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_retry_prompt()
     if mode == "images":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_images()
     if mode == "image_confirm":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_images()
     if mode == "compose":
+        print("result=<private rendering>", file=sys.stderr)
         return self._render_compose()
     # view / search / text_edit / deadline / notify_before / event /
     # schedule / recurrence_window share the browse body (+ inline hints).
+    print("result=<private rendering>", file=sys.stderr)
     return self._render_view()
 
 
 def _impl_NotesRenderingMixin__render_help(self):
-    """Return the current hotkey-help page sized to the primary monitor."""
+    """Return the current hotkey-help page sized to the primary monitor.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
+    print("result=<private rendering>", file=sys.stderr)
     return _facade().render_help_page(
         self._help_page,
         self._help_row_budget(),
@@ -261,25 +311,40 @@ def _impl_NotesRenderingMixin__render_help(self):
 
 
 def _impl_NotesRenderingMixin__render_calendar(self):
-    """Return the month grid for the shown month with its dated notes."""
+    """Return the month grid for the shown month with its dated notes.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
+    print("result=<private rendering>", file=sys.stderr)
     return _facade()._render_calendar_screen(
         self.store, self._calendar_year, self._calendar_month
     )
 
 
 def _impl_NotesRenderingMixin__render_recurring(self):
-    """Return the recurring tab: repeat rules plus the shown week's agenda."""
+    """Return the recurring tab: repeat rules plus the shown week's agenda.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
+    print("result=<private rendering>", file=sys.stderr)
     return _facade()._render_recurring_screen(self.store, self._recurring_week_offset)
 
 
 def _impl_NotesRenderingMixin__render_retry_prompt(self):
-    """Return the Ctrl+R retry popup: note, agent badge, context editor."""
+    """Return the Ctrl+R retry popup: note, agent badge, context editor.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
     entry = self._entry_by_id(self._retry_note_id)
     note_line = entry.text.splitlines()[0] if entry is not None else ""
     badge = self._agent_config_badge(entry) if entry is not None else ""
     header = f"retry {note_line}"
     if badge:
         header = f"{header} {badge}"
+    print("result=<private rendering>", file=sys.stderr)
     return (
         f"{header}\n"
         f"extra context: {self._retry_editor.render()}\n"
@@ -288,7 +353,11 @@ def _impl_NotesRenderingMixin__render_retry_prompt(self):
 
 
 def _impl_NotesRenderingMixin__render_filter(self):
-    """Return the unified browse-list filter menu."""
+    """Return the unified browse-list filter menu.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
     lines = ["🔎 filter"]
     for index, (category, label) in enumerate(_facade()._FILTER_CATEGORY_LABELS):
         active = self._filter_set_for_category(category, draft=True)
@@ -350,13 +419,19 @@ def _impl_NotesRenderingMixin__render_filter(self):
             "←/esc-back",
         )
     )
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 
 def _impl_NotesRenderingMixin__render_group_config(self):
-    """Return the group name editor submenu."""
+    """Return the group name editor submenu.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
     title = "new group" if self._group_config_id is None else "edit group"
     value = self._group_name_editor.render()
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(
         [
             f"📁 {title}",
@@ -367,7 +442,11 @@ def _impl_NotesRenderingMixin__render_group_config(self):
 
 
 def _impl_NotesRenderingMixin__render_group_menu(self):
-    """Return the group management submenu."""
+    """Return the group management submenu.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
+    """
+    print("self=<private>", file=sys.stderr)
     lines = ["📁 groups"]
     if not self._groups:
         lines.append("   no groups yet — press a to add one")
@@ -387,16 +466,16 @@ def _impl_NotesRenderingMixin__render_group_menu(self):
             "←/esc-back",
         )
     )
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 
 def _impl_NotesRenderingMixin__render_dispatch_skills(self):
     """Return the dispatchable-skill picker overlay text.
-
-    Returns:
-        One row per catalog skill with a cursor marker, a ☑ for picked
-        skills carrying their 1-based pick order, and the skill title.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
     """
+    print("self=<private>", file=sys.stderr)
     lines = ["🛠 dispatch skills — prepended to the agent prompt"]
     for slot, skill in enumerate(self._dispatch_skill_catalog):
         marker = "▶ " if slot == self._dispatch_skill_cursor else "  "
@@ -416,17 +495,16 @@ def _impl_NotesRenderingMixin__render_dispatch_skills(self):
             "esc-discard",
         )
     )
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 
 def _impl_NotesRenderingMixin__render_codex_instance_picker(self):
     """Return the Codex login picker with live remaining percents.
-
-    Returns:
-        A title, one row per ChatGPT login, and the key hints. The
-        current/selected account is not marked — identity is the CXN
-        tag on each row.
+    Parameters: self - notes controller.
+    Returns: formatted overlay text.
     """
+    print("self=<private>", file=sys.stderr)
     from .notes_mode_codex_instance import format_codex_instance_row
 
     pending = getattr(self, "_codex_instance_picker", None) or {}
@@ -453,6 +531,7 @@ def _impl_NotesRenderingMixin__render_codex_instance_picker(self):
         else ("↑↓-move", "enter-switch focused pane", "esc-close")
     )
     lines.append(_facade()._join_hint_segments(*hints))
+    print("result=<private rendering>", file=sys.stderr)
     return "\n".join(lines)
 
 
@@ -464,16 +543,10 @@ def _impl_NotesRenderingMixin__project_commit_graph_budget(self, menu_lines: int
     list's own tail -- off the bottom of the monitor where it is simply
     lost. The graphs are therefore treated as an optional decoration that
     may only spend rows the fully-rendered menu has left over.
-
-    Args:
-        menu_lines: Rows the submenu already occupies without any graph.
-
-    Returns:
-        How many graphs fit, each costing exactly
-        :data:`~src.overlay.commit_graph.COMMIT_GRID_LINES` rows (the
-        week-number header plus one row per weekday). Zero when
-        the menu already fills (or overflows) the monitor.
+    Parameters: self - notes controller; menu_lines - number of menu rows.
+    Returns: available graph slots.
     """
+    print(f"self=<private> menu_lines={menu_lines}", file=sys.stderr)
     spare = self._max_visible_rows - menu_lines
     budget = max(spare, 0) // _facade().COMMIT_GRID_LINES
     self.log_verbose(
@@ -482,6 +555,7 @@ def _impl_NotesRenderingMixin__project_commit_graph_budget(self, menu_lines: int
         menu_lines=menu_lines,
         budget=budget,
     )
+    print(budget, file=sys.stderr)
     return budget
 
 
@@ -506,11 +580,13 @@ def _impl_NotesRenderingMixin__refresh_worktree_behind_scale(self):
     Parameters: self - Notes controller holding the loaded browse metadata.
     Returns: None.
     """
+    print("self=<private>", file=sys.stderr)
     cache = getattr(self, "_worktree_behind_cache", None)
     entries = getattr(self, "in_progress_entries", [])
     if cache is None or not entries:
         self._behind_by_note_id = {}
         self._behind_scale_max = 0
+        print(None, file=sys.stderr)
         return
     # Browse entry and project edits already load this metadata.
     project_paths = {
@@ -532,6 +608,7 @@ def _impl_NotesRenderingMixin__refresh_worktree_behind_scale(self):
     }
     self._behind_by_note_id = counts
     self._behind_scale_max = max(counts.values(), default=0)
+    print(None, file=sys.stderr)
 
 
 def _impl_NotesRenderingMixin__published_title_checkout(self, entry: NoteEntry, project_path: str | None):
@@ -544,17 +621,13 @@ def _impl_NotesRenderingMixin__published_title_checkout(self, entry: NoteEntry, 
     wins. Resolutions are memoized for the process: a name resolves to the
     same directory every paint, and the miss for a truncated or pruned
     worktree is worth remembering too.
-
-    Args:
-        entry: The In Progress note being scored.
-        project_path: The note's tagged project path, when it has one.
-
-    Returns:
-        An existing worktree directory, or ``None`` when the note publishes
-        no worktree or the named directory is gone.
+    Parameters: self - notes controller; entry - selected entry; project_path - optional project checkout.
+    Returns: checkout path or None.
     """
+    print("self=<private> entry=<private> project_path=<private>", file=sys.stderr)
     name = _facade().worktree_name_from_title(getattr(entry, "agent_task", None))
     if not name:
+        print(None, file=sys.stderr)
         return None
     roots = []
     if project_path:
@@ -563,6 +636,7 @@ def _impl_NotesRenderingMixin__published_title_checkout(self, entry: NoteEntry, 
     cache = self._behind_worktree_path_cache
     key = (name, tuple(roots))
     if key in cache:
+        print("result=<private rendering>", file=sys.stderr)
         return cache[key]
     resolved: str | None = None
     for root in roots:
@@ -571,6 +645,7 @@ def _impl_NotesRenderingMixin__published_title_checkout(self, entry: NoteEntry, 
             resolved = candidate
             break
     cache[key] = resolved
+    print("result=<private rendering>", file=sys.stderr)
     return resolved
 
 
