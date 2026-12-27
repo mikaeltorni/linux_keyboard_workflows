@@ -20,7 +20,7 @@ mod projects;
 /// Paint the requested overlay after updating controller state.
 /// Parameters: c - controller; screen - renderer suffix.
 /// Returns: None.
-fn paint(c: &Obj, screen: &str) -> PyResult<()> {
+pub(super) fn paint(c: &Obj, screen: &str) -> PyResult<()> {
     trace!("c=<notes> screen={screen}");
     c.getattr("overlay")?.call_method1(
         "update",
