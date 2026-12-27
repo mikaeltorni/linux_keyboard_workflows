@@ -7,7 +7,7 @@ use pyo3::types::{IntoPyDict, PyDict, PyList, PySlice, PyString};
 /// Select a task label for a completion queue entry.
 /// Parameters: session - original terminal.
 /// Returns: task description or project name.
-pub(super) fn session_name<'py>(session: &Object<'py>) -> PyResult<Object<'py>> {
+pub(crate) fn session_name<'py>(session: &Object<'py>) -> PyResult<Object<'py>> {
     trace!("session=<private>");
     let task = session.getattr("task_description")?;
     let result = if task.is_truthy()? {
@@ -228,11 +228,99 @@ fn complete_scoped<'py>(
     Ok(result)
 }
 
+/// Route the confirmed note action to the captured terminal when available.
+/// Parameters: c - controller; action - operation; note - selected identifier; tmux - captured terminal.
+/// Returns: callback result or None.
+#[pyfunction]
+fn confirmed_note<'py>(
+    c: &Object<'py>,
+    action: &Object<'py>,
+    note: &Object<'py>,
+    tmux: &Object<'py>,
+) -> PyResult<Object<'py>> {
+    trace!("c=<controller> action={action} note=<identifier> tmux=<terminal>");
+    let result = if tmux.is_truthy()? && !c.getattr("apply_reviewed_note")?.is_none() {
+        c.call_method1("apply_reviewed_note", (action, note, tmux))?
+    } else {
+        let callback = c.call_method1("_window_action_callable", (action,))?;
+        if callback.is_none() {
+            c.py().None().into_bound(c.py())
+        } else {
+            callback.call1((note,))?
+        }
+    };
+    trace!("result=<callback result>");
+    Ok(result)
+}
+
+/// Present a confirmed action's success, partial success or failure and schedule dismissal.
+/// Parameters: c - locked controller; facade - action settings; display - task label; completed - number moved; errors - failure messages; action - operation.
+/// Returns: whether the review was active.
+#[pyfunction]
+fn window_result(
+    c: &Object,
+    facade: &Object,
+    display: &Object,
+    completed: usize,
+    errors: &Object,
+    action: &Object,
+) -> PyResult<bool> {
+    trace!("c=<controller> facade=<module> display=<private> completed={completed} errors=<private> action={action}");
+    let py = c.py();
+    let spec = facade
+        .getattr("WINDOW_NOTE_ACTION_SPECS")?
+        .get_item(action)?;
+    if !c.getattr("active")?.is_truthy()? {
+        trace!("result=false");
+        return Ok(false);
+    }
+    c.setattr("accepting", false)?;
+    c.setattr("pending_vibe_complete", py.None())?;
+    c.setattr("_vibe_result_visible", true)?;
+    let hint = PyString::new(
+        py,
+        "Auto-closes in {:g} seconds · Input remains available · § reopens the notes menu.",
+    )
+    .call_method1(
+        "format",
+        (facade.getattr("VIBE_COMPLETE_RESULT_HIDE_SECONDS")?,),
+    )?;
+    let fields = [("display", display)].into_py_dict(py)?;
+    let title = spec
+        .getattr(if completed > 0 { "success" } else { "failure" })?
+        .call_method("format", (), Some(&fields))?;
+    let message = if completed > 0 && !errors.is_truthy()? {
+        PyString::new(py, "{} ({} task(s); session closed).\n{}")
+            .call_method1("format", (title, completed, hint))?
+    } else {
+        let detail = PyString::new(py, "; ").call_method1("join", (errors,))?;
+        if completed > 0 {
+            PyString::new(py, "{} ({} task(s)).\nAlso: {}\n{}")
+                .call_method1("format", (title, completed, detail, hint))?
+        } else {
+            let text = if detail.is_truthy()? {
+                detail
+            } else {
+                PyString::new(py, "No linked note moved.").into_any()
+            };
+            PyString::new(py, "{}\n{}\n{}").call_method1("format", (title, text, hint))?
+        }
+    };
+    c.setattr("message", message)?;
+    let opts = [("vibe_confirm", true)].into_py_dict(py)?;
+    c.call_method("_present", (), Some(&opts))?;
+    c.call_method0("_schedule_vibe_result_auto_close")?;
+    trace!("result=true");
+    Ok(true)
+}
+
 /// Expose commit result and session completion handlers.
 /// Parameters: module - Python review extension.
 /// Returns: None.
 pub(super) fn register(module: &Bound<PyModule>) -> PyResult<()> {
     trace!("module=<keyboard_review>");
+    module.add_function(wrap_pyfunction!(confirmed_note, module)?)?;
+    module.add_function(wrap_pyfunction!(window_result, module)?)?;
     module.add_function(wrap_pyfunction!(pending, module)?)?;
     module.add_function(wrap_pyfunction!(success, module)?)?;
     module.add_function(wrap_pyfunction!(acceptance_error, module)?)?;

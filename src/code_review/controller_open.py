@@ -311,64 +311,14 @@ def _impl_CodeReviewController__open_scoped(self, generation: int, *, sessions: 
     Returns: a decision swallowing the review shortcut.
     """
     print(f"self={object.__repr__(self)} generation={generation} sessions={len(sessions)} origin={origin} empty_message={len(empty_message)} chars on_close={object.__repr__(on_close) if on_close is not None else None} vibe_names={vibe_names} required_close={required_close} window_action={window_action} box_center={box_center}")
-    result = (False, None, None)
     with self._lock:
-        if generation != self._generation:
-            print(result)
-            return result
-        if vibe_names is not None:
-            self.vibe_project_names = vibe_names
-        self._cancel_vibe_result_timer()
-        self._push_review = False
-        self._push_candidate = None
-        self._push_on_project = None
-        self._push_on_reviewed = None
-        self._push_on_close = None
-        self._push_review_notified = False
-        self._required_close = required_close
-        self._window_action = window_action
-        self._close_push_candidate = None
-        self._accepted_worktrees = set()
-        self._scope = _facade().CompletionScope()
-        self._scope_progress = {}
-        self.workspace = None
-        self.sessions = [
-            _facade().replace(session, project_path=session.review_worktrees[0])
-            if session.review_worktrees else session
-            for session in sessions
-        ]
-        self._included_vibe = bool(
-            self.sessions
-            and _facade()._classify_vibe(self.sessions, self.vibe_project_names)[0]
+        opened = native.review_module().open_scoped(
+            self, _facade(), generation, sessions, empty_message, on_close,
+            vibe_names, required_close, window_action, box_center,
         )
-        self.session_index = 0
-        self.active = True
-        self.loading = bool(self.sessions)
-        self.accepting = False
-        self.confirm_accept = False
-        self._confirm_completion = True
-        self._completion_review = True
-        self._completion_on_close = on_close
-        self.pending_completion = None
-        self.reader.clear()
-        self._review_notice = ""
-        self._vibe_confirm_ui = False
-        self._vibe_confirm_center = box_center
-        self._vibe_result_visible = False
-        self.message = (
-            "Loading complete task diff…" if self.sessions else empty_message
-        )
-        if len(self.sessions) == 1 and self.sessions[0].review_worktrees == ():
-            session = self.sessions[0]
-            self.loading = False
-            self._completion_without_review = True
-            self.pending_completion = (session.note_id, "", "", "No edited worktrees")
-            self.message = f"No edited worktrees reported by ACC. No diff reviewed.\n{self._close_confirmation_text(session)}"
-        self._present(reopen=True)
-        if self.loading:
-            self._queue_initial_load()
-        self.preparing_open = False
-    self._log("open_scoped", origin=origin, sessions=len(self.sessions))
+    if opened:
+        self._log("open_scoped", origin=origin, sessions=len(self.sessions))
+    result = (False, None, None)
     print(result)
     return result
 

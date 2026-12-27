@@ -5,6 +5,7 @@ use pyo3::exceptions::{PyException, PyOSError};
 use pyo3::prelude::*;
 use pyo3::types::{IntoPyDict, PyDict, PyList, PyString, PyTuple};
 mod result;
+pub(crate) use result::session_name;
 
 type Object<'py> = Bound<'py, PyAny>;
 
