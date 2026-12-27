@@ -9,7 +9,7 @@ use pyo3::{
 /// Begin a sync batch only on first entry.
 /// Parameters: c - notes controller.
 /// Returns: None.
-fn begin(c: &Obj) -> PyResult<()> {
+pub(super) fn begin(c: &Obj) -> PyResult<()> {
     trace!("c=<notes>");
     if !c.getattr("active")?.is_truthy()? {
         c.getattr("store")?.call_method0("begin_sync_batch")?;
@@ -21,7 +21,7 @@ fn begin(c: &Obj) -> PyResult<()> {
 /// Show the centered overlay before its initial render.
 /// Parameters: c - controller; color - overlay color.
 /// Returns: None.
-fn show(c: &Obj, color: &Obj) -> PyResult<()> {
+pub(super) fn show(c: &Obj, color: &Obj) -> PyResult<()> {
     trace!("c=<notes> color={color:?}");
     let overlay = c.getattr("overlay")?;
     overlay.call_method1("set_color", (color,))?;
@@ -256,12 +256,25 @@ pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
 /// Returns: total note count.
 pub(super) fn first_page(c: &Obj, page: usize, top: bool) -> PyResult<usize> {
     trace!("c=<notes> page={page} top={top}");
-    let paginated = c.getattr("paginated")?.is_truthy()?;
     c.setattr("expanded", false)?;
     let total = c.getattr("notes")?.len()?;
-    let revealed = if paginated { page.min(total) } else { total };
-    c.setattr("revealed", revealed)?;
+    let revealed = reveal_page(c, page, total)?;
     c.setattr("cursor", if top { 0 } else { revealed.saturating_sub(1) })?;
     trace!("result={total}");
     Ok(total)
+}
+
+/// Set the number of rows revealed when opening or restoring a list.
+/// Parameters: c - controller; page - page size; total - available row count.
+/// Returns: number of rows shown.
+pub(super) fn reveal_page(c: &Obj, page: usize, total: usize) -> PyResult<usize> {
+    trace!("c=<notes> page={page} total={total}");
+    let result = if c.getattr("paginated")?.is_truthy()? {
+        page.min(total)
+    } else {
+        total
+    };
+    c.setattr("revealed", result)?;
+    trace!("result={result}");
+    Ok(result)
 }
