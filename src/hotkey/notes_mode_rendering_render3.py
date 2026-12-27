@@ -6,6 +6,7 @@ monkeypatching the facade module keeps affecting callers.
 """
 from __future__ import annotations
 
+import sys
 import os
 import threading
 import time
@@ -123,7 +124,11 @@ _facade = facade_loader(__package__, "notes_mode_rendering")
 
 
 def _impl_NotesRenderingMixin__render_note_row(self, index: int, *, is_history: bool):
-    """Return one formatted browse row for a unified list index."""
+    """Return one formatted browse row for a unified list index.
+    Parameters: self, index, is_history
+    Returns: formatted screen text.
+    """
+    print(f"self=<private> index={index} is_history={is_history}", file=sys.stderr)
     h = None  # pre-bound: assigned in a loop/branch below
     m = None  # pre-bound: assigned in a loop/branch below
     marker = None  # pre-bound: assigned in a loop/branch below
@@ -137,28 +142,30 @@ def _impl_NotesRenderingMixin__render_note_row(self, index: int, *, is_history: 
             if editing_this_row
             else _facade().note_first_line(self.notes[index])
         )
-        return f"{marker}{mark}{body}"
+        result = f"{marker}{mark}{body}"
+        print("result=<private rendering>", file=sys.stderr)
+        return result
     agent_badge, content, deadline, effort_badge, event_date, h, image_badge, m, notify_before, parts, prefixes, s, schedule_due, schedule_prefix = _render_note_row_1(self, index, is_history, editing_this_row, entry, selected)
     content = _render_note_row_2(self, index, is_history, content, deadline, entry, event_date, h, m, notify_before, parts, prefixes, s, selected)
     content, deadline_bg_prefix, row_color_marker, tag_block = _render_note_row_3(self, index, is_history, agent_badge, content, deadline, editing_this_row, effort_badge, entry, image_badge, selected)
     agent_prefix, agent_title, cannot_one_part, chronotype_part, deadline_bg_prefix, night_part, pin_part, row_color_marker = _render_note_row_4(self, index, is_history, deadline_bg_prefix, entry, row_color_marker)
     age_suffix, project_prefix, row, task_timer_running = _render_note_row_5(self, index, is_history, agent_prefix, agent_title, cannot_one_part, chronotype_part, content, entry, focused_window_marker, mark, marker, night_part, pin_part, schedule_due, schedule_prefix, tag_block)
     age_suffix = _render_note_row_6(self, index, is_history, editing_this_row, entry, task_timer_running, age_suffix)
-    return (
-        deadline_bg_prefix
+    result = (deadline_bg_prefix
         + project_prefix
         + row_color_marker
         + row
-        + age_suffix
-    )
+        + age_suffix)
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 def _render_note_row_0(self, index, is_history):
-    """Chunk 0 of _impl_NotesRenderingMixin__render_note_row (extracted per SRP).
-
-    Parameters: self, index, is_history.
+    """Choose selection and focus markers.
+    Parameters: self, index, is_history
     Returns: editing_this_row, entry, focused_window_marker, mark, marker, selected.
     """
+    print(f"self=<private> index={index} is_history={is_history}", file=sys.stderr)
     marker = None  # pre-bound: assigned in a loop/branch below
     selected = index == self.cursor
     # While editing this note's text inline, its row becomes a live
@@ -201,16 +208,18 @@ def _render_note_row_0(self, index, is_history):
         )
         else ""
     )
-    return editing_this_row, entry, focused_window_marker, mark, marker, selected
+    result = editing_this_row, entry, focused_window_marker, mark, marker, selected
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 
 def _render_note_row_1(self, index, is_history, editing_this_row, entry, selected):
-    """Chunk 1 of _impl_NotesRenderingMixin__render_note_row (extracted per SRP).
-
-    Parameters: self, index, is_history, editing_this_row, entry, selected.
+    """Prepare schedule and agent metadata.
+    Parameters: self, index, is_history, editing_this_row, entry, selected
     Returns: agent_badge, content, deadline, effort_badge, event_date, h, image_badge, m, notify_before, parts, prefixes, s, schedule_due, schedule_prefix.
     """
+    print(f"self=<private> index={index} is_history={is_history} editing_this_row={editing_this_row} entry=<private> selected={selected}", file=sys.stderr)
     h = None  # pre-bound: assigned in a loop/branch below
     m = None  # pre-bound: assigned in a loop/branch below
     parts = None  # pre-bound: assigned in a loop/branch below
@@ -262,16 +271,18 @@ def _render_note_row_1(self, index, is_history, editing_this_row, entry, selecte
             schedule_text = f"{h}:{m}:{s}"
         schedule_prefix = f"{warning}Sch: {state}{schedule_text} "
     notify_before = entry.notify_before_duration()
-    return agent_badge, content, deadline, effort_badge, event_date, h, image_badge, m, notify_before, parts, prefixes, s, schedule_due, schedule_prefix
+    result = agent_badge, content, deadline, effort_badge, event_date, h, image_badge, m, notify_before, parts, prefixes, s, schedule_due, schedule_prefix
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 
 def _render_note_row_2(self, index, is_history, content, deadline, entry, event_date, h, m, notify_before, parts, prefixes, s, selected):
-    """Chunk 2 of _impl_NotesRenderingMixin__render_note_row (extracted per SRP).
-
-    Parameters: self, index, is_history, content, deadline, entry, event_date, h, m, notify_before, parts, prefixes, s, selected.
+    """Format reminders and deadlines.
+    Parameters: self, index, is_history, content, deadline, entry, event_date, h, m, notify_before, parts, prefixes, s, selected
     Returns: content.
     """
+    print(f"self=<private> index={index} is_history={is_history} content=<private> deadline=<private> entry=<private> event_date=<private> h=<private> m=<private> notify_before=<private> parts=<private> prefixes=<private> s=<private> selected={selected}", file=sys.stderr)
     if notify_before is not None:
         bell = "🔔" if entry.notify else "🔕"
         if selected and self.mode == "notify_before":
@@ -322,16 +333,18 @@ def _render_note_row_2(self, index, is_history, content, deadline, entry, event_
         prefixes.append(f"{bell} {deadline_text}")
     if prefixes:
         content = f"{'  '.join(prefixes)} — {content}"
-    return content
+    result = content
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 
 def _render_note_row_3(self, index, is_history, agent_badge, content, deadline, editing_this_row, effort_badge, entry, image_badge, selected):
-    """Chunk 3 of _impl_NotesRenderingMixin__render_note_row (extracted per SRP).
-
-    Parameters: self, index, is_history, agent_badge, content, deadline, editing_this_row, effort_badge, entry, image_badge, selected.
+    """Attach badges and choose deadline color.
+    Parameters: self, index, is_history, agent_badge, content, deadline, editing_this_row, effort_badge, entry, image_badge, selected
     Returns: content, deadline_bg_prefix, row_color_marker, tag_block.
     """
+    print(f"self=<private> index={index} is_history={is_history} agent_badge=<private> content=<private> deadline=<private> editing_this_row={editing_this_row} effort_badge=<private> entry=<private> image_badge=<private> selected={selected}", file=sys.stderr)
     if agent_badge:
         content = f"{agent_badge} {content}"
     elif effort_badge:
@@ -382,16 +395,18 @@ def _render_note_row_3(self, index, is_history, agent_badge, content, deadline, 
     # out from ordinary DONE/in-progress rows until archived.
     if not deadline_bg_prefix and getattr(entry, "agent_transferred", False):
         deadline_bg_prefix = _facade().DEADLINE_BG_ROW_MARKER + _facade().TRANSFERRED_BACKGROUND_HEX
-    return content, deadline_bg_prefix, row_color_marker, tag_block
+    result = content, deadline_bg_prefix, row_color_marker, tag_block
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 
 def _render_note_row_4(self, index, is_history, deadline_bg_prefix, entry, row_color_marker):
-    """Chunk 4 of _impl_NotesRenderingMixin__render_note_row (extracted per SRP).
-
-    Parameters: self, index, is_history, deadline_bg_prefix, entry, row_color_marker.
+    """Choose status indicators and fallback colors.
+    Parameters: self, index, is_history, deadline_bg_prefix, entry, row_color_marker
     Returns: agent_prefix, agent_title, cannot_one_part, chronotype_part, deadline_bg_prefix, night_part, pin_part, row_color_marker.
     """
+    print(f"self=<private> index={index} is_history={is_history} deadline_bg_prefix=<private> entry=<private> row_color_marker=<private>", file=sys.stderr)
     # A note whose wording came out of an AI rewrite (F8 goal refinement,
     # recognized by the pre-rewrite text it kept) rides the same row
     # background with one fixed purple, so AI-authored text is visible at a
@@ -442,16 +457,18 @@ def _render_note_row_4(self, index, is_history, deadline_bg_prefix, entry, row_c
     # their spacing is unchanged.
     chronotype_badge = _facade().build_chronotype_badge(entry.chronotype)
     chronotype_part = f"{chronotype_badge} " if chronotype_badge else ""
-    return agent_prefix, agent_title, cannot_one_part, chronotype_part, deadline_bg_prefix, night_part, pin_part, row_color_marker
+    result = agent_prefix, agent_title, cannot_one_part, chronotype_part, deadline_bg_prefix, night_part, pin_part, row_color_marker
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 
 def _render_note_row_5(self, index, is_history, agent_prefix, agent_title, cannot_one_part, chronotype_part, content, entry, focused_window_marker, mark, marker, night_part, pin_part, schedule_due, schedule_prefix, tag_block):
-    """Chunk 5 of _impl_NotesRenderingMixin__render_note_row (extracted per SRP).
-
-    Parameters: self, index, is_history, agent_prefix, agent_title, cannot_one_part, chronotype_part, content, entry, focused_window_marker, mark, marker, night_part, pin_part, schedule_due, schedule_prefix, tag_block.
+    """Assemble the row and determine timer activity.
+    Parameters: self, index, is_history, agent_prefix, agent_title, cannot_one_part, chronotype_part, content, entry, focused_window_marker, mark, marker, night_part, pin_part, schedule_due, schedule_prefix, tag_block
     Returns: age_suffix, project_prefix, row, task_timer_running.
     """
+    print(f"self=<private> index={index} is_history={is_history} agent_prefix=<private> agent_title=<private> cannot_one_part=<private> chronotype_part=<private> content=<private> entry=<private> focused_window_marker=<private> mark=<private> marker=<private> night_part=<private> pin_part=<private> schedule_due=<private> schedule_prefix=<private> tag_block=<private>", file=sys.stderr)
     row = None  # pre-bound: assigned in a loop/branch below
     status_part = pin_part + night_part + cannot_one_part + chronotype_part
     if tag_block or agent_title or agent_prefix:
@@ -497,16 +514,18 @@ def _render_note_row_5(self, index, is_history, agent_prefix, agent_title, canno
         and schedule_due is not None
         and schedule_due > _facade().datetime.now(_facade().timezone.utc)
     )
-    return age_suffix, project_prefix, row, task_timer_running
+    result = age_suffix, project_prefix, row, task_timer_running
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 
 def _render_note_row_6(self, index, is_history, editing_this_row, entry, task_timer_running, age_suffix):
-    """Chunk 6 of _impl_NotesRenderingMixin__render_note_row (extracted per SRP).
-
-    Parameters: self, index, is_history, editing_this_row, entry, task_timer_running, age_suffix.
+    """Format age when no timer is running.
+    Parameters: self, index, is_history, editing_this_row, entry, task_timer_running, age_suffix
     Returns: age_suffix.
     """
+    print(f"self=<private> index={index} is_history={is_history} editing_this_row={editing_this_row} entry=<private> task_timer_running={task_timer_running} age_suffix=<private>", file=sys.stderr)
     if not editing_this_row:
         latest = entry.edited_at_datetime()
         if not is_history and index < self._in_progress_count():
@@ -523,12 +542,18 @@ def _render_note_row_6(self, index, is_history, editing_this_row, entry, task_ti
         if not task_timer_running:
             elapsed = (_facade().datetime.now().astimezone() - latest).total_seconds()
             age_suffix = _facade().format_age_suffix(_facade().format_relative_age(elapsed))
-    return age_suffix
+    result = age_suffix
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 
 def _impl_NotesRenderingMixin__render_active_view(self):
-    """Return active blocks, listing chained tasks in the Blocked table."""
+    """Return active blocks, listing chained tasks in the Blocked table.
+    Parameters: self - notes controller
+    Returns: formatted screen text.
+    """
+    print("self=<private>", file=sys.stderr)
     self._refresh_worktree_behind_scale()
     ip_count = self._in_progress_count()
     scheduled_count = self._scheduled_count()
@@ -546,14 +571,20 @@ def _impl_NotesRenderingMixin__render_active_view(self):
         else:
             label = self._active_filter_label()
             if label:
-                return f"🔎 no notes matching {label} — press s to change the filter"
+                result = f"🔎 no notes matching {label} — press s to change the filter"
+                print("result=<private rendering>", file=sys.stderr)
+                return result
             empty = self._empty_text(is_history=False)
             # Everything active may simply be benched; say so, otherwise the
             # list looks empty with no way to discover where it all went.
             bench_line = self._bench_footer_line()
             if bench_line is not None:
-                return f"{empty}\n{bench_line}"
-            return empty
+                result = f"{empty}\n{bench_line}"
+                print("result=<private rendering>", file=sys.stderr)
+                return result
+            result = empty
+            print("result=<private rendering>", file=sys.stderr)
+            return result
 
     start, end_ = self._viewport()
     lines: list[str] = []
@@ -650,7 +681,9 @@ def _impl_NotesRenderingMixin__render_active_view(self):
     if self.mode == "search":
         lines.append(self._render_search_box())
     self._append_view_footer(lines, is_history=False)
-    return "\n".join(lines)
+    result = "\n".join(lines)
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 def _impl_NotesRenderingMixin__render_search_box(self):
@@ -659,7 +692,10 @@ def _impl_NotesRenderingMixin__render_search_box(self):
     The row carries a private-use marker (stripped at the GTK boundary) so it
     is never confused with a note row; the marker also lets the markup pass
     colour it as the input box. The caret is rendered at its current offset.
+    Parameters: self - notes controller
+    Returns: formatted screen text.
     """
+    print("self=<private>", file=sys.stderr)
     query = self._search_query
     caret = self._search_caret
     total = len(self.notes)
@@ -671,17 +707,27 @@ def _impl_NotesRenderingMixin__render_search_box(self):
     else:
         status = " (type to filter, esc/enter close)"
     line = f"🔎 {query[:caret]}{_facade().CARET}{query[caret:]}{status}"
-    return _facade().SEARCH_QUERY_MARKER + line
+    result = _facade().SEARCH_QUERY_MARKER + line
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 def _impl_NotesRenderingMixin__render_view(self):
-    """Return the multi-line list overlay text for the current selection."""
+    """Return the multi-line list overlay text for the current selection.
+    Parameters: self - notes controller
+    Returns: formatted screen text.
+    """
+    print("self=<private>", file=sys.stderr)
     is_history = self.list_kind not in ("active", "daily")
     if self.list_kind == "active":
-        return self._with_event_timeline(self._render_active_view())
+        result = self._with_event_timeline(self._render_active_view())
+        print("result=<private rendering>", file=sys.stderr)
+        return result
     total = len(self.notes)
     if total == 0:
-        return self._empty_text(is_history)
+        result = self._empty_text(is_history)
+        print("result=<private rendering>", file=sys.stderr)
+        return result
 
     start, end = self._viewport()
     lines = [self._header(total, is_history)]
@@ -715,7 +761,9 @@ def _impl_NotesRenderingMixin__render_view(self):
     if self.mode == "search":
         lines.append(self._render_search_box())
     self._append_view_footer(lines, is_history)
-    return "\n".join(lines)
+    result = "\n".join(lines)
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 def _impl_NotesRenderingMixin__render_completion_footer(self):
@@ -731,9 +779,10 @@ def _impl_NotesRenderingMixin__render_completion_footer(self):
     of positive unpushed-commit counts across the visible, non-hidden
     projects on the footer excluding ``P`` commits on public repos) alongside the aggregate ``TOTAL`` progress bar. The red counter
     is omitted when its total is zero.
-    Parameters: self - notes controller.
+    Parameters: self - notes controller
     Returns: footer payload rows including optional disabled auto-push state.
     """
+    print("self=<private>", file=sys.stderr)
     # Match the wrap budget the overlay formatter uses so the bars align
     # with the rest of the list instead of being truncated mid-gauge.
     max_line = self._completion_max_line_chars()
@@ -741,6 +790,7 @@ def _impl_NotesRenderingMixin__render_completion_footer(self):
     graph_line = self._commit_graph_payload_line()
     if not rows:
         result = [graph_line] if graph_line else []
+        print("result=<private rendering>", file=sys.stderr)
         return result
     status_budget = _facade().completion_footer_status_budget(
         max_line,
@@ -791,6 +841,8 @@ def _impl_NotesRenderingMixin__render_completion_footer(self):
     # width to their right, or drop it when that width is too small.
     if graph_line:
         footer_lines = [graph_line, *footer_lines]
-    return footer_lines
+    result = footer_lines
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 

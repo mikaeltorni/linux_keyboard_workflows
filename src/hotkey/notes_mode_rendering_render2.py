@@ -6,6 +6,7 @@ monkeypatching the facade module keeps affecting callers.
 """
 from __future__ import annotations
 
+import sys
 import os
 import threading
 import time
@@ -123,7 +124,11 @@ _facade = facade_loader(__package__, "notes_mode_rendering")
 
 
 def _impl_NotesRenderingMixin__render_project_export(self):
-    """Return the project features-export progress/result UI."""
+    """Return the project features-export progress/result UI.
+    Parameters: self - notes controller
+    Returns: formatted screen text.
+    """
+    print("self=<private>", file=sys.stderr)
     progress = self._project_export_progress
     bar = _facade().format_progress_bar(progress.percent, width=24)
     lines = [
@@ -137,7 +142,9 @@ def _impl_NotesRenderingMixin__render_project_export(self):
             "Collecting notes and compressing with Qwen Flash in the background."
         )
         lines.append("←/esc-back (compression continues)")
-        return "\n".join(lines)
+        result = "\n".join(lines)
+        print("result=<private rendering>", file=sys.stderr)
+        return result
     if (
         result.status == _facade().STATUS_OK
         and self._project_export_clipboard_success is True
@@ -154,11 +161,17 @@ def _impl_NotesRenderingMixin__render_project_export(self):
             f"⚠ {self._project_export_error_message(result, self._project_export_clipboard_success)}"
         )
     lines.append("enter/←/esc-back")
-    return "\n".join(lines)
+    result = "\n".join(lines)
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 def _impl_NotesRenderingMixin__render_project_prompt(self):
-    """Return the selected-project generation progress/result UI."""
+    """Return the selected-project generation progress/result UI.
+    Parameters: self - notes controller
+    Returns: formatted screen text.
+    """
+    print("self=<private>", file=sys.stderr)
     progress = self._project_prompt_progress
     bar = _facade().format_progress_bar(progress.percent, width=24)
     lines = [
@@ -170,7 +183,9 @@ def _impl_NotesRenderingMixin__render_project_prompt(self):
     if result is None:
         lines.append("Reading notes, model output, file writes, and Git run in background.")
         lines.append("←/esc-back (generation continues)")
-        return "\n".join(lines)
+        result = "\n".join(lines)
+        print("result=<private rendering>", file=sys.stderr)
+        return result
     if result.status in ("created", "updated", "tracked", "unchanged"):
         lines.append(f"Saved {result.characters} characters")
         if result.master_commit:
@@ -180,11 +195,17 @@ def _impl_NotesRenderingMixin__render_project_prompt(self):
     else:
         lines.append(f"⚠ {self._project_prompt_error_message(result)}")
     lines.append("enter/←/esc-back")
-    return "\n".join(lines)
+    result = "\n".join(lines)
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 def _impl_NotesRenderingMixin__render_goal_refinement(self):
-    """Render progress, all questions, and text-only Goal review."""
+    """Render progress, all questions, and text-only Goal review.
+    Parameters: self - notes controller
+    Returns: formatted screen text.
+    """
+    print("self=<private>", file=sys.stderr)
     progress = self._goal_refinement_progress
     lines = [
         f"🧭 improve notes toward a Goal — {len(self._goal_refinement_targets)} selected",
@@ -198,10 +219,14 @@ def _impl_NotesRenderingMixin__render_goal_refinement(self):
         else:
             lines.append("Project summary and Qwen generation run in background.")
             lines.append("esc-cancel")
-        return "\n".join(lines)
+        result = "\n".join(lines)
+        print("result=<private rendering>", file=sys.stderr)
+        return result
     result = self._goal_refinement_result
     if result is None:
-        return "\n".join(lines)
+        result = "\n".join(lines)
+        print("result=<private rendering>", file=sys.stderr)
+        return result
     if result.status == "questions":
         lines.append("Answer every question together; append any further instructions:")
         lines.extend(
@@ -210,7 +235,9 @@ def _impl_NotesRenderingMixin__render_goal_refinement(self):
         )
         lines.append(f"Answer: {self._goal_answer_editor.render()}")
         lines.append("enter-refine · esc-cancel")
-        return "\n".join(lines)
+        result = "\n".join(lines)
+        print("result=<private rendering>", file=sys.stderr)
+        return result
     if result.status == "ready":
         lines.append("Proposed concise directions:")
         lines.extend(
@@ -220,14 +247,22 @@ def _impl_NotesRenderingMixin__render_goal_refinement(self):
         lines.append("Qwen Flash generated only the improved Goal text.")
         lines.append("Agent model is chosen later when sending the note with Enter.")
         lines.append("enter-apply · esc-cancel")
-        return "\n".join(lines)
+        result = "\n".join(lines)
+        print("result=<private rendering>", file=sys.stderr)
+        return result
     lines.append(f"⚠ {result.detail or result.status}")
     lines.append("enter/esc-back")
-    return "\n".join(lines)
+    result = "\n".join(lines)
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 def _impl_NotesRenderingMixin__render_task_split(self):
-    """Render the F12 generation state and proposed child-task texts."""
+    """Render the F12 generation state and proposed child-task texts.
+    Parameters: self - notes controller
+    Returns: formatted screen text.
+    """
+    print("self=<private>", file=sys.stderr)
     lines = ["✂ split task with AI"]
     if self._task_split_running:
         if self._task_split_applying:
@@ -244,28 +279,40 @@ def _impl_NotesRenderingMixin__render_task_split(self):
         lines.append("enter-replace parent · r-reprompt · esc-cancel")
     else:
         lines.extend((f"⚠ {result.detail or result.status}", "esc-back"))
-    return "\n".join(lines)
+    result = "\n".join(lines)
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 def _impl_NotesRenderingMixin__render_backlog_review(self):
-    """Show one todo and its project before any generation is requested."""
+    """Show one todo and its project before any generation is requested.
+    Parameters: self - notes controller
+    Returns: formatted screen text.
+    """
+    print("self=<private>", file=sys.stderr)
     count = len(self._backlog_review_entries)
     index = self._backlog_review_index
     if count == 0:
-        return "\n".join(("📋 Backlog review", "No todo tasks to review.", "esc-close"))
+        result = "\n".join(("📋 Backlog review", "No todo tasks to review.", "esc-close"))
+        print("result=<private rendering>", file=sys.stderr)
+        return result
     if index >= count:
-        return "\n".join(
+        result = "\n".join(
             ("📋 Backlog review", f"Reviewed {count}/{count} todo tasks.", "←-previous · esc-close")
         )
+        print("result=<private rendering>", file=sys.stderr)
+        return result
     target = self._backlog_review_entries[index]
     if target.id in self._backlog_review_unavailable_ids:
-        return "\n".join(
+        result = "\n".join(
             (
                 f"📋 Backlog review {index + 1}/{count}",
                 "This original Todo was split or moved out of Todo.",
                 "→/Enter-next · ←-previous · esc-close",
             )
         )
+        print("result=<private rendering>", file=sys.stderr)
+        return result
     project = next(
         (item for item in self._projects if item.id == target.project), None
     )
@@ -278,12 +325,18 @@ def _impl_NotesRenderingMixin__render_backlog_review(self):
         "F8-improve with project context · F12-split with project context",
         "→/Enter-next · ←-previous · esc-close",
     ]
-    return "\n".join(lines)
+    result = "\n".join(lines)
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 def _impl_NotesRenderingMixin__render_task_split_prompt(self):
-    """Render the centered free-text instructions used to revise a split."""
-    return "\n".join(
+    """Render the centered free-text instructions used to revise a split.
+    Parameters: self - notes controller
+    Returns: formatted screen text.
+    """
+    print("self=<private>", file=sys.stderr)
+    result = "\n".join(
         (
             "Revise task split",
             "Ask for more tasks, extra features, different boundaries, etc.",
@@ -291,6 +344,8 @@ def _impl_NotesRenderingMixin__render_task_split_prompt(self):
             "enter-regenerate · esc-keep current proposal",
         )
     )
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 def _impl_NotesRenderingMixin__render_project_menu(self):
@@ -299,10 +354,10 @@ def _impl_NotesRenderingMixin__render_project_menu(self):
     Git age, diff, visibility, and commit-day decorations are read with
     peek. prime and prefetch only schedule workers, so this paint does not
     run Git on the caller. Workspace labels come from one placement map.
-
-    Parameters: self - the notes controller.
+    Parameters: self - notes controller
     Returns: the projects menu text.
     """
+    print("self=<private>", file=sys.stderr)
     if self._project_return == "compose":
         target_text = self._editor.buffer or "(empty note)"
         current = self._compose_project
@@ -437,7 +492,9 @@ def _impl_NotesRenderingMixin__render_project_menu(self):
         and self.confirm_overlay is None
     ):
         lines.append(self._project_merge_confirmation_line())
-        return self._join_project_menu(lines, graph_slots)
+        result = self._join_project_menu(lines, graph_slots)
+        print("result=<private rendering>", file=sys.stderr)
+        return result
     if pending_merge is not None and pending_merge.get("stage") == "pick_dest":
         source_name = pending_merge.get("source_name", "?")
         pick_segments = [
@@ -446,7 +503,9 @@ def _impl_NotesRenderingMixin__render_project_menu(self):
             "esc-cancel",
         ]
         lines.append(_facade()._join_hint_segments(*pick_segments))
-        return self._join_project_menu(lines, graph_slots)
+        result = self._join_project_menu(lines, graph_slots)
+        print("result=<private rendering>", file=sys.stderr)
+        return result
     # The key catalog renders as aligned columns under the list instead of
     # one long hint line (see notes_help.render_key_grid), so the submenu
     # stays readable without hiding the keys behind F1.
@@ -454,11 +513,17 @@ def _impl_NotesRenderingMixin__render_project_menu(self):
         lines.append(self._project_delete_confirmation_line())
     else:
         lines.extend(_facade().render_key_grid(_facade().PROJECT_MENU_HELP_ENTRIES))
-    return self._join_project_menu(lines, graph_slots)
+    result = self._join_project_menu(lines, graph_slots)
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 def _impl_NotesRenderingMixin__render_github_activity(self):
-    """Render recent star and fork additions with their event timestamps."""
+    """Render recent star and fork additions with their event timestamps.
+    Parameters: self - notes controller
+    Returns: formatted screen text.
+    """
+    print("self=<private>", file=sys.stderr)
     entries = self._github_activity_entries
     lines = ["◷ GitHub activity · newest first"]
     if self._github_activity_refreshing:
@@ -466,14 +531,22 @@ def _impl_NotesRenderingMixin__render_github_activity(self):
     if not entries and not self._github_activity_refreshing:
         lines.append("   no star or fork activity recorded yet")
     def event_timestamp(entry) -> float:
-        """Return a sortable timestamp while tolerating legacy values."""
+        """Return a sortable timestamp while tolerating legacy values.
+        Parameters: entry
+        Returns: event time in seconds or negative infinity.
+        """
+        print(f"entry=<private>", file=sys.stderr)
         try:
             parsed = _facade().datetime.fromisoformat(entry.occurred_at.replace("Z", "+00:00"))
             if parsed.tzinfo is None:
                 parsed = parsed.replace(tzinfo=_facade().timezone.utc)
-            return parsed.timestamp()
+            result = parsed.timestamp()
+            print("result=<private rendering>", file=sys.stderr)
+            return result
         except ValueError:
-            return float("-inf")
+            result = float("-inf")
+            print("result=<private rendering>", file=sys.stderr)
+            return result
 
     for entry in sorted(entries, key=event_timestamp, reverse=True)[:30]:
         try:
@@ -495,11 +568,17 @@ def _impl_NotesRenderingMixin__render_github_activity(self):
             f"{entry.repository}"
         )
     lines.append("← / Enter / Esc  back to projects")
-    return "\n".join(lines)
+    result = "\n".join(lines)
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 def _impl_NotesRenderingMixin__render_project_config(self):
-    """Return the project config submenu with name, RGB fields, and preview."""
+    """Return the project config submenu with name, RGB fields, and preview.
+    Parameters: self - notes controller
+    Returns: formatted screen text.
+    """
+    print("self=<private>", file=sys.stderr)
     title = "new project" if self._project_config_id is None else "edit project"
     fields = []
     for index, field_name in enumerate(_facade()._PROJECT_CONFIG_FIELDS_WITH_LABEL):
@@ -543,17 +622,25 @@ def _impl_NotesRenderingMixin__render_project_config(self):
     if completion_line:
         body.append(completion_line)
     body.append(hint)
-    return "\n".join(body)
+    result = "\n".join(body)
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 def _impl_NotesRenderingMixin__render_project_rename(self):
-    """Return the focused repository-name editor for the selected project."""
+    """Return the focused repository-name editor for the selected project.
+    Parameters: self - notes controller
+    Returns: formatted screen text.
+    """
+    print("self=<private>", file=sys.stderr)
     project = next(
         (p for p in self._projects if p.id == self._project_rename_id),
         None,
     )
     if project is None:
-        return "🏷 rename project\nproject no longer exists\nesc-back"
+        result = "🏷 rename project\nproject no longer exists\nesc-back"
+        print("result=<private rendering>", file=sys.stderr)
+        return result
     repo = project.path or "(no repository linked)"
     lines = [
         "🏷 rename repository",
@@ -569,7 +656,9 @@ def _impl_NotesRenderingMixin__render_project_rename(self):
         if self._project_rename_running
         else _facade()._join_hint_segments("type-new-name", "enter-rename", "esc-cancel")
     )
-    return "\n".join(lines)
+    result = "\n".join(lines)
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 def _impl_NotesRenderingMixin__render_brain_dump(self):
@@ -581,10 +670,10 @@ def _impl_NotesRenderingMixin__render_brain_dump(self):
     LLM. This view therefore shows just what is about to be created: one
     numbered row per non-empty line, a running count, and the two keys that
     matter. The caret is preserved inside its row so typing stays trackable.
-
-    Returns:
-        The overlay body for the brain dump editor.
+    Parameters: self - notes controller
+    Returns: The overlay body for the brain dump editor.
     """
+    print("self=<private>", file=sys.stderr)
     rows: list[str] = []
     count = 0
     for line in self._editor.render().split("\n"):
@@ -605,19 +694,24 @@ def _impl_NotesRenderingMixin__render_brain_dump(self):
         "Shift+Enter next note",
         "Enter/Esc save all",
     )
-    return "\n".join([header, *rows, hint])
+    result = "\n".join([header, *rows, hint])
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
 def _impl_NotesRenderingMixin__render_compose(self):
     """Return color-marked priority, inline time, note text, and hotkey legend.
-    Parameters: self - Notes controller.
+    Parameters: self - notes controller
     Returns: rendered draft.
     """
+    print("self=<private>", file=sys.stderr)
     if self._brain_dump:
         # The brain dump owns its own interface; every compose call site
         # (typing, navigation, save) routes through here, so dispatching
         # once keeps the two views in lockstep without forking callers.
-        return self._render_brain_dump()
+        result = self._render_brain_dump()
+        print("result=<private rendering>", file=sys.stderr)
+        return result
     project_marker = self._project_marker(self._compose_project)
     priority_marker = _facade().PRIORITY_ROW_MARKERS.get(self._compose_priority, "")
     time_prefix = ""
@@ -736,7 +830,7 @@ def _impl_NotesRenderingMixin__render_compose(self):
     # hint line: the compose overlay has the vertical room the notes list
     # lacks, so both slot catalogs are shown outright instead of only being
     # named by the hint's "LCtrl+1-0" / "Ctrl+Super+1-0" segments.
-    return "\n".join(
+    result = "\n".join(
         [
             body,
             *self._compose_project_catalog_lines(),
@@ -744,5 +838,7 @@ def _impl_NotesRenderingMixin__render_compose(self):
             self._compose_hint(),
         ]
     )
+    print("result=<private rendering>", file=sys.stderr)
+    return result
 
 
