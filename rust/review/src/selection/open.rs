@@ -141,18 +141,7 @@ fn reset(c: &Obj) -> PyResult<()> {
         c.setattr(field, PyList::empty(c.py()))?;
     }
     c.call_method0("_reset_live_duplicates")?;
-    let drafts = c.py().import("builtins")?.getattr("getattr")?.call1((
-        c.getattr("store")?,
-        "drafts",
-        c.py().None(),
-    ))?;
-    if !drafts.is_none() {
-        drafts.call_method(
-            "restore",
-            (editor,),
-            Some(&[("compose", c)].into_py_dict(c.py())?),
-        )?;
-    }
+    super::edit::restore_draft(c, &editor, "compose", c)?;
     trace!("result=()");
     Ok(())
 }
