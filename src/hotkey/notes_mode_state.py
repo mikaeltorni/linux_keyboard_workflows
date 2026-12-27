@@ -112,9 +112,10 @@ def daemon_thread_runner(name: str) -> Callable[[Callable[[], None]], None]:
 def init_background_job_state(controller: "NotesModeController") -> None:
     """Reset goal-refinement, commit-log, worktree-diff and model-catalog job state.
 
-    Args:
-        controller: The notes-mode controller whose state is being reset.
+    Parameters: controller - notes controller whose state is being reset.
+    Returns: None.
     """
+    print("controller=<notes>")
     controller._goal_refinement_lock = threading.Lock()
     controller._goal_refinement_pending: tuple[
         GoalRefinementProgress, GoalRefinementResult | None
@@ -235,14 +236,16 @@ def init_background_job_state(controller: "NotesModeController") -> None:
     # the active collections are reloaded or the project set changes.
     controller._project_completion_cache: dict[str, ProjectCompletion] | None = None
     controller._project_completion_file_token: tuple[int, int] | None = None
+    print(None)
 
 
 def init_interaction_state(controller: "NotesModeController") -> None:
     """Reset compose/dispatch/tag/project/event interaction state.
 
-    Args:
-        controller: The notes-mode controller whose state is being reset.
+    Parameters: controller - notes controller whose state is being reset.
+    Returns: None.
     """
+    print("controller=<notes>")
     _init_interaction_0(controller)
     _init_interaction_1(controller)
     _init_interaction_2(controller)
@@ -251,6 +254,7 @@ def init_interaction_state(controller: "NotesModeController") -> None:
     _init_interaction_5(controller)
     _init_interaction_6(controller)
     _init_interaction_7(controller)
+    print(None)
 
 
 def _init_interaction_0(controller):
@@ -760,9 +764,10 @@ def _init_interaction_7(controller):
 def init_clone_transfer_state(controller: "NotesModeController") -> None:
     """Reset repo-clone and note-transfer wizard state.
 
-    Args:
-        controller: The notes-mode controller whose state is being reset.
+    Parameters: controller - notes controller whose state is being reset.
+    Returns: None.
     """
+    print("controller=<notes>")
     controller._repo_choices: list[str] = []
     controller._repo_cursor = 0
     controller._repo_project_id: str | None = None
@@ -843,14 +848,16 @@ def init_clone_transfer_state(controller: "NotesModeController") -> None:
     controller._transfer_transcript_preview: str | None = None
     controller._worktree_cursor = 0
     controller._worktree_message: str | None = None
+    print(None)
 
 
 def init_agent_catalog_state(controller: "NotesModeController") -> None:
     """Reset agent catalog, preset and handoff selection state.
 
-    Args:
-        controller: The notes-mode controller whose state is being reset.
+    Parameters: controller - notes controller whose state is being reset.
+    Returns: None.
     """
+    print("controller=<notes>")
     controller._agent_stage = "cli"
     controller._agent_cursor = 0
     controller._agent_cli: str | None = None
@@ -902,3 +909,4 @@ def init_agent_catalog_state(controller: "NotesModeController") -> None:
     # replaces the S browse filter; clearing it falls back to that filter).
     controller._search_query: str = ""
     controller._search_caret: int = 0
+    print(None)
