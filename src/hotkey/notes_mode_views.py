@@ -9,6 +9,8 @@ state and rendering helpers.
 
 from __future__ import annotations
 
+from .. import native
+
 import calendar
 import re
 import sys
@@ -521,47 +523,22 @@ class NotesViewsMixin:
     def _refresh_after_mutation(self, is_history: bool) -> None:
         """Re-read the active store and clamp the cursor after a deletion.
 
-        Args:
-            is_history: Whether the history view is currently shown, selecting
-                which store is re-read.
+        Parameters: self - controller; is_history - whether to refresh an auxiliary list.
+        Returns: None.
         """
-        if not self.active:
-            return
-        if is_history:
-            store = self._aux_store()
-            entries = store.read_entries_sorted() if store is not None else []
-            self.entries = entries
-            self.in_progress_entries = []
-            self.blocked_entries = []
-            self.notes = [entry.text for entry in self.entries]
-        else:
-            self._tags = self.store.read_tags()
-            self._reload_active_lists()
-        total = len(self.notes)
-        if total == 0:
-            self.cursor = 0
-            self.revealed = 0
-        else:
-            self.cursor = min(self.cursor, total - 1)
-            self.revealed = min(self.revealed, total)
-            if self.revealed <= self.cursor:
-                self.revealed = self.cursor + 1
-        self.overlay.update(self._render_view())
+        print(f"self={object.__repr__(self)} is_history={is_history}")
+        native.review_module().refresh_notes(self, is_history)
+        print(None)
 
     def _reload_active_selection(self, target_id: str) -> None:
-        """Reload sorted entries and keep the edited note selected by stable id."""
-        selected = self.cursor
-        self._reload_active_lists()
-        self.cursor = next(
-            (
-                index
-                for index in range(len(self.notes))
-                if (entry := self._entry_at_unified_index(index)) is not None
-                and entry.id == target_id
-            ),
-            min(selected, max(len(self.notes) - 1, 0)),
-        )
-        self.revealed = max(self.revealed, self.cursor + 1)
+        """Reload sorted entries and keep the edited note selected by stable id.
+
+        Parameters: self - controller; target_id - identity to retain.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} target_id=<private>")
+        native.review_module().reload_selection(self, target_id, False)
+        print(None)
 
     def _reload_active_keeping_cursor(self) -> None:
         """Reload sorted entries while the caret stays on its current row.
@@ -570,128 +547,51 @@ class NotesViewsMixin:
         top of its band on its own, and following it would yank the selector
         across the list. The row index stays put (clamped to the shortened
         list) so the note that slid under the caret becomes the selection.
+
+        Parameters: self - controller.
+        Returns: None.
         """
-        selected = self.cursor
-        self._reload_active_lists()
-        self.cursor = min(selected, max(len(self.notes) - 1, 0))
-        self.revealed = max(self.revealed, self.cursor + 1)
+        print(f"self={object.__repr__(self)}")
+        native.review_module().reload_selection(self, None, False)
+        print(None)
 
     def _reload_active_lists(self) -> None:
         """Re-read the in-progress, scheduled, todo, and blocked blocks from their stores.
 
-        Parameters: self - Notes controller.
+        Parameters: self - controller.
         Returns: None.
         """
-        # Sample before reading so a concurrent write still forces a refresh.
-        self._active_lists_file_token = self._project_completion_file_token_value()
-        # Recount the bench from scratch: _exclude_benched accumulates into the
-        # counters once per section below.
-        self._benched_hidden = 0
-        self._benched_total = 0
-        if self.in_progress_store is not None:
-            self.in_progress_entries = self._exclude_benched(
-                self._filter_entries(self.in_progress_store.read_entries_sorted())
-            )
-        else:
-            self.in_progress_entries = []
-        # This desktop's own work leads the block, closed by the dashed rule.
-        self._pin_current_workspace_in_progress()
-        if self.scheduled_store is not None:
-            self.scheduled_entries = self._exclude_benched(
-                self._filter_entries(self.scheduled_store.read_entries_sorted())
-            )
-        else:
-            self.scheduled_entries = []
-        if self.blocked_store is not None:
-            self.blocked_entries = self._exclude_benched(
-                self._filter_entries(
-                    self.blocked_store.read_entries_sorted(),
-                    preserve_due_notifications=True,
-                )
-            )
-        else:
-            self.blocked_entries = []
-        self.entries = self._exclude_benched(
-            self._filter_entries(
-                self.store.read_entries_sorted(),
-                preserve_due_notifications=True,
-            )
-        )
-        # Mirrored Trello cards are appended after filtering: they are the
-        # bound workspace's own list, so no browse filter may hide them.
-        self.entries = self.entries + self._trello_entries()
-        self._sync_combined_notes()
-        # The completion footer is derived from the same document, so a list
-        # reload is the boundary at which locally-triggered note mutations make
-        # a previously rendered snapshot stale.
-        self._project_completion_cache = None
-        self._project_completion_file_token = None
+        print(f"self={object.__repr__(self)}")
+        native.review_module().reload_blocks(self)
+        print(None)
 
     def _focus_note_id(self, note_id: str) -> bool:
         """Move the browse cursor onto the note with the given stable id.
 
-        Args:
-            note_id: Stable note id to highlight in the unified list.
-
-        Returns:
-            True when the note was found and the cursor was moved.
+        Parameters: self - controller; note_id - stable note identifier.
+        Returns: whether the note was found.
         """
-        for index in range(len(self.notes)):
-            entry = self._entry_at_unified_index(index)
-            if entry is not None and entry.id == note_id:
-                self.cursor = index
-                self.revealed = max(
-                    self.revealed, min(len(self.notes), self.cursor + 1)
-                )
-                return True
-        return False
+        print(f"self={object.__repr__(self)} note_id=<private>")
+        result = native.review_module().focus_note(self, note_id)
+        print(result)
+        return result
 
     def _reload_preserving_selection(self) -> None:
-        """Re-read the active list after tagging, keeping the same selection."""
-        selected = self.cursor
-        self._reload_active_lists()
-        self.cursor = min(selected, max(len(self.notes) - 1, 0))
-        self.revealed = max(self.revealed, min(len(self.notes), self.cursor + 1))
+        """Re-read the active list after tagging, keeping the same selection.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        native.review_module().reload_selection(self, None, True)
+        print(None)
 
     def _return_to_edited_view(self, editing_store: NotesStore, note_id: str) -> None:
-        """Reopen the edit's originating menu and keep the updated note selected."""
-        if editing_store is self.done_store and self.done_store is not None:
-            origin = "done"
-        elif editing_store is self.history_store and self.history_store is not None:
-            origin = "history"
-        else:
-            origin = "active"
-        self.log_entry(
-            "notes_mode.py__return_to_edited_view",
-            note_id=note_id,
-            origin=origin,
-        )
-        self._editing_store = None
-        self._editing_index = None
-        self._editing_note_id = None
-        if origin == "done":
-            self.enter_done_view()
-        elif origin == "history":
-            self.enter_history_view()
-        else:
-            self.enter_view(from_top=True, paginated=self.paginated)
-        # The active list renders in-progress, scheduled, todo and blocked
-        # blocks in one column, so a plain scan of ``self.entries`` (the todo
-        # block alone) resolves the wrong row — and returns 0, the very top,
-        # for every note living in another block. Resolve across all blocks.
-        index: int | None
-        if origin == "active":
-            index = self._unified_index_for_note_id(note_id)
-        else:
-            index = next(
-                (
-                    position
-                    for position, entry in enumerate(self.entries)
-                    if entry.id == note_id
-                ),
-                None,
-            )
-        self.cursor = index if index is not None else 0
-        if index is not None and self.revealed <= index:
-            self.revealed = index + 1
-        self.overlay.update(self._render_view())
+        """Reopen the edit's originating menu and keep the updated note selected.
+
+        Parameters: self - controller; editing_store - original collection; note_id - stable note identifier.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} editing_store={object.__repr__(editing_store)} note_id=<private>")
+        native.review_module().return_to_note(self, editing_store, note_id)
+        print(None)
