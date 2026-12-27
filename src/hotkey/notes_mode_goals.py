@@ -147,12 +147,10 @@ class NotesGoalsMixin:
         Parameters: self - controller.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)}")
         with self._task_split_lock:
             pending = self._task_split_pending
             self._task_split_pending = None
         native.review_module().drain_split(self, pending)
-        print(None)
 
     def _queue_task_split_apply(self) -> None:
         """Back up and atomically replace the parent on the background worker.
@@ -319,12 +317,10 @@ class NotesGoalsMixin:
         Parameters: self - controller.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)}")
         with self._goal_refinement_lock:
             pending = self._goal_refinement_pending
             self._goal_refinement_pending = None
         native.review_module().drain_refinement(self, pending)
-        print(None)
 
     def _queue_goal_apply(self) -> None:
         """Backup and apply accepted refinements on the worker thread.
@@ -463,9 +459,7 @@ class NotesGoalsMixin:
         Parameters: self - controller.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)}")
         with self._brain_dump_lock:
             pending = self._brain_dump_pending
             self._brain_dump_pending = None
         native.review_module().drain_dump(self, pending)
-        print(None)

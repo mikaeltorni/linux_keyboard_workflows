@@ -138,9 +138,7 @@ class NotesBrowseMixin:
         Parameters: self - controller; code - evdev key; shift_down - held Shift keys; ctrl_down - Ctrl state; alt_down - Alt state.
         Returns: whether the key moves a note.
         """
-        print(f"self={object.__repr__(self)} code={code} shift_down={shift_down} ctrl_down={ctrl_down} alt_down={alt_down}")
         result = native.review_module().collection_key(self, code, bool(shift_down), ctrl_down, alt_down, ecodes, TODO_DONE_KEYCODE)
-        print(result)
         return result
 
     def _note_browse_move_press(self, code: int) -> bool:
@@ -271,9 +269,7 @@ class NotesBrowseMixin:
         Parameters: self - controller.
         Returns: whether the predicate matches.
         """
-        print(f"self={object.__repr__(self)}")
         result = native.review_module().filters_active(self, _api)
-        print(result)
         return result
 
     def _active_filter_label(self, *, include_projects: bool = True) -> str | None:
@@ -282,9 +278,7 @@ class NotesBrowseMixin:
         Parameters: self - controller; include_projects - show project labels.
         Returns: active label if any.
         """
-        print(f"self={object.__repr__(self)} include_projects={include_projects}")
         result = native.review_module().filter_label(self, _api, include_projects)
-        print("result=<private>")
         return result
 
     def _toggle_search(self) -> RouteDecision:

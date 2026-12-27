@@ -810,7 +810,6 @@ def _impl_NotesInputMixin__handle_help(self, event: InputEvent, shift_down: set[
     Parameters: self - controller; event - private key event; shift_down - held Shift keys; ctrl_down - ctrl down state; caps_lock - Caps Lock state.
     Returns: the key routing decision.
     """
-    print(f"self={object.__repr__(self)} event=<private> shift_down={shift_down} ctrl_down={ctrl_down} caps_lock={caps_lock}")
     code = event.code
     if ctrl_down and code == _facade().HELP_SEARCH_KEYCODE:
         result = self._toggle_help_search()
@@ -836,9 +835,7 @@ def _impl_NotesInputMixin__handle_help(self, event: InputEvent, shift_down: set[
         result = (False, None, None)
     else:
         result = (False, None, None)
-    decision = result
-    print("decision=<private route>")
-    return decision
+    return result
 
 
 def _impl_NotesInputMixin__handle_help_search(self, event: InputEvent, shift_down: set[int], caps_lock: bool):
@@ -847,7 +844,6 @@ def _impl_NotesInputMixin__handle_help_search(self, event: InputEvent, shift_dow
     Parameters: self - controller; event - private key event; shift_down - held Shift keys; caps_lock - Caps Lock state.
     Returns: the key routing decision.
     """
-    print(f"self={object.__repr__(self)} event=<private> shift_down={shift_down} caps_lock={caps_lock}")
     code = event.code
     if code == _facade().HELP_KEYCODE:
         result = self._exit_help()
@@ -867,9 +863,7 @@ def _impl_NotesInputMixin__handle_help_search(self, event: InputEvent, shift_dow
         self._help_page = 0
         self._queue_help_update()
         result = (False, None, None)
-    decision = result
-    print("decision=<private route>")
-    return decision
+    return result
 
 
 def _impl_NotesInputMixin__handle_calendar(self, event: InputEvent):
