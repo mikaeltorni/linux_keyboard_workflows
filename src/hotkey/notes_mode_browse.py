@@ -9,13 +9,14 @@ it is mixed into ``NotesModeController``, which owns every attribute it reads.
 
 from __future__ import annotations
 
+from .. import native
+
 import time
 from datetime import datetime, timezone
 
 from evdev import ecodes
 
 from ..notes.browse_filter import (
-    FILTER_CATEGORIES,
     FILTER_NONE,
     BrowseFilterState,
     any_filter_active,
@@ -152,42 +153,7 @@ class NotesBrowseMixin:
         Returns: whether the key moves a note.
         """
         print(f"self={object.__repr__(self)} code={code} shift_down={shift_down} ctrl_down={ctrl_down} alt_down={alt_down}")
-        if self.mode != "view" or ctrl_down or alt_down:
-            result = False
-            print(result)
-            return result
-        if code == ecodes.KEY_RIGHT:
-            result = True
-            print(result)
-            return result
-        if code == ecodes.KEY_DELETE:
-            result = True
-            print(result)
-            return result
-        if self.list_kind in ("history", "done"):
-            # Shift+R on a done note only toggles a continue-resume schedule; it
-            # moves the note nowhere, so it must stay immediately re-pressable
-            # (pressing it again disarms) instead of being hold-suppressed.
-            if self.list_kind == "done" and shift_down and code == ecodes.KEY_R:
-                result = False
-                print(result)
-                return result
-            result = code == ecodes.KEY_R
-            print(result)
-            return result
-        if code == TODO_DONE_KEYCODE:
-            result = True
-            print(result)
-            return result
-        if code == ecodes.KEY_B:
-            result = True
-            print(result)
-            return result
-        if code == ecodes.KEY_LEFT and shift_down:
-            result = self._cursor_section() in ("in_progress", "blocked")
-            print(result)
-            return result
-        result = False
+        result = native.review_module().collection_key(self, code, bool(shift_down), ctrl_down, alt_down, ecodes, TODO_DONE_KEYCODE)
         print(result)
         return result
 
@@ -198,33 +164,7 @@ class NotesBrowseMixin:
         Returns: whether the move is suppressed.
         """
         print(f"self={object.__repr__(self)} code={code}")
-        now = time.monotonic()
-        if code in self._browse_move_fired or now < self._browse_move_cool_until.get(
-            code, 0.0
-        ):
-            # Parallel interface joining before any release: raise depth so the
-            # first device's value-0 cannot re-arm while the other is mid-hold.
-            if (
-                code in self._browse_move_fired
-                and self._browse_move_press_depth.get(code, 0) == 1
-                and (now - self._browse_move_first_press_at.get(code, now))
-                <= self._BROWSE_MOVE_MULTI_DEVICE_JOIN_S
-            ):
-                self._browse_move_press_depth[code] = 2
-            # Extend cooldown while the stack keeps emitting press-shaped spam
-            # so a press/release/press "repeat" cannot re-fire after key-up.
-            self._browse_move_cool_until[code] = now + self._BROWSE_MOVE_COOLDOWN_S
-            # Depth still positive means another interface has not released yet.
-            if self._browse_move_press_depth.get(code, 0) > 0:
-                self._browse_move_fired.add(code)
-            result = True
-            print(result)
-            return result
-        self._browse_move_fired.add(code)
-        self._browse_move_press_depth[code] = 1
-        self._browse_move_first_press_at[code] = now
-        self._browse_move_cool_until[code] = now + self._BROWSE_MOVE_COOLDOWN_S
-        result = False
+        result = native.review_module().browse_press(self, code, time.monotonic(), False)
         print(result)
         return result
 
@@ -235,19 +175,7 @@ class NotesBrowseMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)} code={code}")
-        now = time.monotonic()
-        if (
-            code not in self._browse_move_fired
-            and code not in self._browse_move_press_depth
-            and now >= self._browse_move_cool_until.get(code, 0.0)
-        ):
-            print(None)
-            return
-        self._browse_move_fired.add(code)
-        if self._browse_move_press_depth.get(code, 0) <= 0:
-            self._browse_move_press_depth[code] = 1
-            self._browse_move_first_press_at[code] = now
-        self._browse_move_cool_until[code] = now + self._BROWSE_MOVE_COOLDOWN_S
+        native.review_module().browse_press(self, code, time.monotonic(), True)
         print(None)
 
     def _note_browse_move_release(self, code: int) -> None:
@@ -257,15 +185,7 @@ class NotesBrowseMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)} code={code}")
-        depth = self._browse_move_press_depth.get(code, 0) - 1
-        if depth <= 0:
-            self._browse_move_press_depth.pop(code, None)
-            self._browse_move_first_press_at.pop(code, None)
-            self._browse_move_fired.discard(code)
-            self._browse_move_suppression_logged.discard(code)
-        else:
-            # Another grabbed interface still has the key down.
-            self._browse_move_press_depth[code] = depth
+        native.review_module().browse_release(self, code)
         print(None)
 
     def _clear_browse_move_hold_state(self) -> None:
@@ -275,11 +195,7 @@ class NotesBrowseMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        self._browse_move_fired.clear()
-        self._browse_move_press_depth.clear()
-        self._browse_move_first_press_at.clear()
-        self._browse_move_cool_until.clear()
-        self._browse_move_suppression_logged.clear()
+        native.review_module().browse_release(self)
         print(None)
 
     def _esc_close_active_browse(self) -> RouteDecision:
@@ -292,13 +208,8 @@ class NotesBrowseMixin:
         Returns: routing decision for the triggering key.
         """
         print(f"self={object.__repr__(self)}")
-        if self._draft_pending:
-            result = self.enter_compose(preserve=True)
-            print("result=<private>")
-            return result
-        self.reset()
-        result = False, None, None
-        print(result)
+        result = native.review_module().draft_navigation(self)
+        print("result=<private>")
         return result
 
     def _refresh_live_browse_ticks(self) -> None:
@@ -308,28 +219,7 @@ class NotesBrowseMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        if not self.active or self.mode != "view" or self.list_kind != "active":
-            print(None)
-            return
-        needs_tick = False
-        for entry in self.in_progress_entries:
-            if entry.schedule_due_at() is not None:
-                needs_tick = True
-                break
-            if self._agent_status_prefix_for_entry(entry):
-                needs_tick = True
-                break
-        if not needs_tick:
-            for entry in self.entries:
-                if entry.schedule_due_at() is not None:
-                    needs_tick = True
-                    break
-        if not needs_tick:
-            print(None)
-            return
-        self._agent_monitor_prefix_snapshot = self._current_agent_prefix_snapshot()
-        self._reload_active_lists()
-        self.overlay.update(self._render_view())
+        native.review_module().browse_tick(self)
         print(None)
 
     def _browse_from_compose(self, from_top: bool) -> RouteDecision:
@@ -340,12 +230,7 @@ class NotesBrowseMixin:
         """
         print(f"self={object.__repr__(self)} from_top={from_top}")
         self.log_entry("notes_mode.py__browse_from_compose", from_top=from_top)
-        if not self.store.read_newest_first():
-            result = False, None, None
-            print(result)
-            return result
-        self._draft_pending = True
-        result = self.enter_view(from_top=from_top, paginated=False)
+        result = native.review_module().draft_navigation(self, from_top)
         print("result=<private>")
         return result
 
@@ -615,23 +500,7 @@ class NotesBrowseMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        state = self.store.read_browse_filters()
-        sets = state.as_sets()
-        self._project_filter = sets["projects"]
-        self._group_filter = sets["groups"]
-        self._tag_filter = sets["tags"]
-        self._harness_filter = sets["harness"]
-        self._model_filter = sets["model"]
-        self._effort_filter = sets["effort"]
-        self.log_entry(
-            "notes_mode.py__load_applied_filters_from_store",
-            projects=sorted(self._project_filter),
-            groups=sorted(self._group_filter),
-            tags=sorted(self._tag_filter),
-            harness=sorted(self._harness_filter),
-            model=sorted(self._model_filter),
-            effort=sorted(self._effort_filter),
-        )
+        native.review_module().commit_filters(self, True)
         print(None)
 
     def _persist_applied_filters(self) -> None:
@@ -641,17 +510,7 @@ class NotesBrowseMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        state = BrowseFilterState.from_sets(
-            {
-                "projects": self._project_filter,
-                "groups": self._group_filter,
-                "tags": self._tag_filter,
-                "harness": self._harness_filter,
-                "model": self._model_filter,
-                "effort": self._effort_filter,
-            }
-        )
-        self.store.write_browse_filters(state)
+        native.review_module().persist_filters(self, BrowseFilterState)
         print(None)
 
     def _begin_filter_draft(self) -> None:
@@ -661,14 +520,7 @@ class NotesBrowseMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        self._filter_draft = {
-            "projects": set(self._project_filter),
-            "groups": set(self._group_filter),
-            "tags": set(self._tag_filter),
-            "harness": set(self._harness_filter),
-            "model": set(self._model_filter),
-            "effort": set(self._effort_filter),
-        }
+        native.review_module().begin_filters(self, False)
         print(None)
 
     def _commit_filter_draft(self) -> None:
@@ -678,12 +530,7 @@ class NotesBrowseMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        self._project_filter = set(self._filter_draft["projects"])
-        self._group_filter = set(self._filter_draft["groups"])
-        self._tag_filter = set(self._filter_draft["tags"])
-        self._harness_filter = set(self._filter_draft["harness"])
-        self._model_filter = set(self._filter_draft["model"])
-        self._effort_filter = set(self._filter_draft["effort"])
+        native.review_module().commit_filters(self, False)
         print(None)
 
     def _filter_set_for_category(self, category: str, *, draft: bool = False) -> set[str]:
@@ -693,18 +540,7 @@ class NotesBrowseMixin:
         Returns: selected IDs.
         """
         print(f"self={object.__repr__(self)} category={category} draft={draft}")
-        if draft:
-            result = self._filter_draft[category]
-            print("result=<private>")
-            return result
-        result = {
-            "projects": self._project_filter,
-            "groups": self._group_filter,
-            "tags": self._tag_filter,
-            "harness": self._harness_filter,
-            "model": self._model_filter,
-            "effort": self._effort_filter,
-        }[category]
+        result = native.review_module().filter_set(self, category, draft)
         print("result=<private>")
         return result
 
@@ -768,15 +604,7 @@ class NotesBrowseMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)} category={category} row_id=<private> kind={kind} ensure_present={ensure_present}")
-        if kind == "clear":
-            self._set_filter_for_category(category, set(), draft=True)
-            print(None)
-            return
-        active = self._filter_set_for_category(category, draft=True)
-        if row_id in active and not ensure_present:
-            active.discard(row_id)
-        else:
-            active.add(row_id)
+        native.review_module().toggle_filter(self, category, row_id, kind, ensure_present)
         print(None)
 
     def _set_filter_for_category(
@@ -788,23 +616,7 @@ class NotesBrowseMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)} category={category} values=<private> draft={draft}")
-        values = set(values)
-        if draft:
-            self._filter_draft[category] = values
-            print(None)
-            return
-        if category == "projects":
-            self._project_filter = values
-        elif category == "groups":
-            self._group_filter = values
-        elif category == "tags":
-            self._tag_filter = values
-        elif category == "harness":
-            self._harness_filter = values
-        elif category == "model":
-            self._model_filter = values
-        elif category == "effort":
-            self._effort_filter = values
+        native.review_module().replace_filter(self, category, values, draft)
         print(None)
 
     def _apply_filters(self) -> RouteDecision:
@@ -814,30 +626,9 @@ class NotesBrowseMixin:
         Returns: routing decision for the triggering key.
         """
         print(f"self={object.__repr__(self)}")
-        self._commit_filter_draft()
-        self._projects = self.store.read_projects()
-        self._groups = self.store.read_groups()
-        self._tags = self.store.read_tags()
-        self._persist_applied_filters()
-        self.log_entry(
-            "notes_mode.py__apply_filters",
-            projects=sorted(self._project_filter),
-            groups=sorted(self._group_filter),
-            tags=sorted(self._tag_filter),
-            harness=sorted(self._harness_filter),
-            model=sorted(self._model_filter),
-            effort=sorted(self._effort_filter),
-        )
-        self.mode = "view"
-        self.list_kind = "active"
-        self._reload_active_lists()
-        total = len(self.notes)
-        self.revealed = min(PAGE_SIZE, total) if self.paginated else total
-        self.cursor = 0
-        self.expanded = False
-        self.overlay.update(self._render_view())
+        native.review_module().apply_filters(self, PAGE_SIZE)
         result = False, None, None
-        print(result)
+        print("result=<private>")
         return result
 
     def _clear_all_filters(self) -> RouteDecision:
@@ -847,7 +638,7 @@ class NotesBrowseMixin:
         Returns: routing decision for the triggering key.
         """
         print(f"self={object.__repr__(self)}")
-        self._filter_draft = {category: set() for category in FILTER_CATEGORIES}
+        native.review_module().begin_filters(self, True)
         result = self._apply_filters()
         print("result=<private>")
         return result
