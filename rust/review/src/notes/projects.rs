@@ -110,18 +110,9 @@ pub fn render_project_config(c: &Obj, f: &Obj) -> PyResult<String> {
             } else {
                 label.clone()
             };
-            if selected {
-                editor.call_method0("render")?.to_string()
-            } else {
-                editor.getattr("buffer")?.to_string()
-            }
+            tags::field(&editor, selected)?
         } else {
-            let channel = color.get_item(i - 2)?;
-            if selected {
-                format!("[{channel}]")
-            } else {
-                channel.to_string()
-            }
+            tags::component(&color.get_item(i - 2)?, selected)
         };
         text.push_str(&format!("\n{}{}: {value}", marker(selected), field?));
     }
@@ -138,18 +129,7 @@ pub fn render_project_config(c: &Obj, f: &Obj) -> PyResult<String> {
     if completion.is_truthy()? {
         text.push_str(&format!("\n{completion}"));
     }
-    let hint = f.call_method1(
-        "_join_hint_segments",
-        (
-            "↑↓-field",
-            "type-name",
-            "←→-adjust color",
-            "digits-set 0-255",
-            "r-randomize color",
-            "enter-save",
-            "esc-save",
-        ),
-    )?;
+    let hint = tags::color_hint(f)?;
     text.push_str(&format!("\n{hint}"));
     trace!("result=<private>");
     Ok(text)

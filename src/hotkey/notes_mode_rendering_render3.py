@@ -1,6 +1,6 @@
 """Connect the notes controller to the native screen renderers."""
 import sys
-import threading
+from .notes_mode_rendering_constants import rendering_diagnostics_enabled
 
 from ..lazy_facade import facade_loader
 from ..native import review_module
@@ -13,10 +13,10 @@ def _impl_NotesRenderingMixin__render_note_row(self, index: int, *, is_history: 
     Parameters: self - notes controller; index - unified position; is_history - history row.
     Returns: formatted screen text.
     """
-    if not threading.current_thread().daemon:
+    if rendering_diagnostics_enabled():
         print(f"self=<private> index={index} is_history={is_history}", file=sys.stderr)
     result = review_module().render_note_row(self, _facade(), index, is_history)
-    if not threading.current_thread().daemon:
+    if rendering_diagnostics_enabled():
         print("result=<private rendering>", file=sys.stderr)
     return result
 
@@ -26,10 +26,10 @@ def _impl_NotesRenderingMixin__render_active_view(self):
     Parameters: self - notes controller.
     Returns: formatted screen text.
     """
-    if not threading.current_thread().daemon:
+    if rendering_diagnostics_enabled():
         print("self=<private>", file=sys.stderr)
     result = review_module().render_active_view(self, _facade())
-    if not threading.current_thread().daemon:
+    if rendering_diagnostics_enabled():
         print("result=<private rendering>", file=sys.stderr)
     return result
 
@@ -39,10 +39,10 @@ def _impl_NotesRenderingMixin__render_search_box(self):
     Parameters: self - notes controller.
     Returns: formatted screen text.
     """
-    if not threading.current_thread().daemon:
+    if rendering_diagnostics_enabled():
         print("self=<private>", file=sys.stderr)
     result = review_module().render_search_box(self, _facade())
-    if not threading.current_thread().daemon:
+    if rendering_diagnostics_enabled():
         print("result=<private rendering>", file=sys.stderr)
     return result
 
@@ -52,10 +52,10 @@ def _impl_NotesRenderingMixin__render_view(self):
     Parameters: self - notes controller.
     Returns: formatted screen text.
     """
-    if not threading.current_thread().daemon:
+    if rendering_diagnostics_enabled():
         print("self=<private>", file=sys.stderr)
     result = review_module().render_view(self, _facade())
-    if not threading.current_thread().daemon:
+    if rendering_diagnostics_enabled():
         print("result=<private rendering>", file=sys.stderr)
     return result
 
@@ -65,9 +65,9 @@ def _impl_NotesRenderingMixin__render_completion_footer(self):
     Parameters: self - notes controller.
     Returns: footer rows.
     """
-    if not threading.current_thread().daemon:
+    if rendering_diagnostics_enabled():
         print("self=<private>", file=sys.stderr)
     result = review_module().render_completion_footer(self, _facade())
-    if not threading.current_thread().daemon:
+    if rendering_diagnostics_enabled():
         print("result=<private rendering>", file=sys.stderr)
     return result

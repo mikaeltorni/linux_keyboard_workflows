@@ -194,25 +194,11 @@ pub fn render_group_menu(c: &Obj, f: &Obj) -> PyResult<String> {
 pub fn render_dispatch_skills(c: &Obj, f: &Obj) -> PyResult<String> {
     trace!("c=<private> f=<module>");
     let mut text = "🛠 dispatch skills — prepended to the agent prompt".to_owned();
-    for (i, item) in c
-        .getattr("_dispatch_skill_catalog")?
-        .try_iter()?
-        .enumerate()
-    {
-        let skill = item?;
-        let name = skill.getattr("name")?;
-        let cursor = marker(c.getattr("_dispatch_skill_cursor")?.eq(i)?);
-        text.push_str(&format!("\n{cursor}{name}"));
-        let picked = c.getattr("_dispatch_skill_picked")?;
-        if picked.contains(&name)? {
-            let order = picked.call_method1("index", (&name,))?.extract::<usize>()? + 1;
-            text.push_str(&format!(" ☑{order}"));
-        }
-        let title = skill.getattr("title")?.call_method0("strip")?;
-        if title.is_truthy()? && !title.eq(name)? {
-            text.push_str(&format!(" — {title}"));
-        }
-    }
+    text.push_str(&dispatch::skill_rows(
+        &c.getattr("_dispatch_skill_catalog")?,
+        &c.getattr("_dispatch_skill_picked")?,
+        &c.getattr("_dispatch_skill_cursor")?,
+    )?);
     let hint = f.call_method1(
         "_join_hint_segments",
         ("↑↓-move", "space/→-toggle", "enter-save", "esc-discard"),

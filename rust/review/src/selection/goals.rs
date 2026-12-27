@@ -136,6 +136,22 @@ fn resume_backlog(c: &Obj, applied: bool, review: &Obj, browse: &Obj) -> PyResul
     Ok(())
 }
 
+/// Collect marked notes before any assignment changes their order.
+/// Parameters: c - controller.
+/// Returns: marked rows in display order.
+pub(super) fn marked_rows<'py>(c: &Obj<'py>) -> PyResult<Vec<Obj<'py>>> {
+    trace!("c=<notes>");
+    let mut rows = vec![];
+    for index in c.call_method0("_marked_display_indices")?.try_iter()? {
+        let row = c.call_method1("_entry_at_unified_index", (index?,))?;
+        if !row.is_none() {
+            rows.push(row);
+        }
+    }
+    trace!("result=<marked rows>");
+    Ok(rows)
+}
+
 /// Resolve marks in display order or use the highlighted entry.
 /// Parameters: c - controller.
 /// Returns: immutable selection.
@@ -144,12 +160,7 @@ fn goal_targets<'py>(c: &Obj<'py>) -> PyResult<Bound<'py, PyTuple>> {
     trace!("c=<notes>");
     let mut rows = vec![];
     if c.getattr("_marked_ids")?.is_truthy()? {
-        for index in c.call_method0("_marked_display_indices")?.try_iter()? {
-            let row = c.call_method1("_entry_at_unified_index", (index?,))?;
-            if !row.is_none() {
-                rows.push(row);
-            }
-        }
+        rows = marked_rows(c)?;
     } else if let Some((row, _)) = selected(c)? {
         rows.push(row);
     }
@@ -187,10 +198,14 @@ fn source<'py>(c: &Obj<'py>, row: &Obj<'py>) -> PyResult<Obj<'py>> {
 }
 
 /// Collect all workflow stores for project context.
-/// Parameters: c - controller.
+/// Parameters: c - controller; history - include archived entries.
 /// Returns: named workflow stores.
-pub(super) fn stores<'py>(c: &Obj<'py>) -> PyResult<Bound<'py, PyDict>> {
-    trace!("c=<notes>");
+#[pyfunction]
+pub(super) fn notes_project_export_stores<'py>(
+    c: &Obj<'py>,
+    history: bool,
+) -> PyResult<Bound<'py, PyDict>> {
+    trace!("c=<notes> history={history}");
     let result = PyDict::new(c.py());
     for (name, field) in [
         ("Todo", "store"),
@@ -198,9 +213,11 @@ pub(super) fn stores<'py>(c: &Obj<'py>) -> PyResult<Bound<'py, PyDict>> {
         ("Scheduled", "scheduled_store"),
         ("Blocked", "blocked_store"),
         ("Done", "done_store"),
-        ("History", "history_store"),
     ] {
         result.set_item(name, c.getattr(field)?)?;
+    }
+    if history {
+        result.set_item("History", c.getattr("history_store")?)?;
     }
     trace!("result=<stores>");
     Ok(result)

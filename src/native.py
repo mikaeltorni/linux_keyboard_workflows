@@ -8,6 +8,7 @@ from __future__ import annotations
 import ctypes
 import json
 import sys
+import threading
 from functools import lru_cache
 from importlib.machinery import ExtensionFileLoader
 from importlib.util import module_from_spec, spec_from_loader
@@ -44,11 +45,13 @@ def review_module():
     Parameters: none.
     Returns: the native module; raises ImportError when it is not built.
     """
-    print("parameters=none", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("parameters=none", file=sys.stderr)
     loader = ExtensionFileLoader("keyboard_review", str(LIBRARY.with_name("libkeyboard_review.so")))
     result = module_from_spec(spec_from_loader(loader.name, loader))
     loader.exec_module(result)
-    print(result, file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print(result, file=sys.stderr)
     return result
 
 

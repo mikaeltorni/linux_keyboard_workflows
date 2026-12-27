@@ -11,13 +11,16 @@ mod agents;
 mod browse;
 mod catalog;
 mod checkouts;
+mod clones;
 mod commits;
 mod compose;
+mod dispatch;
 mod menus;
 mod progress;
 mod projects;
 mod row;
 mod status;
+mod tags;
 
 /// Look up a project for rename and backlog display.
 /// Parameters: c - notes controller; id - project key.
@@ -41,6 +44,24 @@ fn find_project<'py>(c: &Obj<'py>, id: &Obj) -> PyResult<Option<Obj<'py>>> {
 /// Returns: None.
 pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     trace!("module=keyboard_review");
+    module.add_function(wrap_pyfunction!(
+        dispatch::render_merge_instance_picker,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(dispatch::render_dispatch_prompt, module)?)?;
+    module.add_function(wrap_pyfunction!(dispatch::render_group_members, module)?)?;
+    module.add_function(wrap_pyfunction!(
+        tags::render_tag_markers_for_entry,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(tags::render_tag_menu, module)?)?;
+    module.add_function(wrap_pyfunction!(tags::render_tag_config, module)?)?;
+    module.add_function(wrap_pyfunction!(clones::render_project_repo, module)?)?;
+    module.add_function(wrap_pyfunction!(clones::render_clone_menu, module)?)?;
+    module.add_function(wrap_pyfunction!(clones::render_clone_owner, module)?)?;
+    module.add_function(wrap_pyfunction!(clones::render_clone_progress, module)?)?;
+    module.add_function(wrap_pyfunction!(clones::render_clone_setup, module)?)?;
+    module.add_function(wrap_pyfunction!(clones::render_clone_favourites, module)?)?;
     module.add_function(wrap_pyfunction!(checkouts::render_worktree_diff, module)?)?;
     module.add_function(wrap_pyfunction!(checkouts::render_transfer, module)?)?;
     module.add_function(wrap_pyfunction!(checkouts::render_note_worktree, module)?)?;

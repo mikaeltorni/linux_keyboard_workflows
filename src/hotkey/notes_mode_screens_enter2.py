@@ -7,6 +7,7 @@ monkeypatching the facade module keeps affecting callers.
 from __future__ import annotations
 
 import os
+from .notes_mode_rendering_constants import RESTORING_HELP
 from datetime import datetime, timedelta
 from pathlib import Path
 from ..notes import uncategorized_send
@@ -159,7 +160,11 @@ def _impl_NotesScreensMixin__exit_help(self):
     if previous == "project" and project_text is not None:
         self.overlay.update(project_text)
     else:
-        self._restore_overlay_for_mode()
+        token = RESTORING_HELP.set(True)
+        try:
+            self._restore_overlay_for_mode()
+        finally:
+            RESTORING_HELP.reset(token)
     result = (False, None, None)
     return result
 

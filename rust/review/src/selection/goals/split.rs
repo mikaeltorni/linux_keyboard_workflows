@@ -151,7 +151,7 @@ pub(super) fn generate_split<'py>(
             "project",
             find(&projects, &row.getattr("project")?)?.map(|(_, project)| project),
         )?;
-        args.set_item("stores", stores(c)?)?;
+        args.set_item("stores", notes_project_export_stores(c, true)?)?;
         args.set_item(
             "project_prompt_service",
             c.getattr("project_prompt_service")?,

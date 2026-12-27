@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import os
 import sys
+from .notes_mode_rendering_constants import rendering_diagnostics_enabled
 import threading
 import time
 from contextvars import ContextVar
@@ -295,7 +296,7 @@ input handling so screens can be rendered in tests."""
         Parameters: self - Notes controller.
         Returns: footer lines including any activity graph.
         """
-        if not threading.current_thread().daemon:
+        if rendering_diagnostics_enabled():
             print("self=<private>", file=sys.stderr)
         # Rebuilding the footer resolves each checkout in multiple Git caches.
         # Keep updating the task rows independently, including live badges.
@@ -310,13 +311,13 @@ input handling so screens can be rendered in tests."""
                 and completion is getattr(self, "_project_completion_cache", None)
                 and self._project_completion_file_token_value() == self._project_completion_file_token
             ):
-                if not threading.current_thread().daemon:
+                if rendering_diagnostics_enabled():
                     print("result=<private footer>", file=sys.stderr)
                 return lines
 
         lines = _impl_NotesRenderingMixin__render_completion_footer(self)
         self._browse_footer = (now, self._projects, getattr(self, "_project_completion_cache", None), lines)
-        if not threading.current_thread().daemon:
+        if rendering_diagnostics_enabled():
             print("result=<private footer>", file=sys.stderr)
         return lines
 
