@@ -7,8 +7,11 @@ type Obj<'py> = Bound<'py, PyAny>;
 type Lines<'py> = Bound<'py, PyList>;
 
 mod activity;
+mod agents;
 mod browse;
 mod catalog;
+mod checkouts;
+mod commits;
 mod compose;
 mod menus;
 mod progress;
@@ -38,6 +41,17 @@ fn find_project<'py>(c: &Obj<'py>, id: &Obj) -> PyResult<Option<Obj<'py>>> {
 /// Returns: None.
 pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     trace!("module=keyboard_review");
+    module.add_function(wrap_pyfunction!(checkouts::render_worktree_diff, module)?)?;
+    module.add_function(wrap_pyfunction!(checkouts::render_transfer, module)?)?;
+    module.add_function(wrap_pyfunction!(checkouts::render_note_worktree, module)?)?;
+    module.add_function(wrap_pyfunction!(
+        commits::render_unpushed_push_menu,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(commits::render_commit_log, module)?)?;
+    module.add_function(wrap_pyfunction!(agents::render_agent_menu, module)?)?;
+    module.add_function(wrap_pyfunction!(agents::render_agent_presets, module)?)?;
+    module.add_function(wrap_pyfunction!(agents::render_model_catalog, module)?)?;
     module.add_function(wrap_pyfunction!(projects::render_project_menu, module)?)?;
     module.add_function(wrap_pyfunction!(projects::render_project_config, module)?)?;
     module.add_function(wrap_pyfunction!(projects::render_project_rename, module)?)?;
@@ -75,4 +89,18 @@ pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(activity::activity_graph, module)?)?;
     trace!("result=()");
     Ok(())
+}
+
+/// Format an optional display field using its screen default.
+/// Parameters: value - field to display; fallback - placeholder for empty values.
+/// Returns: unescaped display string.
+fn display_or(value: &Obj, fallback: &str) -> PyResult<String> {
+    trace!("value=<private> fallback={fallback}");
+    let text = if value.is_truthy()? {
+        value.to_string()
+    } else {
+        fallback.to_owned()
+    };
+    trace!("result=<private>");
+    Ok(text)
 }
