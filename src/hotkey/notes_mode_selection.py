@@ -238,13 +238,15 @@ class NotesSelectionMixin:
     def _select_history(self) -> RouteDecision:
         """Paste a previously used note again, keeping it in the history.
 
-        Returns:
-            A route decision carrying a synthetic ``paste_command`` binding, or a
-            swallow decision when the history is empty.
+        Parameters: self - controller.
+        Returns: route decision with an optional archived note binding.
         """
+        print(f"self={object.__repr__(self)}")
         if not self.notes:
+            print((False, None, None))
             return False, None, None
         if self._paste_blocked():
+            print((True, None, None))
             return True, None, None
         index = min(self.cursor, len(self.notes) - 1)
         text = self.notes[index]
@@ -261,6 +263,7 @@ class NotesSelectionMixin:
             command=text,
             append_enter=False,
         )
+        print("result=(False, <private binding>, None)")
         return False, binding, None
 
     def _move_up(self) -> None:
