@@ -1,79 +1,10 @@
-"""Sibling module of /home/mk/projects/.worktrees/linux_keyboard_workflows/linux_keyboard_workflows_refactor-srp-src/src/hotkey/notes_mode_projects.py (SRP split): leave.
-
-The facade notes_mode_projects.py re-exports these names so existing
-imports keep working; cross-module lookups go through the facade so
-monkeypatching the facade module keeps affecting callers.
-"""
+"""Project menu adapters for the native hotkey controller."""
 from __future__ import annotations
 
-from pathlib import Path
-from collections.abc import (
-    Callable,
-    Mapping,
-    Sequence,
-)
-from ..notes.copy_notifier import (
-    estimate_export_tokens,
-)
-from ..notes.job_queue import (
-    KIND_EXPORT_COMPRESS,
-    KIND_PROJECT_PROMPT,
-)
-from ..notes.project_system_prompt import (
-    ProjectPromptProgress,
-    ProjectPromptResult,
-)
-from ..notes.project_export import (
-    ProjectExportCompressProgress,
-    ProjectExportCompressResult,
-    count_project_notes_by_status,
-    format_project_export,
-)
-from ..openrouter_client import (
-    STATUS_OK,
-)
-from ..notes.notes_store import (
-    GithubActivityEntry,
-    NoteEntry,
-    NotesStore,
-    ProjectCompletion,
-    ProjectEntry,
-)
-from ..notes.project_rename import (
-    ProjectRenameResult,
-    normalize_project_name,
-)
-from ..notes.browse_filter import (
-    FILTER_NONE,
-    _matches_or_dimension,
-)
-from ..notes.primary_monitor import resolve_primary_monitor
-from ..notes.acc_projects import effective_workspace
-from ..notes.workspace_runtime import (
-    build_workspace_launch_env,
-    monitor_label,
-    tile_label,
-    workspace_label,
-)
-from ..overlay.notes_display import (
-    FORK_FG_END,
-    FORK_FG_MARKER,
-    STAR_FG_END,
-    STAR_FG_MARKER,
-    format_default_monitor_label,
-    format_progress_bar,
-    project_row_prefix,
-)
-from .notes_mode_constants import (
-    CONFIRM_OVERLAY_COLOR,
-    PROJECT_EXPORT_OVERLAY_COLOR,
-    PROJECT_PROMPT_OVERLAY_COLOR,
-    RouteDecision,
-    _MENU_PROGRESS_BAR_WIDTH,
-    _color_hex,
-    _join_hint_segments,
-)
-
+from ..native import review_module
+from ..notes.project_system_prompt import ProjectPromptResult
+from ..notes.notes_store import ProjectEntry
+from ..notes.project_export import ProjectExportCompressResult
 from ..lazy_facade import facade_loader
 
 _facade = facade_loader(__package__, "notes_mode_projects")
@@ -90,16 +21,7 @@ def _impl_NotesProjectsMixin__project_metrics_name(self, project: ProjectEntry):
     Parameters: self - notes controller; project - catalog entry.
     Returns: formatted text.
     """
-    if not project.path:
-        return project.name
-    stats = self._project_github_stats_cache.get(project.path)
-    stars = stats.stars if stats is not None else "?"
-    forks = stats.forks if stats is not None else "?"
-    return (
-        f"{project.name} "
-        f"{_facade().STAR_FG_MARKER}★{stars}{_facade().STAR_FG_END} "
-        f"{_facade().FORK_FG_MARKER}⑂{forks}{_facade().FORK_FG_END}"
-    )
+    return review_module().notes_project_metrics_name(_facade(), self, project)
 
 
 def _impl_NotesProjectsMixin__project_metrics_for_name(self, name: str):
@@ -108,8 +30,7 @@ def _impl_NotesProjectsMixin__project_metrics_for_name(self, name: str):
     Parameters: self - notes controller; name - stored display name.
     Returns: formatted text.
     """
-    project = next((item for item in self._projects if item.name == name), None)
-    return self._project_metrics_name(project) if project else name
+    return review_module().notes_project_metrics_for_name(self, name)
 
 
 def _impl_NotesProjectsMixin__project_marker(self, project_id: str | None):
@@ -118,15 +39,7 @@ def _impl_NotesProjectsMixin__project_marker(self, project_id: str | None):
     Parameters: self - notes controller; project_id - stable project identity.
     Returns: formatted text.
     """
-    if project_id is None:
-        return ""
-    entry = next((p for p in self._projects if p.id == project_id), None)
-    if entry is None:
-        self._projects = self.store.read_projects()
-        entry = next((p for p in self._projects if p.id == project_id), None)
-    if entry is None:
-        return ""
-    return _facade().project_row_prefix(_facade()._color_hex(entry.color), entry.label)
+    return review_module().notes_project_marker(_facade(), self, project_id)
 
 
 def _impl_NotesProjectsMixin__pick_project_merge_destination(self):
@@ -138,33 +51,7 @@ def _impl_NotesProjectsMixin__pick_project_merge_destination(self):
     Parameters: self - notes controller.
     Returns: key routing decision.
     """
-    pending = self._pending_project_merge
-    if pending is None or pending.get("stage") != "pick_dest":
-        return False, None, None
-    if not self._projects:
-        return self._cancel_project_merge()
-    dest = self._projects[self._project_cursor]
-    if dest.id == pending["source_id"]:
-        self.log_entry(
-            "notes_mode.py__project_merge_dest_is_source",
-            source_id=pending["source_id"],
-        )
-        self.overlay.update(self._render_project_menu())
-        return False, None, None
-    self._pending_project_merge = {
-        "stage": "confirm",
-        "source_id": pending["source_id"],
-        "source_name": pending["source_name"],
-        "dest_id": dest.id,
-        "dest_name": dest.name,
-    }
-    self.log_entry(
-        "notes_mode.py__project_merge_confirm_armed",
-        source_id=pending["source_id"],
-        dest_id=dest.id,
-    )
-    self._show_project_merge_confirm_popup()
-    return False, None, None
+    return review_module().notes_pick_project_merge_destination(self)
 
 
 def _impl_NotesProjectsMixin__project_export_stores(self, *, full_history: bool=False):
@@ -178,16 +65,7 @@ def _impl_NotesProjectsMixin__project_export_stores(self, *, full_history: bool=
     Parameters: self - notes controller; full_history - include history store.
     Returns: ordered status stores.
     """
-    stores: dict[str, _facade().NotesStore | None] = {
-        "Todo": self.store,
-        "In progress": self.in_progress_store,
-        "Scheduled": self.scheduled_store,
-        "Blocked": self.blocked_store,
-        "Done": self.done_store,
-    }
-    if full_history:
-        stores["History"] = self.history_store
-    return stores
+    return review_module().notes_project_export_stores(self, full_history)
 
 
 def _impl_NotesProjectsMixin__project_export_error_message(result: ProjectExportCompressResult | None, clipboard_success: bool | None):
@@ -196,21 +74,7 @@ def _impl_NotesProjectsMixin__project_export_error_message(result: ProjectExport
     Parameters: result - service result; clipboard_success - clipboard write status.
     Returns: formatted text.
     """
-    if result is None:
-        return "Project export failed"
-    if result.status == _facade().STATUS_OK and clipboard_success is False:
-        return "Compression succeeded but clipboard write failed"
-    if result.status == "no_key":
-        return "No OPENROUTER_API_KEY configured"
-    if result.status == "rate_limited":
-        return "OpenRouter rate limited the request"
-    if result.status == "out_of_credits":
-        return "OpenRouter account is out of credits"
-    if result.status == "empty":
-        return "Model returned an empty features list"
-    if result.detail:
-        return result.detail[:240]
-    return f"Project export failed ({result.status})"
+    return review_module().notes_project_error_message(_facade(), result, clipboard_success, False)
 
 
 def _impl_NotesProjectsMixin__project_prompt_error_message(result: ProjectPromptResult):
@@ -219,27 +83,7 @@ def _impl_NotesProjectsMixin__project_prompt_error_message(result: ProjectPrompt
     Parameters: result - service result.
     Returns: formatted text.
     """
-    if result.status == "git_notes_required":
-        return "Git-backed NOTES repository required"
-    if result.status == "project_repo_required":
-        return "Tag this project with its Git repository first"
-    if result.status == "master_required":
-        return "The tagged repository needs a local master branch"
-    if result.status == "baseline_commit_missing":
-        return "The prompt's recorded master commit is unavailable"
-    if result.status == "git_context_failed":
-        return "Could not read the complete local-master changes"
-    if result.status == "no_key":
-        return "No OPENROUTER_API_KEY configured"
-    if result.status == "rate_limited":
-        return "OpenRouter rate limited the request"
-    if result.status == "out_of_credits":
-        return "OpenRouter account is out of credits"
-    if result.status == "commit_failed":
-        return result.detail or "Markdown saved, but NOTES Git commit failed"
-    if result.detail:
-        return result.detail[:240]
-    return f"Project prompt failed ({result.status})"
+    return review_module().notes_project_error_message(_facade(), result, None, True)
 
 
 def _impl_NotesProjectsMixin__leave_project_menu(self):
@@ -248,12 +92,7 @@ def _impl_NotesProjectsMixin__leave_project_menu(self):
     Parameters: self - notes controller.
     Returns: key routing decision.
     """
-    if self._project_return == "compose":
-        self.mode = "compose"
-        self.overlay.update(self._render_compose())
-    else:
-        self.mode = "view"
-        self.overlay.update(self._render_view())
+    review_module().notes_leave_project_menu(self)
     return False, None, None
 
 
@@ -269,13 +108,7 @@ def _impl_NotesProjectsMixin__project_completion_line(self, project_id: str | No
     Parameters: self - notes controller; project_id - stable project identity.
     Returns: formatted text.
     """
-    if project_id is None:
-        return ""
-    stats = self._project_completion_snapshot().get(project_id)
-    if stats is None or stats.total <= 0:
-        return ""
-    gauge = _facade().format_progress_bar(stats.percent)
-    return f"{gauge} {stats.percent}% {stats.done}/{stats.total}"
+    return review_module().notes_project_gauge(_facade(), self, project_id, False)
 
 
 def _impl_NotesProjectsMixin__project_menu_gauge(self, project_id: str):
@@ -295,12 +128,7 @@ def _impl_NotesProjectsMixin__project_menu_gauge(self, project_id: str):
     Parameters: self - notes controller; project_id - stable project identity.
     Returns: formatted text.
     """
-    stats = self._project_completion_snapshot().get(project_id)
-    percent = stats.percent if stats is not None else 0
-    done = stats.done if stats is not None else 0
-    total = stats.total if stats is not None else 0
-    gauge = _facade().format_progress_bar(percent, width=_facade()._MENU_PROGRESS_BAR_WIDTH)
-    return f"{gauge} {percent:>3}% {done}/{total}"
+    return review_module().notes_project_gauge(_facade(), self, project_id, True)
 
 
 def _impl_NotesProjectsMixin__project_completion_rows(self):
@@ -334,67 +162,7 @@ def _impl_NotesProjectsMixin__project_completion_rows(self):
     Parameters: self - notes controller.
     Returns: ordered footer rows with hidden projects omitted and primary-only commit badges.
     """
-    paths = [project.path for project in self._projects if not project.hidden]
-    graph_paths = self._workspace_commit_graph_repo_paths()
-    self._project_commit_days_cache.prime(graph_paths)
-    token_cache = getattr(self, "_daily_token_cache", None)
-    if token_cache is not None:
-        token_cache.prime()
-    if not self._projects:
-        return []
-    # Peek/prime like the In Progress behind-master badges: first paint
-    # never cold-fills Git on the hotkey thread. Background workers
-    # repaint via ``_on_browse_git_cache_update`` when counts land.
-    self._project_unpushed_cache.prime(paths)
-    primary_cache = self._footer_primary_unpushed_cache()
-    self._project_commit_age_cache.prime(paths)
-    self._project_diff_stat_cache.prime(paths)
-    completion = self._project_completion_snapshot()
-    rows: list[
-        tuple[
-            int,
-            str,
-            str,
-            int,
-            int,
-            int,
-            int | None,
-            str,
-            float | None,
-            int | None,
-            int | None,
-            int | None,
-        ]
-    ] = []
-    for slot, project in enumerate(self._projects, start=1):
-        if project.hidden:
-            continue
-        stats = completion.get(project.id)
-        if stats is None:
-            percent = done = total = 0
-        else:
-            percent, done, total = stats.percent, stats.done, stats.total
-        unpushed = primary_cache.peek(project.path)
-        commit_age = self._project_commit_age_cache.peek(project.path)
-        diff_summary = self._project_diff_stat_cache.peek(project.path)
-        diff_stat = None if diff_summary is None else diff_summary.stat
-        rows.append(
-            (
-                slot,
-                self._project_metrics_name(project),
-                _facade()._color_hex(project.color),
-                percent,
-                done,
-                total,
-                unpushed,
-                project.label,
-                commit_age,
-                diff_stat.added if diff_stat else None,
-                diff_stat.removed if diff_stat else None,
-                None if diff_summary is None else diff_summary.dirty_count,
-            )
-        )
-    return rows
+    return review_module().notes_project_completion_rows(_facade(), self)
 
 
 def _impl_NotesProjectsMixin__project_completion_snapshot(self):
@@ -411,23 +179,7 @@ def _impl_NotesProjectsMixin__project_completion_snapshot(self):
     Parameters: self - notes controller.
     Returns: completion counts by project.
     """
-    project_ids = {project.id for project in self._projects}
-    cached = self._project_completion_cache
-    file_token = self._project_completion_file_token_value()
-    if (
-        cached is None
-        or set(cached) != project_ids
-        or file_token != self._project_completion_file_token
-    ):
-        self._project_completion_cache = self.store.project_completion()
-        self._project_completion_file_token = (
-            self._project_completion_file_token_value()
-        )
-        self.log_entry(
-            "notes_mode.py:project_completion_snapshot_refreshed",
-            project_count=len(self._project_completion_cache),
-        )
-    return self._project_completion_cache
+    return review_module().notes_project_completion_snapshot(self)
 
 
 def _impl_NotesProjectsMixin__project_completion_file_token_value(self):
@@ -441,11 +193,7 @@ def _impl_NotesProjectsMixin__project_completion_file_token_value(self):
     Parameters: self - notes controller.
     Returns: modification time and size or None.
     """
-    try:
-        stat_result = self.store.path.stat()
-    except OSError:
-        return None
-    return stat_result.st_mtime_ns, stat_result.st_size
+    return review_module().notes_project_completion_file_token_value(self)
 
 
 def _impl_NotesProjectsMixin__project_delete_confirmation_line(self):
@@ -457,17 +205,7 @@ def _impl_NotesProjectsMixin__project_delete_confirmation_line(self):
     Parameters: self - notes controller.
     Returns: formatted text.
     """
-    pending = self._pending_project_delete
-    if pending is None:
-        return ""
-    name = pending["name"]
-    typed = self._project_delete_name_editor.render()
-    return _facade()._join_hint_segments(
-        f"⚠ type project name «{name}» to delete",
-        f"name: {typed}",
-        "enter-confirm",
-        "esc-cancel",
-    )
+    return review_module().notes_project_delete_confirmation_line(_facade(), self)
 
 
 def _impl_NotesProjectsMixin__leave_group_menu(self):
@@ -476,10 +214,7 @@ def _impl_NotesProjectsMixin__leave_group_menu(self):
     Parameters: self - notes controller.
     Returns: key routing decision.
     """
-    self._groups = self.store.read_groups()
-    self._reload_active_lists()
-    self.mode = "view"
-    self.overlay.update(self._render_view())
+    review_module().notes_leave_group_menu(self)
     return False, None, None
 
 
@@ -489,40 +224,7 @@ def _impl_NotesProjectsMixin__leave_project_repo(self):
     Parameters: self - notes controller.
     Returns: key routing decision.
     """
-    return_to = self._repo_return
-    pending_confirm = self._agent_repo_confirm_after_tag
-    self._repo_project_id = None
-    self._repo_return = "project"
-    self._agent_repo_confirm_after_tag = None
-    if return_to == "agent":
-        self._agent_projects = self.store.read_projects()
-        if pending_confirm:
-            project = next(
-                (p for p in self._agent_projects if p.id == pending_confirm),
-                None,
-            )
-            if project is not None and project.path:
-                self._persist_agent_project_pick(project.id)
-                self._agent_path = project.path
-                # Repo just tagged: promote now that the note may proceed.
-                self._promote_agent_send_note_to_in_progress()
-                self._agent_stage = "cli"
-                self._agent_cursor = 0
-                self.mode = "agent"
-                self.overlay.update(self._render_agent_menu())
-                return False, None, None
-        self.mode = "agent"
-        self.overlay.update(self._render_agent_menu())
-        return False, None, None
-    if return_to == "worktree":
-        # Repo tagging was a detour from Shift+W: retry the worktree
-        # picker now that the project may have a path (Esc without
-        # tagging simply shows the "tag a repo" hint again).
-        return self._enter_note_worktree(allow_repo_detour=False)
-    self._projects = self.store.read_projects()
-    self.mode = "project"
-    self.overlay.update(self._render_project_menu())
-    return False, None, None
+    return review_module().notes_leave_project_repo(self)
 
 
 def _impl_NotesProjectsMixin__on_visibility_cache_update(self):
@@ -536,8 +238,4 @@ def _impl_NotesProjectsMixin__on_visibility_cache_update(self):
     Parameters: self - the notes controller.
     Returns: None.
     """
-    print(f"self={object.__repr__(self)}")
-    self._on_browse_git_cache_update()
-    print(None)
-
-
+    return review_module().notes_on_visibility_cache_update(self)
