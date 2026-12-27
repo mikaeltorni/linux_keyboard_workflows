@@ -89,18 +89,10 @@ fn due_notes<'py>(
 fn scheduled_index(store: &Object, entry: &Object) -> PyResult<Option<usize>> {
     trace!("store=<notes> entry=<private>");
     let id = entry.getattr("id")?;
-    for (index, row) in store
-        .call_method0("read_entries_sorted")?
-        .try_iter()?
-        .enumerate()
-    {
-        if row?.getattr("id")?.eq(&id)? {
-            trace!("result=Some({index})");
-            return Ok(Some(index));
-        }
-    }
-    trace!("result=None");
-    Ok(None)
+    let entries = store.call_method0("read_entries_sorted")?;
+    let result = super::selection::find(&entries, &id)?.map(|(index, _)| index);
+    trace!("result={result:?}");
+    Ok(result)
 }
 
 /// Register schedule operations on the service extension.

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from functools import cached_property
 
+from .. import native
+
 from ..hotkey_binding import (
     HotkeyBinding,
 )
@@ -125,12 +127,7 @@ class NotesSelectionMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        self.notes = (
-            [entry.text for entry in self.in_progress_entries]
-            + [entry.text for entry in self.scheduled_entries]
-            + [entry.text for entry in self.entries]
-            + [entry.text for entry in self.blocked_entries]
-        )
+        self.notes = native.review_module().note_rows(self, False)[2]
         print(None)
 
     def _section_entries(self, section: str) -> list[NoteEntry]:
@@ -213,29 +210,7 @@ class NotesSelectionMixin:
         Returns: sorted row or original position when missing.
         """
         print(f"self={object.__repr__(self)} section={section} local_index={local_index}")
-        if section == "in_progress":
-            entries = self.in_progress_entries
-            store = self.in_progress_store
-        elif section == "scheduled":
-            entries = self.scheduled_entries
-            store = self.scheduled_store
-        elif section == "blocked":
-            entries = self.blocked_entries
-            store = self.blocked_store
-        else:
-            entries = self.entries
-            store = self.store
-        if store is None or local_index < 0 or local_index >= len(entries):
-            result = local_index
-            print(result)
-            return result
-        target_id = entries[local_index].id
-        for store_index, entry in enumerate(store.read_entries_sorted()):
-            if entry.id == target_id:
-                result = store_index
-                print(result)
-                return result
-        result = local_index
+        result = native.review_module().section_index(self, section, local_index)
         print(result)
         return result
 
@@ -399,11 +374,7 @@ class NotesSelectionMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)} rows={rows}")
-        entries = map(self._entry_at_unified_index, rows)
-        selected = {entry.id for entry in entries if entry is not None}
-        self._marked_ids -= self._shift_range_ids
-        self._shift_range_ids = selected
-        self._marked_ids |= selected
+        native.review_module().mark_range(self, rows)
         self.log_entry(
             "notes_mode.py__shift_select_range",
             anchor=self._shift_select_anchor,
@@ -426,11 +397,7 @@ class NotesSelectionMixin:
         Returns: ordered note identifiers.
         """
         print(f"self={object.__repr__(self)}")
-        result = [
-            entry.id
-            for index in self._marked_display_indices()
-            if (entry := self._entry_at_unified_index(index)) is not None
-        ]
+        result = native.review_module().note_rows(self, True)[1]
         print(None if result is None else "result=<private selection>")
         return result
 
@@ -441,11 +408,7 @@ class NotesSelectionMixin:
         Returns: ordered note texts.
         """
         print(f"self={object.__repr__(self)}")
-        result = [
-            entry.text
-            for index in self._marked_display_indices()
-            if (entry := self._entry_at_unified_index(index)) is not None
-        ]
+        result = native.review_module().note_rows(self, True)[2]
         print(None if result is None else "result=<private selection>")
         return result
 
@@ -456,25 +419,7 @@ class NotesSelectionMixin:
         Returns: marked visible rows.
         """
         print(f"self={object.__repr__(self)}")
-        if not self._marked_ids:
-            result = []
-            print(result)
-            return result
-        indices: list[int] = []
-        ip = self._in_progress_count()
-        # Scheduled rows sit between in progress and todo in the unified
-        # order, so the todo/blocked offsets must skip past them.
-        todo_start = ip + self._scheduled_count()
-        for index, entry in enumerate(self.in_progress_entries):
-            if entry.id in self._marked_ids:
-                indices.append(index)
-        for index, entry in enumerate(self.entries):
-            if entry.id in self._marked_ids:
-                indices.append(todo_start + index)
-        for index, entry in enumerate(self.blocked_entries):
-            if entry.id in self._marked_ids:
-                indices.append(todo_start + len(self.entries) + index)
-        result = indices
+        result = native.review_module().note_rows(self, True)[0]
         print(result)
         return result
 
@@ -485,28 +430,7 @@ class NotesSelectionMixin:
         Returns: sorted position or None.
         """
         print(f"self={object.__repr__(self)} note_id=<private>")
-        for store_index, entry in enumerate(self.store.read_entries_sorted()):
-            if entry.id == note_id:
-                result = store_index
-                print(result)
-                return result
-        if self.in_progress_store is not None:
-            for store_index, entry in enumerate(
-                self.in_progress_store.read_entries_sorted()
-            ):
-                if entry.id == note_id:
-                    result = store_index
-                    print(result)
-                    return result
-        if self.blocked_store is not None:
-            for store_index, entry in enumerate(
-                self.blocked_store.read_entries_sorted()
-            ):
-                if entry.id == note_id:
-                    result = store_index
-                    print(result)
-                    return result
-        result = None
+        result = native.review_module().note_index(self, note_id, False)
         print(result)
         return result
 
@@ -517,19 +441,7 @@ class NotesSelectionMixin:
         Returns: active store or None.
         """
         print(f"self={object.__repr__(self)} note_id=<private>")
-        if any(entry.id == note_id for entry in self.in_progress_entries):
-            result = self.in_progress_store
-            print(None if result is None else "result=<private selection>")
-            return result
-        if any(entry.id == note_id for entry in self.entries):
-            result = self.store
-            print(None if result is None else "result=<private selection>")
-            return result
-        if any(entry.id == note_id for entry in self.blocked_entries):
-            result = self.blocked_store
-            print(None if result is None else "result=<private selection>")
-            return result
-        result = None
+        result = native.review_module().note_owner(self, note_id, False)
         print(None if result is None else "result=<private selection>")
         return result
 
@@ -544,23 +456,7 @@ class NotesSelectionMixin:
         Returns: owning store or None.
         """
         print(f"self={object.__repr__(self)} note_id=<private>")
-        active = self._store_for_note_id(note_id)
-        if active is not None:
-            result = active
-            print(None if result is None else "result=<private selection>")
-            return result
-        if any(entry.id == note_id for entry in self.scheduled_entries):
-            result = self.scheduled_store
-            print(None if result is None else "result=<private selection>")
-            return result
-        for store in (self.done_store, self.history_store):
-            if store is None:
-                continue
-            if any(entry.id == note_id for entry in store.read_entries_sorted()):
-                result = store
-                print(None if result is None else "result=<private selection>")
-                return result
-        result = None
+        result = native.review_module().note_owner(self, note_id, True)
         print(None if result is None else "result=<private selection>")
         return result
 
@@ -574,64 +470,7 @@ class NotesSelectionMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)} note_ids=<private> keep={keep}")
-        for note_id in note_ids:
-            source = self._store_for_note_id(note_id)
-            if source is None:
-                continue
-            store_index = next(
-                (
-                    index
-                    for index, entry in enumerate(source.read_entries_sorted())
-                    if entry.id == note_id
-                ),
-                None,
-            )
-            if store_index is None:
-                continue
-            entry = next(
-                (
-                    e
-                    for e in source.read_entries_sorted()
-                    if e.id == note_id
-                ),
-                None,
-            )
-            if keep:
-                source.acknowledge_notification_at(store_index)
-                continue
-            target = completion_collection_for_note(
-                transferred=bool(
-                    entry is not None
-                    and getattr(entry, "agent_transferred", False)
-                )
-            )
-            if target == "used_notes" and self.history_store is not None:
-                moved = source.move_at_to(
-                    store_index,
-                    "used_notes",
-                    target_cap=self.history_store.max_entries,
-                )
-                if moved is not None:
-                    self._deactivate_linked_session(note_id)
-            elif self.done_store is not None and target == "done_notes":
-                moved = source.move_at_to(
-                    store_index,
-                    "done_notes",
-                    target_cap=self.done_store.max_entries,
-                )
-                if moved is not None:
-                    self._deactivate_linked_session(note_id)
-            elif self.history_store is not None:
-                moved = source.move_at_to(
-                    store_index,
-                    "used_notes",
-                    target_cap=self.history_store.max_entries,
-                )
-                if moved is not None:
-                    self._deactivate_linked_session(note_id)
-            else:
-                if source.remove_at(store_index) is not None:
-                    self._deactivate_linked_session(note_id)
+        native.review_module().consume_notes(self, note_ids, keep, completion_collection_for_note)
         print(None)
 
     def _select(self, keep: bool) -> RouteDecision:
@@ -649,13 +488,8 @@ class NotesSelectionMixin:
             result = True, None, None
             print(None if result is None else "result=<private selection>")
             return result
-        marked = self._marked_display_indices()
+        marked, note_ids, _ = native.review_module().note_rows(self, True)
         if marked:
-            note_ids = [
-                self._entry_at_unified_index(i).id
-                for i in marked
-                if self._entry_at_unified_index(i) is not None
-            ]
             text = "\n\n".join(self.notes[i] for i in marked)
             self.log_entry(
                 "notes_mode.py__select_multi", count=len(note_ids), keep=keep
@@ -713,30 +547,7 @@ class NotesSelectionMixin:
         Returns: visible position or None.
         """
         print(f"self={object.__repr__(self)} note_id=<private>")
-        for index, entry in enumerate(self.in_progress_entries):
-            if entry.id == note_id:
-                result = index
-                print(result)
-                return result
-        scheduled_start = self._in_progress_count()
-        for index, entry in enumerate(self.scheduled_entries):
-            if entry.id == note_id:
-                result = scheduled_start + index
-                print(result)
-                return result
-        todo_start = scheduled_start + self._scheduled_count()
-        for index, entry in enumerate(self.entries):
-            if entry.id == note_id:
-                result = todo_start + index
-                print(result)
-                return result
-        blocked_start = todo_start + len(self.entries)
-        for index, entry in enumerate(self.blocked_entries):
-            if entry.id == note_id:
-                result = blocked_start + index
-                print(result)
-                return result
-        result = None
+        result = native.review_module().note_index(self, note_id, True)
         print(result)
         return result
 
