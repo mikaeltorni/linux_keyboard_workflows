@@ -127,7 +127,11 @@ class NotesHintsMixin:
         )
 
     def _in_progress_header(self, local_cursor: int, total: int) -> str:
-        """Return the In Progress block header for the active browse list."""
+        """Return the In Progress block header for the active browse list.
+
+        Parameters: self - notes controller; local_cursor - selected block offset; total - number of rows.
+        Returns: formatted text.
+        """
         if total == 0:
             return "⚡ In Progress — empty"
         position = local_cursor + 1 if local_cursor >= 0 else 0
@@ -138,6 +142,9 @@ class NotesHintsMixin:
 
         The active filter still controls which notes appear, but its project
         summary is intentionally omitted here to keep the main menu compact.
+
+        Parameters: self - notes controller; local_cursor - selected block offset; total - number of rows.
+        Returns: formatted text.
         """
         base = f"📋 Todo {local_cursor + 1}/{total}" if total else "📋 Todo — empty"
         if self._last_edited_sort:
@@ -159,15 +166,8 @@ class NotesHintsMixin:
     def _agent_config_badge(self, entry: NoteEntry | None) -> str:
         """Return a short agent-config badge for a pre-configured note.
 
-        Args:
-            entry: The note being rendered, or None for a missing row.
-
-        Returns:
-            A marker-encoded agent-config badge — brand logo glyph, an optional
-            CX account override before the ALL-CAPS model, and effort colored
-            on the low→max green→red heat ramp (model/effort omitted when
-            absent) — or ``""`` when the note has no stored agent
-            configuration.
+        Parameters: self - notes controller; entry - optional note.
+        Returns: formatted text.
         """
         if entry is None or not entry.agent_harness:
             return ""
@@ -183,14 +183,22 @@ class NotesHintsMixin:
         )
 
     def _scheduled_header(self, local_cursor: int, total: int) -> str:
-        """Return the Scheduled block header for the active browse list."""
+        """Return the Scheduled block header for the active browse list.
+
+        Parameters: self - notes controller; local_cursor - selected block offset; total - number of rows.
+        Returns: formatted text.
+        """
         if total == 0:
             return "⏳ Scheduled — empty"
         position = local_cursor + 1 if local_cursor >= 0 else 0
         return f"⏳ Scheduled {position}/{total}"
 
     def _blocked_header(self, local_cursor: int, total: int) -> str:
-        """Return the Blocked block header for the active browse list."""
+        """Return the Blocked block header for the active browse list.
+
+        Parameters: self - notes controller; local_cursor - selected block offset; total - number of rows.
+        Returns: formatted text.
+        """
         if total == 0:
             return "⛔ Blocked — empty"
         position = local_cursor + 1 if local_cursor >= 0 else 0
@@ -198,7 +206,11 @@ class NotesHintsMixin:
 
     @staticmethod
     def _truncate_column_cell(text: str, width: int) -> str:
-        """Fit plain note text inside one half of a dependency table row."""
+        """Fit plain note text inside one half of a dependency table row.
+
+        Parameters: text - plain label; width - cell budget.
+        Returns: formatted text.
+        """
         if text_display_width(text) <= width:
             return text
         budget = max(width - 1, 1)
@@ -219,6 +231,9 @@ class NotesHintsMixin:
         in a flat table so each dependency is explicit and no row is nested
         under another task. The selected row uses the regular renderer while
         editing so its live caret and editable metadata remain visible.
+
+        Parameters: self - notes controller.
+        Returns: formatted rows.
         """
         column_width = max((self._completion_max_line_chars() - 5) // 2, 12)
         cells = ["WAITING TASK", "│", "STARTS AFTER"]
@@ -266,12 +281,8 @@ class NotesHintsMixin:
     def _chain_marked_row(self, index: int) -> str:
         """Return the active-view row at ``index``, tagging the picked-up note.
 
-        Args:
-            index: Unified browse-list index of the row.
-
-        Returns:
-            The rendered row, suffixed with a pick-up marker while the note at
-            ``index`` is hovering for chaining.
+        Parameters: self - notes controller; index - unified row index.
+        Returns: formatted text.
         """
         row = self._render_note_row(index, is_history=False)
         picked = self._chain_pick
@@ -287,9 +298,8 @@ class NotesHintsMixin:
         The preview is the temporary chain-mode affordance: an echo of the
         picked note follows the highlighted row so Enter's drop target is clear.
 
-        Args:
-            lines: Output row list being built.
-            index: Unified browse-list index of the row just rendered.
+        Parameters: self - notes controller; lines - output row list; index - unified row index.
+        Returns: None.
         """
         picked = self._chain_pick
         if picked is None or index != self.cursor:
@@ -311,9 +321,8 @@ class NotesHintsMixin:
         is toggled on and ``index`` is the selected note so the list stays
         non-intrusive (not a full-screen F1 sheet).
 
-        Args:
-            lines: Output row list being built.
-            index: Unified browse-list index of the row just rendered.
+        Parameters: self - notes controller; lines - output row list; index - unified row index.
+        Returns: None.
         """
         if (
             self.mode not in INLINE_EDIT_HELP_MODES
@@ -325,7 +334,11 @@ class NotesHintsMixin:
 
     @staticmethod
     def _chain_pick_hint() -> str:
-        """Return the temporary hint row shown while a note hovers for chaining."""
+        """Return the temporary hint row shown while a note hovers for chaining.
+
+        Parameters: none.
+        Returns: formatted text.
+        """
         return _join_hint_segments(
             "⛓ ↑/↓/wheel-hover",
             "enter-chain after highlighted",
@@ -338,6 +351,9 @@ class NotesHintsMixin:
         The armed auto-shutdown countdown (when any) sits above the next-24h
         event timeline so the most urgent, time-critical indicator is at the very
         top of the notes menu. Either part may be empty.
+
+        Parameters: self - notes controller.
+        Returns: formatted rows.
         """
         lines = list(self._shutdown_banner_lines())
         if self._event_timeline_text:
@@ -355,6 +371,9 @@ class NotesHintsMixin:
         helper expands, so its on-screen height comes from the item count (or
         the empty titled frame when the user has cycled to a window with no
         items) rather than the payload's own line count.
+
+        Parameters: self - notes controller.
+        Returns: row count.
         """
         rows = len(self._shutdown_banner_lines())
         if self._event_timeline_text:
@@ -375,11 +394,8 @@ class NotesHintsMixin:
         centred list would occlude. Returns ``body`` unchanged when the pinned
         block is empty.
 
-        Args:
-            body: The rendered active-list overlay text to sit below the block.
-
-        Returns:
-            The pinned block joined above ``body``, or ``body`` alone when empty.
+        Parameters: self - notes controller; body - overlay text.
+        Returns: formatted text.
         """
         pinned = self._pinned_top_lines()
         if not pinned:
@@ -411,7 +427,11 @@ class NotesHintsMixin:
 
     @staticmethod
     def _time_edit_hint() -> str:
-        """Return the compatibility hint for a deadline editor state."""
+        """Return the compatibility hint for a deadline editor state.
+
+        Parameters: none.
+        Returns: formatted text.
+        """
         return _join_hint_segments(
             "⏰ ←/→ time field",
             "↑/↓ edit time",
@@ -422,7 +442,11 @@ class NotesHintsMixin:
 
     @staticmethod
     def _notify_before_edit_hint() -> str:
-        """Return the compatibility hint for a notify-before editor state."""
+        """Return the compatibility hint for a notify-before editor state.
+
+        Parameters: none.
+        Returns: formatted text.
+        """
         return _join_hint_segments(
             "⏰ ←/→ H:M:S field",
             f"↑/↓ edit field ({NOTIFY_BEFORE_MINUTE_STEP} min steps)",
@@ -436,6 +460,9 @@ class NotesHintsMixin:
 
         Surfaces the current start and end times and which one arrows adjust, so
         the user can set an event's duration without leaving the browse list.
+
+        Parameters: self - notes controller.
+        Returns: formatted text.
         """
         start = self._event_value.strftime("%H:%M") if self._event_value else "--:--"
         end = (
@@ -468,7 +495,11 @@ class NotesHintsMixin:
 
     @staticmethod
     def _schedule_edit_hint() -> str:
-        """Return the compatibility hint for a schedule editor state."""
+        """Return the compatibility hint for a schedule editor state.
+
+        Parameters: none.
+        Returns: formatted text.
+        """
         return _join_hint_segments(
             "⏰ ←/→ H:M:S field",
             "↑/↓ edit field",
@@ -486,6 +517,9 @@ class NotesHintsMixin:
         so the footer wraps exactly where the rest of the list wraps. Falls back
         to a generous fixed budget when the geometry cannot be determined (tests
         or headless renders), so every bar still fits on one line in practice.
+
+        Parameters: self - notes controller.
+        Returns: character budget.
         """
         global _COMPLETION_MAX_LINE_CACHE
         if _COMPLETION_MAX_LINE_CACHE is not None:
@@ -522,11 +556,8 @@ class NotesHintsMixin:
     def _empty_text(self, is_history: bool) -> str:
         """Return the placeholder text for an empty list.
 
-        Args:
-            is_history: Whether the empty list is a drill-in (used/done) view.
-
-        Returns:
-            A hint telling the user how to populate the empty view.
+        Parameters: self - notes controller; is_history - history view flag.
+        Returns: formatted text.
         """
         if self.list_kind == "daily":
             return "★ no daily tasks — flag one with Ctrl+Shift+D while composing (d/←/esc back)"
@@ -539,14 +570,8 @@ class NotesHintsMixin:
     def _header(self, total: int, is_history: bool) -> str:
         """Return the list header showing the selection position.
 
-        Args:
-            total: Total number of stored notes.
-            is_history: Whether the used-notes history is being shown.
-
-        Returns:
-            A compact header like ``📝 notes 2/15`` or ``🗂 archive 2/15``. When a
-            project filter is active the active list header shows its name, for
-            example ``📝 notes 1/3 · 🔎 work``.
+        Parameters: self - notes controller; total - number of rows; is_history - history view flag.
+        Returns: formatted text.
         """
         if self.list_kind == "daily":
             return f"★ daily {self.cursor + 1}/{total}"
@@ -575,6 +600,9 @@ class NotesHintsMixin:
         the main window keeps its normal browse hints while the prompt stands
         alone. Inline prompts are only used as a fallback when no popup overlay
         is configured.
+
+        Parameters: self - notes controller; lines - output row list; is_history - history view flag.
+        Returns: None.
         """
         if self._pending_reset_warning is not None and self.confirm_overlay is None:
             lines.append(self._pending_reset_warning)
@@ -610,7 +638,11 @@ class NotesHintsMixin:
             lines.append(self._hint(is_history))
 
     def _delete_confirmation_line(self) -> str:
-        """Return the in-overlay prompt for a pending permanent delete."""
+        """Return the in-overlay prompt for a pending permanent delete.
+
+        Parameters: self - notes controller.
+        Returns: formatted text.
+        """
         preview = self._pending_delete["preview"]
         return _join_hint_segments(
             f"⚠ permanently delete «{preview}»?",
@@ -624,6 +656,9 @@ class NotesHintsMixin:
         No-op when no confirmation popup overlay is wired (the inline footer
         prompt is used instead). The popup is colour-coded as a danger
         confirmation and the notes list behind it keeps its normal browse hint.
+
+        Parameters: self - notes controller.
+        Returns: None.
         """
         if self.confirm_overlay is None or self._pending_delete is None:
             return
@@ -640,11 +675,8 @@ class NotesHintsMixin:
     ) -> None:
         """Show a centered confirmation/info popup in the shared overlay.
 
-        Args:
-            body: Fully formatted prompt text, including its key hints.
-            color: Optional CSS ``rgba(...)`` background; defaults to the
-                danger-red confirmation color. Success toasts (push result)
-                pass a darkened green so white text stays readable.
+        Parameters: self - notes controller; body - overlay text; color - optional popup background.
+        Returns: None.
         """
         if self.confirm_overlay is None:
             return
@@ -656,7 +688,11 @@ class NotesHintsMixin:
         self.confirm_overlay.update(body)
 
     def _hide_confirm_popup(self) -> None:
-        """Hide the confirmation popup overlay if it is currently shown."""
+        """Hide the confirmation popup overlay if it is currently shown.
+
+        Parameters: self - notes controller.
+        Returns: None.
+        """
         if self.confirm_overlay is None:
             return
         self._confirm_popup_generation += 1
@@ -670,11 +706,8 @@ class NotesHintsMixin:
         hints whose text depends on live state (a pending draft, an active
         filter, a selection, the expand toggle, and where Home/Del lead).
 
-        Args:
-            is_history: Whether the used-notes history is being shown.
-
-        Returns:
-            The compact one-line legend of available keys.
+        Parameters: self - notes controller; is_history - history view flag.
+        Returns: formatted text.
         """
         expand_hint = (
             "x-collapse"
@@ -725,8 +758,8 @@ class NotesHintsMixin:
         budget so the total render still fits the monitor and the timeline stays
         visible at the very top instead of scrolling the list off under it.
 
-        Returns:
-            The inclusive start and exclusive end indices into ``self.notes``.
+        Parameters: self - notes controller.
+        Returns: start and exclusive end indices.
         """
         budget = self._max_visible_rows - self._event_timeline_line_count()
         return self._screen.viewport(budget)
