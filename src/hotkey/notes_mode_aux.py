@@ -387,6 +387,7 @@ from .notes_mode_trello import NotesTrelloMixin
 from .notes_mode_worktree import NotesWorktreeMixin
 from .notes_mode_summary import NotesSummaryEditingMixin
 
+from .. import native
 from ..lazy_facade import facade_loader
 from ..service_console import show_message
 
@@ -394,181 +395,81 @@ _facade = facade_loader(__package__, "notes_mode")
 
 
 def _impl_NotesModeController_open_for_trigger(self, keycode: int):
-    """Open notes mode for a §-prefixed trigger key, if one matches.
-
-    Args:
-        keycode: The evdev key code pressed immediately after the § prefix.
-
-    Returns:
-        A route decision swallowing the key when notes mode opened, or
-        ``None`` when the key is not a notes trigger (so the router can fall
-        back to its normal sequence handling).
+    """Open a mapped notes shortcut.
+    Parameters: self - notes controller; keycode - evdev code.
+    Returns: route decision or None.
     """
-    if keycode == _facade().ecodes.KEY_LEFT:
-        return self.enter_compose()
-    view = _facade()._VIEW_TRIGGERS.get(keycode)
-    if view is not None:
-        # Opening the notes UI is also when the monitor layout is
-        # re-checked: one tiny ``xrandr --current --query`` fingerprint
-        # that only pays for a full probe when a screen was actually added,
-        # removed, moved, or re-primaried since the last open. Everything
-        # downstream (the red default ``M#`` on project rows and the launch
-        # placement) then reads the refreshed cache for free.
-        _facade().refresh_primary_monitor(logger=self.logger)
-        previous_rows = self._max_visible_rows
-        self._max_visible_rows = _facade().visible_rows_for_primary_monitor(self.logger)
-        if self._max_visible_rows != previous_rows:
-            self.logger.info(
-                "notes_mode.py_visible_rows_refreshed",
-                previous_rows=previous_rows,
-                max_visible_rows=self._max_visible_rows,
-            )
-        from_top, paginated = view
-        return self.enter_view(from_top=from_top, paginated=paginated)
-    return None
+    print(f"self={object.__repr__(self)} keycode={keycode}")
+    result = native.review_module().note_trigger(self, _facade(), keycode)
+    print(result)
+    return result
 
 
 def _impl_NotesModeController_open_for_wheel(self, direction: WheelDirection):
-    """Open notes mode for a §+wheel trigger, matching §+arrow placement.
-
-    Wheel-down opens the browse list with the newest note selected at the
-    top; wheel-up opens with the oldest note at the bottom. Paginated §+Home
-    has no wheel equivalent.
-
-    Args:
-        direction: Parsed scroll direction from a ``REL_WHEEL`` event.
-
-    Returns:
-        A route decision swallowing the wheel step when notes mode opened,
-        or ``None`` when the direction is not a browse opener.
+    """Open the list at the corresponding end.
+    Parameters: self - notes controller; direction - wheel movement.
+    Returns: route decision or None.
     """
-    if direction == "down":
-        return self.enter_view(from_top=True, paginated=False)
-    if direction == "up":
-        return self.enter_view(from_top=False, paginated=False)
-    return None
+    print(f"self={object.__repr__(self)} direction={direction}")
+    result = native.review_module().note_wheel(self, direction)
+    print(result)
+    return result
 
 
 def _impl_NotesModeController_suspend_session(self):
-    """Park the current screen (Ctrl+Esc) and close the overlay.
-
-    Unlike Esc, this does not throw the screen away: the mode, cursor,
-    submenu selection, and any half-typed note are captured first, so the
-    next ``§ + ↑/↓/Home`` or ``§ + wheel`` reopens on exactly this screen.
-    It works from every menu, editor, and picker — the snapshot is taken
-    from the controller's own state rather than a per-mode list.
-
-    Draft images are kept on disk (the normal close discards them) because
-    the compose draft they belong to is coming back.
-
-    Returns:
-        The standard route decision (event swallowed, nothing typed).
+    """Park the current screen and its draft.
+    Parameters: self - notes controller.
+    Returns: consumed key decision.
     """
-    self.log_entry("notes_mode.py_suspend_session", mode=self.mode)
-    if not self.active:
-        return False, None, None
-    if self._external_edit_in_progress:
-        # A VS Code round-trip owns the session; parking it would strand the
-        # editor hand-off with no screen to return to.
-        self.logger.info("notes_mode.py:suspend_session_skipped_external_edit")
-        return False, None, None
-    snapshot = _facade().capture_session(self)
-    self._suspending = True
-    try:
-        self.reset()
-    finally:
-        self._suspending = False
-    self._suspended_session = snapshot
-    self.logger.info(
-        "notes_mode.py:session_suspended",
-        mode=snapshot.mode,
-        attributes=len(snapshot.attributes),
-        editors=len(snapshot.editors),
-    )
-    show_message("§ session parked (Ctrl+Esc). Reopen with § + ↑/↓/Home or § + wheel.")
-    return False, None, None
+    print(f"self={object.__repr__(self)}")
+    native.review_module().park_notes(self, _facade(), show_message)
+    result = (False, None, None)
+    print(result)
+    return result
 
 
 def _impl_NotesModeController__resume_suspended_session(self):
-    """Reopen the screen parked by :meth:`suspend_session`.
-
-    The parked lists are restored as they were rather than re-read from
-    disk, so the user lands on the identical screen they left; normal
-    navigation refreshes them from that point on.
-
-    Returns:
-        The standard route decision (event swallowed, nothing typed).
+    """Restore the parked screen or open a fresh list.
+    Parameters: self - notes controller.
+    Returns: route decision.
     """
-    snapshot = self._suspended_session
-    self._suspended_session = None
-    if snapshot is None:  # pragma: no cover - defensive guard
-        return self.enter_view(from_top=True, paginated=False)
-    self.log_entry("notes_mode.py_resume_suspended_session", mode=snapshot.mode)
-    if not self.active:
-        self.store.begin_sync_batch()
-    self.active = True
-    _facade().restore_session(self, snapshot)
-    # The park may be resumed on a different desktop than it was taken on,
-    # so the workspace filter is re-resolved against the workspace we are
-    # actually reopening on instead of restoring the parked view verbatim.
-    # Browse lists are rebuilt only when that actually changes the wall, to
-    # keep the promise that a parked screen comes back exactly as it was.
-    previous_filter = self._workspace_filter
-    previous_active = self._workspace_filter_active
-    self._refresh_workspace_filter()
-    if (
-        self._workspace_filter_active != previous_active
-        or self._workspace_filter != previous_filter
-    ):
-        self._reload_active_lists()
-        total = len(self.notes)
-        self.revealed = min(_facade().PAGE_SIZE, total) if self.paginated else total
-        self.cursor = min(self.cursor, max(total - 1, 0))
-    # Hold latches never span a close/reopen, and the monitor geometry may
-    # have changed while the session was parked.
-    self._clear_browse_move_hold_state()
-    self._max_visible_rows = _facade().visible_rows_for_primary_monitor(self.logger)
-    self._resume_browse_overlay()
-    self.overlay.set_color(self._resumed_overlay_color())
-    self.overlay.show("", centered=True)
-    self._restore_overlay_for_mode()
-    self._refresh_daily_box()
-    show_message(f"§ parked session restored ({self.mode}). Esc closes it normally.")
-    return False, None, None
+    print(f"self={object.__repr__(self)}")
+    result = native.review_module().resume_notes(self, _facade(), show_message)
+    print(result)
+    return result
 
 
 def _impl_NotesModeController__aux_store(self):
-    """Return the store behind the currently shown drill-in view."""
-    return self.done_store if self.list_kind == "done" else self.history_store
+    """Select the current secondary collection.
+    Parameters: self - notes controller.
+    Returns: done or history store.
+    """
+    print(f"self={object.__repr__(self)}")
+    result = native.review_module().secondary_store(self)
+    print("result=<private>")
+    return result
 
 
 def _impl_NotesModeController_wheel_navigation_active(self):
-    """Return whether wheel steps should move list selection.
-
-    Compose and inline config editors keep wheel events for the focused app;
-    browse menus and picker sub-views that already navigate with ↑/↓ consume
-    wheel steps the same way. While VS Code owns a Ctrl+Shift+E edit the browse
-    UI is suspended so wheel steps reach the focused editor instead.
+    """Check whether this screen consumes wheel events.
+    Parameters: self - notes controller.
+    Returns: whether navigation is active.
     """
-    if self._external_edit_in_progress:
-        return False
-    return self.active and self.mode in _facade()._WHEEL_NAVIGATION_MODES
+    print(f"self={object.__repr__(self)}")
+    result = native.review_module().note_wheel_active(self, _facade()._WHEEL_NAVIGATION_MODES)
+    print(result)
+    return result
 
 
 def _impl_NotesModeController__entry_by_id(self, note_id: str | None):
-    """Find a note in the currently loaded active blocks by stable id."""
-    wanted = (note_id or "").strip()
-    if not wanted:
-        return None
-    for entry in (
-        *self.in_progress_entries,
-        *self.scheduled_entries,
-        *self.entries,
-        *self.blocked_entries,
-    ):
-        if entry.id == wanted:
-            return entry
-    return None
+    """Find the matching visible note.
+    Parameters: self - notes controller; note_id - stable note identifier.
+    Returns: matching note or None.
+    """
+    print(f"self={object.__repr__(self)} note_id=<private>")
+    result = native.review_module().visible_note(self, note_id)
+    print("result=<private>")
+    return result
 
 
 def _impl_NotesModeController_reset(self, *, force: bool=False):
@@ -578,190 +479,5 @@ def _impl_NotesModeController_reset(self, *, force: bool=False):
     Returns: None.
     """
     print(f"self={object.__repr__(self)}, force={force}")
-    self.log_entry("notes_mode.py_reset", active=self.active, force=force)
-    if not self.active and not force:
-        print(None)
-        return
-    view = getattr(self, "_async_help_view", None)
-    if view is not None:
-        view.close()
-    self.active = False
-    self._cancel_browse_git_repaint()
-    self.mode = "view"
-    self.list_kind = "active"
-    self.notes = []
-    self.entries = []
-    self.in_progress_entries = []
-    self.scheduled_entries = []
-    self.blocked_entries = []
-    self._project_completion_cache = None
-    self._project_completion_file_token = None
-    self._chain_pick = None
-    self.cursor = 0
-    self.revealed = 0
-    self.expanded = False
-    self.multiline_expanded = False
-    self._external_edit_in_progress = False
-    self._external_edit_suspended_browse = False
-    self._return_paginated = False
-    self._draft_pending = False
-    self._editing_store = None
-    self._editing_index = None
-    self._editing_note_id = None
-    self._editor.reset("")
-    self._compose_priority = None
-    self._compose_pinned = False
-    self._deadline_value = None
-    self._deadline_field = 0
-    self._notify_before_value = None
-    self._notify_before_field = 0
-    self._event_value = None
-    self._event_field = 0
-    self._date_editor_popup = None
-    self._compose_time_focus = None
-    self._schedule_value = None
-    self._schedule_field = 0
-    self._compose_notify = True
-    # A Ctrl+Esc park is not a discard: the compose draft (and therefore its
-    # attached images) is coming back on the next open.
-    if self._compose_images and not self._suspending:
-        self.image_manager.discard_draft_images(self._compose_images)
-    self._compose_images = []
-    self._compose_project = None
-    self._compose_agent_harness = None
-    self._compose_agent_model = None
-    self._compose_agent_effort = None
-    self._projects = []
-    self._project_cursor = 0
-    self._project_return = "view"
-    self._project_config_id = None
-    self._project_name_editor.reset("")
-    self._project_label_editor.reset("")
-    self._project_color = list(_facade()._PROJECT_DEFAULT_COLOR)
-    self._project_field = 0
-    self._project_rename_id = None
-    self._project_rename_editor.reset("")
-    self._project_rename_status = ""
-    self._filter_cursor = 0
-    self._filter_draft = {category: set() for category in _facade().FILTER_CATEGORIES}
-    # Tag submenu state mirrors the project submenu so reset clears both.
-    self._tags = []
-    self._tag_cursor = 0
-    self._tag_return = "view"
-    self._tag_target_note_id = None
-    self._tag_config_id = None
-    self._tag_name_editor.reset("")
-    self._tag_color = list(_facade()._PROJECT_DEFAULT_COLOR)
-    self._tag_field = 0
-    self._filter_category = 0
-    self._groups = []
-    self._group_cursor = 0
-    self._group_members_id = None
-    self._group_member_cursor = 0
-    self._group_config_id = None
-    self._group_name_editor.reset("")
-    self._compose_tags = []
-    self._marked_ids = set()
-    self._shift_select_anchor = None
-    self._shift_range_ids = set()
-    self._agent_multi_ids = []
-    self._clear_handoff_state()
-    self._clear_browse_move_hold_state()
-    self._compose_daily = False
-    self._compose_night_mode = False
-    self._compose_cannot_one_agent = False
-    # Closing the menu also drops the quick-add banner/color mode so the
-    # next plain §+Left compose opens blue again.
-    self._todo_quick = False
-    self._daily_entries = []
-    self._pending_delete = None
-    self._pending_project_delete = None
-    self._project_delete_name_editor.reset("")
-    self._pending_project_merge = None
-    self._pending_paste = None
-    self._pending_prompt_copy = None
-    self._pending_agent_untagged = None
-    self._pending_cannot_one_agent = None
-    self._cannot_one_agent_bypass = False
-    self._pending_unpushed_push = None
-    self._unpushed_push_candidates = ()
-    self._unpushed_push_cursor = 0
-    self._unpushed_private_only_push_menu = False
-    with self._unpushed_overview_lock:
-        self._unpushed_overview_rows = ()
-        self._unpushed_overview_page = 0
-        self._unpushed_overview_generation += 1
-        self._unpushed_overview_loading = False
-        self._unpushed_overview_ready = False
-    self._unpushed_push_reviewed_path = None
-    self._unpushed_push_reviewed_paths.clear()
-    self._merge_conflict_results = []
-    self._merge_instance_picker = None
-    self._codex_instance_picker = None
-    self._pending_push_result = None
-    self._pending_reset_warning = None
-    self._hide_confirm_popup()
-    # Per-note agent-config editor state is cleared on close so a later
-    # browse session never inherits a stale note id or stored config.
-    self._agent_config_store = None
-    self._agent_config_index = None
-    self._agent_config_id = None
-    self._agent_config_note = None
-    self._agent_config_path = None
-    self._agent_config_extra_env = {}
-    self._agent_presets = []
-    self._agent_preset_cursor = 0
-    self._agent_preset_mode = False
-    self._agent_preset_edit_id = None
-    self._goal_refinement_targets = ()
-    self._task_split_target = None
-    self._task_split_result = None
-    self._task_split_request_id += 1
-    self._goal_refinement_request_id += 1
-    self._goal_refinement_running = False
-    self._goal_refinement_applying = False
-    self._task_split_applying = False
-    self._task_split_prompt_editor.reset("")
-    self._backlog_review_active = False
-    self._backlog_review_entries = ()
-    self._backlog_review_ids = ()
-    self._backlog_review_index = 0
-    self._backlog_review_unavailable_ids.clear()
-    self._goal_refinement_stores = {}
-    self._goal_questions = ()
-    self._goal_answer_editor.reset("")
-    self._goal_accept_enter_held = False
-    # Closing the whole session also drops any temporary Ctrl+F query so
-    # the next browse session starts from the bare S browse filter.
-    self._search_query = ""
-    self._search_caret = 0
-    self._clear_sweep()
-    # The daily box is a sibling of the notes overlay: it closes with it.
-    self._hide_daily_box()
-    # Drop the cached top timeline so a stale block never leads the next open,
-    # and restore the default next-24h window for the following session.
-    self._event_timeline_text = ""
-    self._event_timeline_items = 0
-    self._timeline_direction = _facade().TIMELINE_DEFAULT_DIRECTION
-    self._timeline_hours = _facade().TIMELINE_DEFAULT_HOURS
-    self._timeline_user_cycled = False
-    # Hide the overlay first so the interface disappears instantly, then
-    # close the session-wide git batch opened when the UI was first shown:
-    # every mutation made while the interface was open lands in one
-    # commit+push here, after the user is already back to work.
-    self._suppress_browse_overlay()
-    self.overlay.set_color(None)
-    self.overlay.hide()
-    # Flush the session batch off the hotkey thread: overlay.hide() only
-    # queues the redraw, so a synchronous commit+push here would block the
-    # event loop and keep the interface on screen until git finished. The
-    # store is RLock-guarded per path, so a background flush is safe even
-    # if notes mode reopens while the push is still running.
-    _facade().threading.Thread(
-        target=self.store.end_sync_batch,
-        name="notes-session-flush",
-        daemon=True,
-    ).start()
+    native.review_module().reset_notes(self, _facade(), force)
     print(None)
-
-

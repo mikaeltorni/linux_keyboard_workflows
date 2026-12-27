@@ -15,6 +15,8 @@ mod dates;
 mod menus;
 #[macro_use]
 mod screens;
+mod reset;
+mod session;
 mod lists;
 mod workspaces;
 mod views;
@@ -257,6 +259,7 @@ pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     dates::register(module)?;
     menus::register(module)?;
     screens::register(module)?;
+    session::register(module)?;
     lists::register(module)?;
     workspaces::register(module)?;
     views::register(module)?;
