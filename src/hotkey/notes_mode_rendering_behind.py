@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sys
+import threading
 
 from ..lazy_facade import facade_loader
 from ..native import review_module
@@ -19,12 +20,14 @@ def _impl_NotesRenderingMixin__paint_clone_rows_from_cache_if_any(self):
     Parameters: self - notes controller.
     Returns: whether stored rows were painted.
     """
-    print("self=<private>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("self=<private>", file=sys.stderr)
     owners = self._clone_owners_query or [self._clone_owner or _facade().CLONE_DEFAULT_OWNER]
     projects = self.store.read_projects()
     stored = _facade().read_stored_repos(owners)
     if stored is None or not stored[0]:
-        print(False, file=sys.stderr)
+        if not threading.current_thread().daemon:
+            print(False, file=sys.stderr)
         return False
     remotes, oldest_fetch = stored
     rows = _facade().build_clone_menu_rows(
@@ -41,7 +44,8 @@ def _impl_NotesRenderingMixin__paint_clone_rows_from_cache_if_any(self):
         count=len(rows),
         cache_age=self._clone_cache_age_seconds,
     )
-    print(True, file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print(True, file=sys.stderr)
     return True
 
 
@@ -53,10 +57,12 @@ def _impl_NotesRenderingMixin__project_commit_graph_payload(self, entry: Project
     Returns: encoded project activity graph payload, or an empty string.
     """
     if trace:
-        print(f"self=<private> entry=<private> indent={indent} trace={trace}", file=sys.stderr)
+        if not threading.current_thread().daemon:
+            print(f"self=<private> entry=<private> indent={indent} trace={trace}", file=sys.stderr)
     result = review_module().activity_graph(self, _facade(), entry, indent)
     if trace:
-        print("result=<private rendering>", file=sys.stderr)
+        if not threading.current_thread().daemon:
+            print("result=<private rendering>", file=sys.stderr)
     return result
 
 
@@ -66,9 +72,11 @@ def _impl_NotesRenderingMixin__join_project_menu(self, lines: list[str], graph_s
     Parameters: self - notes controller; lines - rendered menu rows; graph_slots - graph insertion positions and payloads.
     Returns: the project menu text.
     """
-    print("self=<private> lines=<private> graph_slots=<private>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("self=<private> lines=<private> graph_slots=<private>", file=sys.stderr)
     result = review_module().join_menu(self, lines, graph_slots)
-    print("result=<private rendering>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("result=<private rendering>", file=sys.stderr)
     return result
 
 
@@ -86,9 +94,11 @@ def _impl_NotesRenderingMixin__compose_project_catalog_lines(self):
     Parameters: self - notes controller.
     Returns: project catalog lines.
     """
-    print("self=<private>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("self=<private>", file=sys.stderr)
     result = review_module().compose_catalog(self, _facade(), True)
-    print("result=<private rendering>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("result=<private rendering>", file=sys.stderr)
     return result
 
 
@@ -105,9 +115,11 @@ def _impl_NotesRenderingMixin__compose_model_catalog_lines(self):
     Parameters: self - Notes controller.
     Returns: header and one row per preset, or an empty list.
     """
-    print("self=<private>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("self=<private>", file=sys.stderr)
     result = review_module().compose_catalog(self, _facade(), False)
-    print("result=<private rendering>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("result=<private rendering>", file=sys.stderr)
     return result
 
 
@@ -137,9 +149,11 @@ def _impl_NotesRenderingMixin__behind_checkout_for_entry(self, entry: NoteEntry,
     Parameters: self - notes controller; entry - selected entry; project_paths - project checkout paths.
     Returns: checkout path or None.
     """
-    print("self=<private> entry=<private> project_paths=<private>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("self=<private> entry=<private> project_paths=<private>", file=sys.stderr)
     result = review_module().behind_checkout(self, entry, project_paths)
-    print("result=<private rendering>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("result=<private rendering>", file=sys.stderr)
     return result
 
 
@@ -156,9 +170,11 @@ def _impl_NotesRenderingMixin__on_browse_git_cache_update(self):
     Parameters: self - the notes controller.
     Returns: None.
     """
-    print("self=<private>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("self=<private>", file=sys.stderr)
     if review_module().repaint_target(self) is None:
-        print(None, file=sys.stderr)
+        if not threading.current_thread().daemon:
+            print(None, file=sys.stderr)
         return
     timer: _facade().threading.Timer | None = None
     with self._browse_git_repaint_lock:
@@ -176,7 +192,8 @@ def _impl_NotesRenderingMixin__on_browse_git_cache_update(self):
             "notes_mode.py:browse_git_cache_repaint_scheduled",
             delay=round(_facade()._BROWSE_GIT_REPAINT_DELAY_SECONDS, 4),
         )
-    print(None, file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print(None, file=sys.stderr)
 
 
 def _impl_NotesRenderingMixin__new_browse_git_repaint_timer(self, delay: float=_BROWSE_GIT_REPAINT_DELAY_SECONDS):
@@ -184,13 +201,15 @@ def _impl_NotesRenderingMixin__new_browse_git_repaint_timer(self, delay: float=_
     Parameters: self - notes controller; delay - quiet seconds.
     Returns: a daemon timer.
     """
-    print(f"self=<private> delay={delay}", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print(f"self=<private> delay={delay}", file=sys.stderr)
     timer = _facade().threading.Timer(
         max(delay, 0.0),
         self._flush_browse_git_cache_repaint,
     )
     timer.daemon = True
-    print(timer, file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print(timer, file=sys.stderr)
     return timer
 
 
@@ -200,7 +219,8 @@ def _impl_NotesRenderingMixin__flush_browse_git_cache_repaint(self):
     Parameters: self - the notes controller.
     Returns: None.
     """
-    print("self=<private>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("self=<private>", file=sys.stderr)
     timer: _facade().threading.Timer | None = None
     with self._browse_git_repaint_lock:
         self._browse_git_repaint_timer = None
@@ -216,7 +236,8 @@ def _impl_NotesRenderingMixin__flush_browse_git_cache_repaint(self):
             generation = self._browse_git_repaint_generation
     if timer is not None:
         timer.start()
-        print(None, file=sys.stderr)
+        if not threading.current_thread().daemon:
+            print(None, file=sys.stderr)
         return
     try:
         target = review_module().repaint_target(self)
@@ -255,7 +276,8 @@ def _impl_NotesRenderingMixin__flush_browse_git_cache_repaint(self):
                 self._browse_git_repaint_timer = timer
         if timer is not None:
             timer.start()
-    print(None, file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print(None, file=sys.stderr)
 
 
 def _impl_NotesRenderingMixin__cancel_browse_git_repaint(self):
@@ -263,7 +285,8 @@ def _impl_NotesRenderingMixin__cancel_browse_git_repaint(self):
     Parameters: self - notes controller.
     Returns: None.
     """
-    print("self=<private>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("self=<private>", file=sys.stderr)
     with self._browse_git_repaint_lock:
         timer = self._browse_git_repaint_timer
         self._browse_git_repaint_timer = None
@@ -272,7 +295,8 @@ def _impl_NotesRenderingMixin__cancel_browse_git_repaint(self):
         self._browse_git_repaint_last_update_at = 0.0
     if timer is not None:
         timer.cancel()
-    print(None, file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print(None, file=sys.stderr)
 
 
 def _impl_NotesRenderingMixin__notes_auto_push_disabled(self):
@@ -281,11 +305,13 @@ def _impl_NotesRenderingMixin__notes_auto_push_disabled(self):
     Parameters: self - notes controller.
     Returns: True when Git-backed notes have automatic pushing disabled.
     """
-    print("self=<private>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("self=<private>", file=sys.stderr)
     sync = getattr(self.store, "sync", None)
     config = getattr(sync, "config", None)
     if getattr(config, "mode", None) != "git":
-        print(False, file=sys.stderr)
+        if not threading.current_thread().daemon:
+            print(False, file=sys.stderr)
         return False
     start = False
     with self._browse_git_repaint_lock:
@@ -299,7 +325,8 @@ def _impl_NotesRenderingMixin__notes_auto_push_disabled(self):
             args=(sync,), name="notes-auto-push-status", daemon=True,
         )
         worker.start()
-    print(disabled, file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print(disabled, file=sys.stderr)
     return disabled
 
 
@@ -311,10 +338,12 @@ def _impl_NotesRenderingMixin__commit_graph_payload_line(self, *, trace=False):
     Returns: encoded activity graph payload, or an empty string.
     """
     if trace:
-        print(f"self=<private> trace={trace}", file=sys.stderr)
+        if not threading.current_thread().daemon:
+            print(f"self=<private> trace={trace}", file=sys.stderr)
     result = review_module().activity_graph(self, _facade(), None, 0)
     if trace:
-        print("result=<private rendering>", file=sys.stderr)
+        if not threading.current_thread().daemon:
+            print("result=<private rendering>", file=sys.stderr)
     return result
 
 
@@ -326,17 +355,21 @@ def _impl_NotesRenderingMixin__notes_git_repository_path(self):
     Parameters: self - notes controller.
     Returns: checkout path or None.
     """
-    print("self=<private>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("self=<private>", file=sys.stderr)
     sync = getattr(getattr(self, "store", None), "sync", None)
     config = getattr(sync, "config", None)
     if getattr(config, "mode", None) != "git":
-        print(None, file=sys.stderr)
+        if not threading.current_thread().daemon:
+            print(None, file=sys.stderr)
         return None
     repo_dir = getattr(config, "repo_dir", None)
     if repo_dir is None or not str(repo_dir).strip():
-        print(None, file=sys.stderr)
+        if not threading.current_thread().daemon:
+            print(None, file=sys.stderr)
         return None
-    print("result=<private rendering>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("result=<private rendering>", file=sys.stderr)
     return _facade().Path(repo_dir)
 
 

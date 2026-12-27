@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sys
+import threading
 
 from ..lazy_facade import facade_loader
 from ..native import review_module
@@ -15,7 +16,8 @@ def _impl_NotesRenderingMixin__render_images(self):
     Parameters: self - notes controller.
     Returns: formatted overlay text.
     """
-    print("self=<private>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("self=<private>", file=sys.stderr)
     names = self._image_names()
     paths: list[str] = []
     for name in names:
@@ -25,7 +27,8 @@ def _impl_NotesRenderingMixin__render_images(self):
             continue
     body = review_module().image_body(self, _facade(), names)
     result = _facade().image_manager_payload(paths, body)
-    print("result=<private rendering>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("result=<private rendering>", file=sys.stderr)
     return result
 
 
@@ -34,9 +37,14 @@ def _impl_NotesRenderingMixin__render_text_for_mode(self, mode: str):
     Parameters: self - notes controller; mode - overlay mode.
     Returns: formatted overlay text.
     """
-    print(f"self=<private> mode={mode}", file=sys.stderr)
+    # F1 restores the picker on the input thread, where output must stay silent.
+    if mode != "codex_instance":
+        if not threading.current_thread().daemon:
+            print(f"self=<private> mode={mode}", file=sys.stderr)
     result = review_module().render_text_for_mode(self, mode)
-    print("result=<private rendering>", file=sys.stderr)
+    if mode != "codex_instance":
+        if not threading.current_thread().daemon:
+            print("result=<private rendering>", file=sys.stderr)
     return result
 
 
@@ -45,8 +53,10 @@ def _impl_NotesRenderingMixin__render_help(self):
     Parameters: self - notes controller.
     Returns: formatted overlay text.
     """
-    print("self=<private>", file=sys.stderr)
-    print("result=<private rendering>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("self=<private>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("result=<private rendering>", file=sys.stderr)
     return _facade().render_help_page(
         self._help_page,
         self._help_row_budget(),
@@ -60,8 +70,10 @@ def _impl_NotesRenderingMixin__render_calendar(self):
     Parameters: self - notes controller.
     Returns: formatted overlay text.
     """
-    print("self=<private>", file=sys.stderr)
-    print("result=<private rendering>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("self=<private>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("result=<private rendering>", file=sys.stderr)
     return _facade()._render_calendar_screen(
         self.store, self._calendar_year, self._calendar_month
     )
@@ -72,8 +84,10 @@ def _impl_NotesRenderingMixin__render_recurring(self):
     Parameters: self - notes controller.
     Returns: formatted overlay text.
     """
-    print("self=<private>", file=sys.stderr)
-    print("result=<private rendering>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("self=<private>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("result=<private rendering>", file=sys.stderr)
     return _facade()._render_recurring_screen(self.store, self._recurring_week_offset)
 
 
@@ -82,9 +96,11 @@ def _impl_NotesRenderingMixin__render_retry_prompt(self):
     Parameters: self - notes controller.
     Returns: formatted overlay text.
     """
-    print("self=<private>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("self=<private>", file=sys.stderr)
     result = review_module().render_retry_prompt(self)
-    print("result=<private rendering>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("result=<private rendering>", file=sys.stderr)
     return result
 
 
@@ -93,9 +109,11 @@ def _impl_NotesRenderingMixin__render_filter(self):
     Parameters: self - notes controller.
     Returns: formatted overlay text.
     """
-    print("self=<private>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("self=<private>", file=sys.stderr)
     result = review_module().render_filter(self, _facade())
-    print("result=<private rendering>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("result=<private rendering>", file=sys.stderr)
     return result
 
 
@@ -104,9 +122,11 @@ def _impl_NotesRenderingMixin__render_group_config(self):
     Parameters: self - notes controller.
     Returns: formatted overlay text.
     """
-    print("self=<private>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("self=<private>", file=sys.stderr)
     result = review_module().render_group_config(self, _facade())
-    print("result=<private rendering>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("result=<private rendering>", file=sys.stderr)
     return result
 
 
@@ -115,9 +135,11 @@ def _impl_NotesRenderingMixin__render_group_menu(self):
     Parameters: self - notes controller.
     Returns: formatted overlay text.
     """
-    print("self=<private>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("self=<private>", file=sys.stderr)
     result = review_module().render_group_menu(self, _facade())
-    print("result=<private rendering>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("result=<private rendering>", file=sys.stderr)
     return result
 
 
@@ -126,9 +148,11 @@ def _impl_NotesRenderingMixin__render_dispatch_skills(self):
     Parameters: self - notes controller.
     Returns: formatted overlay text.
     """
-    print("self=<private>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("self=<private>", file=sys.stderr)
     result = review_module().render_dispatch_skills(self, _facade())
-    print("result=<private rendering>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("result=<private rendering>", file=sys.stderr)
     return result
 
 
@@ -137,12 +161,10 @@ def _impl_NotesRenderingMixin__render_codex_instance_picker(self):
     Parameters: self - notes controller.
     Returns: formatted overlay text.
     """
-    print("self=<private>", file=sys.stderr)
     from .notes_mode_codex_instance import format_codex_instance_row
 
     pending = getattr(self, "_codex_instance_picker", None) or {}
     result = review_module().account_picker(_facade(), pending, format_codex_instance_row)
-    print("result=<private rendering>", file=sys.stderr)
     return result
 
 
@@ -157,7 +179,8 @@ def _impl_NotesRenderingMixin__project_commit_graph_budget(self, menu_lines: int
     Parameters: self - notes controller; menu_lines - number of menu rows.
     Returns: available graph slots.
     """
-    print(f"self=<private> menu_lines={menu_lines}", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print(f"self=<private> menu_lines={menu_lines}", file=sys.stderr)
     budget = review_module().graph_budget(self._max_visible_rows, menu_lines, _facade().COMMIT_GRID_LINES)
     self.log_verbose(
         "notes_mode.py:project_menu_commit_graph_budget",
@@ -165,7 +188,8 @@ def _impl_NotesRenderingMixin__project_commit_graph_budget(self, menu_lines: int
         menu_lines=menu_lines,
         budget=budget,
     )
-    print(budget, file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print(budget, file=sys.stderr)
     return budget
 
 
@@ -190,9 +214,11 @@ def _impl_NotesRenderingMixin__refresh_worktree_behind_scale(self):
     Parameters: self - Notes controller holding the loaded browse metadata.
     Returns: None.
     """
-    print("self=<private>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("self=<private>", file=sys.stderr)
     review_module().refresh_behind(self)
-    print(None, file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print(None, file=sys.stderr)
 
 
 def _impl_NotesRenderingMixin__published_title_checkout(self, entry: NoteEntry, project_path: str | None):
@@ -208,10 +234,12 @@ def _impl_NotesRenderingMixin__published_title_checkout(self, entry: NoteEntry, 
     Parameters: self - notes controller; entry - selected entry; project_path - optional project checkout.
     Returns: checkout path or None.
     """
-    print("self=<private> entry=<private> project_path=<private>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("self=<private> entry=<private> project_path=<private>", file=sys.stderr)
     name = _facade().worktree_name_from_title(getattr(entry, "agent_task", None))
     if not name:
-        print(None, file=sys.stderr)
+        if not threading.current_thread().daemon:
+            print(None, file=sys.stderr)
         return None
     roots = []
     if project_path:
@@ -220,7 +248,8 @@ def _impl_NotesRenderingMixin__published_title_checkout(self, entry: NoteEntry, 
     cache = self._behind_worktree_path_cache
     key = (name, tuple(roots))
     if key in cache:
-        print("result=<private rendering>", file=sys.stderr)
+        if not threading.current_thread().daemon:
+            print("result=<private rendering>", file=sys.stderr)
         return cache[key]
     resolved: str | None = None
     for root in roots:
@@ -229,7 +258,8 @@ def _impl_NotesRenderingMixin__published_title_checkout(self, entry: NoteEntry, 
             resolved = candidate
             break
     cache[key] = resolved
-    print("result=<private rendering>", file=sys.stderr)
+    if not threading.current_thread().daemon:
+        print("result=<private rendering>", file=sys.stderr)
     return resolved
 
 

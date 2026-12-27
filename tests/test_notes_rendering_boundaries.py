@@ -33,3 +33,28 @@ def test_empty_backlog_review():
     screen = NotesRenderingMixin._render_backlog_review(controller)
     assert screen == "📋 Backlog review\nNo todo tasks to review.\nesc-close"
     print(None)
+
+
+def test_daemon_render_does_not_write_to_buffered_stderr(monkeypatch):
+    """Keep background redraws from holding the stderr lock at interpreter shutdown.
+    Parameters: monkeypatch - temporary stream replacement.
+    Returns: None.
+    """
+    print(f"monkeypatch={monkeypatch}")
+    import io
+    import threading
+
+    controller = SimpleNamespace(_backlog_review_entries=[], _backlog_review_index=0)
+    screens = []
+    worker = threading.Thread(
+        target=lambda: screens.append(NotesRenderingMixin._render_backlog_review(controller)),
+        daemon=True,
+    )
+    output = io.StringIO()
+    with monkeypatch.context() as patch:
+        patch.setattr("sys.stderr", output)
+        worker.start()
+        worker.join(timeout=5)
+    assert screens == ["📋 Backlog review\nNo todo tasks to review.\nesc-close"]
+    assert output.getvalue() == ""
+    print(None)
