@@ -7,10 +7,12 @@ use pyo3::{
     types::{IntoPyDict, PyDict, PyList, PySet, PyTuple},
 };
 mod agents;
+mod backlog;
 mod categories;
 mod confirm;
 mod date;
 mod dispatch;
+mod management;
 mod navigation;
 mod presets;
 mod projects;
@@ -155,9 +157,21 @@ fn note_input<'py>(
 ) -> Decision<'py> {
     let k = decode(api, code, shift, ctrl, alt, meta, caps, left, right)?;
     match mode {
+        "project_export" | "project_prompt" | "github_activity" => management::status(c, &k, mode),
+        "project_merge_confirmation" => management::merge(c, &k),
+        "project_delete_confirmation" => management::delete(c, &k),
+        "project_rename" => management::rename(c, &k),
+        "project_config" => categories::config(c, &k, "project"),
+        "original_restore_confirmation" => backlog::restore(c, &k),
+        "goal_refinement" => backlog::goal(c, &k),
+        "task_split" => backlog::split(c, &k),
+        "task_split_prompt" => backlog::prompt(c, &k),
+        "backlog_review" => backlog::review(c, &k),
         "filter" => categories::filter(c, &k),
         "group" | "tag" => categories::menu(c, &k, mode == "tag"),
-        "group_config" | "tag_config" => categories::config(c, &k, mode == "tag_config"),
+        "group_config" | "tag_config" => {
+            categories::config(c, &k, if mode == "tag_config" { "tag" } else { "group" })
+        }
         "group_members" => categories::members(c, &k),
         "dispatch_prompt" => dispatch::prompt(c, &k),
         "dispatch_skills" => dispatch::skills(c, &k),
@@ -194,6 +208,7 @@ pub(super) fn register(module: &Bound<PyModule>) -> PyResult<()> {
     trace!("module=<keyboard_review>");
     module.add_function(wrap_pyfunction!(note_input, module)?)?;
     module.add_function(wrap_pyfunction!(dispatch::compose_input, module)?)?;
+    module.add_function(wrap_pyfunction!(management::project_input, module)?)?;
     trace!("result=()");
     Ok(())
 }
