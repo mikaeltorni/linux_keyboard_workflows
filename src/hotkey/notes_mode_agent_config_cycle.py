@@ -50,12 +50,8 @@ def _impl_NotesAgentConfigMixin__nudge_selected_reasoning_effort(self, direction
     retry popup (and any later relaunch) reads, so retuning it before a
     retry is the supported way to try again at a different effort.
 
-    Args:
-        direction: ``"up"`` to raise effort (Alt+.) or ``"down"`` to lower
-            it (Alt+,).
-
-    Returns:
-        A swallow decision; the list re-renders immediately.
+    Parameters: self - notes controller; direction - cycle or effort direction.
+    Returns: key routing decision.
     """
     if not self.notes:
         return False, None, None
@@ -166,12 +162,8 @@ def _impl_NotesAgentConfigMixin__cycle_selected_model(self, direction: str):
     retry popup (and any later relaunch) launches with it, so stepping the
     model here is how the user retries a task on a different model.
 
-    Args:
-        direction: ``"back"`` to step toward the previous model (Alt+K) or
-            ``"forward"`` to step toward the next model (Alt+L).
-
-    Returns:
-        A swallow decision; the list re-renders immediately.
+    Parameters: self - notes controller; direction - cycle or effort direction.
+    Returns: key routing decision.
     """
     cycle = self._model_cycle()
     if not self.notes or not cycle:
@@ -218,7 +210,11 @@ def _impl_NotesAgentConfigMixin__cycle_selected_model(self, direction: str):
 
 
 def _impl_NotesAgentConfigMixin__model_provider_groups(self):
-    """Return enabled models grouped by provider in harness menu order."""
+    """Return enabled models grouped by provider in harness menu order.
+
+    Parameters: self - notes controller.
+    Returns: enabled groups by harness.
+    """
     groups: list[tuple[str, tuple[tuple[str, str], ...]]] = []
     for _label, cli in _facade()._AGENT_CLIS:
         models = tuple(
@@ -236,6 +232,9 @@ def _impl_NotesAgentConfigMixin__model_cycle(self):
     Codex and NVIDIA expose the same model family, but they remain separate
     entries here so Alt+I/O can actually reach both providers. Ctrl+Shift+M
     enablement is applied independently to each provider group.
+
+    Parameters: self - notes controller.
+    Returns: ordered model and harness pairs.
     """
     cycle: list[tuple[str | None, str | None]] = [(None, None)]
     for _label, cli in _facade()._AGENT_CLIS:
@@ -245,7 +244,11 @@ def _impl_NotesAgentConfigMixin__model_cycle(self):
 
 
 def _impl_NotesAgentConfigMixin__model_option_for_selection(self, cli: str, selection: str | None):
-    """Resolve a menu launch value, stored id, or legacy alias."""
+    """Resolve a menu launch value, stored id, or legacy alias.
+
+    Parameters: self - notes controller; cli - harness identifier; selection - model name or alias.
+    Returns: matching option or None.
+    """
     wanted = (selection or "").strip()
     if not wanted:
         return None
@@ -260,17 +263,29 @@ def _impl_NotesAgentConfigMixin__model_option_for_selection(self, cli: str, sele
 
 
 def _impl_NotesAgentConfigMixin__model_catalog_harness_rows(self):
-    """Return the provider rows shown by Ctrl+Shift+M in stable menu order."""
+    """Return the provider rows shown by Ctrl+Shift+M in stable menu order.
+
+    Parameters: self - notes controller.
+    Returns: harness rows.
+    """
     return _facade()._AGENT_CLIS
 
 
 def _impl_NotesAgentConfigMixin__model_catalog_model_rows(self):
-    """Return all model rows for the selected provider."""
+    """Return all model rows for the selected provider.
+
+    Parameters: self - notes controller.
+    Returns: model rows.
+    """
     return self._catalog_options_for(self._model_catalog_harness or "")
 
 
 def _impl_NotesAgentConfigMixin__drain_model_catalog_refresh(self):
-    """Apply a completed discovery result on the hotkey thread."""
+    """Apply a completed discovery result on the hotkey thread.
+
+    Parameters: self - notes controller.
+    Returns: None.
+    """
     with self._model_catalog_refresh_lock:
         result = self._model_catalog_refresh_result
         self._model_catalog_refresh_result = None
@@ -311,6 +326,9 @@ def _impl_NotesAgentConfigMixin__launch_harness_for_model(cli: str, model_id: st
 
     Only known Codex models and their aliases qualify; an unset NVIDIA
     model continues using the NVIDIA wrapper's configured default.
+
+    Parameters: cli - harness identifier; model_id - stored model.
+    Returns: launch harness.
     """
     if (
         cli == "na"
@@ -331,11 +349,8 @@ def _impl_NotesAgentConfigMixin__cycle_compose_model(self, direction: str):
     change via :meth:`_closest_effort_for_model`. Only draft state is
     mutated; persistence happens when the compose is saved.
 
-    Args:
-        direction: ``"back"`` (Alt+K) or ``"forward"`` (Alt+L).
-
-    Returns:
-        A swallow decision; the compose overlay re-renders immediately.
+    Parameters: self - notes controller; direction - cycle or effort direction.
+    Returns: key routing decision.
     """
     cycle = self._model_cycle()
     if not cycle:
@@ -396,11 +411,8 @@ def _impl_NotesAgentConfigMixin__nudge_compose_reasoning_effort(self, direction:
     clears the setting, exactly like the browse-list behavior. Only draft
     state is mutated; persistence happens when the compose is saved.
 
-    Args:
-        direction: ``"up"`` (Alt+.) or ``"down"`` (Alt+,).
-
-    Returns:
-        A swallow decision; the compose overlay re-renders immediately.
+    Parameters: self - notes controller; direction - cycle or effort direction.
+    Returns: key routing decision.
     """
     current = self._compose_agent_effort
     cli = self._compose_agent_harness or ""
@@ -453,7 +465,11 @@ def _impl_NotesAgentConfigMixin__nudge_compose_reasoning_effort(self, direction:
 
 
 def _impl_NotesAgentConfigMixin__note_matches_agent_preset(entry: NoteEntry, preset: AgentPreset):
-    """Return whether a note's stored agent fields match a catalog preset."""
+    """Return whether a note's stored agent fields match a catalog preset.
+
+    Parameters: entry - note being checked; preset - saved agent preset.
+    Returns: whether agent settings match.
+    """
     return (
         entry.agent_harness == preset.harness
         and entry.agent_model == preset.model
@@ -462,7 +478,11 @@ def _impl_NotesAgentConfigMixin__note_matches_agent_preset(entry: NoteEntry, pre
 
 
 def _impl_NotesAgentConfigMixin__live_agent_model_for_entry(self, entry: NoteEntry | None):
-    """Return a cached pane-observed model without probing tmux on input."""
+    """Return a cached pane-observed model without probing tmux on input.
+
+    Parameters: self - notes controller; entry - note being checked.
+    Returns: cached model or None.
+    """
     if entry is None or self._agent_model_provider is None:
         return None
     try:
@@ -483,11 +503,8 @@ def _impl_NotesAgentConfigMixin__note_has_full_agent_config(self, index: int):
     ``oa``, ...) need only a harness. Others need the harness plus either
     a model or an effort (some expose one menu but not the other).
 
-    Args:
-        index: Unified browse-list index of the note.
-
-    Returns:
-        True when the note can be sent without opening the selector.
+    Parameters: self - notes controller; index - unified note position.
+    Returns: whether the note is configured.
     """
     return self._entry_has_full_agent_config(self._entry_at_unified_index(index))
 
@@ -497,6 +514,9 @@ def _impl_NotesAgentConfigMixin__entry_has_full_agent_config(self, entry: NoteEn
 
     Same rules as :meth:`_note_has_full_agent_config`, keyed by entry so
     the multi-select send can test notes without a display index.
+
+    Parameters: self - notes controller; entry - note being checked.
+    Returns: whether the entry is configured.
     """
     if entry is None or not entry.agent_harness:
         return False
@@ -511,7 +531,11 @@ def _impl_NotesAgentConfigMixin__entry_has_full_agent_config(self, entry: NoteEn
 
 
 def _impl_NotesAgentConfigMixin__enabled_catalog_options(self, cli: str):
-    """Return the currently visible model rows for one harness."""
+    """Return the currently visible model rows for one harness.
+
+    Parameters: self - notes controller; cli - harness identifier.
+    Returns: visible model options.
+    """
     return self.model_catalog_preferences.enabled_options(
         cli, self._catalog_options_for(cli)
     )
@@ -526,8 +550,8 @@ def _impl_NotesAgentConfigMixin__finish_agent_stage(self):
     effort back onto the note and returns to the list; otherwise the picked
     command is launched in the resolved repo.
 
-    Returns:
-        A route decision swallowing the key.
+    Parameters: self - notes controller.
+    Returns: key routing decision.
     """
     if self._agent_config_store is not None:
         return self._save_note_agent_config()
