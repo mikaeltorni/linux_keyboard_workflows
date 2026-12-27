@@ -240,7 +240,11 @@ pub(super) fn notes_start_project_prompt(
         .getattr("project_prompt_service")?
         .getattr("available")?
         .is_truthy()?;
-    let sources = if available { Some(stores(c)?) } else { None };
+    let sources = if available {
+        Some(notes_project_export_stores(c, true)?)
+    } else {
+        None
+    };
     let work = partial(c)?.call1((
         wrap_pyfunction!(generate, c.py())?,
         c,

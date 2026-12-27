@@ -1,7 +1,7 @@
 //! Project catalog edits and background service coordination.
 use super::{
     find,
-    goals::{mode, stores},
+    goals::{mode, notes_project_export_stores},
     screens::paint,
     Obj,
 };
@@ -11,7 +11,11 @@ use pyo3::{
     prelude::*,
     types::{IntoPyDict, PyDict, PyList},
 };
+mod assignment;
+mod footer;
 mod jobs;
+mod menu;
+mod messages;
 mod rename;
 
 /// Wake the input thread after publishing a worker result.
@@ -288,6 +292,79 @@ fn notes_slot_page_indicator(page: i64, count: i64, hint: &str) -> String {
 /// Returns: None.
 pub(super) fn register(module: &Bound<PyModule>) -> PyResult<()> {
     trace!("module=<keyboard_review>");
+    module.add_function(wrap_pyfunction!(
+        assignment::notes_assign_compose_project_by_slot,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(assignment::notes_assign_project, module)?)?;
+    module.add_function(wrap_pyfunction!(
+        assignment::notes_assign_project_by_slot,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        assignment::notes_cycle_compose_project,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        assignment::notes_cycle_selected_project,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        assignment::notes_default_workspace_project,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        footer::notes_project_completion_file_token_value,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        footer::notes_project_completion_rows,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        footer::notes_project_completion_snapshot,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(footer::notes_project_gauge, module)?)?;
+    module.add_function(wrap_pyfunction!(footer::notes_project_marker, module)?)?;
+    module.add_function(wrap_pyfunction!(
+        footer::notes_project_metrics_for_name,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        footer::notes_project_metrics_name,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(menu::notes_arm_project_delete, module)?)?;
+    module.add_function(wrap_pyfunction!(menu::notes_arm_project_merge, module)?)?;
+    module.add_function(wrap_pyfunction!(menu::notes_cancel_project_merge, module)?)?;
+    module.add_function(wrap_pyfunction!(menu::notes_leave_group_menu, module)?)?;
+    module.add_function(wrap_pyfunction!(menu::notes_leave_project_menu, module)?)?;
+    module.add_function(wrap_pyfunction!(menu::notes_leave_project_repo, module)?)?;
+    module.add_function(wrap_pyfunction!(
+        menu::notes_on_visibility_cache_update,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        menu::notes_pick_project_merge_destination,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        menu::notes_project_delete_confirmation_line,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        messages::notes_copy_project_prompt_body_to_clipboard,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        messages::notes_project_error_message,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        super::goals::notes_project_export_stores,
+        module
+    )?)?;
     module.add_function(wrap_pyfunction!(notes_set_github_activity_refresh, module)?)?;
     module.add_function(wrap_pyfunction!(
         notes_queue_github_activity_poll_complete,

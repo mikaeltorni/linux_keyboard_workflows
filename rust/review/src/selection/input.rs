@@ -103,7 +103,7 @@ fn decode<'py>(
 /// Consume the key without forwarding a replacement.
 /// Parameters: c - notes controller.
 /// Returns: the consumed routing decision.
-fn swallowed<'py>(c: &Obj<'py>) -> Decision<'py> {
+pub(super) fn swallowed<'py>(c: &Obj<'py>) -> Decision<'py> {
     Ok((false, c.py().None(), c.py().None())
         .into_pyobject(c.py())?
         .into_any())
