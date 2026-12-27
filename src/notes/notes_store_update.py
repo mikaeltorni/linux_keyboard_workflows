@@ -36,6 +36,7 @@ from .notes_store_GroupEntry import GroupEntry
 from .notes_store_NoteEntry import NoteEntry
 from .notes_store_ProjectEntry import ProjectEntry
 from .notes_store_constants import _UNSET
+from .notes_store_edits import edit_selected
 from .notes_store_lookup import find_note
 
 
@@ -49,73 +50,27 @@ def _impl_NotesStore_update_schedule_at(self, sorted_index: int, schedule_durati
     frozen until the parent releases it, so its started timestamp stays
     ``None`` even when a duration is assigned here.
 
-    Args:
-        sorted_index: Index in :meth:`read_entries_sorted`.
-        schedule_duration: ``HH:MM:SS`` string, :class:`datetime.timedelta`,
-            or ``None`` to clear the schedule entirely.
-
-    Returns:
-        The updated note, or ``None`` when the index is out of range.
+    Parameters: self - notes store; sorted_index - position in sorted collection; schedule_duration - new schedule duration or None.
+    Returns: selected note after the edit, or None for a missing position.
     """
+    print(f"self={object.__repr__(self)} sorted_index={sorted_index} schedule_duration={schedule_duration}")
     normalized = _facade()._normalize_notify_before(schedule_duration)
-    with self._lock:
-        document = self._read_document()
-        target = self._entry_at(document, sorted_index)
-        if target is None:
-            return None
-        started_at = (
-            _facade().datetime.now(_facade().timezone.utc).isoformat(timespec="microseconds")
-            if normalized is not None and target.blocked_on is None
-            else None
-        )
-        updated = _facade().NoteEntry(
-            **{
-                **_facade().asdict(target),
-                "schedule_duration": normalized,
-                "schedule_started_at": started_at,
-            }
-        )
-        self._replace(document, updated)
-        self._write_document(document)
-    self.logger.info(
-        "notes_store.py:update_schedule_at",
-        note_id=updated.id,
-        schedule_duration=updated.schedule_duration,
-    )
-    self._record_change("Update note schedule")
-    return updated
+    result = edit_selected(self, sorted_index, "schedule", value=normalized)
+    print(None if result is None else "result=<private note>")
+    return result
 
 
 def _impl_NotesStore_update_deadline_at(self, sorted_index: int, deadline: str | datetime | None):
     """Set a selected note deadline and clear prior delivery state.
 
-    Args:
-        sorted_index: Index in :meth:`read_entries_sorted`.
-        deadline: Timezone-aware datetime, ISO-8601 string, or ``None``.
-
-    Returns:
-        The updated note, or ``None`` when the index is out of range.
+    Parameters: self - notes store; sorted_index - position in sorted collection; deadline - new deadline or None.
+    Returns: selected note after the edit, or None for a missing position.
     """
+    print(f"self={object.__repr__(self)} sorted_index={sorted_index} deadline={deadline}")
     normalized = _facade()._normalize_deadline(deadline)
-    with self._lock:
-        document = self._read_document()
-        target = self._entry_at(document, sorted_index)
-        if target is None:
-            return None
-        if target.event_date is not None:
-            return target
-        updated = _facade().NoteEntry(
-            **{**_facade().asdict(target), "deadline": normalized, "notified_at": None}
-        )
-        self._replace(document, updated)
-        self._write_document(document)
-    self.logger.info(
-        "notes_store.py:update_deadline_at",
-        note_id=updated.id,
-        deadline=updated.deadline,
-    )
-    self._record_change("Update note deadline")
-    return updated
+    result = edit_selected(self, sorted_index, "deadline", value=normalized)
+    print(None if result is None else "result=<private note>")
+    return result
 
 
 def _impl_NotesStore_update_notify_before_at(self, sorted_index: int, notify_before: str | timedelta | None):
@@ -127,38 +82,14 @@ def _impl_NotesStore_update_notify_before_at(self, sorted_index: int, notify_bef
     the duration leaves the bell untouched so an explicit toggle is never
     silently reverted.
 
-    Args:
-        sorted_index: Index in :meth:`read_entries_sorted`.
-        notify_before: ``HH:MM:SS`` string, :class:`datetime.timedelta`, or
-            ``None`` to clear.
-
-    Returns:
-        The updated note, or ``None`` when the index is out of range.
+    Parameters: self - notes store; sorted_index - position in sorted collection; notify_before - new notify before or None.
+    Returns: selected note after the edit, or None for a missing position.
     """
+    print(f"self={object.__repr__(self)} sorted_index={sorted_index} notify_before={notify_before}")
     normalized = _facade()._normalize_notify_before(notify_before)
-    with self._lock:
-        document = self._read_document()
-        target = self._entry_at(document, sorted_index)
-        if target is None:
-            return None
-        updated = _facade().NoteEntry(
-            **{
-                **_facade().asdict(target),
-                "notify_before": normalized,
-                "notify": True if normalized is not None else target.notify,
-                "notified_at": None,
-            }
-        )
-        self._replace(document, updated)
-        self._write_document(document)
-    self.logger.info(
-        "notes_store.py:update_notify_before_at",
-        note_id=updated.id,
-        notify_before=updated.notify_before,
-        notify=updated.notify,
-    )
-    self._record_change("Update note notify-before")
-    return updated
+    result = edit_selected(self, sorted_index, "notify_before", value=normalized)
+    print(None if result is None else "result=<private note>")
+    return result
 
 
 def _impl_NotesStore_update_event_date_at(self, sorted_index: int, event_date: str | datetime | None):
@@ -166,51 +97,14 @@ def _impl_NotesStore_update_event_date_at(self, sorted_index: int, event_date: s
 
     Setting an event date clears any deadline on the note.
 
-    Args:
-        sorted_index: Index in :meth:`read_entries_sorted`.
-        event_date: Timezone-aware datetime, ISO-8601 string, or ``None``
-            to clear the event date.
-
-    Returns:
-        The updated note, or ``None`` when the index is out of range.
+    Parameters: self - notes store; sorted_index - position in sorted collection; event_date - new event date or None.
+    Returns: selected note after the edit, or None for a missing position.
     """
+    print(f"self={object.__repr__(self)} sorted_index={sorted_index} event_date={event_date}")
     normalized = _facade()._normalize_event_date(event_date)
-    with self._lock:
-        document = self._read_document()
-        target = self._entry_at(document, sorted_index)
-        if target is None:
-            return None
-        updated = _facade().NoteEntry(
-            **{
-                **_facade().asdict(target),
-                "event_date": normalized,
-                "deadline": None,
-                # Clearing the event date drops any end time with it so an
-                # undated note never keeps an orphaned span.
-                "event_end": target.event_end if normalized is not None else None,
-                # The recurrence rule repeats the event date's time of day,
-                # so it cannot outlive the date it hangs off.
-                "recurrence": (
-                    target.recurrence if normalized is not None else None
-                ),
-                "recurrence_start": (
-                    target.recurrence_start if normalized is not None else None
-                ),
-                "recurrence_end": (
-                    target.recurrence_end if normalized is not None else None
-                ),
-            }
-        )
-        self._replace(document, updated)
-        self._write_document(document)
-    self.logger.info(
-        "notes_store.py:update_event_date_at",
-        note_id=updated.id,
-        event_date=updated.event_date,
-        recurrence=updated.recurrence,
-    )
-    self._record_change("Update note event date")
-    return updated
+    result = edit_selected(self, sorted_index, "event_date", value=normalized)
+    print(None if result is None else "result=<private note>")
+    return result
 
 
 def _impl_NotesStore_update_recurrence_at(self, sorted_index: int, weekdays: str | Iterable[int] | None):
@@ -220,50 +114,14 @@ def _impl_NotesStore_update_recurrence_at(self, sorted_index: int, weekdays: str
     repeated time of day — so it is dropped for an undated note, mirroring
     :meth:`update_event_end_at`.
 
-    Args:
-        sorted_index: Index in :meth:`read_entries_sorted`.
-        weekdays: ``datetime.weekday()`` indexes (Monday ``0`` … Sunday
-            ``6``), a rule string (``"weekly:MO,WE,FR"``, ``"monthly:1,15"``,
-            or ``"yearly:03-15"``), or ``None`` / an empty selection to clear
-            the recurrence.
-
-    Returns:
-        The updated note, or ``None`` when the index is out of range.
-
-    Raises:
-        ValueError: ``weekdays`` contains an unknown weekday or a malformed
-            rule string.
+    Parameters: self - notes store; sorted_index - position in sorted collection; weekdays - repeat rule or weekday indexes.
+    Returns: selected note after the edit, or None for a missing position.
     """
+    print(f"self={object.__repr__(self)} sorted_index={sorted_index} weekdays={weekdays}")
     normalized = _facade()._normalize_recurrence(weekdays)
-    with self._lock:
-        document = self._read_document()
-        target = self._entry_at(document, sorted_index)
-        if target is None:
-            return None
-        if target.event_date is None:
-            normalized = None  # no dated event → nothing to repeat
-        updated = _facade().NoteEntry(
-            **{
-                **_facade().asdict(target),
-                "recurrence": normalized,
-                # Bounds only describe a rule; dropping the rule drops them.
-                "recurrence_start": (
-                    target.recurrence_start if normalized is not None else None
-                ),
-                "recurrence_end": (
-                    target.recurrence_end if normalized is not None else None
-                ),
-            }
-        )
-        self._replace(document, updated)
-        self._write_document(document)
-    self.logger.info(
-        "notes_store.py:update_recurrence_at",
-        note_id=updated.id,
-        recurrence=updated.recurrence,
-    )
-    self._record_change("Update note recurrence")
-    return updated
+    result = edit_selected(self, sorted_index, "recurrence", value=normalized)
+    print(None if result is None else "result=<private note>")
+    return result
 
 
 def _impl_NotesStore_update_recurrence_window_at(self, sorted_index: int, start: str | date | datetime | None, end: str | date | datetime | None):
@@ -275,55 +133,15 @@ def _impl_NotesStore_update_recurrence_window_at(self, sorted_index: int, start:
     without a recurrence rule, so they are dropped for a note that does not
     repeat, mirroring :meth:`update_recurrence_at`.
 
-    Args:
-        sorted_index: Index in :meth:`read_entries_sorted`.
-        start: First day the rule may fire — a ``date``/``datetime``, a
-            ``YYYY-MM-DD`` string, or ``None`` to leave the start open.
-        end: Last day the rule may fire, in the same forms, or ``None`` to
-            leave the end open.
-
-    Returns:
-        The updated note, or ``None`` when the index is out of range.
-
-    Raises:
-        ValueError: A bound is not a date or parsable ``YYYY-MM-DD`` string,
-            or the start day falls after the end day (an empty rule the user
-            never means).
+    Parameters: self - notes store; sorted_index - position in sorted collection; start - optional first day; end - optional last day.
+    Returns: selected note after the edit, or None for a missing position.
     """
+    print(f"self={object.__repr__(self)} sorted_index={sorted_index} start={start} end={end}")
     normalized_start = _facade()._normalize_recurrence_bound(start)
     normalized_end = _facade()._normalize_recurrence_bound(end)
-    if (
-        normalized_start is not None
-        and normalized_end is not None
-        and normalized_start > normalized_end
-    ):
-        raise ValueError(
-            f"recurrence start {normalized_start} is after end {normalized_end}"
-        )
-    with self._lock:
-        document = self._read_document()
-        target = self._entry_at(document, sorted_index)
-        if target is None:
-            return None
-        if not target.is_recurring():
-            normalized_start = normalized_end = None
-        updated = _facade().NoteEntry(
-            **{
-                **_facade().asdict(target),
-                "recurrence_start": normalized_start,
-                "recurrence_end": normalized_end,
-            }
-        )
-        self._replace(document, updated)
-        self._write_document(document)
-    self.logger.info(
-        "notes_store.py:update_recurrence_window_at",
-        note_id=updated.id,
-        recurrence_start=updated.recurrence_start,
-        recurrence_end=updated.recurrence_end,
-    )
-    self._record_change("Update note recurrence window")
-    return updated
+    result = edit_selected(self, sorted_index, "recurrence_window", start=normalized_start, end=normalized_end)
+    print(None if result is None else "result=<private note>")
+    return result
 
 
 def _impl_NotesStore_update_event_end_at(self, sorted_index: int, event_end: str | datetime | None):
@@ -333,32 +151,14 @@ def _impl_NotesStore_update_event_end_at(self, sorted_index: int, event_end: str
     cleared) on a note without an ``event_date``. The calendar timeline draws
     a start→end span when an end is present and a single point otherwise.
 
-    Args:
-        sorted_index: Index in :meth:`read_entries_sorted`.
-        event_end: Timezone-aware datetime, ISO-8601 string, or ``None`` to
-            clear the end time.
-
-    Returns:
-        The updated note, or ``None`` when the index is out of range.
+    Parameters: self - notes store; sorted_index - position in sorted collection; event_end - new event end or None.
+    Returns: selected note after the edit, or None for a missing position.
     """
+    print(f"self={object.__repr__(self)} sorted_index={sorted_index} event_end={event_end}")
     normalized = _facade()._normalize_event_date(event_end)
-    with self._lock:
-        document = self._read_document()
-        target = self._entry_at(document, sorted_index)
-        if target is None:
-            return None
-        if target.event_date is None:
-            normalized = None  # no dated event → no end time to hang it on
-        updated = _facade().NoteEntry(**{**_facade().asdict(target), "event_end": normalized})
-        self._replace(document, updated)
-        self._write_document(document)
-    self.logger.info(
-        "notes_store.py:update_event_end_at",
-        note_id=updated.id,
-        event_end=updated.event_end,
-    )
-    self._record_change("Update note event end")
-    return updated
+    result = edit_selected(self, sorted_index, "event_end", value=normalized)
+    print(None if result is None else "result=<private note>")
+    return result
 
 
 def _impl_NotesStore_update_text_at(self, sorted_index: int, note: str, *, multiline: bool=False):
