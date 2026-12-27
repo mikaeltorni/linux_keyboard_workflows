@@ -99,21 +99,25 @@ _facade = facade_loader(__package__, "notes_mode_input")
 def _impl_NotesInputMixin__handle_project_repo(self, event: InputEvent):
     """Route keys inside the repository picker.
 
-    ↑/↓ move the selector, →/Enter tag the project with the highlighted
-    repository, Del clears the tag, and ←/Esc/Backspace return to the
-    project menu without changes.
+    Parameters: self - notes controller; event - private press.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private>")
     code = event.code
     if code == _facade().ecodes.KEY_UP and self._repo_choices:
         last_repo = len(self._repo_choices) - 1
         self._repo_cursor = last_repo if self._repo_cursor <= 0 else self._repo_cursor - 1
         self.overlay.update(self._render_project_repo())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code == _facade().ecodes.KEY_DOWN and self._repo_choices:
         last_repo = len(self._repo_choices) - 1
         self._repo_cursor = 0 if self._repo_cursor >= last_repo else self._repo_cursor + 1
         self.overlay.update(self._render_project_repo())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if (
         code in (_facade().ecodes.KEY_RIGHT, _facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER)
         and self._repo_choices
@@ -123,22 +127,30 @@ def _impl_NotesInputMixin__handle_project_repo(self, event: InputEvent):
             self.projects_root, self._repo_choices[self._repo_cursor]
         )
         self.store.set_project_path(self._repo_project_id, chosen)
-        return self._leave_project_repo()
+        decision = self._leave_project_repo()
+        print("decision=<route>")
+        return decision
     if code == _facade().ecodes.KEY_DELETE and self._repo_project_id is not None:
         self.store.set_project_path(self._repo_project_id, None)
-        return self._leave_project_repo()
+        decision = self._leave_project_repo()
+        print("decision=<route>")
+        return decision
     if code in (_facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
-        return self._leave_project_repo()
-    return False, None, None
+        decision = self._leave_project_repo()
+        print("decision=<route>")
+        return decision
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_commit_log(self, event: InputEvent):
     """Route keys inside the commit log.
 
-    ↑/↓ scroll the rows, r re-reads the checkout, and ←/Esc/Backspace
-    return to the project menu. The view is read-only: no key here can
-    touch the repository.
+    Parameters: self - notes controller; event - private press.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private>")
     code = event.code
     rows = self._commit_log.commits if self._commit_log else ()
     if code == _facade().ecodes.KEY_UP and rows:
@@ -147,49 +159,41 @@ def _impl_NotesInputMixin__handle_commit_log(self, event: InputEvent):
             last if self._commit_log_cursor <= 0 else self._commit_log_cursor - 1
         )
         self.overlay.update(self._render_commit_log())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code == _facade().ecodes.KEY_DOWN and rows:
         last = len(rows) - 1
         self._commit_log_cursor = (
             0 if self._commit_log_cursor >= last else self._commit_log_cursor + 1
         )
         self.overlay.update(self._render_commit_log())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code == _facade().ecodes.KEY_R and not self._commit_log_pending:
         self._commit_log_message = ""
         self._start_commit_log_read()
         self.overlay.update(self._render_commit_log())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code in (_facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
-        return self._leave_commit_log()
-    return False, None, None
+        decision = self._leave_commit_log()
+        print("decision=<route>")
+        return decision
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_worktree_diff(self, event: InputEvent, ctrl_down: bool=False, left_ctrl_down: bool | None=None, right_ctrl_down: bool=False):
     """Route keys inside the Alt+W worktree-diff breakdown.
 
-    ↑/↓ scroll the checkout rows, ``a`` opens the shared agent selector to
-    start a new instance inside the highlighted checkout, the number row
-    toggles the project the breakdown is filtered to, r clears the filter
-    back to every project,
-    Ctrl+R re-reads the cached summaries, and ←/Esc/Backspace return to the
-    browse list. Digit banks match the main notes menu: a plain digit (or
-    Left Ctrl+digit) picks projects 1–10 on the current slot page and Right
-    Ctrl+digit picks the following ten, so the second page is reachable
-    without paging; Ctrl+←/→ still pages when more than ten projects exist.
-    The view is read-only.
-
-    Args:
-        event: The key-down event to route.
-        ctrl_down: Whether either Ctrl is held; it selects refresh and
-            paging instead of the plain filter keys.
-        left_ctrl_down: Whether Left Ctrl is held (project bank 1–10);
-            ``None`` derives it from ``ctrl_down``/``right_ctrl_down``.
-        right_ctrl_down: Whether Right Ctrl is held (project bank 11–20).
-
-    Returns:
-        A route decision; every handled key is swallowed.
+    Parameters: self - notes controller; event - private press; ctrl_down - ctrl down state; left_ctrl_down - left ctrl down state; right_ctrl_down - right ctrl down state.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private> ctrl_down={ctrl_down} left_ctrl_down={left_ctrl_down} right_ctrl_down={right_ctrl_down}")
     code = event.code
     rows = self._worktree_diff_rows
     projects = self._worktree_diff_projects
@@ -199,7 +203,9 @@ def _impl_NotesInputMixin__handle_worktree_diff(self, event: InputEvent, ctrl_do
             step = -1 if code == _facade().ecodes.KEY_LEFT else 1
             self._worktree_diff_page = (self._worktree_diff_page + step) % page_count
             self.overlay.update(self._render_worktree_diff())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code in _facade()._PROJECT_DIGIT_SLOTS:
         # Plain digit and Left Ctrl+digit → the ten slots on the current
         # page; Right Ctrl alone → the following ten, mirroring the browse
@@ -222,7 +228,9 @@ def _impl_NotesInputMixin__handle_worktree_diff(self, event: InputEvent, ctrl_do
             left_ctrl=left_ctrl,
             right_ctrl=right_ctrl_down,
         )
-        return self._toggle_worktree_diff_filter(index)
+        decision = self._toggle_worktree_diff_filter(index)
+        print("decision=<route>")
+        return decision
     if code == _facade().ecodes.KEY_UP and rows:
         last = len(rows) - 1
         self._worktree_diff_cursor = (
@@ -231,7 +239,9 @@ def _impl_NotesInputMixin__handle_worktree_diff(self, event: InputEvent, ctrl_do
             else self._worktree_diff_cursor - 1
         )
         self.overlay.update(self._render_worktree_diff())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code == _facade().ecodes.KEY_DOWN and rows:
         last = len(rows) - 1
         self._worktree_diff_cursor = (
@@ -240,10 +250,14 @@ def _impl_NotesInputMixin__handle_worktree_diff(self, event: InputEvent, ctrl_do
             else self._worktree_diff_cursor + 1
         )
         self.overlay.update(self._render_worktree_diff())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code == _facade().ecodes.KEY_A and not ctrl_down:
         # a → launch a new agent instance inside the highlighted checkout.
-        return self._enter_worktree_diff_agent_menu()
+        decision = self._enter_worktree_diff_agent_menu()
+        print("decision=<route>")
+        return decision
     if code == _facade().ecodes.KEY_R:
         # Plain r widens back to every project; Ctrl+R re-reads the cache.
         if not ctrl_down:
@@ -251,19 +265,25 @@ def _impl_NotesInputMixin__handle_worktree_diff(self, event: InputEvent, ctrl_do
             self._worktree_diff_cursor = 0
         self._collect_worktree_diff_rows()
         self.overlay.update(self._render_worktree_diff())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code in (_facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
-        return self._leave_worktree_diff_menu()
-    return False, None, None
+        decision = self._leave_worktree_diff_menu()
+        print("decision=<route>")
+        return decision
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_note_worktree(self, event: InputEvent):
     """Route keys inside the worktree picker.
 
-    ↑/↓ move the selector, →/Enter assign the highlighted worktree to the
-    note, Del clears the assignment, and ←/Esc/Backspace return to the
-    browse list without changes.
+    Parameters: self - notes controller; event - private press.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private>")
     code = event.code
     if code == _facade().ecodes.KEY_UP and self._worktree_choices:
         last = len(self._worktree_choices) - 1
@@ -271,36 +291,51 @@ def _impl_NotesInputMixin__handle_note_worktree(self, event: InputEvent):
             last if self._worktree_cursor <= 0 else self._worktree_cursor - 1
         )
         self.overlay.update(self._render_note_worktree())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code == _facade().ecodes.KEY_DOWN and self._worktree_choices:
         last = len(self._worktree_choices) - 1
         self._worktree_cursor = (
             0 if self._worktree_cursor >= last else self._worktree_cursor + 1
         )
         self.overlay.update(self._render_note_worktree())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if (
         code in (_facade().ecodes.KEY_RIGHT, _facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER)
         and self._worktree_choices
     ):
         chosen = self._worktree_choices[self._worktree_cursor][0]
-        return self._assign_note_worktree(chosen)
+        decision = self._assign_note_worktree(chosen)
+        print("decision=<route>")
+        return decision
     if code == _facade().ecodes.KEY_DELETE:
-        return self._assign_note_worktree(None)
+        decision = self._assign_note_worktree(None)
+        print("decision=<route>")
+        return decision
     if code in (_facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
-        return self._leave_note_worktree()
-    return False, None, None
+        decision = self._leave_note_worktree()
+        print("decision=<route>")
+        return decision
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_transfer(self, event: InputEvent, shift_down: set[int], ctrl_down: bool, caps_lock: bool, *, alt_down: bool=False):
     """Route keys inside the transfer overlay.
 
-    Parameters: self - controller; event - evdev event; shift_down - held Shift keys; ctrl_down - Ctrl state; caps_lock - Caps Lock state; alt_down - Alt state.
-    Returns: the input routing decision.
+    Parameters: self - notes controller; event - private press; shift_down - shift down state; ctrl_down - ctrl down state; caps_lock - caps lock state; alt_down - alt down state.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private> shift_down={shift_down} ctrl_down={ctrl_down} caps_lock={caps_lock} alt_down={alt_down}")
     code = event.code
     if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_LEFT):
-        return self._leave_transfer_mode()
+        decision = self._leave_transfer_mode()
+        print("decision=<route>")
+        return decision
     # Model / provider / effort chords — same bindings as the browse list
     # so users retune the receiving agent without leaving transfer mode.
     if alt_down and code in (_facade().MODEL_CYCLE_BACK_KEYCODE, _facade().MODEL_CYCLE_FWD_KEYCODE):
@@ -308,10 +343,14 @@ def _impl_NotesInputMixin__handle_transfer(self, event: InputEvent, shift_down: 
             "back" if code == _facade().MODEL_CYCLE_BACK_KEYCODE else "forward"
         )
         self._cycle_selected_model(direction)
-        return self._stay_in_transfer_after_model_edit()
+        decision = self._stay_in_transfer_after_model_edit()
+        print("decision=<route>")
+        return decision
     if alt_down and code == _facade().MODEL_CLEAR_KEYCODE:
         self._clear_selected_model()
-        return self._stay_in_transfer_after_model_edit()
+        decision = self._stay_in_transfer_after_model_edit()
+        print("decision=<route>")
+        return decision
     if alt_down and code in (
         _facade().MODEL_PROVIDER_BACK_KEYCODE,
         _facade().MODEL_PROVIDER_FWD_KEYCODE,
@@ -322,7 +361,9 @@ def _impl_NotesInputMixin__handle_transfer(self, event: InputEvent, shift_down: 
             else "forward"
         )
         self._skip_selected_provider(direction)
-        return self._stay_in_transfer_after_model_edit()
+        decision = self._stay_in_transfer_after_model_edit()
+        print("decision=<route>")
+        return decision
     if alt_down and code in (
         _facade().REASONING_EFFORT_DOWN_KEYCODE,
         _facade().REASONING_EFFORT_UP_KEYCODE,
@@ -333,21 +374,27 @@ def _impl_NotesInputMixin__handle_transfer(self, event: InputEvent, shift_down: 
             else "up"
         )
         self._nudge_selected_reasoning_effort(direction)
-        return self._stay_in_transfer_after_model_edit()
+        decision = self._stay_in_transfer_after_model_edit()
+        print("decision=<route>")
+        return decision
     if code == _facade().ecodes.KEY_UP and self._worktree_choices:
         last = len(self._worktree_choices) - 1
         self._worktree_cursor = (
             last if self._worktree_cursor <= 0 else self._worktree_cursor - 1
         )
         self.overlay.update(self._render_transfer())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code == _facade().ecodes.KEY_DOWN and self._worktree_choices:
         last = len(self._worktree_choices) - 1
         self._worktree_cursor = (
             0 if self._worktree_cursor >= last else self._worktree_cursor + 1
         )
         self.overlay.update(self._render_transfer())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     # The configured compact key applies only to in-progress transfers.
     if code == _facade().TRANSFER_COMPACT_TOGGLE_KEYCODE and self._transfer_section == "in_progress":
         self._transfer_compact = not self._transfer_compact
@@ -356,13 +403,19 @@ def _impl_NotesInputMixin__handle_transfer(self, event: InputEvent, shift_down: 
             compact=self._transfer_compact,
         )
         self.overlay.update(self._render_transfer())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
-        return self._confirm_transfer()
+        decision = self._confirm_transfer()
+        print("decision=<route>")
+        return decision
     if self._transfer_editor.apply_editing_key(code, ctrl_down):
         self._refresh_transfer_token_estimate_from_prompt()
         self.overlay.update(self._render_transfer())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     char = " " if code == _facade().ecodes.KEY_SPACE else self._resolve_char(
         code, shift_down, caps_lock
     )
@@ -370,30 +423,28 @@ def _impl_NotesInputMixin__handle_transfer(self, event: InputEvent, shift_down: 
         self._transfer_editor.insert(char)
         self._refresh_transfer_token_estimate_from_prompt()
         self.overlay.update(self._render_transfer())
-    return False, None, None
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_agent_untagged_confirmation(self, event, alt_down: bool=False):
     """Resolve or cancel a pending send-untagged-note-to-agent confirmation.
 
-    Args:
-        event: The pressed key while the confirmation prompt is shown.
-        alt_down: Whether Alt is held — Alt+Enter sends the note straight
-            into the uncategorized folder shown in the prompt (no project
-            picker), and Alt+R opens a folder chooser to change it.
-
-    Returns:
-        A swallow decision; Enter opens the agent project picker for the
-        armed note, Alt+Enter sends to the uncategorized folder, Alt+R
-        re-picks that folder, Esc/Backspace restores the browse list
-        untouched.
+    Parameters: self - notes controller; event - private press; alt_down - alt down state.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private> alt_down={alt_down}")
     code = event.code
     pending = self._pending_agent_untagged
     if alt_down and code == _facade().ecodes.KEY_R:
-        return self._change_agent_untagged_folder()
+        decision = self._change_agent_untagged_folder()
+        print("decision=<route>")
+        return decision
     if alt_down and code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
-        return self._send_agent_untagged_to_folder()
+        decision = self._send_agent_untagged_to_folder()
+        print("decision=<route>")
+        return decision
     if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER):
         self._pending_agent_untagged = None
         self._hide_confirm_popup()
@@ -401,18 +452,29 @@ def _impl_NotesInputMixin__handle_agent_untagged_confirmation(self, event, alt_d
         self.log_entry(
             "notes_mode.py__confirm_agent_untagged_send", note_id=note_id
         )
-        return self._enter_agent_project_picker(note_id)
+        decision = self._enter_agent_project_picker(note_id)
+        print("decision=<route>")
+        return decision
     if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
         self.log_entry("notes_mode.py__cancel_agent_untagged_send")
         self._pending_agent_untagged = None
         self._hide_confirm_popup()
         self.overlay.update(self._render_view())
-        return False, None, None
-    return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_model_catalog(self, event: InputEvent):
-    """Handle provider/model enablement keys in the Ctrl+Shift+M editor."""
+    """Handle provider/model enablement keys in the Ctrl+Shift+M editor.
+
+    Parameters: self - notes controller; event - private press.
+    Returns: the key routing decision.
+    """
+    print(f"self={object.__repr__(self)} event=<private>")
     code = event.code
     if self._model_catalog_stage == "harness":
         rows = self._model_catalog_harness_rows()
@@ -437,9 +499,13 @@ def _impl_NotesInputMixin__handle_model_catalog(self, event: InputEvent):
         elif code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_LEFT):
             self.mode = "view"
             self.overlay.update(self._render_view())
-            return False, None, None
+            decision = False, None, None
+            print("decision=<route>")
+            return decision
         self.overlay.update(self._render_model_catalog())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
 
     rows = self._model_catalog_model_rows()
     if code == _facade().ecodes.KEY_UP and rows:
@@ -494,11 +560,18 @@ def _impl_NotesInputMixin__handle_model_catalog(self, event: InputEvent):
         self._model_catalog_harness = None
         self._model_catalog_harness_cursor = 0
     self.overlay.update(self._render_model_catalog())
-    return False, None, None
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_agent_preset_pick(self, event: InputEvent):
-    """Apply a selected preset to the draft without writing notes yet."""
+    """Apply a selected preset to the draft without writing notes yet.
+
+    Parameters: self - notes controller; event - private press.
+    Returns: the key routing decision.
+    """
+    print(f"self={object.__repr__(self)} event=<private>")
     code = event.code
     if code == _facade().ecodes.KEY_UP and self._agent_presets:
         self._agent_preset_cursor = (self._agent_preset_cursor - 1) % len(self._agent_presets)
@@ -508,29 +581,35 @@ def _impl_NotesInputMixin__handle_agent_preset_pick(self, event: InputEvent):
         self._apply_compose_agent_preset(self._agent_presets[self._agent_preset_cursor])
         self.mode = "compose"
         self.overlay.update(self._render_compose())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     elif code in _facade()._PROJECT_DIGIT_SLOTS and _facade()._PROJECT_DIGIT_SLOTS[code] < len(self._agent_presets):
         self._apply_compose_agent_preset(self._agent_presets[_facade()._PROJECT_DIGIT_SLOTS[code]])
         self.mode = "compose"
         self.overlay.update(self._render_compose())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     elif code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_LEFT):
         self.mode = "compose"
         self.overlay.update(self._render_compose())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     self.overlay.update(self._render_agent_presets(picking=True))
-    return False, None, None
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_agent_presets(self, event: InputEvent, alt_down: bool):
     """Manage reusable presets without touching selected-note data.
 
-    Alt+Up/Down persists the selected row one slot earlier/later so the
-    order shown here remains the source of truth for Ctrl+Super+digit quick
-    application.
-    Parameters: self - Notes controller, event - private key event, alt_down - Alt state.
-    Returns: routing decision.
+    Parameters: self - notes controller; event - private press; alt_down - alt down state.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private> alt_down={alt_down}")
     code = event.code
     if (
         alt_down
@@ -562,54 +641,68 @@ def _impl_NotesInputMixin__handle_agent_presets(self, event: InputEvent, alt_dow
         self._agent_preset_cursor = (self._agent_preset_cursor + 1) % len(self._agent_presets)
     elif code == _facade().ecodes.KEY_A:
         self._begin_agent_preset_editor(None)
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     elif code == _facade().ecodes.KEY_E and self._agent_presets:
         self._begin_agent_preset_editor(self._agent_presets[self._agent_preset_cursor])
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     elif code == _facade().ecodes.KEY_DELETE and self._agent_presets:
         self.store.remove_agent_preset(self._agent_presets[self._agent_preset_cursor].id)
-        return self._enter_agent_presets()
+        decision = self._enter_agent_presets()
+        print("decision=<route>")
+        return decision
     elif code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_LEFT):
         self.mode = "view"
         self.overlay.update(self._render_view())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     self.overlay.update(self._render_agent_presets())
-    return False, None, None
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_agent(self, event: InputEvent, shift_down: set[int], ctrl_down: bool=False, caps_lock: bool=False):
     """Route keys inside the CLI/model/effort menus of the agent flow.
 
-    Ordinary sends retain arrow/digit shortcuts. During chat handoff, only
-    ↑/↓ move the selector: printable keys edit optional receiver guidance,
-    ←/→ move its caret, Enter confirms, and Esc steps back.
-
-    Args:
-        event: Press event to route.
-        shift_down: Held Shift keycodes for typed-character resolution.
-        ctrl_down: Whether Ctrl is held for readline editing shortcuts.
-        caps_lock: Whether Caps Lock is active.
+    Parameters: self - notes controller; event - private press; shift_down - shift down state; ctrl_down - ctrl down state; caps_lock - caps lock state.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private> shift_down={shift_down} ctrl_down={ctrl_down} caps_lock={caps_lock}")
     code = event.code
     options = self._agent_options()
     if code == _facade().ecodes.KEY_UP and options:
         last_opt = len(options) - 1
         self._agent_cursor = last_opt if self._agent_cursor <= 0 else self._agent_cursor - 1
         self.overlay.update(self._render_agent_menu())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code == _facade().ecodes.KEY_DOWN and options:
         last_opt = len(options) - 1
         self._agent_cursor = 0 if self._agent_cursor >= last_opt else self._agent_cursor + 1
         self.overlay.update(self._render_agent_menu())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if self._handoff_session_id is not None:
         if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER) and options:
-            return self._advance_agent_stage(options)
+            decision = self._advance_agent_stage(options)
+            print("decision=<route>")
+            return decision
         if code == _facade().ecodes.KEY_ESC:
-            return self._retreat_agent_stage()
+            decision = self._retreat_agent_stage()
+            print("decision=<route>")
+            return decision
         if self._handoff_editor.apply_editing_key(code, ctrl_down):
             self.overlay.update(self._render_agent_menu())
-            return False, None, None
+            decision = False, None, None
+            print("decision=<route>")
+            return decision
         if not ctrl_down:
             char = (
                 " "
@@ -619,35 +712,46 @@ def _impl_NotesInputMixin__handle_agent(self, event: InputEvent, shift_down: set
             if char:
                 self._handoff_editor.insert(char)
                 self.overlay.update(self._render_agent_menu())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if (
         self._agent_stage == "project"
         and code == _facade().ecodes.KEY_R
         and options
     ):
         project_id = options[min(self._agent_cursor, len(options) - 1)][1]
-        return self._enter_project_repo(project_id, return_to="agent")
+        decision = self._enter_project_repo(project_id, return_to="agent")
+        print("decision=<route>")
+        return decision
     if code in _facade()._PROJECT_DIGIT_SLOTS and _facade()._PROJECT_DIGIT_SLOTS[code] < len(options):
         self._agent_cursor = _facade()._PROJECT_DIGIT_SLOTS[code]
-        return self._advance_agent_stage(options)
+        decision = self._advance_agent_stage(options)
+        print("decision=<route>")
+        return decision
     if (
         code in (_facade().ecodes.KEY_RIGHT, _facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER)
         and options
     ):
-        return self._advance_agent_stage(options)
+        decision = self._advance_agent_stage(options)
+        print("decision=<route>")
+        return decision
     if code in (_facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
-        return self._retreat_agent_stage()
-    return False, None, None
+        decision = self._retreat_agent_stage()
+        print("decision=<route>")
+        return decision
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
 def _impl_NotesInputMixin__handle_unpushed_push_menu(self, event: InputEvent, alt_down: bool=False):
     """Navigate branch push targets and open/queue their actions.
 
-    Enter is intentionally inert until the selected non-vibe candidate has
-    reached the end of the shared reviewer. Each Enter action can queue
-    only the highlighted branch. Vibe-mode candidates and the
-    verified-private picker retain their explicit review bypasses.
+    Parameters: self - notes controller; event - private press; alt_down - alt down state.
+    Returns: the key routing decision.
     """
+    print(f"self={object.__repr__(self)} event=<private> alt_down={alt_down}")
     code = event.code
     candidates = self._unpushed_push_candidates
     if code == _facade().ecodes.KEY_UP and candidates:
@@ -655,15 +759,21 @@ def _impl_NotesInputMixin__handle_unpushed_push_menu(self, event: InputEvent, al
             self._unpushed_push_cursor - 1
         ) % len(candidates)
         self.overlay.update(self._render_unpushed_push_menu())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code == _facade().ecodes.KEY_DOWN and candidates:
         self._unpushed_push_cursor = (
             self._unpushed_push_cursor + 1
         ) % len(candidates)
         self.overlay.update(self._render_unpushed_push_menu())
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code == _facade().ecodes.KEY_RIGHT and not alt_down and candidates:
-        return self._open_unpushed_push_review()
+        decision = self._open_unpushed_push_review()
+        print("decision=<route>")
+        return decision
     if code in (_facade().ecodes.KEY_ENTER, _facade().ecodes.KEY_KPENTER) and not alt_down:
         candidate = self._current_unpushed_push_candidate()
         if candidate is not None:
@@ -679,9 +789,15 @@ def _impl_NotesInputMixin__handle_unpushed_push_menu(self, event: InputEvent, al
                 "notes_mode.py:unpushed_push_enter_ignored",
                 reviewed_path=self._unpushed_push_reviewed_path or "",
             )
-        return False, None, None
+        decision = False, None, None
+        print("decision=<route>")
+        return decision
     if code in (_facade().ecodes.KEY_LEFT, _facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE):
-        return self._leave_unpushed_push_menu()
-    return False, None, None
+        decision = self._leave_unpushed_push_menu()
+        print("decision=<route>")
+        return decision
+    decision = False, None, None
+    print("decision=<route>")
+    return decision
 
 
