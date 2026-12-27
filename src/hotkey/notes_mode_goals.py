@@ -39,7 +39,12 @@ class NotesGoalsMixin:
     """Goal-refinement and brain-dump job orchestration for the notes overlay."""
 
     def _open_backlog_review(self) -> RouteDecision:
-        """Capture every todo, including tasks hidden by the browse filter."""
+        """Capture every todo, including tasks hidden by the browse filter.
+
+        Parameters: self - controller.
+        Returns: the triggering key decision.
+        """
+        print(f"self={object.__repr__(self)}")
         self._backlog_review_entries = tuple(self.store.read_entries_sorted())
         self._backlog_review_ids = tuple(item.id for item in self._backlog_review_entries)
         self._backlog_review_index = 0
@@ -52,19 +57,33 @@ class NotesGoalsMixin:
             "notes_mode.py:backlog_review_opened",
             count=len(self._backlog_review_ids),
         )
+        print((False, None, None))
         return False, None, None
 
     def _backlog_review_target(self) -> NoteEntry | None:
-        """Return the snapshot entry at the current review position."""
+        """Return the snapshot entry at the current review position.
+
+        Parameters: self - controller.
+        Returns: current review entry or None.
+        """
+        print(f"self={object.__repr__(self)}")
         if self._backlog_review_index >= len(self._backlog_review_entries):
+            print(None)
             return None
         entry = self._backlog_review_entries[self._backlog_review_index]
         if entry.id in self._backlog_review_unavailable_ids:
+            print(None)
             return None
+        print("result=<private>")
         return entry
 
     def _return_from_backlog_action(self, *, applied: bool = False) -> None:
-        """Resume review after an AI proposal is applied or cancelled."""
+        """Resume review after an AI proposal is applied or cancelled.
+
+        Parameters: self - controller; applied - advance after applying changes.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} applied={applied}")
         if self._backlog_review_active:
             if applied:
                 index = self._backlog_review_index
@@ -87,16 +106,24 @@ class NotesGoalsMixin:
             self.mode = "backlog_review"
             self.overlay.set_color(GOAL_REFINEMENT_OVERLAY_COLOR)
             self.overlay.update(self._render_backlog_review())
+            print(None)
             return
         self.mode = "view"
         self.overlay.set_color(NOTES_OVERLAY_COLOR)
         self.overlay.update(self._render_view())
+        print(None)
 
     def _start_task_split(self, target: NoteEntry | None = None) -> RouteDecision:
-        """Start F12 model generation for one selected todo task off-thread."""
+        """Start F12 model generation for one selected todo task off-thread.
+
+        Parameters: self - controller; target - selected todo.
+        Returns: the triggering key decision.
+        """
+        print(f"self={object.__repr__(self)} target=<private>")
         targets = (target,) if target is not None else self._goal_selected_targets()
         if len(targets) != 1:
             self.logger.info("notes_mode.py:task_split_requires_one_task")
+            print((False, None, None))
             return False, None, None
         target = targets[0]
         source = (
@@ -106,17 +133,24 @@ class NotesGoalsMixin:
         )
         if source is None or source.collection != "current_notes":
             self.logger.info("notes_mode.py:task_split_requires_todo", note_id=target.id)
+            print((False, None, None))
             return False, None, None
         self._task_split_target = target
         self.mode = "task_split"
         self.overlay.set_color(GOAL_REFINEMENT_OVERLAY_COLOR)
         self._queue_task_split_generation(target)
+        print((False, None, None))
         return False, None, None
 
     def _queue_task_split_generation(
         self, target: NoteEntry, *, instructions: str = ""
     ) -> None:
-        """Queue an initial or user-reprompted split without blocking input."""
+        """Queue an initial or user-reprompted split without blocking input.
+
+        Parameters: self - controller; target - selected todo; instructions - split revision text.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} target=<private> instructions=<private>")
         self._task_split_request_id += 1
         request_id = self._task_split_request_id
         use_project_context = self._backlog_review_active and bool(target.project)
@@ -131,6 +165,12 @@ class NotesGoalsMixin:
         )
 
         def _run() -> None:
+            """Generate a proposal and publish it if still current.
+
+            Parameters: none.
+            Returns: None.
+            """
+            print("parameters=none")
             try:
                 if use_project_context:
                     project = next(
@@ -167,15 +207,23 @@ class NotesGoalsMixin:
                 result = TaskSplitResult("error", detail=str(error))
             with self._task_split_lock:
                 if request_id != self._task_split_request_id:
+                    print(None)
                     return
                 self._task_split_pending = (request_id, result)
             if self._external_edit_wakeup is not None:
                 self._external_edit_wakeup()
+            print(None)
 
         self._task_split_thread_runner(_run)
+        print(None)
 
     def _open_task_split_prompt(self) -> RouteDecision:
-        """Open the centered popup that collects split revision instructions."""
+        """Open the centered popup that collects split revision instructions.
+
+        Parameters: self - controller.
+        Returns: the triggering key decision.
+        """
+        print(f"self={object.__repr__(self)}")
         self._task_split_prompt_editor.reset("")
         self.mode = "task_split_prompt"
         body = self._render_task_split_prompt()
@@ -184,22 +232,35 @@ class NotesGoalsMixin:
         else:
             self.overlay.update(body)
         self.logger.info("notes_mode.py:task_split_reprompt_opened")
+        print((False, None, None))
         return False, None, None
 
     def _refresh_task_split_prompt(self) -> None:
-        """Repaint the active reprompt surface after one text edit."""
+        """Repaint the active reprompt surface after one text edit.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         body = self._render_task_split_prompt()
         if self.confirm_overlay is not None:
             self.confirm_overlay.update(body)
         else:
             self.overlay.update(body)
+        print(None)
 
     def drain_task_split_progress(self) -> None:
-        """Apply one worker result on the hotkey thread, ignoring stale requests."""
+        """Apply one worker result on the hotkey thread, ignoring stale requests.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         with self._task_split_lock:
             pending = self._task_split_pending
             self._task_split_pending = None
         if pending is None or pending[0] != self._task_split_request_id:
+            print(None)
             return
         self._task_split_result = pending[1]
         self._task_split_running = False
@@ -217,15 +278,23 @@ class NotesGoalsMixin:
                 self.revealed, min(len(self.notes), self.cursor + 1)
             )
             self._return_from_backlog_action(applied=True)
+            print(None)
             return
         if self.active and self.mode == "task_split":
             self.overlay.update(self._render_task_split())
+        print(None)
 
     def _queue_task_split_apply(self) -> None:
-        """Back up and atomically replace the parent on the background worker."""
+        """Back up and atomically replace the parent on the background worker.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         result = self._task_split_result
         target = self._task_split_target
         if result is None or result.status != "ready" or target is None:
+            print(None)
             return
         request_id = self._task_split_request_id
         tasks = result.tasks
@@ -234,6 +303,12 @@ class NotesGoalsMixin:
         self.overlay.update(self._render_task_split())
 
         def _run() -> None:
+            """Replace a parent and publish the worker result.
+
+            Parameters: none.
+            Returns: None.
+            """
+            print("parameters=none")
             try:
                 children = self.store.replace_with_children_by_id(
                     target,
@@ -256,34 +331,23 @@ class NotesGoalsMixin:
                 applied = TaskSplitResult("apply_failed", detail=str(error))
             with self._task_split_lock:
                 if request_id != self._task_split_request_id:
+                    print(None)
                     return
                 self._task_split_pending = (request_id, applied)
             if self._external_edit_wakeup is not None:
                 self._external_edit_wakeup()
+            print(None)
 
         self._task_split_thread_runner(_run)
+        print(None)
 
     def enter_brain_dump_compose(self, preserve: bool = False) -> RouteDecision:
         """Open the compose editor as a multi-line brain dump capture.
 
-        Reuses the plain :meth:`enter_compose` editor and its existing key map —
-        ``Shift+Enter`` inserts a line break, ``Enter``/``Esc`` save — but
-        reinterprets the saved buffer: instead of one multi-line note, every
-        non-empty line becomes its own todo note, and Qwen Flash then tags each
-        stored note with one of the existing projects in the background. The
-        overlay is recolored to :data:`BRAIN_DUMP_OVERLAY_COLOR` and a banner
-        reminds the user that one line means one note. Reached with ``Alt+Left``
-        from the § sequence overlay (any point after the prefix) or from inside
-        the notes menu at any point.
-
-        Args:
-            preserve: When True keep the current editor buffer (e.g. upgrading
-                an in-progress plain compose draft into a brain dump); when
-                False start a brand-new, empty capture.
-
-        Returns:
-            A route decision swallowing the trigger key while the overlay opens.
+        Parameters: self - controller; preserve - keep the compose buffer.
+        Returns: the triggering key decision.
         """
+        print(f"self={object.__repr__(self)} preserve={preserve}")
         decision = self.enter_compose(preserve=preserve)
         self._brain_dump = True
         self.overlay.set_color(BRAIN_DUMP_OVERLAY_COLOR)
@@ -294,30 +358,46 @@ class NotesGoalsMixin:
             "press Enter or Esc to save them all and let Qwen Flash assign "
             "projects."
         )
+        print("result=<private>")
         return decision
 
     def _goal_selected_targets(self) -> tuple[NoteEntry, ...]:
-        """Return the highlighted note or marked notes in display order."""
+        """Return the highlighted note or marked notes in display order.
+
+        Parameters: self - controller.
+        Returns: selected entries in display order.
+        """
+        print(f"self={object.__repr__(self)}")
         if self._marked_ids:
+            print("result=<private>")
             return tuple(
                 entry
                 for index in self._marked_display_indices()
                 if (entry := self._entry_at_unified_index(index)) is not None
             )
         if not self.notes:
+            print(())
             return ()
         entry = self._entry_at_unified_index(min(self.cursor, len(self.notes) - 1))
+        print("result=<private>")
         return (entry,) if entry is not None else ()
 
     def _start_goal_refinement(self, target: NoteEntry | None = None) -> RouteDecision:
-        """Start F8 refinement for the current note selection off-thread."""
+        """Start F8 refinement for the current note selection off-thread.
+
+        Parameters: self - controller; target - selected todo.
+        Returns: the triggering key decision.
+        """
+        print(f"self={object.__repr__(self)} target=<private>")
         targets = (target,) if target is not None else self._goal_selected_targets()
         if not targets:
+            print((False, None, None))
             return False, None, None
         self.mode = "goal_refinement"
         self.overlay.set_color(GOAL_REFINEMENT_OVERLAY_COLOR)
         if self._goal_refinement_running:
             self.overlay.update(self._render_goal_refinement())
+            print((False, None, None))
             return False, None, None
         self._goal_refinement_targets = targets
         self._goal_refinement_stores = {
@@ -334,10 +414,16 @@ class NotesGoalsMixin:
         self._goal_questions = ()
         self._goal_answer_editor.reset("")
         self._queue_goal_generation()
+        print((False, None, None))
         return False, None, None
 
     def _queue_goal_generation(self, answers: str = "") -> None:
-        """Queue one Qwen clarification/final pass and render its progress."""
+        """Queue one Qwen clarification/final pass and render its progress.
+
+        Parameters: self - controller; answers - clarification text.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} answers=<private>")
         self._goal_refinement_request_id += 1
         request_id = self._goal_refinement_request_id
         self._goal_refinement_running = True
@@ -357,6 +443,12 @@ class NotesGoalsMixin:
         }
 
         def _run() -> None:
+            """Run refinement and queue progress for the active request.
+
+            Parameters: none.
+            Returns: None.
+            """
+            print("parameters=none")
             try:
                 projects = {
                     project.id: project for project in self.store.read_projects()
@@ -392,8 +484,10 @@ class NotesGoalsMixin:
                 result=result,
                 request_id=request_id,
             )
+            print(None)
 
         self._goal_refinement_thread_runner(_run)
+        print(None)
 
     def _queue_goal_refinement_progress(
         self,
@@ -402,29 +496,48 @@ class NotesGoalsMixin:
         result: GoalRefinementResult | None = None,
         request_id: int | None = None,
     ) -> None:
-        """Queue a refinement worker update and wake the interceptor loop."""
+        """Queue a refinement worker update and wake the interceptor loop.
+
+        Parameters: self - controller; progress - progress update or panel callback; result - optional worker result; request_id - request generation.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} progress=<private> result=<private> request_id={request_id}")
         with self._goal_refinement_lock:
             if request_id is not None and request_id != self._goal_refinement_request_id:
+                print(None)
                 return
             self._goal_refinement_pending = (progress, result)
         if self._external_edit_wakeup is not None:
             self._external_edit_wakeup()
+        print(None)
 
     def _cancel_goal_generation(self) -> None:
-        """Discard callbacks from a cancelled request before reviewing another task."""
+        """Discard callbacks from a cancelled request before reviewing another task.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         with self._goal_refinement_lock:
             self._goal_refinement_request_id += 1
             self._goal_refinement_pending = None
         self._goal_refinement_running = False
         self._goal_refinement_result = None
         self.logger.info("notes_mode.py:goal_refinement_generation_cancelled")
+        print(None)
 
     def drain_goal_refinement_progress(self) -> None:
-        """Apply the latest worker update on the hotkey thread."""
+        """Apply the latest worker update on the hotkey thread.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         with self._goal_refinement_lock:
             pending = self._goal_refinement_pending
             self._goal_refinement_pending = None
         if pending is None:
+            print(None)
             return
         progress, result = pending
         self._goal_refinement_progress = progress
@@ -450,6 +563,7 @@ class NotesGoalsMixin:
                 self.cursor = min(self.cursor, max(len(self.notes) - 1, 0))
                 self.revealed = max(self.revealed, min(len(self.notes), self.cursor + 1))
                 self._return_from_backlog_action(applied=True)
+                print(None)
                 return
             self.logger.info(
                 "notes_mode.py:goal_refinement_complete",
@@ -459,11 +573,18 @@ class NotesGoalsMixin:
             )
         if self.active and self.mode == "goal_refinement":
             self.overlay.update(self._render_goal_refinement())
+        print(None)
 
     def _queue_goal_apply(self) -> None:
-        """Backup and apply accepted refinements on the worker thread."""
+        """Backup and apply accepted refinements on the worker thread.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         result = self._goal_refinement_result
         if result is None or result.status != "ready":
+            print(None)
             return
         self._goal_refinement_running = True
         self._goal_refinement_applying = True
@@ -474,6 +595,12 @@ class NotesGoalsMixin:
         refined_by_id = {item.note_id: item.text for item in result.refined_notes}
 
         def _run() -> None:
+            """Validate, back up and apply refinements.
+
+            Parameters: none.
+            Returns: None.
+            """
+            print("parameters=none")
             try:
                 if set(self._goal_refinement_stores) != set(original_by_id):
                     raise RuntimeError(
@@ -528,23 +655,22 @@ class NotesGoalsMixin:
                 result=applied,
                 request_id=request_id,
             )
+            print(None)
 
         self._goal_refinement_thread_runner(_run)
+        print(None)
 
     def _save_brain_dump(self, note: str) -> None:
         """Store every dumped line as its own note, then tag them in background.
 
-        Storing happens first and unconditionally: per AGENTS.md "Notes Data Is
-        Sacred" no typed line may depend on a network call surviving. Each line
-        is written with a stable id we generate here so the Qwen Flash pass can
-        tag notes by id later without re-matching on text.
-
-        Args:
-            note: Raw multi-line compose buffer; one note per non-blank line.
+        Parameters: self - controller; note - raw compose buffer.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)} note=<private>")
         lines = [line.strip() for line in note.splitlines()]
         lines = [line for line in lines if line]
         if not lines:
+            print(None)
             return
         # Insert bottom-up. ``read_entries_sorted`` returns unpinned,
         # unprioritized notes newest-first, so adding the last typed line first
@@ -582,22 +708,31 @@ class NotesGoalsMixin:
             stored=len(note_ids),
         )
         if not note_ids:
+            print(None)
             return
         self._start_brain_dump(tuple(note_ids))
+        print(None)
 
     def _start_brain_dump(self, note_ids: tuple[str, ...]) -> None:
-        """Queue one Qwen Flash pass tagging the freshly stored dumped notes."""
+        """Queue one Qwen Flash pass tagging the freshly stored dumped notes.
+
+        Parameters: self - controller; note_ids - captured identities.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} note_ids=<private>")
         if self._brain_dump_running:
             self.logger.warn(
                 "notes_mode.py:brain_dump_already_running",
                 note_ids=len(note_ids),
             )
+            print(None)
             return
         by_id = {entry.id: entry for entry in self.store.read_entries_sorted()}
         targets = tuple(
             entry for note_id in note_ids if (entry := by_id.get(note_id)) is not None
         )
         if not targets:
+            print(None)
             return
         self._brain_dump_running = True
         self._brain_dump_result = None
@@ -605,6 +740,12 @@ class NotesGoalsMixin:
         self._brain_dump_progress = BrainDumpProgress(0, "Queued…")
 
         def _run() -> None:
+            """Tag captured notes in a worker.
+
+            Parameters: none.
+            Returns: None.
+            """
+            print("parameters=none")
             try:
                 projects = {
                     project.id: project for project in self.store.read_projects()
@@ -628,6 +769,7 @@ class NotesGoalsMixin:
             self._queue_brain_dump_progress(
                 BrainDumpProgress(100, message), result=result
             )
+            print(None)
 
         self.log_entry(
             "notes_mode.py_start_brain_dump",
@@ -636,9 +778,21 @@ class NotesGoalsMixin:
         )
         if self.job_coordinator is not None:
             def work(progress) -> None:
-                """Run the tagging pass as one panel job reporting live percent."""
+                """Run the tagging pass as one panel job reporting live percent.
+
+                Parameters: progress - progress update or panel callback.
+                Returns: None.
+                """
+                print(f"progress=<private>")
                 def on_stage(stage: BrainDumpProgress) -> None:
+                    """Forward stage progress to the panel.
+
+                    Parameters: stage - worker status.
+                    Returns: None.
+                    """
+                    print(f"stage=<private>")
                     progress(stage.percent, stage.message)
+                    print(None)
 
                 try:
                     projects = {
@@ -669,6 +823,7 @@ class NotesGoalsMixin:
                 )
                 if result.status != "ready":
                     raise RuntimeError(result.detail or "Brain dump tagging failed.")
+                print(None)
 
             label = f"{len(targets)} note" + ("s" if len(targets) != 1 else "")
             self.job_coordinator.enqueue(
@@ -676,9 +831,11 @@ class NotesGoalsMixin:
                 label=label,
                 work=work,
             )
+            print(None)
             return
 
         self._brain_dump_thread_runner(_run)
+        print(None)
 
     def _queue_brain_dump_progress(
         self,
@@ -686,28 +843,35 @@ class NotesGoalsMixin:
         *,
         result: BrainDumpResult | None = None,
     ) -> None:
-        """Queue a brain dump worker update and wake the interceptor loop."""
+        """Queue a brain dump worker update and wake the interceptor loop.
+
+        Parameters: self - controller; progress - progress update or panel callback; result - optional worker result.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} progress=<private> result=<private>")
         with self._brain_dump_lock:
             self._brain_dump_pending = (progress, result)
         if self._external_edit_wakeup is not None:
             self._external_edit_wakeup()
+        print(None)
 
     def drain_brain_dump_progress(self) -> None:
         """Apply the latest brain dump worker update on the hotkey thread.
 
-        Every store write stays on this thread: the worker only ever produces
-        validated ``note_id -> project_id`` pairs, and the tags are applied here
-        by stable id so a note edited between capture and tagging keeps its
-        text.
+        Parameters: self - controller.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)}")
         with self._brain_dump_lock:
             pending = self._brain_dump_pending
             self._brain_dump_pending = None
         if pending is None:
+            print(None)
             return
         progress, result = pending
         self._brain_dump_progress = progress
         if result is None:
+            print(None)
             return
         self._brain_dump_result = result
         self._brain_dump_running = False
@@ -717,6 +881,7 @@ class NotesGoalsMixin:
                 status=result.status,
                 detail=result.detail[:300],
             )
+            print(None)
             return
         tagged = 0
         for assignment in result.assignments:
@@ -735,3 +900,4 @@ class NotesGoalsMixin:
         if self.mode == "view":
             self._reload_active_lists()
             self.overlay.update(self._render_view())
+        print(None)
