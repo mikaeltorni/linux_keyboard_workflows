@@ -101,7 +101,11 @@ class NotesTimeFieldsMixin:
         self.overlay.update(body)
 
     def _date_editor_popup_body(self) -> str:
-        """Format the popup fields and its modifier-free keyboard instructions."""
+        """Format the popup fields and its modifier-free keyboard instructions.
+        Parameters: self - notes controller.
+        Returns: private date editor popup text.
+        """
+        print(f"self={object.__repr__(self)}")
         popup = self._date_editor_popup or {}
         kind = str(popup.get("kind", "event"))
         origin = str(popup.get("origin", "view"))
@@ -182,6 +186,7 @@ class NotesTimeFieldsMixin:
             # every key goes to the phrase line, so advertising arrows would
             # lie.
             lines.extend(self._date_phrase_popup_lines())
+            print("result=<private popup>")
             return "\n".join(lines)
         lines.extend(self._date_phrase_popup_lines())
         lines.append(
@@ -189,6 +194,7 @@ class NotesTimeFieldsMixin:
                 controls, clear, "p prompt", "enter save", "esc close", "F4 close"
             )
         )
+        print("result=<private popup>")
         return "\n".join(lines)
 
     def _refresh_date_editor_popup(self) -> None:
