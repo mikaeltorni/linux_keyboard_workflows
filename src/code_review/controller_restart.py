@@ -162,12 +162,21 @@ def _impl_CodeReviewController__schedule_vibe_result_auto_close(self):
     interrupted by a stale completion callback. It runs outside the
     grabbed input thread and only invokes the controller's nonblocking
     close path.
+    Parameters: self - review controller.
+    Returns: None.
     """
+    print(f"self={object.__repr__(self)}")
     self._cancel_vibe_result_timer()
     timer: _facade().threading.Timer
 
     def close_result() -> None:
+        """Check the timer owner before closing the result.
+        Parameters: none
+        Returns: None.
+        """
+        print("parameters=none")
         self._auto_close_vibe_result(timer)
+        print(None)
 
     timer = _facade().threading.Timer(_facade().VIBE_COMPLETE_RESULT_HIDE_SECONDS, close_result)
     timer.daemon = True
@@ -177,6 +186,7 @@ def _impl_CodeReviewController__schedule_vibe_result_auto_close(self):
         "vibe_complete_result_auto_close_scheduled",
         delay_seconds=_facade().VIBE_COMPLETE_RESULT_HIDE_SECONDS,
     )
+    print(None)
 
 
 def _impl_CodeReviewController__scan_scope_files(self, scope: CompletionScope, paths: tuple[str, ...], positions: tuple[ReviewPosition, ...], required: bool):

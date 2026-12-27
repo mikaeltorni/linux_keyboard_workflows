@@ -131,7 +131,11 @@ def _impl_CodeReviewController_close(self):
 
 
 def _impl_CodeReviewController__auto_close_vibe_result(self, timer: threading.Timer):
-    """Close the still-current F4 result when its read window expires."""
+    """Close the current F4 result when its timer expires.
+    Parameters: self - review controller; timer - callback owner.
+    Returns: None.
+    """
+    print(f"self={object.__repr__(self)} timer={object.__repr__(timer)}")
     with self._lock:
         if (
             self._vibe_result_timer is not timer
@@ -140,18 +144,25 @@ def _impl_CodeReviewController__auto_close_vibe_result(self, timer: threading.Ti
             or self.pending_vibe_complete is not None
             or self.accepting
         ):
+            print(None)
             return
         self._vibe_result_timer = None
         self.close()
     self._log("vibe_complete_result_auto_closed")
+    print(None)
 
 
 def _impl_CodeReviewController__cancel_vibe_result_timer(self):
-    """Cancel any pending F4 result auto-close callback."""
+    """Cancel any pending F4 result auto-close callback.
+    Parameters: self - review controller.
+    Returns: None.
+    """
+    print(f"self={object.__repr__(self)}")
     timer = self._vibe_result_timer
     self._vibe_result_timer = None
     if timer is not None:
         timer.cancel()
+    print(None)
 
 
 def _impl_CodeReviewController__approved_close_delivery(self, root: Path, reviewed_files: tuple[DiffFile, ...]):
