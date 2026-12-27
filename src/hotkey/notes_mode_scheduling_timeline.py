@@ -41,19 +41,18 @@ def _impl_NotesSchedulingMixin__timeline_axis_hours(self, when: datetime, now: d
     horizon). For a *past* window the axis is hours from the left edge
     (furthest past), so left-to-right always runs older → newer.
 
-    Args:
-        when: Instant to place (timezone-aware preferred).
-        now: Window reference instant (same zone as ``when`` ideally).
-        duration: Active window length in hours.
-
-    Returns:
-        Axis position clamped to ``[0, duration]``.
+    Parameters: self - notes controller; when - instant to place; now - reference instant; duration - hours shown.
+    Returns: position clamped to the displayed window.
     """
+    print(f"self={object.__repr__(self)} when={when} now={now} duration={duration}")
     offset = (when - now).total_seconds() / 3600.0
     if self._timeline_direction == "past":
         # offset is ≤ 0 inside the past window; shift so left = furthest past.
-        return min(max(duration + offset, 0.0), duration)
-    return min(max(offset, 0.0), duration)
+        result = min(max(duration + offset, 0.0), duration)
+    else:
+        result = min(max(offset, 0.0), duration)
+    print(result)
+    return result
 
 
 def _impl_NotesSchedulingMixin__refresh_event_timeline(self):
@@ -71,7 +70,10 @@ def _impl_NotesSchedulingMixin__refresh_event_timeline(self):
     Recurring notes are rules, not single events: the store excludes their
     templates from the window queries, so their concrete instances inside
     the window are expanded here and placed exactly like plain events.
+    Parameters: self - notes controller.
+    Returns: None.
     """
+    print(f"self={object.__repr__(self)}")
     now = _facade().datetime.now().astimezone()
     duration_hours = max(int(self._timeline_hours), 1)
     within = _facade().timedelta(hours=duration_hours)
@@ -157,6 +159,7 @@ def _impl_NotesSchedulingMixin__refresh_event_timeline(self):
         hours=duration_hours,
         force_empty=force_empty,
     )
+    print(None)
 
 
 def _impl_NotesSchedulingMixin__cycle_timeline_window(self, direction: str):
@@ -167,12 +170,10 @@ def _impl_NotesSchedulingMixin__cycle_timeline_window(self, direction: str):
     restarts at 24h on the new side. Always non-blocking: only recomputes
     the cache and re-renders the browse overlay.
 
-    Args:
-        direction: ``"past"`` (``[``) or ``"next"`` (``]``).
-
-    Returns:
-        A swallow decision after re-rendering the list with the new window.
+    Parameters: self - notes controller; direction - past or next.
+    Returns: swallow decision after rendering the new window.
     """
+    print(f"self={object.__repr__(self)} direction={direction}")
     if direction not in ("past", "next"):
         direction = _facade().TIMELINE_DEFAULT_DIRECTION
     if self._timeline_direction != direction:
@@ -191,6 +192,7 @@ def _impl_NotesSchedulingMixin__cycle_timeline_window(self, direction: str):
     )
     self._refresh_event_timeline()
     self.overlay.update(self._render_view())
+    print((False, None, None))
     return False, None, None
 
 
