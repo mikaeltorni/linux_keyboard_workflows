@@ -7,6 +7,8 @@ controller's store, selection, and overlay helpers.
 
 from __future__ import annotations
 
+import sys
+from .notes_mode_rendering_constants import rendering_diagnostics_enabled
 from datetime import (
     datetime,
 )
@@ -32,19 +34,27 @@ class NotesAttributesMixin:
         Split out from :func:`datetime.now` so the ordering has one clock the
         badge, the log line and the sort itself all share, and so tests can pin
         the band by replacing this hook instead of freezing global time.
-
-        Returns:
-            The current local time.
+        Parameters: self - notes controller.
+        Returns: local sort time.
         """
-        return datetime.now()
+        if rendering_diagnostics_enabled():
+            print(f"self=<private>", file=sys.stderr)
+        result = datetime.now()
+        if rendering_diagnostics_enabled():
+            print(result, file=sys.stderr)
+        return result
 
     def _current_sort_band(self) -> str:
         """Return the energy band the chronotype sort currently leads with.
-
-        Returns:
-            One of the ``CHRONOTYPES`` names for :func:`_chronotype_sort_now`.
+        Parameters: self - notes controller.
+        Returns: current energy band.
         """
-        return current_chronotype(self._chronotype_sort_now())
+        if rendering_diagnostics_enabled():
+            print(f"self=<private>", file=sys.stderr)
+        result = current_chronotype(self._chronotype_sort_now())
+        if rendering_diagnostics_enabled():
+            print(result, file=sys.stderr)
+        return result
 
     def _toggle_chronotype_sort(self) -> RouteDecision:
         """Toggle the chronotype sort on the list that is already on screen.
@@ -58,10 +68,11 @@ class NotesAttributesMixin:
         turning this one on clears the last-edited sort rather than stacking an
         ambiguous ordering. The state is persisted, so the list comes back in
         the same order after a restart.
-
-        Returns:
-            A route decision swallowing F11 while the list re-renders.
+        Parameters: self - notes controller.
+        Returns: the handled key decision.
         """
+        if rendering_diagnostics_enabled():
+            print(f"self=<private>", file=sys.stderr)
         self.log_entry("notes_mode.py_toggle_chronotype_sort")
         self._pending_delete = None
         self._pending_paste = None
@@ -86,7 +97,10 @@ class NotesAttributesMixin:
             + (f"on — {band} first" if self._chronotype_sort else "off")
             + " (F11 toggles)."
         )
-        return False, None, None
+        result = (False, None, None)
+        if rendering_diagnostics_enabled():
+            print(result, file=sys.stderr)
+        return result
 
     def _read_persisted_chronotype_sort(self) -> bool:
         """Return the stored F11 sort state, defaulting to off.
@@ -94,31 +108,53 @@ class NotesAttributesMixin:
         A store that predates the chronotype sort (or a read failure mid
         migration) must never keep the browse list from opening, so any problem
         degrades to the normal ordering.
+        Parameters: self - notes controller.
+        Returns: whether the flag is enabled.
         """
+        if rendering_diagnostics_enabled():
+            print(f"self=<private>", file=sys.stderr)
         reader = getattr(self.store, "read_chronotype_sort", None)
         if reader is None:
-            return False
+            result = False
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         try:
-            return bool(reader())
+            result = bool(reader())
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         except (OSError, ValueError) as error:
             self.log_entry(
                 "notes_mode.py__read_persisted_chronotype_sort", error=str(error)
             )
-            return False
+            result = False
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
 
     def _persist_chronotype_sort(self) -> None:
         """Write the current F11 sort state so it survives a restart.
 
         Persisting is best effort: a failed write only costs the sort state on
         the next start and must not break the toggle the user just pressed.
+        Parameters: self - notes controller.
+        Returns: None.
         """
+        if rendering_diagnostics_enabled():
+            print(f"self=<private>", file=sys.stderr)
         writer = getattr(self.store, "write_chronotype_sort", None)
         if writer is None:
-            return
+            result = None
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         try:
             writer(self._chronotype_sort)
         except (OSError, ValueError) as error:
             self.log_entry("notes_mode.py__persist_chronotype_sort", error=str(error))
+        if rendering_diagnostics_enabled():
+            print(None, file=sys.stderr)
 
     def _toggle_selected_notification(
         self, sweep_code: int | None = None
@@ -128,17 +164,23 @@ class NotesAttributesMixin:
         The list re-renders but the cursor stays on the same list row it was
         on before the toggle; the note's row may jump elsewhere as the list
         re-sorts, and the selection follows the row, not the note.
-
-        Args:
-            sweep_code: Keycode of the pressed bell key when invoked from the
-                browse list, arming hold-to-sweep with the resulting bell state.
+        Parameters: self - notes controller; sweep_code - held key or None.
+        Returns: the handled key decision.
         """
+        if rendering_diagnostics_enabled():
+            print(f"self=<private> sweep_code={sweep_code}", file=sys.stderr)
         if not self.notes:
-            return False, None, None
+            result = (False, None, None)
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         index = min(self.cursor, len(self.notes) - 1)
         target = self._entry_at_unified_index(index)
         if target is None:
-            return False, None, None
+            result = (False, None, None)
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         source = self._active_store_for_cursor()
         if sweep_code is not None:
             source.begin_sync_batch()
@@ -150,23 +192,32 @@ class NotesAttributesMixin:
             self._sweep_action = ("bell", not target.notify)
         self._reload_preserving_selection()
         self.overlay.update(self._render_view())
-        return False, None, None
+        result = (False, None, None)
+        if rendering_diagnostics_enabled():
+            print(result, file=sys.stderr)
+        return result
 
     def _toggle_selected_night_mode(
         self, sweep_code: int | None = None
     ) -> RouteDecision:
         """Toggle autonomous night mode on the selected active note and re-render.
-
-        Args:
-            sweep_code: Keycode of the pressed K key when invoked from the
-                browse list, arming hold-to-sweep with the resulting flag state.
+        Parameters: self - notes controller; sweep_code - held key or None.
+        Returns: the handled key decision.
         """
+        if rendering_diagnostics_enabled():
+            print(f"self=<private> sweep_code={sweep_code}", file=sys.stderr)
         if not self.notes:
-            return False, None, None
+            result = (False, None, None)
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         index = min(self.cursor, len(self.notes) - 1)
         target = self._entry_at_unified_index(index)
         if target is None:
-            return False, None, None
+            result = (False, None, None)
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         source = self._active_store_for_cursor()
         if sweep_code is not None:
             source.begin_sync_batch()
@@ -178,48 +229,72 @@ class NotesAttributesMixin:
             self._sweep_action = ("night_mode", not target.night_mode)
         self._reload_active_selection(target.id)
         self.overlay.update(self._render_view())
-        return False, None, None
+        result = (False, None, None)
+        if rendering_diagnostics_enabled():
+            print(result, file=sys.stderr)
+        return result
 
     def _project_cannot_one_agent(self, project_id: str | None) -> bool:
         """Return whether a project id carries the cannot-one-agent default.
-
-        Args:
-            project_id: Stable project id, or ``None`` for an untagged note.
-
-        Returns:
-            ``True`` when the project has ``cannot_one_agent`` set.
+        Parameters: self - notes controller; project_id - optional project identifier.
+        Returns: whether the flag is enabled.
         """
+        if rendering_diagnostics_enabled():
+            print(f"self=<private> project_id=<private>", file=sys.stderr)
         if not project_id:
-            return False
+            result = False
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         for project in getattr(self, "_projects", None) or ():
             if project.id == project_id:
-                return bool(project.cannot_one_agent)
+                result = bool(project.cannot_one_agent)
+                if rendering_diagnostics_enabled():
+                    print(result, file=sys.stderr)
+                return result
         # Cache may be stale outside the project menu; read once.
         for project in self.store.read_projects():
             if project.id == project_id:
-                return bool(project.cannot_one_agent)
-        return False
+                result = bool(project.cannot_one_agent)
+                if rendering_diagnostics_enabled():
+                    print(result, file=sys.stderr)
+                return result
+        result = False
+        if rendering_diagnostics_enabled():
+            print(result, file=sys.stderr)
+        return result
 
     def _effective_cannot_one_agent(self, entry) -> bool:
         """Return whether a note is marked cannot-one (per-note or project default).
-
-        Args:
-            entry: A :class:`NoteEntry` (or duck-typed equivalent).
-
-        Returns:
-            ``True`` when the note itself is marked or its project default is on.
+        Parameters: self - notes controller; entry - selected note.
+        Returns: whether the flag is enabled.
         """
+        if rendering_diagnostics_enabled():
+            print(f"self=<private> entry=<private>", file=sys.stderr)
         if entry is None:
-            return False
+            result = False
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         if getattr(entry, "cannot_one_agent", False):
-            return True
-        return self._project_cannot_one_agent(getattr(entry, "project", None))
+            result = True
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
+        result = self._project_cannot_one_agent(getattr(entry, 'project', None))
+        if rendering_diagnostics_enabled():
+            print(result, file=sys.stderr)
+        return result
 
     def _show_cannot_one_override_popup(self) -> RouteDecision:
         """Show a silent centered popup: project default blocks per-note change.
 
         Dismissed by the next key (same family as reset-schedule warnings).
+        Parameters: self - notes controller.
+        Returns: the handled key decision.
         """
+        if rendering_diagnostics_enabled():
+            print(f"self=<private>", file=sys.stderr)
         message = (
             "⚠ cannot change mark — overridden by the project default "
             "(Ctrl+X in the projects menu)"
@@ -230,7 +305,10 @@ class NotesAttributesMixin:
             self._show_confirmation_popup(message)
         elif self.active:
             self.overlay.update(self._render_view())
-        return False, None, None
+        result = (False, None, None)
+        if rendering_diagnostics_enabled():
+            print(result, file=sys.stderr)
+        return result
 
     def _toggle_selected_cannot_one_agent(
         self, sweep_code: int | None = None
@@ -241,19 +319,28 @@ class NotesAttributesMixin:
         launching. The flag is additive metadata only (see AGENTS.md). Notes
         whose project carries the same default cannot be toggled; a silent
         popup explains the override.
-
-        Args:
-            sweep_code: Keycode of the pressed binding when invoked from the
-                browse list, arming hold-to-sweep with the resulting flag state.
+        Parameters: self - notes controller; sweep_code - held key or None.
+        Returns: the handled key decision.
         """
+        if rendering_diagnostics_enabled():
+            print(f"self=<private> sweep_code={sweep_code}", file=sys.stderr)
         if not self.notes:
-            return False, None, None
+            result = (False, None, None)
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         index = min(self.cursor, len(self.notes) - 1)
         target = self._entry_at_unified_index(index)
         if target is None:
-            return False, None, None
+            result = (False, None, None)
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         if self._project_cannot_one_agent(target.project):
-            return self._show_cannot_one_override_popup()
+            result = self._show_cannot_one_override_popup()
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         source = self._active_store_for_cursor()
         if sweep_code is not None:
             source.begin_sync_batch()
@@ -271,7 +358,10 @@ class NotesAttributesMixin:
         )
         self._reload_active_selection(target.id)
         self.overlay.update(self._render_view())
-        return False, None, None
+        result = (False, None, None)
+        if rendering_diagnostics_enabled():
+            print(result, file=sys.stderr)
+        return result
 
     def _set_selected_priority(
         self, priority: str, sweep_code: int | None = None
@@ -282,21 +372,23 @@ class NotesAttributesMixin:
         the same list row it occupied before the change. The note being edited
         may move to a new position as the list re-sorts; the selection follows
         the row, not the note, so the user keeps their place in the list.
-
-        Args:
-            priority: The priority named by the pressed H/M/L key.
-            sweep_code: Keycode of the pressed priority key, arming
-                hold-to-sweep with the resulting priority.
-
-        Returns:
-            A swallow decision; the list re-sorts and re-renders immediately.
+        Parameters: self - notes controller; priority - requested priority; sweep_code - held key or None.
+        Returns: the handled key decision.
         """
+        if rendering_diagnostics_enabled():
+            print(f"self=<private> priority={priority} sweep_code={sweep_code}", file=sys.stderr)
         if not self.notes:
-            return False, None, None
+            result = (False, None, None)
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         index = min(self.cursor, len(self.notes) - 1)
         target = self._entry_at_unified_index(index)
         if target is None:
-            return False, None, None
+            result = (False, None, None)
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         new_priority = None if target.priority == priority else priority
         self.log_entry(
             "notes_mode.py__set_selected_priority",
@@ -314,7 +406,10 @@ class NotesAttributesMixin:
             self._sweep_action = ("priority", new_priority)
         self._reload_preserving_selection()
         self.overlay.update(self._render_view())
-        return False, None, None
+        result = (False, None, None)
+        if rendering_diagnostics_enabled():
+            print(result, file=sys.stderr)
+        return result
 
     def _cycle_selected_chronotype(self) -> RouteDecision:
         """Step the selected active note through the chronotype bands.
@@ -327,19 +422,29 @@ class NotesAttributesMixin:
         sort and the badge in the list. With a multi-selection active the
         resulting band is copied onto every marked note, matching how priority
         and the other metadata hotkeys converge a selection.
-
-        Returns:
-            A swallow decision; the list re-renders with the new badge.
+        Parameters: self - notes controller.
+        Returns: the handled key decision.
         """
+        if rendering_diagnostics_enabled():
+            print(f"self=<private>", file=sys.stderr)
         if not self.notes:
-            return False, None, None
+            result = (False, None, None)
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         index = min(self.cursor, len(self.notes) - 1)
         target = self._entry_at_unified_index(index)
         if target is None:
-            return False, None, None
+            result = (False, None, None)
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         source = self._active_store_for_cursor()
         if source is None:
-            return False, None, None
+            result = (False, None, None)
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         cycle: tuple[str | None, ...] = CHRONOTYPES + (None,)
         current = target.chronotype if target.chronotype in CHRONOTYPES else None
         new_chronotype = cycle[(cycle.index(current) + 1) % len(cycle)]
@@ -354,7 +459,10 @@ class NotesAttributesMixin:
         # so follow it by id instead of holding the row position.
         self._reload_active_selection(target.id)
         self.overlay.update(self._render_view())
-        return False, None, None
+        result = (False, None, None)
+        if rendering_diagnostics_enabled():
+            print(result, file=sys.stderr)
+        return result
 
     def _apply_to_marked(
         self, kind: str, value: object, skip_id: str
@@ -375,20 +483,16 @@ class NotesAttributesMixin:
         again clamped against each note's own model, so marked notes on models
         that cannot express the cursor's rung land on their nearest one instead
         of being skipped.
-
-        Args:
-            kind: ``"priority"``, ``"chronotype"``, ``"bell"``,
-                ``"night_mode"``, ``"cannot_one_agent"``, ``"pin"``,
-                ``"tags"``, ``"agent"``, or ``"effort"``.
-            value: The state the cursor note just took; marked notes converge
-                on it. A list of tag ids for ``"tags"``, a
-                ``(harness, model, effort)`` tuple for ``"agent"``, and an
-                effort level or ``None`` for ``"effort"``.
-            skip_id: Stable id of the cursor note, already edited by the
-                caller.
+        Parameters: self - notes controller; kind - attribute to apply; value - target attribute state; skip_id - already edited note.
+        Returns: None.
         """
+        if rendering_diagnostics_enabled():
+            print(f"self=<private> kind={kind} value=<private> skip_id=<private>", file=sys.stderr)
         if not self._marked_ids:
-            return
+            result = None
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         for note_id in self._marked_ids:
             if note_id == skip_id:
                 continue
@@ -466,6 +570,8 @@ class NotesAttributesMixin:
                 kind=kind,
                 value=value,
             )
+        if rendering_diagnostics_enabled():
+            print(None, file=sys.stderr)
 
     def _apply_sweep(self, is_history: bool) -> None:
         """Replicate the armed hold-to-sweep state onto the selected note.
@@ -473,17 +579,23 @@ class NotesAttributesMixin:
         Called after ↑/↓ moved the selection while a priority/bell/project key
         is still held. Notes already in the target state are left untouched so
         sweeping over them is idempotent.
-
-        Args:
-            is_history: True when a drill-in list is shown; sweeping only
-                applies to the active list.
+        Parameters: self - notes controller; is_history - whether browsing history.
+        Returns: None.
         """
+        if rendering_diagnostics_enabled():
+            print(f"self=<private> is_history={is_history}", file=sys.stderr)
         if self._sweep_action is None or is_history or not self.notes:
-            return
+            result = None
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         index = min(self.cursor, len(self.notes) - 1)
         target = self._entry_at_unified_index(index)
         if target is None:
-            return
+            result = None
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         source = self._active_store_for_cursor()
         kind, value = self._sweep_action
         if kind == "priority" and target.priority != value:
@@ -498,10 +610,16 @@ class NotesAttributesMixin:
             source.toggle_night_mode_at(self._store_index(index))
         elif kind == "cannot_one_agent" and target.cannot_one_agent != value:
             if self._project_cannot_one_agent(target.project):
-                return
+                result = None
+                if rendering_diagnostics_enabled():
+                    print(result, file=sys.stderr)
+                return result
             source.toggle_cannot_one_agent_at(self._store_index(index))
         else:
-            return
+            result = None
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         self.log_entry(
             "notes_mode.py__apply_sweep", note_id=target.id, kind=kind, value=value
         )
@@ -511,9 +629,16 @@ class NotesAttributesMixin:
             self._reload_active_keeping_cursor()
         else:
             self._reload_active_selection(target.id)
+        if rendering_diagnostics_enabled():
+            print(None, file=sys.stderr)
 
     def _clear_sweep(self) -> None:
-        """Disarm hold-to-sweep and flush its batched git commit on release."""
+        """Disarm hold-to-sweep and flush its batched git commit on release.
+        Parameters: self - notes controller.
+        Returns: None.
+        """
+        if rendering_diagnostics_enabled():
+            print(f"self=<private>", file=sys.stderr)
         self._sweep_code = None
         self._sweep_action = None
         # Only close a batch this sweep opened. Ending unconditionally would
@@ -523,6 +648,8 @@ class NotesAttributesMixin:
         if self._sweep_batch_open:
             self._sweep_batch_open = False
             self.store.end_sync_batch()
+        if rendering_diagnostics_enabled():
+            print(None, file=sys.stderr)
 
     def _exclude_benched(self, entries: list[NoteEntry]) -> list[NoteEntry]:
         """Drop benched notes from one already-filtered active section.
@@ -532,23 +659,24 @@ class NotesAttributesMixin:
         unified browse list, the section counts and headers, cursor navigation,
         and the Ctrl+Shift+R batch — sees a list that simply does not contain
         the benched notes, with no extra index arithmetic anywhere.
-
-        Args:
-            entries: One active section after the browse filters and sort.
-
-        Returns:
-            ``entries`` unchanged while the bench is revealed (F7); otherwise
-            the same list without its benched notes. Either way the section's
-            benched notes are added to ``self._benched_total`` (what the footer
-            reports), and the ones actually dropped to ``self._benched_hidden``.
+        Parameters: self - notes controller; entries - section notes.
+        Returns: visible section notes.
         """
+        if rendering_diagnostics_enabled():
+            print(f"self=<private> entries=<private>", file=sys.stderr)
         visible = [entry for entry in entries if not entry.benched]
         benched = len(entries) - len(visible)
         self._benched_total += benched
         if self.bench_revealed:
-            return entries
+            result = entries
+            if rendering_diagnostics_enabled():
+                print("result=<private notes>", file=sys.stderr)
+            return result
         self._benched_hidden += benched
-        return visible
+        result = visible
+        if rendering_diagnostics_enabled():
+            print("result=<private notes>", file=sys.stderr)
+        return result
 
     def _toggle_selected_bench(self) -> RouteDecision:
         """Bench or un-bench the selected active note (F6).
@@ -557,19 +685,29 @@ class NotesAttributesMixin:
         and schedule intact; it only leaves the visible list (and the
         Ctrl+Shift+R launch batch) until it is called back in. Only offered on
         the active list — history and done notes have nothing to sideline.
-
-        Returns:
-            A swallowing route decision that keeps the browse list on screen.
+        Parameters: self - notes controller.
+        Returns: the handled key decision.
         """
+        if rendering_diagnostics_enabled():
+            print(f"self=<private>", file=sys.stderr)
         if not self.notes:
-            return False, None, None
+            result = (False, None, None)
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         index = min(self.cursor, len(self.notes) - 1)
         target = self._entry_at_unified_index(index)
         if target is None:
-            return False, None, None
+            result = (False, None, None)
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         source = self._active_store_for_cursor()
         if source is None:
-            return False, None, None
+            result = (False, None, None)
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         new_benched = not target.benched
         self.log_entry(
             "notes_mode.py__toggle_selected_bench",
@@ -596,17 +734,21 @@ class NotesAttributesMixin:
         else:
             self._reload_active_selection(target.id)
         self.overlay.update(self._render_view())
-        return False, None, None
+        result = (False, None, None)
+        if rendering_diagnostics_enabled():
+            print(result, file=sys.stderr)
+        return result
 
     def _toggle_bench_reveal(self) -> RouteDecision:
         """Show or re-hide the benched notes in every active section (F7).
 
         Revealing is display-only: benched notes stay excluded from the
         Ctrl+Shift+R launch batch even while they are on screen.
-
-        Returns:
-            A swallowing route decision that keeps the browse list on screen.
+        Parameters: self - notes controller.
+        Returns: the handled key decision.
         """
+        if rendering_diagnostics_enabled():
+            print(f"self=<private>", file=sys.stderr)
         self.bench_revealed = not self.bench_revealed
         self.log_entry(
             "notes_mode.py__toggle_bench_reveal",
@@ -615,7 +757,10 @@ class NotesAttributesMixin:
         self._persist_bench_reveal()
         self._reload_preserving_selection()
         self.overlay.update(self._render_view())
-        return False, None, None
+        result = (False, None, None)
+        if rendering_diagnostics_enabled():
+            print(result, file=sys.stderr)
+        return result
 
     def _read_persisted_bench_reveal(self) -> bool:
         """Return the stored F7 reveal state, defaulting to hidden.
@@ -623,29 +768,51 @@ class NotesAttributesMixin:
         A store that predates the bench (or a read failure on a store that is
         still being migrated) must never keep the browse list from opening, so
         any problem degrades to the hidden default.
+        Parameters: self - notes controller.
+        Returns: whether the flag is enabled.
         """
+        if rendering_diagnostics_enabled():
+            print(f"self=<private>", file=sys.stderr)
         reader = getattr(self.store, "read_bench_revealed", None)
         if reader is None:
-            return False
+            result = False
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         try:
-            return bool(reader())
+            result = bool(reader())
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         except (OSError, ValueError) as error:
             self.log_entry("notes_mode.py__read_persisted_bench_reveal", error=str(error))
-            return False
+            result = False
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
 
     def _persist_bench_reveal(self) -> None:
         """Write the current F7 reveal state so it survives a restart.
 
         Persisting is best effort: a failed write only costs the reveal state
         on the next start and must not break the toggle the user just pressed.
+        Parameters: self - notes controller.
+        Returns: None.
         """
+        if rendering_diagnostics_enabled():
+            print(f"self=<private>", file=sys.stderr)
         writer = getattr(self.store, "write_bench_revealed", None)
         if writer is None:
-            return
+            result = None
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         try:
             writer(self.bench_revealed)
         except (OSError, ValueError) as error:
             self.log_entry("notes_mode.py__persist_bench_reveal", error=str(error))
+        if rendering_diagnostics_enabled():
+            print(None, file=sys.stderr)
 
     def _bench_footer_line(self) -> str | None:
         """Return the small bench indicator shown under the In Progress block.
@@ -654,16 +821,22 @@ class NotesAttributesMixin:
         never becomes invisible bookkeeping. The line carries
         :data:`BENCH_FOOTER_MARKER` so the GTK boundary paints the whole row in
         the dim status grey instead of ordinary note-text white.
-
-        Returns:
-            A one-line hint naming how many notes are benched, or ``None`` when
-            nothing is benched at all.
+        Parameters: self - notes controller.
+        Returns: bench hint or None.
         """
+        if rendering_diagnostics_enabled():
+            print(f"self=<private>", file=sys.stderr)
         if self._benched_total <= 0:
-            return None
+            result = None
+            if rendering_diagnostics_enabled():
+                print(result, file=sys.stderr)
+            return result
         noun = "task" if self._benched_total == 1 else "tasks"
         if self.bench_revealed:
             hint = f"{self._benched_total} benched {noun} shown — F7 hides them (F6 un-benches)"
         else:
             hint = f"{self._benched_total} benched {noun} — F7 shows them"
-        return f"{BENCH_FOOTER_MARKER}   🪑 {hint}"
+        result = f'{BENCH_FOOTER_MARKER}   🪑 {hint}'
+        if rendering_diagnostics_enabled():
+            print(result, file=sys.stderr)
+        return result
