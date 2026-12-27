@@ -238,23 +238,24 @@ pub(super) fn members<'py>(c: &Obj<'py>, k: &Key) -> Decision<'py> {
     Ok(result)
 }
 
-/// Change the selected tag channel or generate a new RGB triple.
-/// Parameters: c - controller; k - private press; field - one-based channel.
+/// Change the selected color channel or generate a new RGB triple.
+/// Parameters: c - controller; k - private press; index - channel offset; mode - tag or project.
 /// Returns: None.
-fn color(c: &Obj, k: &Key, field: usize) -> PyResult<()> {
-    trace!("c=<notes> k=<private> field={field}");
+fn color(c: &Obj, k: &Key, index: usize, mode: &str) -> PyResult<()> {
+    trace!("c=<notes> k=<private> index={index} mode={mode}");
+    let attr = format!("_{mode}_color");
     if k.is("KEY_R")? {
         let random = k.api.getattr("random")?;
         let colors = PyList::empty(c.py());
         for _ in 0..3 {
             colors.append(random.call_method1("randint", (0, 255))?)?;
         }
-        c.setattr("_tag_color", &colors)?;
+        c.setattr(attr.as_str(), &colors)?;
         let hex = k.api.call_method1("_color_hex", (colors.to_tuple(),))?;
-        event!(c,"notes_mode.py__randomize_tag_color","color"=>hex);
+        event!(c,format!("notes_mode.py__randomize_{mode}_color"),"color"=>hex);
     } else {
-        let channels = c.getattr("_tag_color")?;
-        let index = field - 1;
+        let channels = c.getattr(attr.as_str())?;
+
         let value = channels.get_item(index)?.extract::<i32>()?;
         if let Some(step) = k.horizontal {
             channels.set_item(index, (value + step).rem_euclid(256))?;
@@ -273,46 +274,61 @@ fn color(c: &Obj, k: &Key, field: usize) -> PyResult<()> {
             }
         }
     }
-    paint(c, "tag_config")?;
+    paint(c, &format!("{mode}_config"))?;
     trace!("result=()");
     Ok(())
 }
 
-/// Edit names and colors, leaving blank drafts on Escape.
-/// Parameters: c - controller; k - private press; tag - true for tag configuration.
+/// Edit names and colors and save changes on exit.
+/// Parameters: c - controller; k - private press; mode - entity being edited.
 /// Returns: routing decision.
-pub(super) fn config<'py>(c: &Obj<'py>, k: &Key, tag: bool) -> Decision<'py> {
-    trace!("c=<notes> k=<private> tag={tag}");
-    let (mode, screen, config, save) = if tag {
-        ("tag", "tag_menu", "tag_config", "_save_tag_config")
-    } else {
-        ("group", "group_menu", "group_config", "_save_group_config")
-    };
+pub(super) fn config<'py>(c: &Obj<'py>, k: &Key, mode: &str) -> Decision<'py> {
+    trace!("c=<notes> k=<private> mode={mode}");
+    let screen = format!("{mode}_menu");
+    let config = format!("{mode}_config");
+    let save = format!("_save_{mode}_config");
     let result = if k.enter {
-        c.call_method0(save)?
+        c.call_method0(save.as_str())?
     } else {
         if k.is("KEY_ESC")? {
-            c.call_method0(save)?;
-            if c.getattr("mode")?.eq(config)? {
+            c.call_method0(save.as_str())?;
+            if c.getattr("mode")?.eq(config.as_str())? {
                 c.setattr("mode", mode)?;
-                paint(c, screen)?;
+                paint(c, &screen)?;
             }
-        } else if !tag && k.horizontal == Some(-1) && !k.ctrl {
-            c.setattr("mode", mode)?;
-            paint(c, screen)?;
-        } else if let Some(step) = k.vertical.filter(|_| tag) {
-            rotate(
-                c,
-                "_tag_field",
-                step,
-                k.api.getattr("_PROJECT_CONFIG_FIELDS")?.len()? as i64,
-                true,
-            )?;
-            paint(c, config)?;
-        } else if tag && !c.getattr("_tag_field")?.eq(0)? {
-            color(c, k, c.getattr("_tag_field")?.extract()?)?;
+        } else if mode == "group" {
+            if k.horizontal == Some(-1) && !k.ctrl {
+                c.setattr("mode", mode)?;
+                paint(c, &screen)?;
+            } else {
+                text::type_key(c, k, &config)?;
+            }
         } else {
-            text::type_key(c, k, config)?;
+            let field = format!("_{mode}_field");
+            let (fields, offset) = if mode == "tag" {
+                ("_PROJECT_CONFIG_FIELDS", 1)
+            } else {
+                ("_PROJECT_CONFIG_FIELDS_WITH_LABEL", 2)
+            };
+            if let Some(step) = k.vertical {
+                rotate(c, &field, step, k.api.getattr(fields)?.len()? as i64, true)?;
+                paint(c, &config)?;
+            } else {
+                let position = c.getattr(field.as_str())?.extract::<usize>()?;
+                if position >= offset {
+                    color(c, k, position - offset, mode)?;
+                } else {
+                    text::type_key(
+                        c,
+                        k,
+                        if position == 1 {
+                            "project_label"
+                        } else {
+                            &config
+                        },
+                    )?;
+                }
+            }
         }
         swallowed(c)?
     };

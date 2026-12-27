@@ -1,6 +1,6 @@
 use super::*;
 
-/// Run composer actions in priority order, silently on the input thread.
+/// Run composer or project actions in priority order, silently on the input thread.
 /// Parameters: c - notes controller; handlers - ordered callbacks; key - typed private press; unhandled - sentinel for continuing.
 /// Returns: first handled decision or swallowed.
 #[pyfunction]
