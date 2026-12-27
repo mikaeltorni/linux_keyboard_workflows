@@ -56,32 +56,39 @@ class NotesBrowseMixin:
     _BROWSE_MOVE_MULTI_DEVICE_JOIN_S = 0.05
 
     def _resume_browse_overlay(self) -> None:
-        """Re-allow browse overlay UPDATEs when notes mode opens."""
+        """Re-allow browse overlay UPDATEs when notes mode opens.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         resume = getattr(self.overlay, "resume_browse_updates", None)
         if resume is not None:
             resume()
+        print(None)
 
     def _trello_binding(self, workspace: int | None = None) -> TrelloBinding | None:
         """Return the Trello board bound to a desktop workspace.
 
-        Args:
-            workspace: Workspace number to look up; the current desktop when
-                omitted.
-
-        Returns:
-            The stored binding, or ``None`` when this desktop has no board (or
-            the desktop cannot be identified — the notes list then behaves
-            exactly as it did before Trello existed).
+        Parameters: self - controller; workspace - workspace number.
+        Returns: workspace binding if available.
         """
+        print(f"self={object.__repr__(self)} workspace={workspace}")
         if workspace is None:
             workspace = current_workspace(logger=self.logger)
         if workspace is None:
-            return None
+            result = None
+            print(result)
+            return result
         try:
-            return binding_for_workspace(workspace)
+            result = binding_for_workspace(workspace)
+            print("result=<private>")
+            return result
         except Exception as exc:  # pragma: no cover - defensive config read
             self.logger.debug("notes_mode.py:trello_binding_failed %s", exc)
-            return None
+            result = None
+            print(result)
+            return result
 
     def _trello_entries(self, *, done: bool = False) -> list[NoteEntry]:
         """Mirror the bound board's cards as ephemeral notes for the browse list.
@@ -90,21 +97,23 @@ class NotesBrowseMixin:
         cached board snapshot on every reload, so the shared document (and the
         git-tracked configuration) stays free of Trello content.
 
-        Args:
-            done: Return the Done list's cards instead of every other list's.
-
-        Returns:
-            Ephemeral :class:`NoteEntry` values, oldest board list first.
+        Parameters: self - controller; done - completed cards.
+        Returns: matching note rows.
         """
+        print(f"self={object.__repr__(self)} done={done}")
         # Reuse the desktop captured when this overlay opened, just as the
         # In Progress sorter does. Model/CX changes rebuild the list on the
         # evdev thread; querying xdotool here can stall all grabbed input.
         workspace = getattr(self, "_session_workspace", None)
         if workspace is None:
-            return []
+            result = []
+            print("result=<private>")
+            return result
         binding = self._trello_binding(workspace)
         if binding is None:
-            return []
+            result = []
+            print("result=<private>")
+            return result
         snapshot = trello_sync.snapshot_for_workspace(binding)
         project_id = None
         if workspace is not None:
@@ -112,32 +121,53 @@ class NotesBrowseMixin:
                 self._workspace_project_ids(workspace, include_unprojected=False)
             )
             project_id = assigned[0] if assigned else None
-        return trello_sync.entries_for_snapshot(
+        result = trello_sync.entries_for_snapshot(
             snapshot, project_id=project_id, done=done
         )
+        print("result=<private>")
+        return result
 
     def _suppress_browse_overlay(self) -> None:
-        """Drop stray browse UPDATEs after an intentional close hide."""
+        """Drop stray browse UPDATEs after an intentional close hide.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         suppress = getattr(self.overlay, "suppress_browse_updates", None)
         if suppress is not None:
             suppress()
+        print(None)
 
     def _suspend_browse_for_external_edit(self) -> None:
-        """Hide the browse UI and release keyboard/wheel capture for VS Code."""
+        """Hide the browse UI and release keyboard/wheel capture for VS Code.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         self._external_edit_suspended_browse = True
         self._suppress_browse_overlay()
         self.overlay.hide()
         self.active = False
         self.logger.info("notes_mode.py:external_edit_suspend")
+        print(None)
 
     def _restore_browse_after_external_edit_failure(self) -> None:
-        """Bring the browse list back when a Ctrl+Shift+E round-trip fails."""
+        """Bring the browse list back when a Ctrl+Shift+E round-trip fails.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
         if not self._external_edit_suspended_browse:
+            print(None)
             return
         self._external_edit_suspended_browse = False
         self.active = True
         self._resume_browse_overlay()
         self.logger.info("notes_mode.py:external_edit_restore")
+        print(None)
 
     def _is_browse_collection_move_key(
         self,
@@ -249,12 +279,10 @@ class NotesBrowseMixin:
         section only — notes never move between sections and the section counts
         and headers are unaffected.
 
-        Args:
-            entries: Sorted entries from one active collection.
-            preserve_due_notifications: Keep active notification cards outside
-                the browse-filter result. Callers enable this only for Todo and
-                Blocked collections.
+        Parameters: self - controller; entries - note rows; preserve_due_notifications - include due reminders.
+        Returns: matching note rows.
         """
+        print(f"self={object.__repr__(self)} entries=<private> preserve_due_notifications={preserve_due_notifications}")
         filtered = self._apply_browse_filters(
             entries,
             preserve_due_notifications=preserve_due_notifications,
@@ -263,12 +291,18 @@ class NotesBrowseMixin:
             # F11 sort mode: the part of the day is the only term, so the notes
             # matching the user's current energy band lead each section and the
             # ones with no band set fall to its end.
-            return sort_by_chronotype(filtered, now=self._chronotype_sort_now())
+            result = sort_by_chronotype(filtered, now=self._chronotype_sort_now())
+            print("result=<private>")
+            return result
         if not self._last_edited_sort:
-            return filtered
+            result = filtered
+            print("result=<private>")
+            return result
         # F10 sort mode: recency is the only term, so a pinned or high-priority
         # note no longer jumps the queue ahead of what was actually touched last.
-        return sort_by_last_edited(filtered)
+        result = sort_by_last_edited(filtered)
+        print("result=<private>")
+        return result
 
     def _apply_browse_filters(
         self,
@@ -284,15 +318,15 @@ class NotesBrowseMixin:
         notifications whose trigger time has passed remain visible even if the
         browse filters exclude them.
 
-        Args:
-            entries: Sorted entries from one active collection.
-            preserve_due_notifications: Keep active notification cards outside
-                the browse-filter result. Callers enable this only for Todo and
-                Blocked collections.
+        Parameters: self - controller; entries - note rows; preserve_due_notifications - include due reminders.
+        Returns: matching note rows.
         """
+        print(f"self={object.__repr__(self)} entries=<private> preserve_due_notifications={preserve_due_notifications}")
         entries = self._apply_workspace_filter(entries)
         if self._search_query:
-            return self._apply_search([entry for entry in entries if not entry.daily])
+            result = self._apply_search([entry for entry in entries if not entry.daily])
+            print("result=<private>")
+            return result
         filtered = filter_browse_entries(
             entries,
             project_filter=self._project_filter,
@@ -305,7 +339,9 @@ class NotesBrowseMixin:
             agent_defaults=_AGENT_FIXED_DEFAULTS,
         )
         if not preserve_due_notifications:
-            return filtered
+            result = filtered
+            print("result=<private>")
+            return result
         visible_ids = {entry.id for entry in filtered}
         now = datetime.now(timezone.utc)
         bypassed = [
@@ -316,23 +352,32 @@ class NotesBrowseMixin:
             and entry.notification_is_due(now)
         ]
         if not bypassed:
-            return filtered
+            result = filtered
+            print("result=<private>")
+            return result
         bypassed_ids = {entry.id for entry in bypassed}
         self.log_entry(
             "notes_mode.py__due_notification_filter_bypass",
             note_ids=sorted(bypassed_ids),
             browse_filter=self._active_filter_label(),
         )
-        return [
+        result = [
             entry
             for entry in entries
             if not entry.daily
             and (entry.id in visible_ids or entry.id in bypassed_ids)
         ]
+        print("result=<private>")
+        return result
 
     def _any_filter_active(self) -> bool:
-        """Return whether any browse-list filter dimension is active."""
-        return any_filter_active(
+        """Return whether any browse-list filter dimension is active.
+
+        Parameters: self - controller.
+        Returns: whether the predicate matches.
+        """
+        print(f"self={object.__repr__(self)}")
+        result = any_filter_active(
             project_filter=self._project_filter,
             group_filter=self._group_filter,
             tag_filter=self._tag_filter,
@@ -340,15 +385,16 @@ class NotesBrowseMixin:
             model_filter=self._model_filter,
             effort_filter=self._effort_filter,
         )
+        print(result)
+        return result
 
     def _active_filter_label(self, *, include_projects: bool = True) -> str | None:
         """Return a readable summary of the active filter dimensions.
 
-        Args:
-            include_projects: Whether selected project names belong in the
-                summary. The Todo header omits them to keep the main menu
-                compact; other callers retain the complete filter summary.
+        Parameters: self - controller; include_projects - show project labels.
+        Returns: active label if any.
         """
+        print(f"self={object.__repr__(self)} include_projects={include_projects}")
         parts: list[str] = []
         if include_projects and self._project_filter:
             names = [p.name for p in self._projects if p.id in self._project_filter]
@@ -397,8 +443,12 @@ class NotesBrowseMixin:
             if labels:
                 parts.append(f"effort:{', '.join(labels)}")
         if not parts:
-            return None
-        return " · ".join(parts)
+            result = None
+            print(result)
+            return result
+        result = " · ".join(parts)
+        print("result=<private>")
+        return result
 
     def _toggle_search(self) -> RouteDecision:
         """Open or close the temporary search box.
@@ -408,21 +458,28 @@ class NotesBrowseMixin:
         non-empty query keeps the filter applied; closing with an empty query
         clears the search entirely so the S browse filter shows through.
 
-        Returns:
-            A route decision swallowing the key while the list re-renders.
+        Parameters: self - controller.
+        Returns: the triggering key decision.
         """
+        print(f"self={object.__repr__(self)}")
         if self.mode == "search":
             if not self._search_query:
                 self.mode = "view"
                 self.overlay.update(self._render_view())
-                return False, None, None
+                result = False, None, None
+                print(result)
+                return result
             # Keep the applied query but leave the box; Esc/Enter exit it too.
             self.mode = "view"
             self.overlay.update(self._render_view())
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         if self.mode != "view":
             # Only the browse list supports the temporary search box.
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         self.mode = "search"
         self._search_caret = len(self._search_query)
         self.log_entry(
@@ -431,7 +488,9 @@ class NotesBrowseMixin:
             browse_filter_active=self._any_filter_active(),
         )
         self.overlay.update(self._render_view())
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
 
     def _apply_search(self, entries: list[NoteEntry]) -> list[NoteEntry]:
         """Narrow entries by the active Ctrl+F query, if any.
@@ -440,31 +499,46 @@ class NotesBrowseMixin:
         project name, and every tag label. An empty query returns the entries
         unchanged so the S browse filter stays in effect on its own.
 
-        Args:
-            entries: Entries already filtered by the S browse filter.
-
-        Returns:
-            The subset whose searchable text contains the normalized query.
+        Parameters: self - controller; entries - note rows.
+        Returns: matching note rows.
         """
+        print(f"self={object.__repr__(self)} entries=<private>")
         if not self._search_query:
-            return entries
+            result = entries
+            print("result=<private>")
+            return result
         query = _normalize(self._search_query)
         tags_by_id = {tag.id: tag.name for tag in self._tags}
         projects_by_id = {project.id: project.name for project in self._projects}
 
         def matches(entry: NoteEntry) -> bool:
+            """Match the note text, project and tags against the query.
+
+            Parameters: entry - candidate note.
+            Returns: whether the predicate matches.
+            """
+            print(f"entry=<private>")
             project_name = projects_by_id.get(entry.project or "") or ""
             tag_names = " ".join(
                 tags_by_id.get(tag_id, "") for tag_id in entry.tags
             )
             haystack = _normalize(" ".join([entry.text, project_name, tag_names]))
-            return query in haystack
+            result = query in haystack
+            print(result)
+            return result
 
-        return [entry for entry in entries if matches(entry)]
+        result = [entry for entry in entries if matches(entry)]
+        print("result=<private>")
+        return result
 
     @staticmethod
     def _filter_model_choices() -> tuple[tuple[str, str], ...]:
-        """Return deduplicated (label, model_id) rows for the model filter."""
+        """Return deduplicated (label, model_id) rows for the model filter.
+
+        Parameters: none.
+        Returns: distinct display choices.
+        """
+        print(f"parameters=none")
         seen: set[str] = set()
         rows: list[tuple[str, str]] = []
         for models in MODEL_CATALOGS.values():
@@ -473,11 +547,18 @@ class NotesBrowseMixin:
                     continue
                 seen.add(option.model_id)
                 rows.append((option.label, option.model_id))
-        return tuple(rows)
+        result = tuple(rows)
+        print("result=<private>")
+        return result
 
     @staticmethod
     def _filter_effort_choices() -> tuple[tuple[str, str], ...]:
-        """Return deduplicated (label, effort) rows for the effort filter."""
+        """Return deduplicated (label, effort) rows for the effort filter.
+
+        Parameters: none.
+        Returns: distinct display choices.
+        """
+        print(f"parameters=none")
         seen: set[str] = set()
         rows: list[tuple[str, str]] = []
         for label, _flag in _AGENT_EFFORTS:
@@ -491,7 +572,9 @@ class NotesBrowseMixin:
                 if label not in seen:
                     seen.add(label)
                     rows.append((label, label))
-        return tuple(rows)
+        result = tuple(rows)
+        print("result=<private>")
+        return result
 
     def _load_applied_filters_from_store(self) -> None:
         """Load persisted browse filters and apply them to the active list.
@@ -549,44 +632,62 @@ class NotesBrowseMixin:
 
         ``kind`` is ``"clear"`` for the all-notes row, ``"none"`` for the unset
         agent-metadata row, or ``"item"`` for a selectable value.
+
+        Parameters: self - controller; category - filter dimension.
+        Returns: menu identities, labels and kinds.
         """
+        print(f"self={object.__repr__(self)} category={category}")
         if category == "projects":
-            return [
+            result = [
                 ("", "✻ all notes", "clear"),
                 (FILTER_NONE, "∅ none (untagged)", "none"),
                 *[(p.id, p.name, "item") for p in self._projects],
             ]
+            print("result=<private>")
+            return result
         if category == "groups":
-            return [
+            result = [
                 ("", "✻ all notes", "clear"),
                 (FILTER_NONE, "∅ none (untagged)", "none"),
                 *[(g.id, g.name, "item") for g in self._groups],
             ]
+            print("result=<private>")
+            return result
         if category == "tags":
-            return [
+            result = [
                 ("", "✻ all notes", "clear"),
                 (FILTER_NONE, "∅ none (untagged)", "none"),
                 *[(t.id, t.name, "item") for t in self._tags],
             ]
+            print("result=<private>")
+            return result
         if category == "harness":
-            return [
+            result = [
                 ("", "✻ all notes", "clear"),
                 (FILTER_NONE, "∅ none (unset)", "none"),
                 *[(value, label, "item") for label, value in _AGENT_CLIS],
             ]
+            print("result=<private>")
+            return result
         if category == "model":
-            return [
+            result = [
                 ("", "✻ all notes", "clear"),
                 (FILTER_NONE, "∅ none (unset)", "none"),
                 *[(model_id, label, "item") for label, model_id in self._filter_model_choices()],
             ]
+            print("result=<private>")
+            return result
         if category == "effort":
-            return [
+            result = [
                 ("", "✻ all notes", "clear"),
                 (FILTER_NONE, "∅ none (unset)", "none"),
                 *[(effort, label, "item") for label, effort in self._filter_effort_choices()],
             ]
-        return []
+            print("result=<private>")
+            return result
+        result = []
+        print("result=<private>")
+        return result
 
 
 
@@ -650,27 +751,42 @@ class NotesBrowseMixin:
         A store that predates persistence simply has no reader/key yet. Any
         read problem degrades to no remembered views so the browse list always
         opens; toggling can still write new state afterwards.
+
+        Parameters: self - controller.
+        Returns: saved workspace modes.
         """
+        print(f"self={object.__repr__(self)}")
         reader = getattr(self.store, "read_workspace_filter_modes", None)
         if reader is None:
-            return {}
+            result = {}
+            print("result=<private>")
+            return result
         try:
-            return dict(reader())
+            result = dict(reader())
+            print("result=<private>")
+            return result
         except (OSError, ValueError) as error:
             self.log_entry(
                 "notes_mode.py__load_persisted_workspace_filter_modes",
                 error=str(error),
             )
-            return {}
+            result = {}
+            print("result=<private>")
+            return result
 
     def _persist_workspace_filter_modes(self) -> None:
         """Save the current per-desktop Ctrl+W choices, best effort.
 
         Persistence must never break the chord the user just pressed: a failed
         store write only costs the setting across the next app restart.
+
+        Parameters: self - controller.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)}")
         writer = getattr(self.store, "write_workspace_filter_modes", None)
         if writer is None:
+            print(None)
             return
         try:
             writer(self._workspace_filter_modes)
@@ -679,6 +795,7 @@ class NotesBrowseMixin:
                 "notes_mode.py__persist_workspace_filter_modes",
                 error=str(error),
             )
+        print(None)
 
     def _refresh_workspace_filter(self) -> None:
         """Re-resolve the workspace filter when the overlay opens.
@@ -692,7 +809,11 @@ class NotesBrowseMixin:
         rather than reused. A failing desktop lookup falls back to no filter
         instead of filtering against a stale workspace, and deliberately leaves
         the remembered map untouched so the setting returns with the desktop.
+
+        Parameters: self - controller.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)}")
         workspace = current_workspace(logger=self.logger)
         # Cache the desktop for the whole open session: the workspace cannot
         # change while the overlay holds its grab, so the In Progress pinning
@@ -718,6 +839,7 @@ class NotesBrowseMixin:
             self._workspace_filter = set()
             self._workspace_filter_workspace = None
             self._workspace_filter_include_unprojected = False
+            print(None)
             return
         include_unprojected = self._workspace_filter_modes[workspace]
         self._workspace_filter_active = True
@@ -733,6 +855,7 @@ class NotesBrowseMixin:
             project_ids=sorted(self._workspace_filter),
             include_unprojected=include_unprojected,
         )
+        print(None)
 
     def _pin_current_workspace_in_progress(self) -> None:
         """Sort this desktop's In Progress tasks to the top of the block.
@@ -752,15 +875,22 @@ class NotesBrowseMixin:
         has no assigned projects; and when the split is degenerate (no task or
         every task matches), because a rule at the very top or the very bottom
         of the block separates nothing.
+
+        Parameters: self - controller.
+        Returns: None.
         """
+        print(f"self={object.__repr__(self)}")
         self._workspace_top_count = 0
         if self._workspace_filter_active:
+            print(None)
             return
         if not self.in_progress_entries:
+            print(None)
             return
         workspace = self._session_workspace
         if workspace is None:
             self.log_entry("notes_mode.py__workspace_top_no_workspace")
+            print(None)
             return
         project_ids = self._workspace_project_ids(
             workspace, include_unprojected=False
@@ -771,6 +901,7 @@ class NotesBrowseMixin:
             if project_id != self._WORKSPACE_FILTER_MATCH_NOTHING
         }
         if not project_ids:
+            print(None)
             return
         top = [
             entry
@@ -783,6 +914,7 @@ class NotesBrowseMixin:
             if entry.project not in project_ids
         ]
         if not top or not rest:
+            print(None)
             return
         self.in_progress_entries = top + rest
         self._workspace_top_count = len(top)
@@ -792,6 +924,7 @@ class NotesBrowseMixin:
             pinned=len(top),
             rest=len(rest),
         )
+        print(None)
 
     def _apply_workspace_filter(self, entries: list[NoteEntry]) -> list[NoteEntry]:
         """Restrict entries to the current workspace's assigned projects.
@@ -800,10 +933,16 @@ class NotesBrowseMixin:
         visibility wall: it applies before both the S browse filters and the
         Ctrl+F search so notes from other workspaces never leak into this one.
         The Ctrl+Shift+W variant adds FILTER_NONE; plain Ctrl+W does not.
+
+        Parameters: self - controller; entries - note rows.
+        Returns: matching note rows.
         """
+        print(f"self={object.__repr__(self)} entries=<private>")
         if not self._workspace_filter_active or not self._workspace_filter:
-            return entries
-        return filter_browse_entries(
+            result = entries
+            print("result=<private>")
+            return result
+        result = filter_browse_entries(
             entries,
             project_filter=self._workspace_filter,
             group_filter=set(),
@@ -814,6 +953,8 @@ class NotesBrowseMixin:
             groups=[],
             exclude_daily=False,
         )
+        print("result=<private>")
+        return result
 
     def _toggle_workspace_filter(self, *, include_unprojected: bool) -> RouteDecision:
         """Toggle one of the workspace-filter views on the browse list.
@@ -832,12 +973,18 @@ class NotesBrowseMixin:
         resumed on a different workspace than the one it was resolved for;
         keying the toggle off stale state let a press on one desktop turn the
         filter off on another.
+
+        Parameters: self - controller; include_unprojected - include untagged notes.
+        Returns: the triggering key decision.
         """
+        print(f"self={object.__repr__(self)} include_unprojected={include_unprojected}")
         workspace = current_workspace(logger=self.logger)
         if workspace is None:
             self.log_entry("notes_mode.py__workspace_filter_no_workspace")
             self.overlay.update(self._render_view())
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         bound = self._trello_binding(workspace) is not None
         if (
             self._workspace_filter_modes.get(workspace, None) == include_unprojected
@@ -877,4 +1024,6 @@ class NotesBrowseMixin:
         self.cursor = 0
         self.expanded = False
         self.overlay.update(self._render_view())
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result

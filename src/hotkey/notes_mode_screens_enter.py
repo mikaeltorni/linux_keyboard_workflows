@@ -164,30 +164,41 @@ def _impl_NotesScreensMixin__enter_retry_prompt(self):
     section, or on an in-progress note without a stored agent harness,
     the chord is a logged no-op swallow.
 
-    Returns:
-        A swallow decision; either the popup opened or nothing changed.
+    Parameters: self - controller.
+    Returns: the triggering key decision.
     """
+    print(f"self={object.__repr__(self)}")
     if not self.notes:
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
     if self._cursor_section() != "in_progress":
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
     index = min(self.cursor, len(self.notes) - 1)
     entry = self._entry_at_unified_index(index)
     if entry is None:
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
     if not entry.agent_harness:
         self.log_entry(
             "notes_mode.py__retry_prompt_skipped",
             note_id=entry.id,
             reason="no_agent_config",
         )
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
     self._retry_note_id = entry.id
     self._retry_editor.reset("")
     self.mode = "retry_prompt"
     self.log_entry("notes_mode.py__retry_prompt_opened", note_id=entry.id)
     self.overlay.update(self._render_retry_prompt())
-    return False, None, None
+    result = False, None, None
+    print(result)
+    return result
 
 
 def _impl_NotesScreensMixin__enter_agent_menu_multi(self, note_ids: list[str]):
@@ -197,12 +208,10 @@ def _impl_NotesScreensMixin__enter_agent_menu_multi(self, note_ids: list[str]):
     repo (or the projects root when untagged), resolved per note at
     launch time, so one picker run fans out to every selected note.
 
-    Args:
-        note_ids: Stable ids of the promoted in-progress notes to send.
-
-    Returns:
-        A route decision swallowing the key, inside the agent menu.
+    Parameters: self - controller; note_ids - selected note identities.
+    Returns: the triggering key decision.
     """
+    print(f"self={object.__repr__(self)} note_ids=<private>")
     self._agent_multi_ids = list(note_ids)
     self._agent_note = f"{len(note_ids)} selected notes"
     self._agent_note_id = note_ids[0]
@@ -221,7 +230,9 @@ def _impl_NotesScreensMixin__enter_agent_menu_multi(self, note_ids: list[str]):
         "notes_mode.py__enter_agent_menu_multi", count=len(note_ids)
     )
     self.overlay.update(self._render_agent_menu())
-    return False, None, None
+    result = False, None, None
+    print(result)
+    return result
 
 
 def _impl_NotesScreensMixin__enter_filter(self):
@@ -287,16 +298,21 @@ def _impl_NotesScreensMixin__enter_dispatch_skills(self):
     selection. Refuses to open when the catalog is empty or no note is
     selected, leaving the browse view untouched.
 
-    Returns:
-        A no-consume route decision; the overlay shows the picker.
+    Parameters: self - controller.
+    Returns: the triggering key decision.
     """
+    print(f"self={object.__repr__(self)}")
     entry = self._entry_at_unified_index(self.cursor)
     if entry is None:
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
     self._dispatch_skill_catalog = _facade().read_dispatch_skills()
     if not self._dispatch_skill_catalog:
         self.log_entry("notes_mode.py__enter_dispatch_skills_empty_catalog")
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
     self._dispatch_skill_note_id = entry.id
     self._dispatch_skill_cursor = 0
     stored = next(
@@ -320,7 +336,9 @@ def _impl_NotesScreensMixin__enter_dispatch_skills(self):
         picked=list(self._dispatch_skill_picked),
     )
     self.overlay.update(self._render_dispatch_skills())
-    return False, None, None
+    result = False, None, None
+    print(result)
+    return result
 
 
 def _impl_NotesScreensMixin__enter_dispatch_prompt(self):
@@ -332,14 +350,16 @@ def _impl_NotesScreensMixin__enter_dispatch_prompt(self):
     and every selected project gets its own agent launched with the skill
     invocations leading the prompt.
 
-    Returns:
-        A no-consume route decision; the browse view is restored when the
-        catalog or the project list is empty.
+    Parameters: self - controller.
+    Returns: the triggering key decision.
     """
+    print(f"self={object.__repr__(self)}")
     self._dispatch_prompt_catalog = _facade().read_dispatch_skills()
     if not self._dispatch_prompt_catalog:
         self.log_entry("notes_mode.py__enter_dispatch_prompt_empty_catalog")
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
     self._dispatch_prompt_rows = [
         project
         for project in self.store.read_projects()
@@ -349,7 +369,9 @@ def _impl_NotesScreensMixin__enter_dispatch_prompt(self):
         # Every launch needs a repository to run in; a project with no
         # tagged repo cannot host a dispatch run.
         self.log_entry("notes_mode.py__enter_dispatch_prompt_no_repo_projects")
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
     self._dispatch_prompt_stage = "skills"
     self._dispatch_prompt_skills = []
     self._dispatch_prompt_projects = []
@@ -363,7 +385,9 @@ def _impl_NotesScreensMixin__enter_dispatch_prompt(self):
         projects=len(self._dispatch_prompt_rows),
     )
     self.overlay.update(self._render_dispatch_prompt())
-    return False, None, None
+    result = False, None, None
+    print(result)
+    return result
 
 
 def _impl_NotesScreensMixin__enter_dispatch_prompt_for_project(self, project: ProjectEntry):
@@ -376,14 +400,10 @@ def _impl_NotesScreensMixin__enter_dispatch_prompt_for_project(self, project: Pr
     :meth:`_launch_dispatch_prompt`, so harness selection and prompt
     rendering stay identical to the note-less flow.
 
-    Args:
-        project: The highlighted project row to run the skills against; it
-            must carry a tagged repository path.
-
-    Returns:
-        A no-consume route decision; the project submenu is left in place
-        when the catalog is empty or the project has no repo.
+    Parameters: self - controller; project - selected project.
+    Returns: the triggering key decision.
     """
+    print(f"self={object.__repr__(self)} project=<private>")
     path = (project.path or "").strip()
     if not path:
         # Without a repo there is nowhere to launch the agent.
@@ -391,14 +411,18 @@ def _impl_NotesScreensMixin__enter_dispatch_prompt_for_project(self, project: Pr
             "notes_mode.py__enter_dispatch_prompt_for_project_no_repo",
             project_id=project.id,
         )
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
     self._dispatch_prompt_catalog = _facade().read_dispatch_skills()
     if not self._dispatch_prompt_catalog:
         self.log_entry(
             "notes_mode.py__enter_dispatch_prompt_for_project_empty_catalog",
             project_id=project.id,
         )
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
     # _launch_dispatch_prompt resolves every picked id against these rows,
     # so the scoped project has to be present in both lists.
     self._dispatch_prompt_rows = [project]
@@ -416,7 +440,9 @@ def _impl_NotesScreensMixin__enter_dispatch_prompt_for_project(self, project: Pr
         project=project.name,
     )
     self.overlay.update(self._render_dispatch_prompt())
-    return False, None, None
+    result = False, None, None
+    print(result)
+    return result
 
 
 def _impl_NotesScreensMixin__enter_group_members(self, group_id: str):
@@ -477,15 +503,10 @@ def _impl_NotesScreensMixin__enter_project_repo(self, project_id: str, *, return
     ``.git`` entry, subfolders included) and lists them so the project can
     be tagged with the repository the Enter agent flow launches in.
 
-    Args:
-        project_id: The project being tagged with a repository.
-        return_to: ``"project"`` for the project submenu, ``"agent"`` for
-            the send-to-agent project stage, or ``"worktree"`` to retry
-            the Shift+W worktree picker after tagging.
-
-    Returns:
-        A route decision swallowing the key.
+    Parameters: self - controller; project_id - project identity; return_to - return screen.
+    Returns: the triggering key decision.
     """
+    print(f"self={object.__repr__(self)} project_id=<private> return_to={return_to}")
     self._repo_return = return_to
     self._repo_project_id = project_id
     self._repo_choices = _facade().discover_git_repos(self.projects_root)
@@ -505,7 +526,9 @@ def _impl_NotesScreensMixin__enter_project_repo(self, project_id: str, *, return
         repos=len(self._repo_choices),
     )
     self.overlay.update(self._render_project_repo())
-    return False, None, None
+    result = False, None, None
+    print(result)
+    return result
 
 
 def _impl_NotesScreensMixin__enter_commit_log(self, project_id: str):
@@ -517,12 +540,10 @@ def _impl_NotesScreensMixin__enter_commit_log(self, project_id: str):
     submenu paints a "reading…" line until :meth:`_drain_commit_log`
     applies the result.
 
-    Args:
-        project_id: The project whose tagged repo is read.
-
-    Returns:
-        A route decision swallowing the key.
+    Parameters: self - controller; project_id - project identity.
+    Returns: the triggering key decision.
     """
+    print(f"self={object.__repr__(self)} project_id=<private>")
     project = next(
         (p for p in self.store.read_projects() if p.id == project_id), None
     )
@@ -544,7 +565,9 @@ def _impl_NotesScreensMixin__enter_commit_log(self, project_id: str):
         repo=self._commit_log_repo_path or None,
     )
     self.overlay.update(self._render_commit_log())
-    return False, None, None
+    result = False, None, None
+    print(result)
+    return result
 
 
 def _impl_NotesScreensMixin__enter_worktree_diff_menu(self):
@@ -556,9 +579,10 @@ def _impl_NotesScreensMixin__enter_worktree_diff_menu(self):
     shared ``.worktrees`` store — that currently holds uncommitted changes,
     largest diff first. Read-only: no key in here touches a repository.
 
-    Returns:
-        A route decision swallowing the key.
+    Parameters: self - controller.
+    Returns: the triggering key decision.
     """
+    print(f"self={object.__repr__(self)}")
     self._worktree_diff_cursor = 0
     self._worktree_diff_filter = set()
     self._worktree_diff_page = 0
@@ -569,7 +593,9 @@ def _impl_NotesScreensMixin__enter_worktree_diff_menu(self):
         checkouts=len(self._worktree_diff_rows),
     )
     self.overlay.update(self._render_worktree_diff())
-    return False, None, None
+    result = False, None, None
+    print(result)
+    return result
 
 
 def _impl_NotesScreensMixin__enter_worktree_diff_agent_menu(self):
@@ -580,19 +606,23 @@ def _impl_NotesScreensMixin__enter_worktree_diff_agent_menu(self):
     note send, except the target is the highlighted worktree and the
     prompt is generated instead of taken from a note.
 
-    Returns:
-        A route decision swallowing the key; placeholder rows (no
-        checkout yet) leave the breakdown untouched.
+    Parameters: self - controller.
+    Returns: the triggering key decision.
     """
+    print(f"self={object.__repr__(self)}")
     rows = self._worktree_diff_rows
     if not rows or not 0 <= self._worktree_diff_cursor < len(rows):
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
     row = rows[self._worktree_diff_cursor]
     path = row.entry.path if row.entry is not None else ""
     if not path:
         self.log_entry("notes_mode.py:worktree_agent_no_checkout")
         self.overlay.show("⚠ No checkout on this row", centered=True)
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
     # Send mode state must be clean: no note, no multi-selection, and no
     # leftover config-edit context that would save instead of launch.
     self._clear_agent_config_state()
@@ -611,7 +641,9 @@ def _impl_NotesScreensMixin__enter_worktree_diff_agent_menu(self):
     self.mode = "agent"
     self.log_entry("notes_mode.py:worktree_agent_menu_opened", path=path)
     self.overlay.update(self._render_agent_menu())
-    return False, None, None
+    result = False, None, None
+    print(result)
+    return result
 
 
 def _impl_NotesScreensMixin__enter_note_worktree(self, *, allow_repo_detour: bool=True):
@@ -624,18 +656,15 @@ def _impl_NotesScreensMixin__enter_note_worktree(self, *, allow_repo_detour: boo
     without a project gets an explanatory line instead of a list, and a
     project without a tagged repo routes into the repo picker first.
 
-    Args:
-        allow_repo_detour: When True (the Shift+W entry point) an
-            untagged project routes into the repo picker. False on the
-            way back from that detour so cancelling it shows the hint
-            instead of looping into the picker forever.
-
-    Returns:
-        A route decision swallowing the key.
+    Parameters: self - controller; allow_repo_detour - offer repository setup.
+    Returns: the triggering key decision.
     """
+    print(f"self={object.__repr__(self)} allow_repo_detour={allow_repo_detour}")
     entry = self._entry_at_unified_index(self.cursor)
     if entry is None:
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
     project = self._project_for_entry(entry, refresh=True)
     self._worktree_choices = []
     self._worktree_cursor = 0
@@ -651,7 +680,9 @@ def _impl_NotesScreensMixin__enter_note_worktree(self, *, allow_repo_detour: boo
             self.log_entry(
                 "notes_mode.py__worktree_needs_repo", project_id=project.id
             )
-            return self._enter_project_repo(project.id, return_to="worktree")
+            result = self._enter_project_repo(project.id, return_to="worktree")
+            print("result=<private>")
+            return result
         self._worktree_message = (
             f"project {project.name} has no tagged repo — tag one (P → R)"
         )
@@ -675,7 +706,9 @@ def _impl_NotesScreensMixin__enter_note_worktree(self, *, allow_repo_detour: boo
         worktrees=len(self._worktree_choices),
     )
     self.overlay.update(self._render_note_worktree())
-    return False, None, None
+    result = False, None, None
+    print(result)
+    return result
 
 
 def _impl_NotesScreensMixin__enter_transfer_mode(self):
@@ -687,13 +720,15 @@ def _impl_NotesScreensMixin__enter_transfer_mode(self):
     ``transfer``. Todo and other non-in-progress notes only assign the
     chosen worktree (no transcript).
 
-    Returns:
-        A swallow decision with the transfer overlay open, or a no-op
-        when the selection is empty.
+    Parameters: self - controller.
+    Returns: the triggering key decision.
     """
+    print(f"self={object.__repr__(self)}")
     entry = self._entry_at_unified_index(self.cursor)
     if entry is None:
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
     section = self._cursor_section()
     project = self._project_for_entry(entry, refresh=True)
     self._transfer_note_id = entry.id
@@ -741,7 +776,9 @@ def _impl_NotesScreensMixin__enter_transfer_mode(self):
         worktrees=len(self._worktree_choices),
     )
     self.overlay.update(self._render_transfer())
-    return False, None, None
+    result = False, None, None
+    print(result)
+    return result
 
 
 def _impl_NotesScreensMixin__enter_agent_menu(self):
@@ -755,12 +792,15 @@ def _impl_NotesScreensMixin__enter_agent_menu(self):
     launchers already prepend /goal themselves when automatic goal
     setting is enabled.
 
-    Returns:
-        A route decision swallowing the key.
+    Parameters: self - controller.
+    Returns: the triggering key decision.
     """
+    print(f"self={object.__repr__(self)}")
     entry = self._entry_at_unified_index(min(self.cursor, max(len(self.notes) - 1, 0)))
     if entry is None:
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
     projects = self.store.read_projects()
     project = next((p for p in projects if p.id == entry.project), None)
     self._agent_note = entry.text
@@ -782,7 +822,9 @@ def _impl_NotesScreensMixin__enter_agent_menu(self):
                 "⚠ No projects yet — add one in the project menu (p)",
                 centered=True,
             )
-            return False, None, None
+            result = False, None, None
+            print(result)
+            return result
         # Sending an untagged note is confirmed first (same danger popup
         # as Shift+Del) so an uncategorized send is never accidental;
         # Enter then opens the project picker, Alt+Enter sends straight
@@ -804,7 +846,9 @@ def _impl_NotesScreensMixin__enter_agent_menu(self):
         )
         self._show_agent_untagged_confirm_popup()
         self.overlay.update(self._render_view())
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
     if not project.path:
         self.log_entry(
             "notes_mode.py__enter_agent_menu_no_repo", project=entry.project
@@ -815,7 +859,9 @@ def _impl_NotesScreensMixin__enter_agent_menu(self):
         self._agent_stage = "project"
         self.mode = "agent"
         self.overlay.update(self._render_agent_menu())
-        return False, None, None
+        result = False, None, None
+        print(result)
+        return result
     self._agent_projects = []
     self._agent_path = project.path
     self._agent_untagged_folder = None
@@ -825,6 +871,8 @@ def _impl_NotesScreensMixin__enter_agent_menu(self):
         "notes_mode.py__enter_agent_menu", project=project.id, path=project.path
     )
     self.overlay.update(self._render_agent_menu())
-    return False, None, None
+    result = False, None, None
+    print(result)
+    return result
 
 
