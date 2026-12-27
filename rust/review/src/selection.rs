@@ -1,25 +1,23 @@
 //! Resolve stable note identities against visible rows and mutable stores.
 use keyboard_workflows::trace;
-use pyo3::{
-    prelude::*,
-    types::{IntoPyDict, PySet},
-};
+use pyo3::{prelude::*, types::PySet};
 
-mod paste;
-mod open;
-mod daily;
-mod edit;
 mod browse;
-mod filters;
+mod daily;
 mod dates;
+mod edit;
+mod filters;
 mod menus;
+mod open;
+mod paste;
 #[macro_use]
 mod screens;
+mod actions;
+mod lists;
 mod reset;
 mod session;
-mod lists;
-mod workspaces;
 mod views;
+mod workspaces;
 type Obj<'py> = Bound<'py, PyAny>;
 const BLOCKS: [(&str, &str); 4] = [
     ("in_progress_entries", "in_progress_store"),
@@ -79,18 +77,28 @@ fn note_index(c: &Obj, id: &Obj, visible: bool) -> PyResult<Option<usize>> {
     Ok(None)
 }
 
+/// Locate rows and storage for a workflow section.
+/// Parameters: section - visible block.
+/// Returns: entry and store attribute names.
+fn section_fields(section: &str) -> (&'static str, &'static str) {
+    trace!("section={section}");
+    let fields = BLOCKS[match section {
+        "in_progress" => 0,
+        "scheduled" => 1,
+        "blocked" => 3,
+        _ => 2,
+    }];
+    trace!("result={fields:?}");
+    fields
+}
+
 /// Translate an active block position to the unfiltered store.
 /// Parameters: c - controller; section - visible block; index - local position.
 /// Returns: current store position or original position when missing.
 #[pyfunction]
 fn section_index(c: &Obj, section: &str, index: isize) -> PyResult<isize> {
     trace!("c=<notes> section={section} index={index}");
-    let (rows, store) = BLOCKS[match section {
-        "in_progress" => 0,
-        "scheduled" => 1,
-        "blocked" => 3,
-        _ => 2,
-    }];
+    let (rows, store) = section_fields(section);
     let entries = c.getattr(rows)?;
     let source = c.getattr(store)?;
     let mut result = index;
@@ -203,35 +211,20 @@ fn consume_notes(c: &Obj, ids: &Obj, keep: bool, destination: &Obj) -> PyResult<
     trace!("c=<notes> ids=<private> keep={keep} destination=<routing>");
     for id in ids.try_iter()? {
         let id = id?;
-        let Some(source) = note_owner(c, &id, false)? else {
-            continue;
-        };
-        if source.is_none() {
-            continue;
-        }
-        let Some((index, row)) = find(&source.call_method0("read_entries_sorted")?, &id)? else {
+        let Some((source, index, row)) = actions::live(c, &id)? else {
             continue;
         };
         if keep {
             source.call_method1("acknowledge_notification_at", (index,))?;
             continue;
         }
-        let transferred =
-            row.hasattr("agent_transferred")? && row.getattr("agent_transferred")?.is_truthy()?;
-        let kwargs = [("transferred", transferred)].into_py_dict(c.py())?;
-        let target = destination.call((), Some(&kwargs))?;
-        let (collection, store) = if target.eq("done_notes")? && !c.getattr("done_store")?.is_none()
-        {
-            ("done_notes", c.getattr("done_store")?)
-        } else {
-            ("used_notes", c.getattr("history_store")?)
-        };
-        let moved = if store.is_none() {
-            source.call_method1("remove_at", (index,))?
-        } else {
-            let kwargs = [("target_cap", store.getattr("max_entries")?)].into_py_dict(c.py())?;
-            source.call_method("move_at_to", (index, collection), Some(&kwargs))?
-        };
+        let (collection, store) = actions::completion::target(c, &row, destination)?;
+        let moved = actions::transfer(
+            &source,
+            &index.into_pyobject(c.py())?.into_any(),
+            collection,
+            &store,
+        )?;
         if !moved.is_none() {
             c.call_method1("_deactivate_linked_session", (&id,))?;
         }
@@ -260,6 +253,7 @@ pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     menus::register(module)?;
     screens::register(module)?;
     session::register(module)?;
+    actions::register(module)?;
     lists::register(module)?;
     workspaces::register(module)?;
     views::register(module)?;

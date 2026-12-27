@@ -205,30 +205,7 @@ fn open_collection(c: &Obj, kind: &str, color: &Obj) -> PyResult<usize> {
     ] {
         c.setattr(field, PyList::empty(c.py()))?;
     }
-    let rows = PyList::empty(c.py());
-    if kind == "daily" || store.is_truthy()? {
-        for row in store.call_method0("read_entries_sorted")?.try_iter()? {
-            let row = row?;
-            if kind != "daily" || row.getattr("daily")?.is_truthy()? {
-                rows.append(row)?;
-            }
-        }
-    }
-    c.setattr("entries", &rows)?;
-    if kind == "done" {
-        let board = c.call_method(
-            "_trello_entries",
-            (),
-            Some(&[("done", true)].into_py_dict(c.py())?),
-        )?;
-        c.setattr("entries", rows.call_method1("__add__", (board,))?)?;
-    }
-    let notes = PyList::empty(c.py());
-    for row in c.getattr("entries")?.try_iter()? {
-        notes.append(row?.getattr("text")?)?;
-    }
-    let total = notes.len();
-    c.setattr("notes", notes)?;
+    let total = load_collection(c, &store, kind)?;
     c.setattr("paginated", false)?;
     c.setattr("expanded", false)?;
     c.setattr("revealed", total)?;
@@ -277,4 +254,37 @@ pub(super) fn reveal_page(c: &Obj, page: usize, total: usize) -> PyResult<usize>
     c.setattr("revealed", result)?;
     trace!("result={result}");
     Ok(result)
+}
+
+/// Load collection rows and the corresponding visible text.
+/// Parameters: c - controller; store - source collection; kind - active secondary view.
+/// Returns: loaded row count.
+pub(super) fn load_collection(c: &Obj, store: &Obj, kind: &str) -> PyResult<usize> {
+    trace!("c=<notes> store=<store> kind={kind}");
+    let rows = PyList::empty(c.py());
+    if kind == "daily" || store.is_truthy()? {
+        for row in store.call_method0("read_entries_sorted")?.try_iter()? {
+            let row = row?;
+            if kind != "daily" || row.getattr("daily")?.is_truthy()? {
+                rows.append(row)?;
+            }
+        }
+    }
+    c.setattr("entries", &rows)?;
+    if kind == "done" {
+        let board = c.call_method(
+            "_trello_entries",
+            (),
+            Some(&[("done", true)].into_py_dict(c.py())?),
+        )?;
+        c.setattr("entries", rows.call_method1("__add__", (board,))?)?;
+    }
+    let notes = PyList::empty(c.py());
+    for row in c.getattr("entries")?.try_iter()? {
+        notes.append(row?.getattr("text")?)?;
+    }
+    let total = notes.len();
+    c.setattr("notes", notes)?;
+    trace!("result={total}");
+    Ok(total)
 }

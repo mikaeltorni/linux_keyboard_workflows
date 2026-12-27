@@ -7,7 +7,7 @@ use pyo3::{prelude::*, types::IntoPyDict};
 /// Forward list placement flags to the existing public view controller.
 /// Parameters: c - controller; top - select the first row; paginated - limit initial display.
 /// Returns: route decision.
-fn view<'py>(c: &Obj<'py>, top: bool, paginated: bool) -> PyResult<Obj<'py>> {
+pub(super) fn view<'py>(c: &Obj<'py>, top: bool, paginated: bool) -> PyResult<Obj<'py>> {
     trace!("c=<notes> top={top} paginated={paginated}");
     let result = c.call_method(
         "enter_view",
