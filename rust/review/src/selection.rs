@@ -6,6 +6,8 @@ use pyo3::{
 };
 
 mod paste;
+mod open;
+mod daily;
 mod views;
 type Obj<'py> = Bound<'py, PyAny>;
 const BLOCKS: [(&str, &str); 4] = [
@@ -238,6 +240,8 @@ pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(note_rows, module)?)?;
     module.add_function(wrap_pyfunction!(mark_range, module)?)?;
     paste::register(module)?;
+    open::register(module)?;
+    daily::register(module)?;
     views::register(module)?;
     module.add_function(wrap_pyfunction!(consume_notes, module)?)?;
     trace!("result=()");
