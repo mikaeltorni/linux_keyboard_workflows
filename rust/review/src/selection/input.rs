@@ -6,9 +6,12 @@ use pyo3::{
     prelude::*,
     types::{IntoPyDict, PyDict, PyList, PySet, PyTuple},
 };
+mod agents;
 mod confirm;
 mod date;
 mod navigation;
+mod presets;
+mod projects;
 mod text;
 type Decision<'py> = PyResult<Obj<'py>>;
 
@@ -150,6 +153,15 @@ fn note_input<'py>(
 ) -> Decision<'py> {
     let k = decode(api, code, shift, ctrl, alt, meta, caps, left, right)?;
     match mode {
+        "project_repo" | "note_worktree" => projects::pick(c, &k, mode == "project_repo"),
+        "commit_log" => projects::commits(c, &k),
+        "worktree_diff" => projects::diff(c, &k),
+        "unpushed_push_menu" => projects::push(c, &k),
+        "transfer" => agents::transfer(c, &k),
+        "agent" => agents::select(c, &k),
+        "agent_untagged_confirmation" => agents::untagged(c, &k),
+        "model_catalog" => presets::catalog(c, &k),
+        "agent_preset_pick" | "agent_presets" => presets::menu(c, &k, mode == "agent_preset_pick"),
         "help" | "help_search" => navigation::help(c, &k, mode),
         "recurring" | "calendar" => navigation::calendar(c, &k, mode == "recurring"),
         "chain_pick" => navigation::chain(c, &k),
@@ -175,4 +187,59 @@ pub(super) fn register(module: &Bound<PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(note_input, module)?)?;
     trace!("result=()");
     Ok(())
+}
+
+/// Resolve a project digit from the live keymap.
+/// Parameters: k - private press.
+/// Returns: optional zero-based slot.
+fn digit(k: &Key) -> PyResult<Option<usize>> {
+    trace!("k=<private>");
+    let slots = k.api.getattr("_PROJECT_DIGIT_SLOTS")?;
+    let result = if slots.contains(k.code)? {
+        Some(slots.get_item(k.code)?.extract::<usize>()?)
+    } else {
+        None
+    };
+    trace!("result={result:?}");
+    Ok(result)
+}
+
+/// Move a nonempty menu's cursor by one step.
+/// Parameters: c - controller; cursor - position field; step - direction; count - row count; modulo - wrap even stale positions by remainder.
+/// Returns: None.
+fn rotate(c: &Obj, cursor: &str, step: i32, count: i64, modulo: bool) -> PyResult<()> {
+    trace!("c=<notes> cursor={cursor} step={step} count={count} modulo={modulo}");
+    let old = c.getattr(cursor)?.extract::<i64>()?;
+    let next = if modulo {
+        (old + i64::from(step)).rem_euclid(count)
+    } else if step < 0 && old <= 0 {
+        count - 1
+    } else if step > 0 && old >= count - 1 {
+        0
+    } else {
+        old + i64::from(step)
+    };
+    c.setattr(cursor, next)?;
+    trace!("result=()");
+    Ok(())
+}
+
+/// Move and repaint a selector on vertical arrows.
+/// Parameters: c - controller; k - private press; rows - selectable entries; cursor - position field; screen - overlay suffix.
+/// Returns: whether the selector consumed the key.
+fn scroll(c: &Obj, k: &Key, rows: &Obj, cursor: &str, screen: &str) -> PyResult<bool> {
+    trace!("c=<notes> k=<private> rows=<private> cursor={cursor} screen={screen}");
+    let result = if let Some(step) = k.vertical {
+        if rows.is_truthy()? {
+            rotate(c, cursor, step, rows.len()? as i64, false)?;
+            paint(c, screen)?;
+            true
+        } else {
+            false
+        }
+    } else {
+        false
+    };
+    trace!("result={result}");
+    Ok(result)
 }
