@@ -943,22 +943,78 @@ class NotesModeController(NotesAccBindingMixin, NotesSummaryEditingMixin, NotesA
         )
 
     def open_for_trigger(self, keycode: int):
-        return _impl_NotesModeController_open_for_trigger(self, keycode)
+        """Open a mapped notes shortcut.
+        Parameters: self - notes controller; keycode - evdev code.
+        Returns: route decision or None.
+        """
+        print(f"self={object.__repr__(self)} keycode={keycode}")
+        result = _impl_NotesModeController_open_for_trigger(self, keycode)
+        print(result)
+        return result
     def open_for_wheel(self, direction: WheelDirection):
-        return _impl_NotesModeController_open_for_wheel(self, direction)
+        """Open the list at the corresponding end.
+        Parameters: self - notes controller; direction - wheel movement.
+        Returns: route decision or None.
+        """
+        print(f"self={object.__repr__(self)} direction={direction}")
+        result = _impl_NotesModeController_open_for_wheel(self, direction)
+        print(result)
+        return result
     def suspend_session(self):
-        return _impl_NotesModeController_suspend_session(self)
+        """Park the current screen and its draft.
+        Parameters: self - notes controller.
+        Returns: consumed key decision.
+        """
+        print(f"self={object.__repr__(self)}")
+        result = _impl_NotesModeController_suspend_session(self)
+        print(result)
+        return result
     def _resume_suspended_session(self):
-        return _impl_NotesModeController__resume_suspended_session(self)
+        """Restore the parked screen or open a fresh list.
+        Parameters: self - notes controller.
+        Returns: route decision.
+        """
+        print(f"self={object.__repr__(self)}")
+        result = _impl_NotesModeController__resume_suspended_session(self)
+        print(result)
+        return result
     def _aux_store(self):
-        return _impl_NotesModeController__aux_store(self)
+        """Select the current secondary collection.
+        Parameters: self - notes controller.
+        Returns: done or history store.
+        """
+        print(f"self={object.__repr__(self)}")
+        result = _impl_NotesModeController__aux_store(self)
+        print("result=<private>")
+        return result
     @property
     def wheel_navigation_active(self):
-        return _impl_NotesModeController_wheel_navigation_active(self)
+        """Check whether this screen consumes wheel events.
+        Parameters: self - notes controller.
+        Returns: whether navigation is active.
+        """
+        print(f"self={object.__repr__(self)}")
+        result = _impl_NotesModeController_wheel_navigation_active(self)
+        print(result)
+        return result
     def _entry_by_id(self, note_id: str | None):
-        return _impl_NotesModeController__entry_by_id(self, note_id)
+        """Find the matching visible note.
+        Parameters: self - notes controller; note_id - stable note identifier.
+        Returns: matching note or None.
+        """
+        print(f"self={object.__repr__(self)} note_id=<private>")
+        result = _impl_NotesModeController__entry_by_id(self, note_id)
+        print("result=<private>")
+        return result
     def reset(self, *, force: bool=False):
-        return _impl_NotesModeController_reset(self, force=force)
+        """Close the session and restore default overlay state.
+        Parameters: self - notes controller; force - reset even when inactive.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)} force={force}")
+        result = _impl_NotesModeController_reset(self, force=force)
+        print(result)
+        return result
 
 if TYPE_CHECKING:
     from .wheel_direction import WheelDirection

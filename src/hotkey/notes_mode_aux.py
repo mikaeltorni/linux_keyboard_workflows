@@ -394,18 +394,15 @@ _facade = facade_loader(__package__, "notes_mode")
 
 
 def _impl_NotesModeController_open_for_trigger(self, keycode: int):
-    """Open notes mode for a §-prefixed trigger key, if one matches.
-
-    Args:
-        keycode: The evdev key code pressed immediately after the § prefix.
-
-    Returns:
-        A route decision swallowing the key when notes mode opened, or
-        ``None`` when the key is not a notes trigger (so the router can fall
-        back to its normal sequence handling).
+    """Open a mapped notes shortcut.
+    Parameters: self - notes controller; keycode - evdev code.
+    Returns: route decision or None.
     """
+    print(f"self={object.__repr__(self)} keycode={keycode}")
     if keycode == _facade().ecodes.KEY_LEFT:
-        return self.enter_compose()
+        result = self.enter_compose()
+        print(result)
+        return result
     view = _facade()._VIEW_TRIGGERS.get(keycode)
     if view is not None:
         # Opening the notes UI is also when the monitor layout is
@@ -424,54 +421,51 @@ def _impl_NotesModeController_open_for_trigger(self, keycode: int):
                 max_visible_rows=self._max_visible_rows,
             )
         from_top, paginated = view
-        return self.enter_view(from_top=from_top, paginated=paginated)
-    return None
+        result = self.enter_view(from_top=from_top, paginated=paginated)
+        print(result)
+        return result
+    result = None
+    print(result)
+    return result
 
 
 def _impl_NotesModeController_open_for_wheel(self, direction: WheelDirection):
-    """Open notes mode for a §+wheel trigger, matching §+arrow placement.
-
-    Wheel-down opens the browse list with the newest note selected at the
-    top; wheel-up opens with the oldest note at the bottom. Paginated §+Home
-    has no wheel equivalent.
-
-    Args:
-        direction: Parsed scroll direction from a ``REL_WHEEL`` event.
-
-    Returns:
-        A route decision swallowing the wheel step when notes mode opened,
-        or ``None`` when the direction is not a browse opener.
+    """Open the list at the corresponding end.
+    Parameters: self - notes controller; direction - wheel movement.
+    Returns: route decision or None.
     """
+    print(f"self={object.__repr__(self)} direction={direction}")
     if direction == "down":
-        return self.enter_view(from_top=True, paginated=False)
+        result = self.enter_view(from_top=True, paginated=False)
+        print(result)
+        return result
     if direction == "up":
-        return self.enter_view(from_top=False, paginated=False)
-    return None
+        result = self.enter_view(from_top=False, paginated=False)
+        print(result)
+        return result
+    result = None
+    print(result)
+    return result
 
 
 def _impl_NotesModeController_suspend_session(self):
-    """Park the current screen (Ctrl+Esc) and close the overlay.
-
-    Unlike Esc, this does not throw the screen away: the mode, cursor,
-    submenu selection, and any half-typed note are captured first, so the
-    next ``§ + ↑/↓/Home`` or ``§ + wheel`` reopens on exactly this screen.
-    It works from every menu, editor, and picker — the snapshot is taken
-    from the controller's own state rather than a per-mode list.
-
-    Draft images are kept on disk (the normal close discards them) because
-    the compose draft they belong to is coming back.
-
-    Returns:
-        The standard route decision (event swallowed, nothing typed).
+    """Park the current screen and its draft.
+    Parameters: self - notes controller.
+    Returns: consumed key decision.
     """
+    print(f"self={object.__repr__(self)}")
     self.log_entry("notes_mode.py_suspend_session", mode=self.mode)
     if not self.active:
-        return False, None, None
+        result = (False, None, None)
+        print(result)
+        return result
     if self._external_edit_in_progress:
         # A VS Code round-trip owns the session; parking it would strand the
         # editor hand-off with no screen to return to.
         self.logger.info("notes_mode.py:suspend_session_skipped_external_edit")
-        return False, None, None
+        result = (False, None, None)
+        print(result)
+        return result
     snapshot = _facade().capture_session(self)
     self._suspending = True
     try:
@@ -486,23 +480,23 @@ def _impl_NotesModeController_suspend_session(self):
         editors=len(snapshot.editors),
     )
     show_message("§ session parked (Ctrl+Esc). Reopen with § + ↑/↓/Home or § + wheel.")
-    return False, None, None
+    result = (False, None, None)
+    print(result)
+    return result
 
 
 def _impl_NotesModeController__resume_suspended_session(self):
-    """Reopen the screen parked by :meth:`suspend_session`.
-
-    The parked lists are restored as they were rather than re-read from
-    disk, so the user lands on the identical screen they left; normal
-    navigation refreshes them from that point on.
-
-    Returns:
-        The standard route decision (event swallowed, nothing typed).
+    """Restore the parked screen or open a fresh list.
+    Parameters: self - notes controller.
+    Returns: route decision.
     """
+    print(f"self={object.__repr__(self)}")
     snapshot = self._suspended_session
     self._suspended_session = None
     if snapshot is None:  # pragma: no cover - defensive guard
-        return self.enter_view(from_top=True, paginated=False)
+        result = self.enter_view(from_top=True, paginated=False)
+        print(result)
+        return result
     self.log_entry("notes_mode.py_resume_suspended_session", mode=snapshot.mode)
     if not self.active:
         self.store.begin_sync_batch()
@@ -534,32 +528,48 @@ def _impl_NotesModeController__resume_suspended_session(self):
     self._restore_overlay_for_mode()
     self._refresh_daily_box()
     show_message(f"§ parked session restored ({self.mode}). Esc closes it normally.")
-    return False, None, None
+    result = (False, None, None)
+    print(result)
+    return result
 
 
 def _impl_NotesModeController__aux_store(self):
-    """Return the store behind the currently shown drill-in view."""
-    return self.done_store if self.list_kind == "done" else self.history_store
+    """Select the current secondary collection.
+    Parameters: self - notes controller.
+    Returns: done or history store.
+    """
+    print(f"self={object.__repr__(self)}")
+    result = self.done_store if self.list_kind == 'done' else self.history_store
+    print("result=<private>")
+    return result
 
 
 def _impl_NotesModeController_wheel_navigation_active(self):
-    """Return whether wheel steps should move list selection.
-
-    Compose and inline config editors keep wheel events for the focused app;
-    browse menus and picker sub-views that already navigate with ↑/↓ consume
-    wheel steps the same way. While VS Code owns a Ctrl+Shift+E edit the browse
-    UI is suspended so wheel steps reach the focused editor instead.
+    """Check whether this screen consumes wheel events.
+    Parameters: self - notes controller.
+    Returns: whether navigation is active.
     """
+    print(f"self={object.__repr__(self)}")
     if self._external_edit_in_progress:
-        return False
-    return self.active and self.mode in _facade()._WHEEL_NAVIGATION_MODES
+        result = False
+        print(result)
+        return result
+    result = self.active and self.mode in _facade()._WHEEL_NAVIGATION_MODES
+    print(result)
+    return result
 
 
 def _impl_NotesModeController__entry_by_id(self, note_id: str | None):
-    """Find a note in the currently loaded active blocks by stable id."""
+    """Find the matching visible note.
+    Parameters: self - notes controller; note_id - stable note identifier.
+    Returns: matching note or None.
+    """
+    print(f"self={object.__repr__(self)} note_id=<private>")
     wanted = (note_id or "").strip()
     if not wanted:
-        return None
+        result = None
+        print("result=<private>")
+        return result
     for entry in (
         *self.in_progress_entries,
         *self.scheduled_entries,
@@ -567,8 +577,12 @@ def _impl_NotesModeController__entry_by_id(self, note_id: str | None):
         *self.blocked_entries,
     ):
         if entry.id == wanted:
-            return entry
-    return None
+            result = entry
+            print("result=<private>")
+            return result
+    result = None
+    print("result=<private>")
+    return result
 
 
 def _impl_NotesModeController_reset(self, *, force: bool=False):
