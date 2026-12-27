@@ -170,7 +170,7 @@ def _impl_CodeReviewController_open_for_title(self, title: str, *, tmux_name: st
     Parameters: self - review controller; title - console title; tmux_name - exact hovered tmux name, if supplied.
     Returns: a decision swallowing the review shortcut.
     """
-    print(f"self={object.__repr__(self)} title={title} tmux_name={tmux_name}")
+    print(f"self={object.__repr__(self)} title=<private> tmux_name=<private>")
     result = self._queue_open(_facade().partial(self._prepare_title_review, title, tmux_name=tmux_name))
     print(result)
     return result
@@ -182,7 +182,7 @@ def _impl_CodeReviewController__prepare_title_review(self, title: str, *, tmux_n
     Parameters: self - review controller; title - console title; tmux_name - exact hovered tmux name, if supplied.
     Returns: operation that shows the scoped review or completion confirmation.
     """
-    print(f"self={object.__repr__(self)} title={title} tmux_name={tmux_name}")
+    print(f"self={object.__repr__(self)} title=<private> tmux_name=<private>")
     all_sessions = list(self.session_provider())
     compact = " ".join(title.split())
     empty_message = (
@@ -215,7 +215,7 @@ def _impl_CodeReviewController__prepare_title_review(self, title: str, *, tmux_n
             vibe_names=vibe_names, required_close=True,
             box_center=self._read_close_box_anchor(tmux_name),
         )
-        print(result)
+        print("result=<review callback>")
         return result
     self._log(
         "title_mode_resolved",
@@ -243,7 +243,7 @@ def _impl_CodeReviewController__prepare_title_review(self, title: str, *, tmux_n
             empty_message=empty_message, vibe_names=vibe_names,
             box_center=self._read_close_box_anchor(tmux_name),
         )
-    print(result)
+    print("result=<review callback>")
     return result
 
 
@@ -264,7 +264,7 @@ def _impl_CodeReviewController_open_for_title_action(self, title: str, action: s
         falls back to that key's normal handling (so § + Home keeps opening
         the paginated browse list outside an agent console).
     """
-    print(f"self={object.__repr__(self)} title={title} action={action} tmux_name={tmux_name}")
+    print(f"self={object.__repr__(self)} title=<private> action={action} tmux_name=<private>")
     if action not in _facade().WINDOW_NOTE_ACTION_SPECS:
         self._log("window_action_unknown", action=action, level="warn")
         print(None)

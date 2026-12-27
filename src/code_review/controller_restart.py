@@ -102,10 +102,10 @@ def _impl_CodeReviewController__sessions_for_tmux(self, sessions: list[ReviewSes
     Parameters: self - review controller; sessions - live review sessions; tmux_name - exact tmux name.
     Returns: one session, or an empty list when missing or ambiguous.
     """
-    print(f"self={object.__repr__(self)} sessions={sessions} tmux_name={tmux_name}")
+    print(f"self={object.__repr__(self)} sessions=<private> tmux_name=<private>")
     matches = [session for session in sessions if session.tmux_name == tmux_name]
     result = matches if len(matches) == 1 else []
-    print(result)
+    print(f"matches={len(result)}")
     return result
 
 
@@ -117,17 +117,16 @@ def _impl_CodeReviewController__sessions_for_title_notes(self, all_sessions: lis
     match (several notes, or one note claimed by sessions in different
     checkouts) resolves to nothing so no action can hit the wrong task.
 
-    Args:
-        all_sessions: Every live review session in the snapshot.
-        title_note_ids: Note ids resolved from the focused window title.
-
-    Returns:
-        A list holding at most one session.
+    Parameters: self - review controller; all_sessions - live sessions; title_note_ids - focused note identifiers.
+    Returns: a list holding at most one session.
     """
+    print(f"self={object.__repr__(self)} all_sessions=<private> title_note_ids=<private>")
     linked = [s for s in all_sessions if s.note_id in title_note_ids]
     identities = {(s.note_id, s.project_path) for s in linked}
     if len(title_note_ids) == 1 and len(identities) == 1:
+        print("matches=1")
         return linked[:1]
+    print("matches=0")
     return []
 
 
