@@ -13,6 +13,10 @@ mod browse;
 mod filters;
 mod dates;
 mod menus;
+#[macro_use]
+mod screens;
+mod lists;
+mod workspaces;
 mod views;
 type Obj<'py> = Bound<'py, PyAny>;
 const BLOCKS: [(&str, &str); 4] = [
@@ -252,6 +256,9 @@ pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     filters::register(module)?;
     dates::register(module)?;
     menus::register(module)?;
+    screens::register(module)?;
+    lists::register(module)?;
+    workspaces::register(module)?;
     views::register(module)?;
     module.add_function(wrap_pyfunction!(consume_notes, module)?)?;
     trace!("result=()");

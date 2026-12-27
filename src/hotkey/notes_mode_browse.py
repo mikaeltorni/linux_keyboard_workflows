@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from .. import native
 
+import sys
 import time
 from datetime import datetime, timezone
 
@@ -45,6 +46,9 @@ from .notes_mode_constants import (
 )
 
 
+_api = sys.modules[__name__]
+
+
 class NotesBrowseMixin:
     """Browse-list filters, search, and browse-overlay navigation."""
 
@@ -62,9 +66,7 @@ class NotesBrowseMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        resume = getattr(self.overlay, "resume_browse_updates", None)
-        if resume is not None:
-            resume()
+        native.review_module().overlay_updates(self, True)
         print(None)
 
     def _trello_binding(self, workspace: int | None = None) -> TrelloBinding | None:
@@ -74,21 +76,9 @@ class NotesBrowseMixin:
         Returns: workspace binding if available.
         """
         print(f"self={object.__repr__(self)} workspace={workspace}")
-        if workspace is None:
-            workspace = current_workspace(logger=self.logger)
-        if workspace is None:
-            result = None
-            print(result)
-            return result
-        try:
-            result = binding_for_workspace(workspace)
-            print("result=<private>")
-            return result
-        except Exception as exc:  # pragma: no cover - defensive config read
-            self.logger.debug("notes_mode.py:trello_binding_failed %s", exc)
-            result = None
-            print(result)
-            return result
+        result = native.review_module().board_binding(self, _api, workspace)
+        print("result=<private>")
+        return result
 
     def _trello_entries(self, *, done: bool = False) -> list[NoteEntry]:
         """Mirror the bound board's cards as ephemeral notes for the browse list.
@@ -101,29 +91,7 @@ class NotesBrowseMixin:
         Returns: matching note rows.
         """
         print(f"self={object.__repr__(self)} done={done}")
-        # Reuse the desktop captured when this overlay opened, just as the
-        # In Progress sorter does. Model/CX changes rebuild the list on the
-        # evdev thread; querying xdotool here can stall all grabbed input.
-        workspace = getattr(self, "_session_workspace", None)
-        if workspace is None:
-            result = []
-            print("result=<private>")
-            return result
-        binding = self._trello_binding(workspace)
-        if binding is None:
-            result = []
-            print("result=<private>")
-            return result
-        snapshot = trello_sync.snapshot_for_workspace(binding)
-        project_id = None
-        if workspace is not None:
-            assigned = sorted(
-                self._workspace_project_ids(workspace, include_unprojected=False)
-            )
-            project_id = assigned[0] if assigned else None
-        result = trello_sync.entries_for_snapshot(
-            snapshot, project_id=project_id, done=done
-        )
+        result = native.review_module().board_rows(self, _api, done)
         print("result=<private>")
         return result
 
@@ -134,9 +102,7 @@ class NotesBrowseMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        suppress = getattr(self.overlay, "suppress_browse_updates", None)
-        if suppress is not None:
-            suppress()
+        native.review_module().overlay_updates(self, False)
         print(None)
 
     def _suspend_browse_for_external_edit(self) -> None:
@@ -146,11 +112,7 @@ class NotesBrowseMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        self._external_edit_suspended_browse = True
-        self._suppress_browse_overlay()
-        self.overlay.hide()
-        self.active = False
-        self.logger.info("notes_mode.py:external_edit_suspend")
+        native.review_module().external_browse(self, False)
         print(None)
 
     def _restore_browse_after_external_edit_failure(self) -> None:
@@ -160,13 +122,7 @@ class NotesBrowseMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        if not self._external_edit_suspended_browse:
-            print(None)
-            return
-        self._external_edit_suspended_browse = False
-        self.active = True
-        self._resume_browse_overlay()
-        self.logger.info("notes_mode.py:external_edit_restore")
+        native.review_module().external_browse(self, True)
         print(None)
 
     def _is_browse_collection_move_key(
@@ -283,24 +239,7 @@ class NotesBrowseMixin:
         Returns: matching note rows.
         """
         print(f"self={object.__repr__(self)} entries=<private> preserve_due_notifications={preserve_due_notifications}")
-        filtered = self._apply_browse_filters(
-            entries,
-            preserve_due_notifications=preserve_due_notifications,
-        )
-        if self._chronotype_sort:
-            # F11 sort mode: the part of the day is the only term, so the notes
-            # matching the user's current energy band lead each section and the
-            # ones with no band set fall to its end.
-            result = sort_by_chronotype(filtered, now=self._chronotype_sort_now())
-            print("result=<private>")
-            return result
-        if not self._last_edited_sort:
-            result = filtered
-            print("result=<private>")
-            return result
-        # F10 sort mode: recency is the only term, so a pinned or high-priority
-        # note no longer jumps the queue ahead of what was actually touched last.
-        result = sort_by_last_edited(filtered)
+        result = native.review_module().ordered_notes(self, _api, entries, preserve_due_notifications)
         print("result=<private>")
         return result
 
@@ -322,51 +261,7 @@ class NotesBrowseMixin:
         Returns: matching note rows.
         """
         print(f"self={object.__repr__(self)} entries=<private> preserve_due_notifications={preserve_due_notifications}")
-        entries = self._apply_workspace_filter(entries)
-        if self._search_query:
-            result = self._apply_search([entry for entry in entries if not entry.daily])
-            print("result=<private>")
-            return result
-        filtered = filter_browse_entries(
-            entries,
-            project_filter=self._project_filter,
-            group_filter=self._group_filter,
-            tag_filter=self._tag_filter,
-            harness_filter=self._harness_filter,
-            model_filter=self._model_filter,
-            effort_filter=self._effort_filter,
-            groups=self._groups,
-            agent_defaults=_AGENT_FIXED_DEFAULTS,
-        )
-        if not preserve_due_notifications:
-            result = filtered
-            print("result=<private>")
-            return result
-        visible_ids = {entry.id for entry in filtered}
-        now = datetime.now(timezone.utc)
-        bypassed = [
-            entry
-            for entry in entries
-            if not entry.daily
-            and entry.id not in visible_ids
-            and entry.notification_is_due(now)
-        ]
-        if not bypassed:
-            result = filtered
-            print("result=<private>")
-            return result
-        bypassed_ids = {entry.id for entry in bypassed}
-        self.log_entry(
-            "notes_mode.py__due_notification_filter_bypass",
-            note_ids=sorted(bypassed_ids),
-            browse_filter=self._active_filter_label(),
-        )
-        result = [
-            entry
-            for entry in entries
-            if not entry.daily
-            and (entry.id in visible_ids or entry.id in bypassed_ids)
-        ]
+        result = native.review_module().filter_notes(self, _api, entries, False, preserve_due_notifications)
         print("result=<private>")
         return result
 
@@ -377,14 +272,7 @@ class NotesBrowseMixin:
         Returns: whether the predicate matches.
         """
         print(f"self={object.__repr__(self)}")
-        result = any_filter_active(
-            project_filter=self._project_filter,
-            group_filter=self._group_filter,
-            tag_filter=self._tag_filter,
-            harness_filter=self._harness_filter,
-            model_filter=self._model_filter,
-            effort_filter=self._effort_filter,
-        )
+        result = native.review_module().filters_active(self, _api)
         print(result)
         return result
 
@@ -395,58 +283,7 @@ class NotesBrowseMixin:
         Returns: active label if any.
         """
         print(f"self={object.__repr__(self)} include_projects={include_projects}")
-        parts: list[str] = []
-        if include_projects and self._project_filter:
-            names = [p.name for p in self._projects if p.id in self._project_filter]
-            if FILTER_NONE in self._project_filter:
-                names.append("none")
-            if names:
-                parts.append(f"proj:{', '.join(names)}")
-        if self._group_filter:
-            names = [g.name for g in self._groups if g.id in self._group_filter]
-            if FILTER_NONE in self._group_filter:
-                names.append("none")
-            if names:
-                parts.append(f"grp:{', '.join(names)}")
-        if self._tag_filter:
-            names = [t.name for t in self._tags if t.id in self._tag_filter]
-            if FILTER_NONE in self._tag_filter:
-                names.append("none")
-            if names:
-                parts.append(f"tag:{', '.join(names)}")
-        if self._harness_filter:
-            labels = []
-            for _label, value in _AGENT_CLIS:
-                if value in self._harness_filter:
-                    labels.append(value)
-            if FILTER_NONE in self._harness_filter:
-                labels.append("none")
-            if labels:
-                parts.append(f"harness:{', '.join(labels)}")
-        if self._model_filter:
-            labels = []
-            for _label, model_id in self._filter_model_choices():
-                if model_id in self._model_filter:
-                    labels.append(model_id)
-            if FILTER_NONE in self._model_filter:
-                labels.append("none")
-            if labels:
-                parts.append(f"model:{', '.join(labels)}")
-        if self._effort_filter:
-            labels = [
-                label
-                for label, _value in self._filter_effort_choices()
-                if label in self._effort_filter
-            ]
-            if FILTER_NONE in self._effort_filter:
-                labels.append("none")
-            if labels:
-                parts.append(f"effort:{', '.join(labels)}")
-        if not parts:
-            result = None
-            print(result)
-            return result
-        result = " · ".join(parts)
+        result = native.review_module().filter_label(self, _api, include_projects)
         print("result=<private>")
         return result
 
@@ -462,33 +299,8 @@ class NotesBrowseMixin:
         Returns: the triggering key decision.
         """
         print(f"self={object.__repr__(self)}")
-        if self.mode == "search":
-            if not self._search_query:
-                self.mode = "view"
-                self.overlay.update(self._render_view())
-                result = False, None, None
-                print(result)
-                return result
-            # Keep the applied query but leave the box; Esc/Enter exit it too.
-            self.mode = "view"
-            self.overlay.update(self._render_view())
-            result = False, None, None
-            print(result)
-            return result
-        if self.mode != "view":
-            # Only the browse list supports the temporary search box.
-            result = False, None, None
-            print(result)
-            return result
-        self.mode = "search"
-        self._search_caret = len(self._search_query)
-        self.log_entry(
-            "notes_mode.py__toggle_search",
-            query=self._search_query,
-            browse_filter_active=self._any_filter_active(),
-        )
-        self.overlay.update(self._render_view())
-        result = False, None, None
+        native.review_module().search_mode(self)
+        result = (False, None, None)
         print(result)
         return result
 
@@ -503,31 +315,7 @@ class NotesBrowseMixin:
         Returns: matching note rows.
         """
         print(f"self={object.__repr__(self)} entries=<private>")
-        if not self._search_query:
-            result = entries
-            print("result=<private>")
-            return result
-        query = _normalize(self._search_query)
-        tags_by_id = {tag.id: tag.name for tag in self._tags}
-        projects_by_id = {project.id: project.name for project in self._projects}
-
-        def matches(entry: NoteEntry) -> bool:
-            """Match the note text, project and tags against the query.
-
-            Parameters: entry - candidate note.
-            Returns: whether the predicate matches.
-            """
-            print(f"entry=<private>")
-            project_name = projects_by_id.get(entry.project or "") or ""
-            tag_names = " ".join(
-                tags_by_id.get(tag_id, "") for tag_id in entry.tags
-            )
-            haystack = _normalize(" ".join([entry.text, project_name, tag_names]))
-            result = query in haystack
-            print(result)
-            return result
-
-        result = [entry for entry in entries if matches(entry)]
+        result = native.review_module().search_notes(self, _api, entries)
         print("result=<private>")
         return result
 
@@ -539,15 +327,7 @@ class NotesBrowseMixin:
         Returns: distinct display choices.
         """
         print(f"parameters=none")
-        seen: set[str] = set()
-        rows: list[tuple[str, str]] = []
-        for models in MODEL_CATALOGS.values():
-            for option in models:
-                if option.model_id in seen:
-                    continue
-                seen.add(option.model_id)
-                rows.append((option.label, option.model_id))
-        result = tuple(rows)
+        result = tuple(native.review_module().filter_choices(_api, True))
         print("result=<private>")
         return result
 
@@ -559,20 +339,7 @@ class NotesBrowseMixin:
         Returns: distinct display choices.
         """
         print(f"parameters=none")
-        seen: set[str] = set()
-        rows: list[tuple[str, str]] = []
-        for label, _flag in _AGENT_EFFORTS:
-            if label not in seen:
-                seen.add(label)
-                rows.append((label, label))
-        # Collect every level across the per-model ladders (deduped); a model
-        # only contributes the levels it actually supports.
-        for _model, _rows in _AGENT_MODEL_EFFORTS.items():
-            for label, _flag in _rows:
-                if label not in seen:
-                    seen.add(label)
-                    rows.append((label, label))
-        result = tuple(rows)
+        result = tuple(native.review_module().filter_choices(_api, False))
         print("result=<private>")
         return result
 
@@ -637,55 +404,7 @@ class NotesBrowseMixin:
         Returns: menu identities, labels and kinds.
         """
         print(f"self={object.__repr__(self)} category={category}")
-        if category == "projects":
-            result = [
-                ("", "✻ all notes", "clear"),
-                (FILTER_NONE, "∅ none (untagged)", "none"),
-                *[(p.id, p.name, "item") for p in self._projects],
-            ]
-            print("result=<private>")
-            return result
-        if category == "groups":
-            result = [
-                ("", "✻ all notes", "clear"),
-                (FILTER_NONE, "∅ none (untagged)", "none"),
-                *[(g.id, g.name, "item") for g in self._groups],
-            ]
-            print("result=<private>")
-            return result
-        if category == "tags":
-            result = [
-                ("", "✻ all notes", "clear"),
-                (FILTER_NONE, "∅ none (untagged)", "none"),
-                *[(t.id, t.name, "item") for t in self._tags],
-            ]
-            print("result=<private>")
-            return result
-        if category == "harness":
-            result = [
-                ("", "✻ all notes", "clear"),
-                (FILTER_NONE, "∅ none (unset)", "none"),
-                *[(value, label, "item") for label, value in _AGENT_CLIS],
-            ]
-            print("result=<private>")
-            return result
-        if category == "model":
-            result = [
-                ("", "✻ all notes", "clear"),
-                (FILTER_NONE, "∅ none (unset)", "none"),
-                *[(model_id, label, "item") for label, model_id in self._filter_model_choices()],
-            ]
-            print("result=<private>")
-            return result
-        if category == "effort":
-            result = [
-                ("", "✻ all notes", "clear"),
-                (FILTER_NONE, "∅ none (unset)", "none"),
-                *[(effort, label, "item") for label, effort in self._filter_effort_choices()],
-            ]
-            print("result=<private>")
-            return result
-        result = []
+        result = native.review_module().filter_rows(self, _api, category)
         print("result=<private>")
         return result
 
@@ -756,23 +475,9 @@ class NotesBrowseMixin:
         Returns: saved workspace modes.
         """
         print(f"self={object.__repr__(self)}")
-        reader = getattr(self.store, "read_workspace_filter_modes", None)
-        if reader is None:
-            result = {}
-            print("result=<private>")
-            return result
-        try:
-            result = dict(reader())
-            print("result=<private>")
-            return result
-        except (OSError, ValueError) as error:
-            self.log_entry(
-                "notes_mode.py__load_persisted_workspace_filter_modes",
-                error=str(error),
-            )
-            result = {}
-            print("result=<private>")
-            return result
+        result = native.review_module().workspace_modes(self, False)
+        print("result=<private>")
+        return result
 
     def _persist_workspace_filter_modes(self) -> None:
         """Save the current per-desktop Ctrl+W choices, best effort.
@@ -784,17 +489,7 @@ class NotesBrowseMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        writer = getattr(self.store, "write_workspace_filter_modes", None)
-        if writer is None:
-            print(None)
-            return
-        try:
-            writer(self._workspace_filter_modes)
-        except (OSError, ValueError) as error:
-            self.log_entry(
-                "notes_mode.py__persist_workspace_filter_modes",
-                error=str(error),
-            )
+        native.review_module().workspace_modes(self, True)
         print(None)
 
     def _refresh_workspace_filter(self) -> None:
@@ -814,47 +509,7 @@ class NotesBrowseMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        workspace = current_workspace(logger=self.logger)
-        # Cache the desktop for the whole open session: the workspace cannot
-        # change while the overlay holds its grab, so the In Progress pinning
-        # reuses this instead of querying the desktop on every list rebuild.
-        self._session_workspace = workspace
-        if workspace is None:
-            if self._workspace_filter_modes:
-                self.log_entry("notes_mode.py__workspace_filter_lost_workspace")
-        elif (
-            workspace not in self._workspace_filter_modes
-            and self._trello_binding(workspace) is not None
-        ):
-            # A Trello-bound workspace is always in workspace-filter view: the
-            # board is the workspace's list, so notes from other desktops must
-            # never mix into it.
-            self._workspace_filter_modes[workspace] = False
-            self.log_entry(
-                "notes_mode.py__workspace_filter_forced_trello",
-                workspace=workspace,
-            )
-        if workspace is None or workspace not in self._workspace_filter_modes:
-            self._workspace_filter_active = False
-            self._workspace_filter = set()
-            self._workspace_filter_workspace = None
-            self._workspace_filter_include_unprojected = False
-            print(None)
-            return
-        include_unprojected = self._workspace_filter_modes[workspace]
-        self._workspace_filter_active = True
-        self._workspace_filter_include_unprojected = include_unprojected
-        self._workspace_filter_workspace = workspace
-        self._workspace_filter = self._workspace_project_ids(
-            workspace,
-            include_unprojected=include_unprojected,
-        )
-        self.log_entry(
-            "notes_mode.py__refresh_workspace_filter",
-            workspace=workspace,
-            project_ids=sorted(self._workspace_filter),
-            include_unprojected=include_unprojected,
-        )
+        native.review_module().workspace_filter(self, _api)
         print(None)
 
     def _pin_current_workspace_in_progress(self) -> None:
@@ -880,50 +535,7 @@ class NotesBrowseMixin:
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        self._workspace_top_count = 0
-        if self._workspace_filter_active:
-            print(None)
-            return
-        if not self.in_progress_entries:
-            print(None)
-            return
-        workspace = self._session_workspace
-        if workspace is None:
-            self.log_entry("notes_mode.py__workspace_top_no_workspace")
-            print(None)
-            return
-        project_ids = self._workspace_project_ids(
-            workspace, include_unprojected=False
-        )
-        project_ids = {
-            project_id
-            for project_id in project_ids
-            if project_id != self._WORKSPACE_FILTER_MATCH_NOTHING
-        }
-        if not project_ids:
-            print(None)
-            return
-        top = [
-            entry
-            for entry in self.in_progress_entries
-            if entry.project in project_ids
-        ]
-        rest = [
-            entry
-            for entry in self.in_progress_entries
-            if entry.project not in project_ids
-        ]
-        if not top or not rest:
-            print(None)
-            return
-        self.in_progress_entries = top + rest
-        self._workspace_top_count = len(top)
-        self.log_entry(
-            "notes_mode.py__workspace_top_pinned",
-            workspace=workspace,
-            pinned=len(top),
-            rest=len(rest),
-        )
+        native.review_module().pin_workspace(self)
         print(None)
 
     def _apply_workspace_filter(self, entries: list[NoteEntry]) -> list[NoteEntry]:
@@ -938,21 +550,7 @@ class NotesBrowseMixin:
         Returns: matching note rows.
         """
         print(f"self={object.__repr__(self)} entries=<private>")
-        if not self._workspace_filter_active or not self._workspace_filter:
-            result = entries
-            print("result=<private>")
-            return result
-        result = filter_browse_entries(
-            entries,
-            project_filter=self._workspace_filter,
-            group_filter=set(),
-            tag_filter=set(),
-            harness_filter=set(),
-            model_filter=set(),
-            effort_filter=set(),
-            groups=[],
-            exclude_daily=False,
-        )
+        result = native.review_module().filter_notes(self, _api, entries, True, False)
         print("result=<private>")
         return result
 
@@ -978,52 +576,7 @@ class NotesBrowseMixin:
         Returns: the triggering key decision.
         """
         print(f"self={object.__repr__(self)} include_unprojected={include_unprojected}")
-        workspace = current_workspace(logger=self.logger)
-        if workspace is None:
-            self.log_entry("notes_mode.py__workspace_filter_no_workspace")
-            self.overlay.update(self._render_view())
-            result = False, None, None
-            print(result)
-            return result
-        bound = self._trello_binding(workspace) is not None
-        if (
-            self._workspace_filter_modes.get(workspace, None) == include_unprojected
-            and not bound
-        ):
-            del self._workspace_filter_modes[workspace]
-            self._workspace_filter_active = False
-            self._workspace_filter = set()
-            self._workspace_filter_workspace = None
-            self._workspace_filter_include_unprojected = False
-            self.log_entry(
-                "notes_mode.py__workspace_filter_off",
-                workspace=workspace,
-                include_unprojected=include_unprojected,
-            )
-            self._persist_workspace_filter_modes()
-        else:
-            self._workspace_filter_modes[workspace] = include_unprojected
-            self._workspace_filter_active = True
-            self._workspace_filter_include_unprojected = include_unprojected
-            self._workspace_filter_workspace = workspace
-            self._workspace_filter = self._workspace_project_ids(
-                workspace,
-                include_unprojected=include_unprojected,
-            )
-            self.log_entry(
-                "notes_mode.py__workspace_filter_on",
-                workspace=workspace,
-                project_ids=sorted(self._workspace_filter),
-                include_unprojected=include_unprojected,
-            )
-            self._persist_workspace_filter_modes()
-        self.mode = "view"
-        self._reload_active_lists()
-        total = len(self.notes)
-        self.revealed = min(PAGE_SIZE, total) if self.paginated else total
-        self.cursor = 0
-        self.expanded = False
-        self.overlay.update(self._render_view())
-        result = False, None, None
+        native.review_module().workspace_filter(self, _api, include_unprojected)
+        result = (False, None, None)
         print(result)
         return result
