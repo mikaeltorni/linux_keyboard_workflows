@@ -122,26 +122,35 @@ def _impl_NotesSchedulingMixin__toggle_reset_schedule(self):
     arming, matching the Shift+Delete confirmation styling. In-progress
     rows keep any resulting schedule metadata in the running-task
     collection rather than moving into the Scheduled tab.
+    Parameters: self - notes controller.
+    Returns: route decision for the selected note.
     """
+    print(f"self={object.__repr__(self)}")
     if self._reset_schedule is None or not self.notes:
+        print((False, None, None))
         return False, None, None
     index = min(self.cursor, len(self.notes) - 1)
     target = self._entry_at_unified_index(index)
     if target is None:
+        print((False, None, None))
         return False, None, None
     # Toggle off: an already scheduled note is disarmed by clearing it,
     # matching Ctrl+Y and "pressing R again while in the scheduled menu".
     if target.schedule_duration_value() is not None:
-        return self._remove_schedule()
+        result = self._remove_schedule()
+        print(result)
+        return result
     # OpenRouter pins its model server-side, so an oa note is launchable with
     # no explicitly persisted model id — mirror run_due_schedules' rule.
     model_id = target.agent_model or (
         "stealth/ox-alpha" if target.agent_harness == "oa" else None
     )
     if not (target.agent_harness and model_id):
-        return self._warn_reset_schedule(
+        result = self._warn_reset_schedule(
             "⚠ select a model first (u) to schedule for the next reset"
         )
+        print(result)
+        return result
     now = _facade().datetime.now(_facade().timezone.utc)
     codex_instance = (
         self._effective_codex_instance(target)
@@ -156,9 +165,11 @@ def _impl_NotesSchedulingMixin__toggle_reset_schedule(self):
             self._reset_schedule.cli_for_harness(target.agent_harness)
             or target.agent_harness
         )
-        return self._warn_reset_schedule(
+        result = self._warn_reset_schedule(
             f"⚠ no rate-limit reset time available for {cli}"
         )
+        print(result)
+        return result
     # Fire the whole minute after the reset instant so the limit has truly
     # rolled over before the note launches ("fired off the next minute").
     fire_at = reset_at.replace(second=0, microsecond=0) + _facade().timedelta(minutes=1)
@@ -178,6 +189,7 @@ def _impl_NotesSchedulingMixin__toggle_reset_schedule(self):
         fire_at=fire_at.isoformat(),
     )
     self.overlay.update(self._render_view())
+    print((False, None, None))
     return False, None, None
 
 
@@ -192,9 +204,13 @@ def _impl_NotesSchedulingMixin__toggle_continue_schedule(self):
     conversation (worktree, context, plan) carries on. Pressing Shift+R
     again disarms it. Refusals (no linked window, no known reset instant)
     are shown as the same red centered warning plain ``R`` uses.
+    Parameters: self - notes controller.
+    Returns: route decision for the selected note.
     """
+    print(f"self={object.__repr__(self)}")
     aux_store = self._aux_store()
     if self.list_kind != "done" or aux_store is None or not self.entries:
+        print((False, None, None))
         return False, None, None
     index = min(self.cursor, len(self.entries) - 1)
     target = self.entries[index]
@@ -205,15 +221,20 @@ def _impl_NotesSchedulingMixin__toggle_continue_schedule(self):
             "notes_mode.py:continue_schedule_disarmed", note_id=target.id
         )
         self._refresh_after_mutation(is_history=True)
+        print((False, None, None))
         return False, None, None
     if not self._note_registry_link(target.id):
-        return self._warn_reset_schedule(
+        result = self._warn_reset_schedule(
             "⚠ no agent window is linked to this note"
         )
+        print(result)
+        return result
     if self._reset_schedule is None or not target.agent_harness:
-        return self._warn_reset_schedule(
+        result = self._warn_reset_schedule(
             "⚠ no rate-limit reset time available for this note"
         )
+        print(result)
+        return result
     now = _facade().datetime.now(_facade().timezone.utc)
     codex_instance = (
         self._effective_codex_instance(target)
@@ -228,9 +249,11 @@ def _impl_NotesSchedulingMixin__toggle_continue_schedule(self):
             self._reset_schedule.cli_for_harness(target.agent_harness)
             or target.agent_harness
         )
-        return self._warn_reset_schedule(
+        result = self._warn_reset_schedule(
             f"⚠ no rate-limit reset time available for {cli}"
         )
+        print(result)
+        return result
     # Fire the whole minute after the reset instant, mirroring plain R.
     fire_at = reset_at.replace(second=0, microsecond=0) + _facade().timedelta(minutes=1)
     duration = fire_at - now
@@ -245,6 +268,7 @@ def _impl_NotesSchedulingMixin__toggle_continue_schedule(self):
         fire_at=fire_at.isoformat(),
     )
     self._refresh_after_mutation(is_history=True)
+    print((False, None, None))
     return False, None, None
 
 
@@ -258,14 +282,13 @@ def _impl_NotesSchedulingMixin__run_due_continues(self, now: datetime):
     window untouched. The schedule is consumed before delivery so a dead or
     unreachable window cannot re-fire on every scheduler tick.
 
-    Args:
-        now: UTC instant the scheduler is evaluating.
-
-    Returns:
-        Number of notes whose agent window actually received ``continue``.
+    Parameters: self - notes controller. now - UTC scheduler instant.
+    Returns: number of successful continuations.
     """
+    print(f"self={object.__repr__(self)} now={now}")
     store = self.done_store
     if store is None:
+        print(0)
         return 0
     fired = 0
     consumed = 0
@@ -303,6 +326,7 @@ def _impl_NotesSchedulingMixin__run_due_continues(self, now: datetime):
             fired += 1
     if consumed and self.active and self.mode == "view" and self.list_kind == "done":
         self._refresh_after_mutation(is_history=True)
+    print(fired)
     return fired
 
 
