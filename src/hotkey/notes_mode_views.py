@@ -49,65 +49,19 @@ class NotesViewsMixin:
         per-project Git decorations are primed in the background and appear
         on a later paint.
 
-        Args:
-            from_top: Place the selection on the newest note (top) when True, or
-                the oldest note (bottom) when False.
-            paginated: Reveal only the most recent :data:`PAGE_SIZE` notes and
-                grow on scroll when True; reveal every note when False.
-
-        Returns:
-            A route decision swallowing the trigger key while the overlay opens.
+        Parameters: self - controller; from_top - start at the newest note; paginated - reveal one page at a time.
+        Returns: route decision for the triggering key.
         """
+        print(f"self={object.__repr__(self)} from_top={from_top} paginated={paginated}")
         self.log_entry("notes_mode.py_enter_view", from_top=from_top, paginated=paginated)
         if self._suspended_session is not None:
-            return self._resume_suspended_session()
-        if not self.active:
-            self.store.begin_sync_batch()
-        self.mode = "view"
-        self.list_kind = "active"
-        # A collection-move press (Right review/promote, f, b, Delete) that
-        # closed or handed off the overlay delivers its key release to the next
-        # controller, so the single-fire latch would stay armed forever and
-        # swallow every later press as "hold spam". A hold can never span a
-        # browse reopen, so the latch is reset whenever the list opens.
-        self._clear_browse_move_hold_state()
-        self._projects = self.store.read_projects()
-        self._tags = self.store.read_tags()
-        self._groups = self.store.read_groups()
-        self._load_applied_filters_from_store()
-        self._refresh_workspace_filter()
-        self._reload_active_lists()
-        # Mark active only after the lists exist so a leftover Git-decoration
-        # callback cannot repaint the emptied post-reset state as the first
-        # overlay frame.
-        self.active = True
-        self.paginated = paginated
-        self.expanded = False
-        total = len(self.notes)
-        self.revealed = min(PAGE_SIZE, total) if paginated else total
-        if total == 0:
-            self.cursor = 0
-        elif from_top:
-            self.cursor = 0
-        else:
-            self.cursor = self.revealed - 1
-        self._focus_note_for_current_window()
-        self._resume_browse_overlay()
-        self.overlay.set_color(NOTES_OVERLAY_COLOR)
-        self.overlay.show("", centered=True)
-        # Every fresh open defaults to next 24h; cycle state from a previous
-        # session never carries over into a new browse.
-        self._timeline_direction = TIMELINE_DEFAULT_DIRECTION
-        self._timeline_hours = TIMELINE_DEFAULT_HOURS
-        self._timeline_user_cycled = False
-        # Compute the pinned top timeline before the first render so it is part
-        # of the initial frame rather than popping in a beat later.
-        self._refresh_event_timeline()
-        self.overlay.update(self._render_view())
-        self._refresh_daily_box()
-        # Warm the read-only unpushed recap after the first browse frame is
-        # visible; its Git and GitHub probes stay on the background worker.
-        self._prefetch_unpushed_overview()
+            result = self._resume_suspended_session()
+            print("result=<private route>")
+            return result
+        total = native.review_module().open_active(
+            self, from_top, paginated, PAGE_SIZE, NOTES_OVERLAY_COLOR,
+            TIMELINE_DEFAULT_DIRECTION, TIMELINE_DEFAULT_HOURS,
+        )
         home_label = "done" if self.done_store is not None else "archive"
         archive_hint = (
             "PgDn archive, " if self.history_store is not None else ""
@@ -119,6 +73,7 @@ class NotesViewsMixin:
             f"z skills, "
             f"{archive_hint}home {home_label}, esc close."
         )
+        print((False, None, None))
         return False, None, None
 
     def enter_compose(self, preserve: bool = False) -> RouteDecision:
@@ -131,65 +86,7 @@ class NotesViewsMixin:
         """
         print(f"self={object.__repr__(self)} preserve={preserve}", file=sys.stderr)
         self.log_entry("notes_mode.py_enter_compose", preserve=preserve)
-        if not self.active:
-            self.store.begin_sync_batch()
-        self.active = True
-        self.mode = "compose"
-        if not preserve:
-            self._editor.reset("")
-            self._editing_store = None
-            self._editing_index = None
-            self._compose_priority = None
-            self._compose_pinned = False
-            # A capture made while a workspace-filter view is on defaults to
-            # that workspace's first assigned project instead of "no project",
-            # so notes written on a workspace file themselves. Returns None
-            # (the old behavior) whenever no workspace filter is active. Every
-            # capture variant — plain compose, the Ctrl+Left quick todo, and
-            # the brain dump — funnels through this reset, so they all inherit
-            # the seed.
-            self._compose_project = self._default_workspace_project()
-            self._compose_agent_harness = None
-            self._compose_agent_model = None
-            self._compose_agent_effort = None
-            self._compose_daily = False
-            # Fresh compose must not inherit a prior draft's night-mode /
-            # cannot-one-agent marks (Alt+Enter send skips reset() and returns
-            # via the agent path, so these would otherwise leak into the next
-            # blank note).
-            self._compose_night_mode = False
-            self._compose_cannot_one_agent = False
-            self._deadline_value = None
-            self._deadline_field = 0
-            self._notify_before_value = None
-            self._notify_before_field = 0
-            self._event_value = None
-            self._event_field = 0
-            self._compose_time_focus = None
-            self._compose_notify = True
-            self._compose_tags = []
-            self._compose_images = []
-            # A brand-new plain compose is never the quick-add or brain dump
-            # variant; only ``enter_todo_quick_compose`` and
-            # ``enter_brain_dump_compose`` re-arm these flags after this reset.
-            self._todo_quick = False
-            self._brain_dump = False
-            self._reset_live_duplicates()
-            drafts = getattr(self.store, "drafts", None)
-            if drafts is not None:
-                drafts.restore(self._editor, compose=self)
-        self._draft_pending = False
-        # The compose view now lists the project and agent-preset slot catalogs,
-        # so both caches must be current before the first render — otherwise a
-        # project or preset added since the last browse/menu visit is missing
-        # from the rows even though its hotkey already works.
-        self._projects = self.store.read_projects()
-        self._agent_presets = self.store.read_agent_presets()
-        self._resume_browse_overlay()
-        self.overlay.set_color(self._compose_overlay_color())
-        self.overlay.show("", centered=True)
-        self.overlay.update(self._render_compose())
-        self._refresh_daily_box()
+        native.review_module().open_editor(self, preserve)
         show_message("§ note compose open. Type a note and press Enter or Esc to save.")
         print((False, None, None), file=sys.stderr)
         return False, None, None
@@ -204,18 +101,12 @@ class NotesViewsMixin:
         In Progress list. Reached with ``Ctrl+Left`` from the § sequence overlay
         (any point after the prefix) or from inside the notes menu at any point.
 
-        Args:
-            preserve: When True keep the current editor buffer (e.g. upgrading an
-                in-progress plain compose draft to the quick-add variant); when
-                False start a brand-new, empty note.
-
-        Returns:
-            A route decision swallowing the trigger key while the overlay opens.
+        Parameters: self - controller; preserve - retain the editor buffer.
+        Returns: route decision for the triggering key.
         """
+        print(f"self={object.__repr__(self)} preserve={preserve}")
         decision = self.enter_compose(preserve=preserve)
-        self._todo_quick = True
-        self.overlay.set_color(TODO_QUICK_OVERLAY_COLOR)
-        self.overlay.update(self._render_compose())
+        native.review_module().open_editor(self, preserve, TODO_QUICK_OVERLAY_COLOR)
         self.log_entry(
             "notes_mode.py_enter_todo_quick_compose", preserve=preserve
         )
@@ -223,6 +114,7 @@ class NotesViewsMixin:
             "§ quick-add open. Type a note and press Enter/Esc to add it "
             "straight to the In Progress list."
         )
+        print(decision)
         return decision
 
     def enter_history_view(self) -> RouteDecision:
@@ -232,30 +124,17 @@ class NotesViewsMixin:
         this only swaps the rendered list. The newest used note sits on top, and
         the history is shown in full because it is capped at the store.
 
-        Returns:
-            A route decision swallowing the Home key while the view swaps.
+        Parameters: self - controller.
+        Returns: route decision for the triggering key.
         """
+        print(f"self={object.__repr__(self)}")
         self.log_entry("notes_mode.py_enter_history_view")
-        self.active = True
-        self.mode = "view"
-        self.list_kind = "history"
-        self.in_progress_entries = []
-        self.scheduled_entries = []
-        self.blocked_entries = []
-        self.entries = self.history_store.read_entries_sorted() if self.history_store else []
-        self.notes = [entry.text for entry in self.entries]
-        self.paginated = False
-        self.expanded = False
-        total = len(self.notes)
-        self.revealed = total
-        self.cursor = 0
-        self.overlay.set_color(NOTES_OVERLAY_COLOR)
-        self.overlay.update(self._render_view())
-        self._refresh_daily_box()
+        total = native.review_module().open_collection(self, "history", NOTES_OVERLAY_COLOR)
         show_message(
             f"§ archive open ({total} note(s)). ↑↓ move, → paste, "
             "F2 edit, del permanent(confirm), x expand, PgDn back, home/← back, esc back."
         )
+        print((False, None, None))
         return False, None, None
 
     def enter_done_view(self) -> RouteDecision:
@@ -264,34 +143,18 @@ class NotesViewsMixin:
         Mirrors :meth:`enter_history_view` but backed by the ``done_notes``
         collection; opened with D while browsing.
 
-        Returns:
-            A route decision swallowing the D key while the view swaps.
+        Parameters: self - controller.
+        Returns: route decision for the triggering key.
         """
+        print(f"self={object.__repr__(self)}")
         self.log_entry("notes_mode.py_enter_done_view")
-        self.active = True
-        self.mode = "view"
-        self.list_kind = "done"
-        self.in_progress_entries = []
-        self.scheduled_entries = []
-        self.blocked_entries = []
-        self.entries = self.done_store.read_entries_sorted() if self.done_store else []
-        # The bound board's Done list lives here, on its own menu, never in the
-        # active list.
-        self.entries = self.entries + self._trello_entries(done=True)
-        self.notes = [entry.text for entry in self.entries]
-        self.paginated = False
-        self.expanded = False
-        total = len(self.notes)
-        self.revealed = total
-        self.cursor = 0
-        self.overlay.set_color(NOTES_OVERLAY_COLOR)
-        self.overlay.update(self._render_view())
-        self._refresh_daily_box()
+        total = native.review_module().open_collection(self, "done", NOTES_OVERLAY_COLOR)
         show_message(
             f"§ done view open ({total} task(s)). ↑↓ move, → paste, r-recover, "
             "Shift+R continue, F2 edit, x expand, PgDn archive, home/← back, "
             "esc back."
         )
+        print((False, None, None))
         return False, None, None
 
     def _refresh_daily_box(self) -> None:
@@ -301,47 +164,33 @@ class NotesViewsMixin:
         is still undone for the day; when every daily task is done (or none
         exist) it is hidden. Done tasks stay listed, struck through, until the
         6 AM reset restores them. The DAILY marker itself is never shown here.
+
+        Parameters: self - controller.
+        Returns: None.
         """
-        if self.daily_overlay is None:
-            return
-        now = datetime.now().astimezone()
-        entries = self.store.read_daily_entries()
-        self._daily_entries = entries
-        items = [(entry.text, entry.is_daily_done(now)) for entry in entries]
-        if not items or all(done for _, done in items):
-            self._hide_daily_box()
-            return
-        self.daily_overlay.set_color(DAILY_BOX_COLOR)
-        self.daily_overlay.set_position("right")
-        self.daily_overlay.update(format_daily_box(items))
-        self._daily_box_shown = True
+        print(f"self={object.__repr__(self)}")
+        native.review_module().refresh_daily(self, datetime, DAILY_BOX_COLOR, format_daily_box)
+        print(None)
 
     def _hide_daily_box(self) -> None:
-        """Hide the daily box if it is currently shown."""
-        if self.daily_overlay is not None and self._daily_box_shown:
-            self.daily_overlay.hide()
-        self._daily_box_shown = False
+        """Hide the daily box if it is currently shown.
+
+        Parameters: self - controller.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        native.review_module().hide_daily(self)
+        print(None)
 
     def _mark_daily_slot(self, slot: int) -> RouteDecision:
         """Toggle the done state of the daily task in a numpad slot.
 
-        Args:
-            slot: Zero-based index of the task within the daily box (numpad 1-9
-                map to 0-8 and numpad 0 to the tenth task).
-
-        Returns:
-            A swallow decision; out-of-range slots are ignored so stray numpad
-            presses never leak to the focused window.
+        Parameters: self - controller; slot - zero-based daily position.
+        Returns: route decision for the triggering key.
         """
-        entries = self._daily_entries
-        if slot >= len(entries):
-            return False, None, None
-        now = datetime.now().astimezone()
-        entry = entries[slot]
-        done = not entry.is_daily_done(now)
-        self.store.mark_daily_done(entry.id, done, now)
-        self.log_entry("notes_mode.py__mark_daily_slot", slot=slot, done=done)
-        self._refresh_daily_box()
+        print(f"self={object.__repr__(self)} slot={slot}")
+        native.review_module().mark_daily(self, slot, datetime)
+        print((False, None, None))
         return False, None, None
 
     def enter_daily_view(self) -> RouteDecision:
@@ -352,28 +201,14 @@ class NotesViewsMixin:
         list (F2 edits, priorities/deadlines/projects apply) but filtered to
         daily tasks, giving a focused place to review and edit them.
 
-        Returns:
-            A route decision swallowing the D key while the view swaps.
+        Parameters: self - controller.
+        Returns: route decision for the triggering key.
         """
+        print(f"self={object.__repr__(self)}")
         self.log_entry("notes_mode.py_enter_daily_view")
-        self.active = True
-        self.mode = "view"
-        self.list_kind = "daily"
-        self._projects = self.store.read_projects()
-        self.in_progress_entries = []
-        self.scheduled_entries = []
-        self.blocked_entries = []
-        self.entries = [entry for entry in self.store.read_entries_sorted() if entry.daily]
-        self.notes = [entry.text for entry in self.entries]
-        self.paginated = False
-        self.expanded = False
-        total = len(self.notes)
-        self.revealed = total
-        self.cursor = 0
-        self.overlay.set_color(NOTES_OVERLAY_COLOR)
-        self.overlay.update(self._render_view())
-        self._refresh_daily_box()
+        total = native.review_module().open_collection(self, "daily", NOTES_OVERLAY_COLOR)
         show_message(f"§ daily tasks open ({total} task(s)). ↑↓ move, numpad-mark done, F2 edit, d/←/esc back.")
+        print((False, None, None))
         return False, None, None
 
     def _reselect_editing_note(self) -> None:
