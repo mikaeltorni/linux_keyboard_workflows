@@ -1,16 +1,22 @@
 use super::*;
 
 /// Apply a line-editor command or insert the character from the current layout.
-/// Parameters: c - controller; k - current press; retry - use retry context.
+/// Parameters: c - controller; k - current press; context - active input screen.
 /// Returns: None.
-fn type_key(c: &Obj, k: &Key, retry: bool) -> PyResult<()> {
-    trace!("c=<notes> k=<private> retry={retry}");
-    let editor = c.getattr(if retry { "_retry_editor" } else { "_editor" })?;
+pub(super) fn type_key(c: &Obj, k: &Key, context: &str) -> PyResult<()> {
+    trace!("c=<notes> k=<private> context={context}");
+    let (field, screen, insert) = match context {
+        "retry_prompt" => ("_retry_editor", "retry_prompt", true),
+        "transfer" => ("_transfer_editor", "transfer", true),
+        "agent" => ("_handoff_editor", "agent_menu", !k.ctrl),
+        _ => ("_editor", "view", !(k.ctrl || k.alt || k.meta)),
+    };
+    let editor = c.getattr(field)?;
     let mut changed = editor
         .call_method1("apply_editing_key", (k.code, k.ctrl))?
         .is_truthy()?;
-    if !changed && (retry || !(k.ctrl || k.alt || k.meta)) {
-        if retry && k.is("KEY_SPACE")? {
+    if !changed && insert {
+        if context != "text_edit" && k.is("KEY_SPACE")? {
             editor.call_method1("insert", (" ",))?;
             changed = true;
         } else {
@@ -22,7 +28,10 @@ fn type_key(c: &Obj, k: &Key, retry: bool) -> PyResult<()> {
         }
     }
     if changed {
-        paint(c, if retry { "retry_prompt" } else { "view" })?;
+        if context == "transfer" {
+            c.call_method0("_refresh_transfer_token_estimate_from_prompt")?;
+        }
+        paint(c, screen)?;
     }
     trace!("result=()");
     Ok(())
@@ -81,7 +90,7 @@ pub(super) fn editor<'py>(c: &Obj<'py>, k: &Key, retry: bool) -> Decision<'py> {
             c.py().None().into_bound(c.py())
         };
         if handled.is_none() {
-            type_key(c, k, retry)?;
+            type_key(c, k, if retry { "retry_prompt" } else { "text_edit" })?;
             swallowed(c)?
         } else {
             handled
