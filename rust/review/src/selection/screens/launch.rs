@@ -2,10 +2,13 @@
 use super::super::input::swallowed;
 use super::*;
 use pyo3::exceptions::{PyException, PyValueError};
+mod attach;
 mod picker;
+mod promote;
 mod sending;
 mod sessions;
 mod terminal;
+mod transfer;
 
 /// Copy mutable selections before invoking callbacks.
 /// Parameters: rows - current list or iterable.
@@ -68,6 +71,35 @@ pub(super) fn register(module: &Bound<PyModule>) -> PyResult<()> {
         notes_maybe_confirm_cannot_one_agent,
         notes_change_agent_untagged_folder,
         notes_launch_hint
+    );
+    expose!(
+        attach,
+        notes_place_session_window,
+        notes_spawn_session_attach,
+        notes_wait_for_session_window,
+        notes_wait_for_session_windows
+    );
+    expose!(
+        promote,
+        notes_resolve_agent_path_for_note,
+        notes_send_marked_to_agent,
+        notes_send_saved_note_to_agent,
+        notes_promote_todo_to_in_progress_and_agent,
+        notes_promote_agent_send_note_to_in_progress,
+        notes_send_agent_untagged_to_folder
+    );
+    expose!(
+        transfer,
+        notes_refresh_transfer_token_estimate_from_prompt,
+        notes_stay_in_transfer_after_model_edit,
+        notes_run_transfer_launch,
+        notes_run_transfer_launch_fallback
+    );
+    expose!(
+        picker,
+        notes_show_launch_popup,
+        notes_save_dispatch_skills,
+        notes_toggle_dispatch_prompt_row
     );
     Ok(())
 }
