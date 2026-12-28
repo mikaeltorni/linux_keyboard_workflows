@@ -41,6 +41,7 @@ from __future__ import annotations
 import os
 import sys
 import time
+import threading
 from typing import Optional
 
 import gi
@@ -54,6 +55,7 @@ from gi.repository import Gdk, GLib, Gtk  # type: ignore  # noqa: E402
 # direct ``python overlay_helper.py`` invocation by falling back to absolute
 # imports when the relative ones are unavailable.
 try:  # pragma: no cover - import-path shim
+    from ..native import review_module
     from .caret_locator import CaretLocator, CaretPosition
     from .debug_log import append_debug_line
     from .overlay_placement import (
@@ -67,6 +69,7 @@ try:  # pragma: no cover - import-path shim
     from .text_protocol import unescape_overlay_text
 except ImportError:  # pragma: no cover - direct-script execution
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    from src.native import review_module
     from src.overlay.caret_locator import CaretLocator, CaretPosition
     from src.overlay.debug_log import append_debug_line
     from src.overlay.overlay_placement import (
@@ -83,6 +86,7 @@ except ImportError:  # pragma: no cover - direct-script execution
 # is click-through, so enter/leave events never arrive and polling is the only
 # way to notice the mouse over the toast.
 HOVER_POLL_INTERVAL_MS = 100
+_HELPER_DEBUG = os.environ.get("KBW_DEBUG") == "1"
 
 
 def _debug(message: str) -> None:
@@ -91,16 +95,22 @@ def _debug(message: str) -> None:
     Controlled by the ``KBW_OVERLAY_DEBUG`` environment variable,
     which names the log file path. A no-op when the variable is unset.
 
-    Args:
-        message: The line to record.
+    Parameters: message - debug event.
+    Returns: None.
     """
+    if _HELPER_DEBUG and not threading.current_thread().daemon:
+        print(f"message=<private>", file=sys.stderr)
     path = os.environ.get("KBW_OVERLAY_DEBUG")
     if not path:
-        return
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(None, file=sys.stderr)
+        return None
     try:
         append_debug_line(path, f"{time.time():.3f} {message}\n")
     except Exception:
         pass
+    if _HELPER_DEBUG and not threading.current_thread().daemon:
+        print(None, file=sys.stderr)
 
 
 def _parse_center_request(argument: str) -> tuple[int, ...] | None:
@@ -109,21 +119,12 @@ def _parse_center_request(argument: str) -> tuple[int, ...] | None:
     Parameters: argument - raw CENTER_AT operands.
     Returns: two coordinates with optional positive dimensions, or None.
     """
-    print(f"argument={argument}")
-    parts = argument.split()
-    if len(parts) not in (2, 4):
-        print(None)
-        return None
-    try:
-        request = tuple(int(part) for part in parts)
-    except ValueError:
-        print(None)
-        return None
-    if len(request) == 4 and (request[2] <= 0 or request[3] <= 0):
-        print(None)
-        return None
-    print(request)
-    return request
+    if _HELPER_DEBUG and not threading.current_thread().daemon:
+        print(f"argument=<private>", file=sys.stderr)
+    result = review_module().center_request(argument)
+    if _HELPER_DEBUG and not threading.current_thread().daemon:
+        print(result, file=sys.stderr)
+    return result
 
 
 class OverlayHelper:
@@ -136,10 +137,11 @@ class OverlayHelper:
     def __init__(self, window: SequenceOverlayWindow, locator: CaretLocator):
         """Initialize the helper with its window and monitor-centre locator.
 
-        Args:
-            window: The overlay window to manipulate.
-            locator: Resolver for the configured-primary-monitor centre anchor.
+        Parameters: self - overlay helper; window - GTK popup; locator - monitor resolver.
+        Returns: None.
         """
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(f"self={object.__repr__(self)} window={object.__repr__(window)} locator={object.__repr__(locator)}", file=sys.stderr)
         self._window = window
         self._locator = locator
         self._position = "center"
@@ -166,51 +168,98 @@ class OverlayHelper:
         # pointer rests over them; corner notification presenters opt in via
         # the HOVER protocol command.
         self._hover_enabled = False
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(None, file=sys.stderr)
 
     def _start_hover_poll(self) -> None:
-        """Begin sampling the pointer so the toast dims while hovered."""
+        """Begin sampling the pointer so the toast dims while hovered.
+
+        Parameters: self - overlay helper.
+        Returns: None.
+        """
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(f"self={object.__repr__(self)}", file=sys.stderr)
         if not self._hover_enabled:
-            return
+            if _HELPER_DEBUG and not threading.current_thread().daemon:
+                print(None, file=sys.stderr)
+            return None
         if self._hover_poll_id is not None:
-            return
+            if _HELPER_DEBUG and not threading.current_thread().daemon:
+                print(None, file=sys.stderr)
+            return None
         self._hover_poll_id = GLib.timeout_add(
             HOVER_POLL_INTERVAL_MS, self._hover_poll_tick
         )
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(None, file=sys.stderr)
 
     def _stop_hover_poll(self) -> None:
-        """Stop the hover poll and restore full opacity."""
+        """Stop the hover poll and restore full opacity.
+
+        Parameters: self - overlay helper.
+        Returns: None.
+        """
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(f"self={object.__repr__(self)}", file=sys.stderr)
         if self._hover_poll_id is not None:
             GLib.source_remove(self._hover_poll_id)
             self._hover_poll_id = None
         if self._hover_dimmed:
             self._hover_dimmed = False
             self._window.set_hover_dimmed(False, dim_opacity=HOVER_DIM_OPACITY)
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(None, file=sys.stderr)
 
     def _pointer_position(self) -> Optional[tuple[int, int]]:
-        """Return the pointer position in screen coordinates, or None."""
+        """Return the pointer position in screen coordinates, or None.
+
+        Parameters: self - overlay helper.
+        Returns: screen point or None.
+        """
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(f"self={object.__repr__(self)}", file=sys.stderr)
         try:
             display = Gdk.Display.get_default()
             if display is None:
+                if _HELPER_DEBUG and not threading.current_thread().daemon:
+                    print(None, file=sys.stderr)
                 return None
             pointer = display.get_default_seat().get_pointer()
             if pointer is None:
+                if _HELPER_DEBUG and not threading.current_thread().daemon:
+                    print(None, file=sys.stderr)
                 return None
             _screen, x, y = pointer.get_position()
-            return (int(x), int(y))
+            result = (int(x), int(y))
+            if _HELPER_DEBUG and not threading.current_thread().daemon:
+                print(result, file=sys.stderr)
+            return result
         except Exception:
+            if _HELPER_DEBUG and not threading.current_thread().daemon:
+                print(None, file=sys.stderr)
             return None
 
     def _hover_poll_tick(self) -> bool:
-        """One hover-dim sample; keeps the GLib timeout alive while visible."""
+        """One hover-dim sample; keeps the GLib timeout alive while visible.
+
+        Parameters: self - overlay helper.
+        Returns: whether to continue polling.
+        """
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(f"self={object.__repr__(self)}", file=sys.stderr)
         if not self._window.is_visible():
             self._hover_poll_id = None
             if self._hover_dimmed:
                 self._hover_dimmed = False
                 self._window.set_hover_dimmed(False, dim_opacity=HOVER_DIM_OPACITY)
+            if _HELPER_DEBUG and not threading.current_thread().daemon:
+                print(False, file=sys.stderr)
             return False
         rect = self._window.screen_rect()
         pointer = self._pointer_position()
         if rect is None or pointer is None:
+            if _HELPER_DEBUG and not threading.current_thread().daemon:
+                print(True, file=sys.stderr)
             return True
         x, y, width, height = rect
         opacity = hover_opacity(
@@ -221,6 +270,8 @@ class OverlayHelper:
             self._hover_dimmed = dimmed
             self._window.set_hover_dimmed(dimmed, dim_opacity=HOVER_DIM_OPACITY)
             _debug(f"HOVER dimmed={dimmed} pointer={pointer} rect={rect}")
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(True, file=sys.stderr)
         return True
 
     def handle_line(self, line: str) -> bool:
@@ -230,86 +281,11 @@ class OverlayHelper:
         line - A raw command line (without the trailing newline).
         Returns: False for shutdown, True to continue processing.
         """
-        print(f"self={object.__repr__(self)} line={line}")
-        command, _, argument = line.partition(" ")
-        command = command.strip().upper()
-
-        if command == "SHOW":
-            centered = argument.strip().upper() == "CENTER"
-            self._show(centered=centered)
-        elif command == "UPDATE":
-            bounds = self._overlay_monitor_bounds(
-                center=self._center_anchor if self._center_anchor_absolute else None,
-            )
-            self._window.set_text(unescape_overlay_text(argument))
-            was_visible = self._window.is_visible()
-            self._move_to_selected_position(bounds)
-            if not was_visible and not self._hidden_by_command:
-                self._window.show()
-                # Reposition again once the window is realized: corner
-                # placement computed from a pre-map preferred width of ~1px
-                # puts the left edge at the monitor centre instead of
-                # centring the toast ("leaning right").
-                self._move_to_selected_position(bounds)
-            if self._window.is_visible() and self._hover_enabled:
-                self._start_hover_poll()
-            # UPDATE may contain the full notes viewport. Keep diagnostics
-            # bounded and never duplicate private note text into the log.
-            _debug(f"UPDATE chars={len(argument)}")
-        elif command == "HIDE":
-            self._hidden_by_command = True
-            self._clear_absolute_center_anchor()
-            self._stop_hover_poll()
-            self._window.hide()
-            _debug("HIDE -> visible=%s" % self._window.is_visible())
-        elif command == "COLOR":
-            value = argument.strip()
-            self._review = value == CODE_REVIEW_OVERLAY_COLOR
-            self._window.set_color(None if not value or value == "default" else value)
-            _debug(f"COLOR {value!r}")
-        elif command == "POSITION":
-            value = argument.strip().lower()
-            valid = {
-                "center",
-                "top-left",
-                "top-center",
-                "top-right",
-                "bottom-right",
-                "bottom-left",
-                "bottom-center",
-                "right",
-                "left",
-            }
-            self._position = value if value in valid else "center"
-            if self._position != "center":
-                self._clear_absolute_center_anchor()
-            _debug(f"POSITION {self._position!r}")
-        elif command in ("CENTER_AT", "ABOVE_TASKBAR_AT"):
-            request = _parse_center_request(argument)
-            if request is not None:
-                self._arm_center_request(request)
-                self._above_taskbar = command == "ABOVE_TASKBAR_AT"
-        elif command == "HOVER":
-            value = argument.strip().lower()
-            if value not in {"on", "off"}:
-                _debug(f"HOVER ignored invalid value={value!r}")
-                result = True
-                print(result)
-                return result
-            self._hover_enabled = value == "on"
-            if self._hover_enabled:
-                if self._window.is_visible():
-                    self._start_hover_poll()
-            else:
-                self._stop_hover_poll()
-            _debug(f"HOVER enabled={self._hover_enabled}")
-        elif command == "QUIT":
-            self._stop_hover_poll()
-            result = False
-            print(result)
-            return result
-        result = True
-        print(result)
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(f"self={object.__repr__(self)} line=<private>", file=sys.stderr)
+        result = review_module().overlay_command(self, sys.modules[__name__], line)
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(result, file=sys.stderr)
         return result
 
     def _arm_center_request(self, request: tuple[int, ...]) -> None:
@@ -318,7 +294,8 @@ class OverlayHelper:
         Parameters: self - overlay helper; request - parsed center and optional positive dimensions.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} request={request}")
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(f"self={object.__repr__(self)} request={request}", file=sys.stderr)
         self._position = "center"
         self._center_anchor = CaretPosition(x=request[0], y=request[1], centered=True)
         self._center_anchor_absolute = True
@@ -326,7 +303,6 @@ class OverlayHelper:
         self._viewport_size = request[2:] if len(request) == 4 else None
         if hasattr(self._window, "set_viewport_size"):
             self._window.set_viewport_size(self._viewport_size)
-        print(None)
 
     def _clear_absolute_center_anchor(self) -> None:
         """Drop a focused-window CENTER_AT so later primary placement is clean.
@@ -339,7 +315,8 @@ class OverlayHelper:
         Returns: None.
 
         """
-        print(f"self={object.__repr__(self)}")
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(f"self={object.__repr__(self)}", file=sys.stderr)
         if self._center_anchor_absolute or self._center_at_pending:
             _debug(
                 "clear absolute center anchor "
@@ -352,7 +329,6 @@ class OverlayHelper:
         if getattr(self, "_viewport_size", None) is not None:
             self._viewport_size = None
             self._window.set_viewport_size(None)
-        print(None)
 
     def _show(self, *, centered: bool = False) -> None:
         """Position the overlay and display it with text cleared.
@@ -369,107 +345,47 @@ class OverlayHelper:
 
         The selected monitor anchor is mapped to the overlay's true centre and
         kept inside that monitor when the text wraps.
+
+        Parameters: self - overlay helper; centered - force primary placement unless an anchor is pending.
+        Returns: None.
         """
-        _debug(
-            "_show centered=%s absolute=%s pending=%s"
-            % (
-                centered,
-                self._center_anchor_absolute,
-                self._center_at_pending,
-            )
-        )
-        self._hidden_by_command = False
-        if centered:
-            self._position = "center"
-        self._window.set_text("")
-        # Prefer a freshly armed CENTER_AT (focused kitty) over primary centre
-        # for this presentation only; consume pending so the next plain
-        # SHOW CENTER cannot leak the absolute point.
-        use_absolute = (
-            self._position == "center"
-            and self._center_anchor_absolute
-            and self._center_at_pending
-            and self._center_anchor is not None
-        )
-        if use_absolute:
-            center = self._center_anchor
-            self._center_at_pending = False
-            _debug(
-                f"SHOW using CENTER_AT x={center.x} y={center.y}"
-            )
-        else:
-            if self._position == "center":
-                # Drop sticky absolute from a prior confirm so primary clamp
-                # and centre apply (notes browse, § capture, etc.).
-                self._clear_absolute_center_anchor()
-            center = self._locator.locate_overlay_monitor_center()
-            if self._position == "center":
-                self._center_anchor = center
-                self._center_anchor_absolute = False
-        bounds = self._overlay_monitor_bounds(center=center if use_absolute else None)
-        self._move_to_selected_position(bounds, center=center)
-        self._window.show()
-        self._start_hover_poll()
-        # Post-show reposition for every POSITION (not just center): corner
-        # coordinates depend on the realized window width, which is only
-        # reliable after the first map.
-        self._move_to_selected_position(bounds)
-        _debug(
-            f"SHOW -> position={center} absolute={self._center_anchor_absolute} "
-            f"bounds={bounds} hover={self._hover_enabled}"
-        )
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(f"self={object.__repr__(self)} centered={centered}", file=sys.stderr)
+        review_module().overlay_show(self, sys.modules[__name__], centered)
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(None, file=sys.stderr)
 
     def _move_to_selected_position(
         self,
         bounds: Optional[tuple[int, int, int, int]],
         center: Optional[CaretPosition] = None,
     ) -> None:
-        """Move to the configured center/corner within overlay-monitor bounds."""
-        if self._position == "center" or bounds is None:
-            anchor = center or self._center_anchor or self._locator.locate_overlay_monitor_center()
-            if center is not None:
-                self._center_anchor = center
-            self._move_to_position(anchor, bounds=bounds)
-            return
-        margin = SequenceOverlayWindow.MONITOR_EDGE_MARGIN_PX
-        x0, y0, monitor_width, monitor_height = (int(value) for value in bounds)
-        max_corner_width = max(
-            monitor_width - 2 * margin,
-            SequenceOverlayWindow.MIN_WRAP_WIDTH_PX,
-        )
-        # Prefer the realized on-screen size when the window is mapped; the
-        # pre-map preferred size can be ~1px, which would anchor the toast's
-        # left edge at the monitor centre for ``top-center``.
-        actual_width = int(getattr(self._window, "actual_width", lambda: 0)())
-        actual_height = int(getattr(self._window, "actual_height", lambda: 0)())
-        width = min(
-            max(int(self._window.preferred_width()), actual_width, 1),
-            max_corner_width,
-        )
-        height = max(int(self._window.preferred_height()), actual_height, 1)
-        x, y = corner_top_left(
-            position=self._position,
-            window_width=width,
-            window_height=height,
-            bounds=bounds,
-            margin=margin,
-        )
-        self._window.move_to(x, y)
+        """Move to the configured center/corner within overlay-monitor bounds.
+
+        Parameters: self - overlay helper; bounds - available rectangle; center - optional anchor.
+        Returns: None.
+        """
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(f"self={object.__repr__(self)} bounds={bounds} center={center}", file=sys.stderr)
+        review_module().overlay_place(self, sys.modules[__name__], bounds, center)
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(None, file=sys.stderr)
 
     def _wrap_width_for_geometry(
         self,
         geometry: tuple[int, int, int, int],
     ) -> int:
-        """Return the wrapped overlay width cap for the current POSITION."""
-        full_width = SequenceOverlayWindow.width_for_monitor_geometry(geometry)
-        if self._position == "center":
-            return full_width
-        margin = SequenceOverlayWindow.MONITOR_EDGE_MARGIN_PX
-        monitor_width = max(int(geometry[2]), 1)
-        return max(
-            min(full_width, monitor_width - 2 * margin),
-            SequenceOverlayWindow.MIN_WRAP_WIDTH_PX,
-        )
+        """Return the wrapped overlay width cap for the current POSITION.
+
+        Parameters: self - overlay helper; geometry - monitor rectangle.
+        Returns: width cap in pixels.
+        """
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(f"self={object.__repr__(self)} geometry={geometry}", file=sys.stderr)
+        result = review_module().overlay_wrap_width(SequenceOverlayWindow, geometry, self._position)
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(result, file=sys.stderr)
+        return result
 
     def _overlay_monitor_bounds(
         self,
@@ -482,7 +398,8 @@ class OverlayHelper:
         center - focused window center, optionally followed by width and height
         Returns: placement bounds inset for reviews, or None when unavailable.
         """
-        print(f"self={object.__repr__(self)} center={center}")
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(f"self={object.__repr__(self)} center={center}", file=sys.stderr)
         review = getattr(self, "_review", False) and self._position == "center"
         if review and center is None:
             center = self._locator.locate_overlay_monitor_center()
@@ -495,8 +412,9 @@ class OverlayHelper:
             except AttributeError:
                 geometry = None
         if geometry is None or not hasattr(self._window, "set_max_width"):
-            print(None)
-            return
+            if _HELPER_DEBUG and not threading.current_thread().daemon:
+                print(None, file=sys.stderr)
+            return None
         if review:
             x, y, width, height = geometry
             dx, dy = review_inset(width), review_inset(height)
@@ -514,7 +432,8 @@ class OverlayHelper:
             viewport_width = monitor_width if self._position == "center" else wrap_width
             self._window.set_viewport_width(viewport_width)
         result = (int(geometry[0]), int(geometry[1]), monitor_width, max(int(geometry[3]), 1))
-        print(result)
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(result, file=sys.stderr)
         return result
 
     @staticmethod
@@ -525,20 +444,24 @@ class OverlayHelper:
         Parameters: center - anchor point; full_screen - include panel space for reviews.
         Returns: screen or work area rectangle, or None if lookup fails.
         """
-        print(f"{center=} {full_screen=}")
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(f"center={center} full_screen={full_screen}", file=sys.stderr)
         display_type = getattr(Gdk, "Display", None)
         get_default = getattr(display_type, "get_default", None)
         if get_default is None:
-            print(None)
+            if _HELPER_DEBUG and not threading.current_thread().daemon:
+                print(None, file=sys.stderr)
             return None
         try:
             display = get_default()
             if display is None:
-                print(None)
+                if _HELPER_DEBUG and not threading.current_thread().daemon:
+                    print(None, file=sys.stderr)
                 return None
             monitor = display.get_monitor_at_point(int(center.x), int(center.y))
             if monitor is None:
-                print(None)
+                if _HELPER_DEBUG and not threading.current_thread().daemon:
+                    print(None, file=sys.stderr)
                 return None
             get_workarea = getattr(monitor, "get_workarea", None)
             rect = get_workarea() if not full_screen and get_workarea is not None else None
@@ -550,13 +473,15 @@ class OverlayHelper:
                 max(int(rect.width), 1),
                 max(int(rect.height), 1),
             )
-            print(result)
+            if _HELPER_DEBUG and not threading.current_thread().daemon:
+                print(result, file=sys.stderr)
             return result
         except Exception as error:
             # GDK monitor APIs vary with the active backend; callers fall back
             # to the configured primary monitor when focused lookup is absent.
             _debug(f"focused monitor lookup failed: {type(error).__name__}: {error}")
-            print(None)
+            if _HELPER_DEBUG and not threading.current_thread().daemon:
+                print(None, file=sys.stderr)
             return None
 
     def _move_to_position(
@@ -570,39 +495,23 @@ class OverlayHelper:
         window's top-left using the box's own size and then clamped inside the
         monitor ``bounds`` so a wrapped overlay never spills off-screen.
 
-        Args:
-            position: The resolved monitor-centre anchor, or ``None`` to skip the move.
-            bounds: Optional ``(x, y, width, height)`` monitor bounds used to keep
-                the wrapped overlay inside the active monitor.
+        Parameters: self - overlay helper; position - target anchor; bounds - available rectangle.
+        Returns: None.
         """
-        if position is None:
-            return
-        self._drain_gtk_events()
-        for _ in range(3):
-            width = max(int(self._window.preferred_width()), 1)
-            height = max(int(self._window.preferred_height()), 1)
-            x, y = centered_top_left(
-                center_x=position.x,
-                center_y=position.y,
-                window_width=width,
-                window_height=height,
-                bounds=bounds,
-            )
-            if self._above_taskbar and bounds is not None:
-                # Bounds are the work area, whose lower edge is the taskbar's top.
-                lowest = bounds[1] + bounds[3] - SequenceOverlayWindow.MONITOR_EDGE_MARGIN_PX - height
-                y = max(bounds[1], lowest)
-            self._window.move_to(x, y)
-            if hasattr(self._window, "ensure_selected_note_visible"):
-                self._window.ensure_selected_note_visible()
-            self._drain_gtk_events()
-            settled_width = max(int(self._window.preferred_width()), 1)
-            settled_height = max(int(self._window.preferred_height()), 1)
-            if settled_width == width and settled_height == height:
-                break
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(f"self={object.__repr__(self)} position={position} bounds={bounds}", file=sys.stderr)
+        review_module().overlay_recenter(self, sys.modules[__name__], position, bounds)
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(None, file=sys.stderr)
 
     def _drain_gtk_events(self) -> None:
-        """Process pending GTK/GDK events until the layout queue is idle."""
+        """Process pending GTK/GDK events until the layout queue is idle.
+
+        Parameters: self - overlay helper.
+        Returns: None.
+        """
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(f"self={object.__repr__(self)}", file=sys.stderr)
         for _ in range(20):
             gdk_events_pending = getattr(Gdk, "events_pending", None)
             gtk_events_pending = getattr(Gtk, "events_pending", lambda: False)
@@ -611,6 +520,8 @@ class OverlayHelper:
             if not pending_gdk and not pending_gtk:
                 break
             Gtk.main_iteration_do(False)
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(None, file=sys.stderr)
 
 
 def _make_stdin_watch(helper: OverlayHelper, fd: int):
@@ -625,28 +536,39 @@ def _make_stdin_watch(helper: OverlayHelper, fd: int):
     fd and splitting all complete lines ourselves guarantees every command is
     applied on the wakeup that delivered it.
 
-    Args:
-        helper: The OverlayHelper that applies each command line.
-        fd: The raw (non-blocking) stdin file descriptor to read from.
-
-    Returns:
-        A callable suitable for :func:`GLib.io_add_watch`.
+    Parameters: helper - command receiver; fd - nonblocking input descriptor.
+    Returns: GLib input callback.
     """
+    if _HELPER_DEBUG and not threading.current_thread().daemon:
+        print(f"helper={object.__repr__(helper)} fd={fd}", file=sys.stderr)
     pending = bytearray()
 
     def on_stdin(channel, condition):
         # IO_HUP/IO_ERR fire when the parent closes the write end of the pipe;
         # treat them (and an empty read, i.e. EOF) as a shutdown request so the
         # helper never lingers after the interceptor exits.
+        """Read a ready input chunk and dispatch complete commands.
+
+        Parameters: channel - GLib channel; condition - readiness flags.
+        Returns: whether to continue reading.
+        """
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(f"channel={object.__repr__(channel)} condition={condition}", file=sys.stderr)
         if condition & (GLib.IO_HUP | GLib.IO_ERR):
             Gtk.main_quit()
+            if _HELPER_DEBUG and not threading.current_thread().daemon:
+                print(False, file=sys.stderr)
             return False
         try:
             chunk = os.read(fd, 65536)
         except BlockingIOError:  # pragma: no cover - spurious readiness
+            if _HELPER_DEBUG and not threading.current_thread().daemon:
+                print(True, file=sys.stderr)
             return True
         if not chunk:  # EOF: parent closed the pipe.
             Gtk.main_quit()
+            if _HELPER_DEBUG and not threading.current_thread().daemon:
+                print(False, file=sys.stderr)
             return False
 
         pending.extend(chunk)
@@ -657,6 +579,8 @@ def _make_stdin_watch(helper: OverlayHelper, fd: int):
         # retaining command boundaries such as SHOW/HIDE/COLOR/POSITION.
         final_newline = pending.rfind(b"\n")
         if final_newline < 0:
+            if _HELPER_DEBUG and not threading.current_thread().daemon:
+                print(True, file=sys.stderr)
             return True
         complete = bytes(pending[:final_newline])
         del pending[: final_newline + 1]
@@ -668,9 +592,15 @@ def _make_stdin_watch(helper: OverlayHelper, fd: int):
         for line in commands:
             if not helper.handle_line(line):
                 Gtk.main_quit()
+                if _HELPER_DEBUG and not threading.current_thread().daemon:
+                    print(False, file=sys.stderr)
                 return False
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(True, file=sys.stderr)
         return True
 
+    if _HELPER_DEBUG and not threading.current_thread().daemon:
+        print("result=<callback>", file=sys.stderr)
     return on_stdin
 
 
@@ -681,26 +611,15 @@ def _coalesce_consecutive_updates(lines: list[str]) -> list[str]:
     ordering barriers. Consecutive UPDATE payloads are replaceable frames: only
     the final one can become the correct visible state.
 
-    Args:
-        lines: Complete decoded protocol lines in arrival order.
-
-    Returns:
-        Protocol lines with stale consecutive UPDATE frames removed.
+    Parameters: lines - decoded commands.
+    Returns: commands without stale updates.
     """
-    coalesced: list[str] = []
-    pending_update: str | None = None
-    for line in lines:
-        command = line.partition(" ")[0].strip().upper()
-        if command == "UPDATE":
-            pending_update = line
-            continue
-        if pending_update is not None:
-            coalesced.append(pending_update)
-            pending_update = None
-        coalesced.append(line)
-    if pending_update is not None:
-        coalesced.append(pending_update)
-    return coalesced
+    if _HELPER_DEBUG and not threading.current_thread().daemon:
+        print(f"lines=<private>", file=sys.stderr)
+    result = review_module().coalesce_updates(lines)
+    if _HELPER_DEBUG and not threading.current_thread().daemon:
+        print("result=<private>", file=sys.stderr)
+    return result
 
 
 def install_parent_death_signal() -> None:
@@ -715,7 +634,12 @@ def install_parent_death_signal() -> None:
 
     A race is also handled: if the parent already died before this call (we have
     been reparented to PID 1), exit immediately.
+
+    Parameters: none.
+    Returns: None.
     """
+    if _HELPER_DEBUG and not threading.current_thread().daemon:
+        print(f"parameters=none", file=sys.stderr)
     import ctypes
     import os
     import signal
@@ -725,15 +649,25 @@ def install_parent_death_signal() -> None:
         libc = ctypes.CDLL("libc.so.6", use_errno=True)
         libc.prctl(PR_SET_PDEATHSIG, signal.SIGTERM, 0, 0, 0)
     except Exception:  # pragma: no cover - non-Linux / missing libc
-        return
+        if _HELPER_DEBUG and not threading.current_thread().daemon:
+            print(None, file=sys.stderr)
+        return None
 
     # If the parent already exited between fork and this call, bail out now.
     if os.getppid() == 1:
         os._exit(0)
+    if _HELPER_DEBUG and not threading.current_thread().daemon:
+        print(None, file=sys.stderr)
 
 
 def main() -> None:
-    """Initialise GTK, wire up the stdin watch, and run the main loop."""
+    """Initialise GTK, wire up the stdin watch, and run the main loop.
+
+    Parameters: none.
+    Returns: None.
+    """
+    if _HELPER_DEBUG and not threading.current_thread().daemon:
+        print(f"parameters=none", file=sys.stderr)
     install_parent_death_signal()
     Gtk.init_check()
     # The overlay is centred on the configured primary monitor, so positioning
@@ -753,6 +687,8 @@ def main() -> None:
         _make_stdin_watch(helper, fd),
     )
     Gtk.main()
+    if _HELPER_DEBUG and not threading.current_thread().daemon:
+        print(None, file=sys.stderr)
 
 
 if __name__ == "__main__":  # pragma: no cover - process entry point
