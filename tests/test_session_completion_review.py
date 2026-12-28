@@ -35,6 +35,57 @@ def session_review(completed_cli, deliveries, tmp_path):
     return review, other, primary, linked, later
 
 
+def reopen_approved(review, linked, later, *, queued):
+    """Reopen two approved checkouts and inspect all close frames.
+    Parameters: review - isolated F4 reviewer; linked - first checkout; later - second checkout;
+        queued - also request pushes without publishing.
+    Returns: None.
+    """
+    print(f"review={object.__repr__(review)} linked={linked} later={later} queued={queued}")
+    from src.notes.default_branch_review import record_default_review
+    from src.notes.default_review_queue import request_review_push
+    from src.notes.project_unpushed import build_session_review_candidates
+    from src.overlay.review_button import REVIEW_FOOTER
+
+    review.handle_key(ecodes.KEY_ESC)
+    for root in (linked, later):
+        target, = build_session_review_candidates((root,))
+        if queued:
+            request_review_push(target, publish=False)
+        else:
+            assert record_default_review(target)
+    start = len(review.overlay.calls)
+    review.open_for_title("Demo", tmux_name="acc-selected")
+    frames = [call[1] for call in review.overlay.calls[start:] if call[0] == "update"]
+    assert frames and "Already reviewed" in review.overlay.last_text()
+    assert review.pending_completion
+    for frame in frames:
+        assert REVIEW_FOOTER not in frame
+        assert "WORKTREES" not in frame and "review session" not in frame
+        assert "other.txt" not in frame and "later.txt" not in frame
+    print(None)
+
+
+def test_close_after_queue_only_reopens_for_local_changes(session_review):
+    """Skip the queued patches, then show a new untracked link in the second checkout.
+    Parameters: session_review - managed repositories and isolated F4 controller.
+    Returns: None.
+    """
+    print("session_review=<test session>")
+    review, other, primary, linked, later = session_review
+    reopen_approved(review, linked, later, queued=True)
+    review.handle_key(ecodes.KEY_ESC)
+    (later / "target").symlink_to("scratch-build")
+    review.open_for_title("Demo", tmux_name="acc-selected")
+    assert review.pending_completion is None
+    assert review.workspace.root == later
+    assert [item.path for item in review.workspace.files] == ["target"]
+    for root in (other, primary):
+        assert _git(root, "for-each-ref", "--format=%(objectname)", "refs/acc/push/")
+    review.job_coordinator.enqueue.assert_not_called()
+    print(None)
+
+
 def finish_checklist(review, linked, later, route):
     """Review both checkouts or reopen their verified Git approvals.
     Parameters: review - isolated reviewer; linked - first checkout; later - second checkout;
@@ -44,17 +95,7 @@ def finish_checklist(review, linked, later, route):
     print(f"review={object.__repr__(review)} linked={linked} later={later} route={route}")
     reopen = lambda: review.open_for_title("Demo", tmux_name="acc-selected")
     if route == "approved":
-        from src.notes.default_branch_review import record_default_review
-        from src.notes.project_unpushed import build_session_review_candidates
-
-        review.handle_key(ecodes.KEY_ESC)
-        for root in (linked, later):
-            target, = build_session_review_candidates((root,))
-            assert record_default_review(target)
-        reopen()
-        assert "WORKTREES" in review.overlay.last_text() and "✓ linked" in review.overlay.last_text()
-        row = next(line for line in review.overlay.last_text().splitlines() if "01 other.txt" in line)
-        assert "✓" in row and "+1 -0" in row and "1/1 ●" in row
+        reopen_approved(review, linked, later, queued=False)
     else:
         assert review.workspace.root == linked
         review.handle_key(ecodes.KEY_RIGHT)
