@@ -20,14 +20,11 @@ def read_taskbar_payload():
     Parameters: none.
     Returns: the taskbar document, or None if unavailable or invalid.
     """
-    print("parameters=none")
     try:
         payload = read_json_document(default_state_dir() / "model_status_bar.json")
     except (OSError, ValueError):
-        print(None)
         return None
     result = payload if isinstance(payload, dict) and isinstance(payload.get("providers"), list) else None
-    print(object.__repr__(result) if result is not None else None)
     return result
 
 
@@ -44,9 +41,7 @@ class NotesAccBindingMixin:
         Parameters: self - notes controller; poller - background completion poller.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} poller={poller}")
         self._acc_completion_poller = poller
-        print(None)
 
     def update_acc_completion_alerts(self, alerts):
         """Queue new completion alerts for the next notes overlay refresh.
@@ -54,7 +49,6 @@ class NotesAccBindingMixin:
         Parameters: self - notes controller; alerts - pending alerts keyed by note id.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} alerts={alerts}")
         changed = getattr(self, "_acc_completion_alerts", {}) != alerts
         if changed:
             self._acc_completion_alerts = dict(alerts)
@@ -63,7 +57,6 @@ class NotesAccBindingMixin:
             wakeup = self._external_edit_wakeup
             if wakeup is not None:
                 wakeup()
-        print(None)
 
     def handle(self, event, shift_down, ctrl_down=False, alt_down=False,
                meta_down=False, left_alt_down=None, left_ctrl_down=None,
@@ -232,7 +225,6 @@ class NotesAccBindingMixin:
         Parameters: self - notes controller; pending - identity of the open picker.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} pending={object.__repr__(pending)}")
         payload = read_taskbar_payload()
         candidates = (parse_taskbar_candidates(payload) if payload is not None else
                       parse_session_candidates(read_published_snapshot(), read_session_registry()))
@@ -256,7 +248,6 @@ class NotesAccBindingMixin:
             pending["loading"] = False
             if self.mode == "acc_session_binding":
                 self.overlay.update(self._render_acc_binding_picker())
-        print(None)
 
     def _render_acc_binding_picker(self):
         """Render the selected note's ACC session picker.
@@ -330,7 +321,6 @@ class NotesAccBindingMixin:
         Parameters: self - notes controller; pending - selected note and store; chosen - selected ACC session; generation - latest-selection sequence.
         Returns: None.
         """
-        print(f"self={object.__repr__(self)} pending={object.__repr__(pending)} chosen={chosen} generation={generation}")
         with self._acc_binding_save_lock:
             if self._acc_binding_save_generation.get(pending["note_id"]) == generation:
                 saved = pending["store"].set_watched_acc_session_by_id(
@@ -340,4 +330,3 @@ class NotesAccBindingMixin:
                     wakeup = self._external_edit_wakeup
                     if wakeup is not None:
                         wakeup()
-        print(None)
