@@ -29,6 +29,8 @@ from .workspace_monitor_placement import normalize_monitor, normalize_tile_mode
 from .workspace_runtime import WORKSPACE_COUNT, normalize_workspace
 
 from ..lazy_facade import facade_loader
+from ..native import review_module
+from .notes_store_set import _persist
 
 _facade = facade_loader(__package__, "notes_store")
 
@@ -262,95 +264,46 @@ def _impl_NotesStore__sanitized_project_vibe(self, entry: ProjectEntry):
 
 def _impl_NotesStore_set_project_path(self, project_id: str, path: str | None):
     """Tag or untag a project with the git repository it belongs to.
-
-    Args:
-        project_id: Stable id of the project to update.
-        path: Absolute repository path, or ``None`` to clear the tag.
-
-    Returns:
-        The updated project, or ``None`` for an unknown id.
+    Parameters: self - notes store; project_id - stable project identifier; path - repository path or None.
+    Returns: updated project or None for a missing target.
     """
-    with self._lock:
-        document = self._read_document()
-        existing = next(
-            (value for value in document["projects"] if value["id"] == project_id),
-            None,
-        )
-        if existing is None:
-            return None
-        updated = _facade().ProjectEntry(
-            id=project_id,
-            name=existing["name"],
-            color=tuple(existing["color"]),
-            path=path,
-            hidden=bool(existing.get("hidden", False)),
-            workspace=_facade().normalize_workspace(existing.get("workspace")),
-            vibe=bool(existing.get("vibe", False)),
-            cannot_one_agent=bool(existing.get("cannot_one_agent", False)),
-            label=_facade().normalize_project_label(existing.get("label")),
-        )
-        document["projects"] = [
-            (
-                _facade()._merge_record(
-                    value,
-                    updated.as_dict(),
-                    clear_missing=("path", "hidden", "workspace", "vibe", "cannot_one_agent"),
-                )
-                if value["id"] == project_id
-                else value
-            )
-            for value in document["projects"]
-        ]
-        self._write_document(document)
+    if not threading.current_thread().daemon:
+        print(f"self=<private> project_id=<private> path=<private>", file=sys.stderr)
+    updated = _persist(
+        self, review_module().project_edit, project_id, {"path": path}
+    )
+    if updated is None:
+        if not threading.current_thread().daemon:
+            print("result=<private record>", file=sys.stderr)
+        return None
     self.logger.info(
         "notes_store.py:set_project_path", project_id=project_id, path=path
     )
     self._record_change("Tag project repository")
+    if not threading.current_thread().daemon:
+        print("result=<private record>", file=sys.stderr)
     return updated
 
 
 def _impl_NotesStore_set_project_workspace(self, project_id: str, workspace: int | None):
     """Assign or clear a project workspace through shared ACC metadata.
-
-    Parameters: self - notes store instance; project_id - stable project id; workspace - explicit desktop or None to inherit.
-    Returns: the updated project or None for an unknown id.
+    Parameters: self - notes store; project_id - stable project identifier; workspace - desktop number or None.
+    Returns: updated project or None for a missing target.
     """
-    print(f"self={object.__repr__(self)} project_id={project_id} workspace={workspace}")
+    if not threading.current_thread().daemon:
+        print(f"self=<private> project_id=<private> workspace={workspace}", file=sys.stderr)
     from .acc_projects import save_workspace
 
     resolved = _facade().normalize_workspace(workspace)
     with self._lock:
         document = self._read_document()
-        existing = next(
-            (value for value in document["projects"] if value["id"] == project_id),
-            None,
+        updated = review_module().project_edit(
+            _facade(), document, project_id, {"workspace": resolved}
         )
-        if existing is None:
-            print(None)
+        if updated is None:
+            if not threading.current_thread().daemon:
+                print("result=<private record>", file=sys.stderr)
             return None
-        updated = _facade().ProjectEntry(
-            id=project_id,
-            name=existing["name"],
-            color=tuple(existing["color"]),
-            path=existing.get("path"),
-            hidden=bool(existing.get("hidden", False)),
-            workspace=resolved,
-            vibe=bool(existing.get("vibe", False)),
-            cannot_one_agent=bool(existing.get("cannot_one_agent", False)),
-            label=_facade().normalize_project_label(existing.get("label")),
-        )
-        document["projects"] = [
-            (
-                _facade()._merge_record(
-                    value,
-                    updated.as_dict(),
-                    clear_missing=("path", "hidden", "workspace", "vibe", "cannot_one_agent"),
-                )
-                if value["id"] == project_id
-                else value
-            )
-            for value in document["projects"]
-        ]
         if updated.path:
             save_workspace(updated.path, resolved)
         self._write_document(document)
@@ -360,7 +313,8 @@ def _impl_NotesStore_set_project_workspace(self, project_id: str, workspace: int
         workspace=resolved,
     )
     self._record_change("Set project workspace")
-    print(updated)
+    if not threading.current_thread().daemon:
+        print("result=<private record>", file=sys.stderr)
     return updated
 
 
