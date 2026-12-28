@@ -44,7 +44,7 @@ pub(super) fn skills(c: &Obj, api: &Obj) -> PyResult<()> {
 /// Check whether a project has a nonblank checkout path.
 /// Parameters: project - candidate project.
 /// Returns: true for a selectable checkout.
-fn has_repo(project: &Obj) -> PyResult<bool> {
+pub(super) fn has_repo(project: &Obj) -> PyResult<bool> {
     trace!("project=<private>");
     let path = project.getattr("path")?;
     let result = path.is_truthy()? && path.call_method0("strip")?.is_truthy()?;
