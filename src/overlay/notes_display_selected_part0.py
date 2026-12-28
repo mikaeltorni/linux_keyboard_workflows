@@ -19,6 +19,7 @@ from datetime import date
 from html import escape
 from pathlib import Path
 from typing import Callable, Sequence
+from ..native import review_module
 from ..command_usage_store import format_relative_age
 from ..debug_logger import get_logger
 from .review_button import REVIEW_FOOTER
@@ -301,29 +302,7 @@ def _split_age_pad(line: str) -> tuple[str, str, int, int]:
     """
     if _DISPLAY_DEBUG and not threading.current_thread().daemon:
         print(f"line=<private>", file=sys.stderr)
-    start = line.find(_facade().AGE_PAD_MARKER)
-    if start == -1:
-        result = line, "", -1, 0
-        if _DISPLAY_DEBUG and not threading.current_thread().daemon:
-            print("result=<private display>", file=sys.stderr)
-        return result
-    end = line.find(_facade().AGE_PAD_END, start)
-    if end == -1:
-        result = line, "", -1, 0
-        if _DISPLAY_DEBUG and not threading.current_thread().daemon:
-            print("result=<private display>", file=sys.stderr)
-        return result
-    payload = line[start + 1 : end]
-    spaces_text, _, extra_text = payload.partition(",")
-    try:
-        spaces = int(spaces_text)
-        extra_px = int(extra_text)
-    except ValueError:
-        result = line, "", -1, 0
-        if _DISPLAY_DEBUG and not threading.current_thread().daemon:
-            print("result=<private display>", file=sys.stderr)
-        return result
-    result = line[:start], line[end + 1 :], max(spaces, 0), extra_px
+    result = review_module().split_age_pad(line, _facade().AGE_PAD_MARKER, _facade().AGE_PAD_END)
     if _DISPLAY_DEBUG and not threading.current_thread().daemon:
         print("result=<private display>", file=sys.stderr)
     return result
@@ -338,18 +317,7 @@ def split_age_suffix(line: str) -> tuple[str, str]:
     """
     if _DISPLAY_DEBUG and not threading.current_thread().daemon:
         print(f"line=<private>", file=sys.stderr)
-    if not line.endswith(_facade().AGE_SUFFIX_END):
-        result = line, ""
-        if _DISPLAY_DEBUG and not threading.current_thread().daemon:
-            print("result=<private display>", file=sys.stderr)
-        return result
-    start = line.rfind(_facade().AGE_SUFFIX_MARKER)
-    if start == -1:
-        result = line, ""
-        if _DISPLAY_DEBUG and not threading.current_thread().daemon:
-            print("result=<private display>", file=sys.stderr)
-        return result
-    result = line[:start], line[start + 1 : -1]
+    result = review_module().split_display_suffix(line, _facade().AGE_SUFFIX_MARKER, _facade().AGE_SUFFIX_END)
     if _DISPLAY_DEBUG and not threading.current_thread().daemon:
         print("result=<private display>", file=sys.stderr)
     return result
@@ -361,18 +329,9 @@ def split_history_timestamp_suffix(line: str) -> tuple[str, str]:
     """
     if _DISPLAY_DEBUG and not threading.current_thread().daemon:
         print(f"line=<private>", file=sys.stderr)
-    if not line.endswith(_facade().HISTORY_TIMESTAMP_FG_END):
-        result = line, ""
-        if _DISPLAY_DEBUG and not threading.current_thread().daemon:
-            print("result=<private display>", file=sys.stderr)
-        return result
-    start = line.rfind(_facade().HISTORY_TIMESTAMP_FG_MARKER)
-    if start == -1:
-        result = line, ""
-        if _DISPLAY_DEBUG and not threading.current_thread().daemon:
-            print("result=<private display>", file=sys.stderr)
-        return result
-    result = line[:start], line[start + 1 : -1]
+    result = review_module().split_display_suffix(
+        line, _facade().HISTORY_TIMESTAMP_FG_MARKER, _facade().HISTORY_TIMESTAMP_FG_END,
+    )
     if _DISPLAY_DEBUG and not threading.current_thread().daemon:
         print("result=<private display>", file=sys.stderr)
     return result
@@ -416,12 +375,7 @@ def slot_display_number(index: int, *, banks: int = 1) -> str:
     """
     if _DISPLAY_DEBUG and not threading.current_thread().daemon:
         print(f"index={index} banks={banks}", file=sys.stderr)
-    if index < 0 or index >= banks * _facade().SLOT_BANK_SIZE:
-        result = ""
-        if _DISPLAY_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    result = str(index + 1)
+    result = review_module().slot_display_number(index, banks, _facade().SLOT_BANK_SIZE)
     if _DISPLAY_DEBUG and not threading.current_thread().daemon:
         print(result, file=sys.stderr)
     return result
@@ -767,15 +721,7 @@ def _split_completion_footer_segments(line: str) -> list[str]:
     """
     if _DISPLAY_DEBUG and not threading.current_thread().daemon:
         print(f"line=<private>", file=sys.stderr)
-    parts = line.split(f"  {_facade().PROJECT_ROW_MARKER}")
-    if not parts:
-        result = [line]
-        if _DISPLAY_DEBUG and not threading.current_thread().daemon:
-            print("result=<private display>", file=sys.stderr)
-        return result
-    segments = [parts[0]]
-    segments.extend(f"{_facade().PROJECT_ROW_MARKER}{part}" for part in parts[1:])
-    result = segments
+    result = review_module().split_completion_footer_segments(line, _facade().PROJECT_ROW_MARKER)
     if _DISPLAY_DEBUG and not threading.current_thread().daemon:
         print("result=<private display>", file=sys.stderr)
     return result
@@ -793,7 +739,7 @@ def set_completion_footer_wrap_char_count(budget: int) -> None:
     if _DISPLAY_DEBUG and not threading.current_thread().daemon:
         print(f"budget={budget}", file=sys.stderr)
     global _COMPLETION_FOOTER_WRAP_BUDGET
-    _COMPLETION_FOOTER_WRAP_BUDGET = max(int(budget), 1)
+    _COMPLETION_FOOTER_WRAP_BUDGET = review_module().display_dimension(budget)
     if _DISPLAY_DEBUG and not threading.current_thread().daemon:
         print(None, file=sys.stderr)
 
