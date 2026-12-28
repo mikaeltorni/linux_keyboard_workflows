@@ -413,3 +413,41 @@ def test_rebound_transfer_opener_uses_configured_key(tmp_path, monkeypatch):
     controller.handle(_event(ecodes.KEY_ENTER), shift_down=set(), ctrl_down=True)
     controller._select.assert_called_once_with(keep=True)
     print(None)
+
+
+def test_missing_acc_sends_transfer_to_local_launcher(tmp_path: Path, monkeypatch):
+    """Continue in the selected checkout when ACC is missing.
+    Parameters: tmp_path - isolated store and checkout; monkeypatch - replace external callbacks.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    import src.hotkey.notes_mode_agent_launch as launch
+
+    controller, _, store = _controller(tmp_path, notes=[], in_progress=["continue task"])
+    project = store.add_project("Demo", color=(4, 5, 6))
+    store.set_project_path(project.id, str(tmp_path / "repo"))
+    controller.in_progress_store.set_project_at(0, project.id)
+    controller._handoff_thread_runner = lambda target: target()
+    controller._agent_session_provider = lambda note_id: None
+    controller.agent_launcher = MagicMock()
+    monkeypatch.setattr(launch, "resolve_acc_binary", lambda: None)
+    monkeypatch.setattr(
+        launch, "invoke_acc_transfer", lambda argv: MagicMock(ok=False, detail="acc_binary_missing")
+    )
+    controller.open_for_trigger(ecodes.KEY_DOWN)
+    controller.handle(_event(ecodes.KEY_ENTER), shift_down={ecodes.KEY_LEFTSHIFT})
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    controller._worktree_choices = [(str(checkout), "feature", 0)]
+    controller._worktree_cursor = 0
+    controller._transfer_compact = False
+    controller._transfer_editor.reset("keep going")
+    controller.handle(_event(ecodes.KEY_ENTER), shift_down=set())
+    controller.agent_launcher.assert_called_once()
+    argv, directory, env = controller.agent_launcher.call_args.args
+    assert directory == str(checkout)
+    assert "keep going" in argv[-1] and "continue task" in argv[-1]
+    entry = controller.in_progress_store.read_entries_sorted()[0]
+    assert env[launch.KBW_IN_PROGRESS_NOTE_ID_ENV] == entry.id
+    assert TRANSFER_NOTE_SYSTEM_TAG in entry.system_tags
+    print(None)
