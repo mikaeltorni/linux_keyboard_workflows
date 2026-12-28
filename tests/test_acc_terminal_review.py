@@ -370,6 +370,7 @@ def test_one_cli_overlay(cli_review):
 
     review, overlay, submitted = cli_review
     assert "violet" in overlay.last_text() and "orange" not in overlay.last_text()
+    assert "CLI repositories · source\n" in overlay.last_text()
     review.handle_key(ecodes.KEY_RIGHT)
     review.handle_key(ecodes.KEY_ENTER)
     assert [item.branch_name for item in submitted] == ["alpha"]

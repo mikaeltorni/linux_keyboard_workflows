@@ -9,6 +9,32 @@ mod page;
 type Object<'py> = Bound<'py, PyAny>;
 type Lines<'py> = Bound<'py, PyList>;
 
+/// Show unique repository names in CLI order, wrapping between names.
+/// Parameters: lines - review body; names - projects of the selected terminal.
+/// Returns: None.
+fn repositories(lines: &Lines, names: Vec<String>) -> PyResult<()> {
+    trace!("lines=<private> names={names:?}");
+    let mut seen = std::collections::HashSet::new();
+    let mut row = String::new();
+    for name in names.into_iter().filter(|name| seen.insert(name.clone())) {
+        if row.is_empty() {
+            row.push_str("CLI repositories · ");
+        } else if row.chars().count() + name.chars().count() > 74 {
+            lines.append(&row)?;
+            row.clear();
+            row.push_str("    ");
+        } else {
+            row.push_str(", ");
+        }
+        row.push_str(&name);
+    }
+    if !row.is_empty() {
+        lines.append(row)?;
+    }
+    trace!("result=()");
+    Ok(())
+}
+
 /// Append the rows returned by a renderer without copying the diff text.
 /// Parameters: target - visible lines; rows - produced lines.
 /// Returns: None.
@@ -272,6 +298,17 @@ fn session_frame<'py>(
             ),
         )?,
     )?;
+    let paths = session.getattr("review_worktrees")?;
+    if !scope.is_none() && paths.is_truthy()? {
+        let projects = scope.getattr("repositories")?;
+        let mut names = Vec::new();
+        for path in paths.try_iter()? {
+            if let Some(name) = projects.call_method1("get", (path?,))?.extract::<Option<String>>()? {
+                names.push(name);
+            }
+        }
+        repositories(&lines, names)?;
+    }
     let description = session.getattr("task_description")?;
     if description.is_truthy()? {
         lines.append(description)?;

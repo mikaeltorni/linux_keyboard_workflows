@@ -61,6 +61,7 @@ class CompletionScope:
     reviewed: set[Path] = field(default_factory=set)
     published: set[Path] = field(default_factory=set)
     dismissed: set[Path] = field(default_factory=set)
+    repositories: dict[str, str] = field(default_factory=dict)
 
     def index(self, path: Path, workspace: ReviewWorkspace | None, changes: tuple[FileDelta, ...]) -> None:
         """Replace one checkout's status on each scan, including failed reads.
@@ -70,6 +71,10 @@ class CompletionScope:
         Returns: None.
         """
         print(f"self={object.__repr__(self)} path={path} workspace={workspace.root if workspace else None} changes={changes}")
+        if workspace and workspace.worktrees:
+            self.repositories[str(path)] = workspace.worktrees[0].path.name
+        else:
+            self.repositories.pop(str(path), None)
         review_module().index_checkout(self, path, workspace, changes)
         print(None)
 

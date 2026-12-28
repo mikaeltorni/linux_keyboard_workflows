@@ -67,6 +67,7 @@ def test_completion_sidebar(completed_cli, deliveries, entry):
     for index, path in enumerate((linked, later), 1):
         plain, _ = notes_overlay_markup(format_notes_overlay_text(review.overlay.last_text(), 220))
         sidebar = "\n".join(line.split(" │ ", 1)[1] for line in plain.splitlines() if " │ " in line)
+        assert f"CLI repositories · other, {primary.name}" in plain
         assert f"WORKTREES {index}/2" in sidebar
         assert f"▶ {path.name}" in sidebar
         assert all(name in sidebar for name in ("other.txt", "later.txt", "guide.txt"))

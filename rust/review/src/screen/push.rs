@@ -72,19 +72,11 @@ pub(super) fn render_confirmation<'py>(
     Ok(result)
 }
 
-/// Describe the current queue position, destination and selected commit subject.
-/// Parameters: c - active review; facade - shared display constants; candidate - selected range;
-/// local - read-only review; lines - body rows; controls - footer commands.
-/// Returns: None.
-fn header(
-    c: &Object,
-    facade: &Object,
-    candidate: &Object,
-    local: bool,
-    lines: &Lines,
-    controls: &Lines,
-) -> PyResult<()> {
-    trace!("c=<controller> facade=<module> candidate=<private> local={local} lines=<private> controls=<footer>");
+/// Label the selected review and its terminal in a batch.
+/// Parameters: c - current review controller.
+/// Returns: the review title.
+fn review_title<'py>(c: &Object<'py>) -> PyResult<Object<'py>> {
+    trace!("c=<controller>");
     let py = c.py();
     let batch = c.getattr("_batch_position")?;
     let title = if batch.is_truthy()? {
@@ -106,6 +98,25 @@ fn header(
         )
         .into_any()
     };
+    trace!("result=<review title>");
+    Ok(title)
+}
+
+/// Describe the current queue position, destination and selected commit subject.
+/// Parameters: c - active review; facade - shared display constants; candidate - selected range;
+/// local - read-only review; lines - body rows; controls - footer commands.
+/// Returns: None.
+fn header(
+    c: &Object,
+    facade: &Object,
+    candidate: &Object,
+    local: bool,
+    lines: &Lines,
+    controls: &Lines,
+) -> PyResult<()> {
+    trace!("c=<controller> facade=<module> candidate=<private> local={local} lines=<private> controls=<footer>");
+    let py = c.py();
+    let title = review_title(c)?;
     let branch = candidate.getattr("branch_name")?;
     let branch = if branch.is_truthy()? {
         branch
@@ -133,6 +144,14 @@ fn header(
         ),
     )?)?;
     lines.append(facade.getattr("REVIEW_CONTEXT_ROW_MARKER")?.add(context)?)?;
+    let plan = c.getattr("_session_plan")?;
+    if plan.is_truthy()? {
+        let mut names = Vec::new();
+        for patch in plan.getattr("patches")?.try_iter()? {
+            names.push(patch?.getattr("candidate")?.getattr("project_name")?.extract()?);
+        }
+        super::repositories(lines, names)?;
+    }
     let pages = c.getattr("_subject_pages")?;
     if pages.is_truthy()? {
         let index = c.getattr("_subject_page")?;
