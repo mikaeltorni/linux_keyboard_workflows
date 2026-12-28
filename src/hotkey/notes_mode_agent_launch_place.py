@@ -92,6 +92,9 @@ def _impl_NotesAgentLaunchMixin__place_session_window(self, window_id: str, *, w
     """Place a Kitty XID; return whether it was interactively activated.
 
     ``background`` preserves focus, including workspace-only placements.
+
+    Parameters: self - controller; window_id - platform window; workspace - destination workspace; monitor - display number; tile - tile mode; background - preserve focus.
+    Returns: whether the window was activated.
     """
     if workspace is not None:
         _facade().move_window_to_workspace(window_id, workspace, logger=self.logger)
@@ -121,8 +124,8 @@ def _impl_NotesAgentLaunchMixin__send_marked_to_agent(self):
     picks fan out to every ready note. The project stage is skipped for
     multi-send — each launch resolves its repo per note.
 
-    Returns:
-        A route decision swallowing the key.
+    Parameters: self - controller.
+    Returns: key routing decision.
     """
     marked_entries = [
         entry
@@ -184,8 +187,8 @@ def _impl_NotesAgentLaunchMixin__save_dispatch_skills(self):
     The note is located by its stable id so a list that re-sorted while the
     picker was open still writes to the right row.
 
-    Returns:
-        A no-consume route decision; the overlay shows the browse view.
+    Parameters: self - controller.
+    Returns: key routing decision.
     """
     note_id = self._dispatch_skill_note_id
     index = next(
@@ -216,6 +219,9 @@ def _impl_NotesAgentLaunchMixin__refresh_transfer_token_estimate_from_prompt(sel
     Never calls tmux; scrollback capture belongs on the background launch
     path. When a prior async capture filled ``_transfer_transcript_preview``
     that size is included, but nothing captures here.
+
+    Parameters: self - controller.
+    Returns: None.
     """
     parts = [self._transfer_editor.buffer]
     if self._transfer_transcript_preview:
@@ -233,6 +239,9 @@ def _impl_NotesAgentLaunchMixin__run_transfer_launch(self, *, note_id: str, note
     pre-compact locally (avoids double-compact and fail-closed before
     ACC's OpenRouter path runs). Local capture/compact only when the
     ACC binary is missing (fallback launcher).
+
+    Parameters: self - controller; note_id - note identity; note_text - source task; worktree - checkout path; user_prompt - transfer guidance; session_id - ACC session; compact - summarize transcript; harness - launcher; model - model choice; effort - reasoning level; notes_file - task store path.
+    Returns: None.
     """
     binary = _facade().resolve_acc_binary() or "agent-command-center"
     argv = _facade().build_acc_transfer_argv(
@@ -319,7 +328,6 @@ def _impl_NotesAgentLaunchMixin__run_transfer_launch_fallback(self, *, note_id: 
         model - selected model; effort - requested reasoning; notes_file - notes path.
     Returns: None.
     """
-    print(f"self={object.__repr__(self)} note_id={note_id} note_text={note_text} worktree={worktree} user_prompt={user_prompt} transcript={transcript} compact_body={compact_body} compact={compact} harness={harness} model={model} effort={effort} notes_file={notes_file}")
     transcript_path = None
     if transcript:
         transcript_path = _facade().package_transcript_markdown(
@@ -354,7 +362,6 @@ def _impl_NotesAgentLaunchMixin__run_transfer_launch_fallback(self, *, note_id: 
             note_id=note_id,
             error=str(error),
         )
-        print(None)
         return
     self._mark_note_transferred(note_id)
     self.log_entry(
@@ -363,7 +370,6 @@ def _impl_NotesAgentLaunchMixin__run_transfer_launch_fallback(self, *, note_id: 
         worktree=worktree,
         via="fallback",
     )
-    print(None)
 
 
 def _impl_NotesAgentLaunchMixin__resolve_agent_path_for_note(self, entry: NoteEntry | None):
@@ -380,11 +386,8 @@ def _impl_NotesAgentLaunchMixin__resolve_agent_path_for_note(self, entry: NoteEn
     project's tagged repo (or the worktree on disk) can change between
     sessions.
 
-    Args:
-        entry: The note whose worktree/project selects the launch directory.
-
-    Returns:
-        An absolute directory path for the terminal the agent opens in.
+    Parameters: self - controller; entry - selected note.
+    Returns: effective working directory.
     """
     note_id = entry.id if entry is not None else None
     if (
@@ -459,6 +462,9 @@ def _impl_NotesAgentLaunchMixin__promote_todo_to_in_progress_and_agent(self):
     promotion (clamped to the new list length). The send flow captures the
     promoted note by stable id before the cursor moves, so launching the
     agent is unaffected.
+
+    Parameters: self - controller.
+    Returns: key routing decision.
     """
     old_cursor = min(self.cursor, max(len(self.notes) - 1, 0))
     entry = self._entry_at_unified_index(old_cursor)
@@ -509,8 +515,8 @@ def _impl_NotesAgentLaunchMixin__promote_agent_send_note_to_in_progress(self):
     ``_agent_multi_ids`` set; this helper only moves the single-note
     ``_agent_note_id``.
 
-    Returns:
-        None.
+    Parameters: self - controller.
+    Returns: None.
     """
     note_id = self._agent_note_id
     if not note_id or self.in_progress_store is None:

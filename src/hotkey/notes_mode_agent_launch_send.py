@@ -91,13 +91,8 @@ _facade = facade_loader(__package__, "notes_mode_agent_launch")
 def _impl_NotesAgentLaunchMixin__session_placement(self, note_id: str, env: dict[str, str] | None):
     """Resolve a note's workspace/monitor/tile from its launch environment.
 
-    Args:
-        note_id: In-progress note id, used for log context.
-        env: Launch env captured for the note, or ``None``.
-
-    Returns:
-        ``(workspace, monitor, tile)``; invalid stored values are dropped
-        after a warning so one bad field never blocks the reopen.
+    Parameters: self - controller; note_id - note identity; env - placement settings.
+    Returns: workspace, monitor and tile.
     """
     return _facade().parse_placement(env, note_id=note_id, on_invalid=self._log_invalid_placement)
 
@@ -109,6 +104,9 @@ def _impl_NotesAgentLaunchMixin__wait_for_session_window(self, note_id: str, tmu
     client environment avoids Kitty's short-lived launcher PID, and makes
     bulk reopen genuinely serial: the next workspace is not selected until
     this attach has either been placed or timed out.
+
+    Parameters: self - controller; note_id - note identity; tmux_name - live session name; attempts - poll rounds; delay - seconds between polls.
+    Returns: window ID or zero.
     """
     current_tmux = tmux_name
     for attempt in range(attempts):
@@ -152,12 +150,8 @@ def _impl_NotesAgentLaunchMixin__spawn_session_attach(self, job: SessionOpenJob)
     otherwise place each window itself), so the batch can position every
     window after they have all appeared.
 
-    Args:
-        job: The session to attach.
-
-    Returns:
-        ``True`` when the launcher accepted the spawn, ``False`` when it
-        raised (already logged).
+    Parameters: self - controller; job - session request.
+    Returns: whether the launcher accepted the request.
     """
     self.log_entry(
         "notes_mode.py:agent_session_attach",
@@ -193,14 +187,8 @@ def _impl_NotesAgentLaunchMixin__wait_for_session_windows(self, jobs: list[Sessi
     full timeout for one note before looking at the next, so N windows cost
     roughly the same wall time as one.
 
-    Args:
-        jobs: Jobs whose attach was spawned.
-        attempts: Poll rounds before giving up on the stragglers.
-        delay: Seconds slept between rounds.
-
-    Returns:
-        Mapping of note id to resolved platform window id; notes that timed
-        out are absent.
+    Parameters: self - controller; jobs - session requests; attempts - poll rounds; delay - seconds between polls.
+    Returns: window IDs by note.
     """
     resolved: dict[str, int] = {}
     if len(jobs) == 1:
@@ -264,6 +252,9 @@ def _impl_NotesAgentLaunchMixin__show_cannot_one_agent_confirm_popup(self):
 
     No-op when no popup overlay is wired (the inline footer prompt is the
     fallback, same family as Shift+Del).
+
+    Parameters: self - controller.
+    Returns: None.
     """
     if self.confirm_overlay is None or self._pending_cannot_one_agent is None:
         return
@@ -271,7 +262,11 @@ def _impl_NotesAgentLaunchMixin__show_cannot_one_agent_confirm_popup(self):
 
 
 def _impl_NotesAgentLaunchMixin__toggle_dispatch_prompt_row(self):
-    """Check/uncheck the highlighted row, preserving pick order."""
+    """Check/uncheck the highlighted row, preserving pick order.
+
+    Parameters: self - controller.
+    Returns: None.
+    """
     if self._dispatch_prompt_stage == "projects":
         rows = self._dispatch_prompt_rows
         picked = self._dispatch_prompt_projects
@@ -301,6 +296,9 @@ def _impl_NotesAgentLaunchMixin__stay_in_transfer_after_model_edit(self):
     redraw the list; restore transfer mode and refresh the transfer
     overlay so the user keeps the continue prompt with updated
     harness/model/effort visible.
+
+    Parameters: self - controller.
+    Returns: key routing decision.
     """
     self.mode = "transfer"
     self.overlay.update(self._render_transfer())
@@ -321,10 +319,8 @@ def _impl_NotesAgentLaunchMixin__send_agent_untagged_to_folder(self):
     model it already has would defeat it. Only a note without a stored
     harness falls back to the CLI stage of the send menu.
 
-    Returns:
-        A route decision swallowing the key; on success the agent launches
-        in that folder, or the flow jumps to the CLI stage when the note
-        has no stored harness.
+    Parameters: self - controller.
+    Returns: key routing decision.
     """
     pending = self._pending_agent_untagged
     if pending is None:
@@ -396,12 +392,8 @@ def _impl_NotesAgentLaunchMixin__send_saved_note_to_agent(self, note_id: str):
     In Progress only needs the send half. Notes edited out of the done or
     history lists are never sent — there is nothing to launch for them.
 
-    Args:
-        note_id: Stable id of the note that was just written.
-
-    Returns:
-        The send flow's route decision, or a swallowed key when the note
-        cannot be located in the active list.
+    Parameters: self - controller; note_id - note identity.
+    Returns: key routing decision.
     """
     self.enter_view(from_top=True, paginated=False)
     index = self._unified_index_for_note_id(note_id)
@@ -445,6 +437,9 @@ def _impl_NotesAgentLaunchMixin__show_agent_untagged_confirm_popup(self):
     agent launch without a project tag is an explicit, deliberate choice.
     No-op when no popup overlay is wired (the inline footer prompt is the
     fallback).
+
+    Parameters: self - controller.
+    Returns: None.
     """
     if self.confirm_overlay is None or self._pending_agent_untagged is None:
         return
