@@ -5,6 +5,7 @@ use pyo3::{prelude::*, types::PySet};
 mod browse;
 mod daily;
 mod dates;
+mod accounts;
 mod edit;
 mod filters;
 mod menus;
@@ -256,6 +257,7 @@ pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     browse::register(module)?;
     filters::register(module)?;
     dates::register(module)?;
+    accounts::register(module)?;
     menus::register(module)?;
     screens::register(module)?;
     session::register(module)?;
