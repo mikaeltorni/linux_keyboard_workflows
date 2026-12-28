@@ -11,6 +11,7 @@ from .default_branch_review import (
 from .default_review_queue import request_prefix, review_push_job
 from .job_queue import BackgroundJob, KIND_REPO_PUSH, STATUS_FAILED
 from .project_unpushed import _run_git
+from .queued_sessions import unmerged_worktrees
 from .recent_fetch import refresh_recently
 from .running_review_filter import exclude_running_tips
 
@@ -80,7 +81,7 @@ def dismissed_divergence(default, dismiss, runner):
 
 def reconcile_review_job(primary, sessions, *, discover, refresh, runner=subprocess.run, dismiss=None):
     """Overlay recoverable local work on the saved job without granting push permission.
-    Parameters: primary - checkout; sessions - owner metadata; discover - include unpublished defaults;
+    Parameters: primary - checkout; sessions - owner metadata; discover - include unpublished defaults and terminal worktrees;
         refresh - check remote state for outstanding work; runner - Git runner; dismiss - failed row to clear.
     Returns: current job or None when no action remains.
     """
@@ -117,21 +118,23 @@ def reconcile_review_job(primary, sessions, *, discover, refresh, runner=subproc
         targets = review_targets(default, requests, runner) if not diverged else ()
         if targets:
             targets, _ = exclude_running_tips(default, targets, sessions, runner=runner)
-        if job is None and (targets or diverged):
+        trees = unmerged_worktrees(default, sessions, requests, runner) if not diverged else ()
+        if job is None and (targets or trees or diverged):
             job = BackgroundJob(f"review-push:{primary}", KIND_REPO_PUSH, Path(primary).name,
                                 review_destination=request_prefix(default))
         if job:
-            if targets and targets != job.review_blockers:
+            if trees or (targets and targets != job.review_blockers):
                 detail = "Review unpublished changes"
-                if len(targets) == 1 and targets[0] in approved_default_reviews(default, runner=runner):
+                if not trees and len(targets) == 1 and targets[0] in approved_default_reviews(default, runner=runner):
                     detail = "Reviewed · confirm push"
                 if job.message == "Waiting for worktree merge" and not warning:
                     detail += " · " + job.message
                 job = replace(job, message=detail, review_blockers=targets)
-            job = replace(job, review_head=default.head, review_published=default.published)
+            job = replace(job, review_head=default.head, review_published=default.published,
+                          review_worktrees=trees)
     if job and warnings:
         message = " · ".join(warnings)
-        if job.review_blockers and not diverged:
+        if (job.review_blockers or job.review_worktrees) and not diverged:
             message += " · " + job.message
         job = replace(job, message=message, status=STATUS_FAILED if diverged else job.status)
     print(job)

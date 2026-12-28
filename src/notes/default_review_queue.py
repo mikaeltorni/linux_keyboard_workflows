@@ -28,10 +28,12 @@ from .default_branch_review import (
     read_default_branch,
     review_targets,
     reviewed_range,
+    reviewed_task_base as reviewed_task_base,
 )
 from .project_worktrees import list_worktree_records
 from .running_review_filter import exclude_running_tips, live_published_sessions
 from .skipped_reviews import skipped_deliveries
+from .queued_sessions import unmerged_candidates
 from .queue_walkthrough import with_walkthrough
 from .job_queue import BackgroundJob, KIND_REPO_PUSH, STATUS_FAILED, STATUS_QUEUED
 from .project_unpushed import UnpushedPushCandidate, _run_git
@@ -418,19 +420,6 @@ def request_prefix(default: DefaultBranch) -> str:
     return result
 
 
-def reviewed_task_base(primary: str, base: str, head: str, *, runner) -> str:
-    """Advance the close diff only through verified reviews of this task.
-
-    Parameters: primary - owning checkout; base - original task baseline;
-        head - current linked checkout tip; runner - Git subprocess runner.
-    Returns: last covered task revision, or the original baseline without proof.
-    """
-    print(f"primary={primary} base={base} head={head} runner={runner}")
-    result = native.call("delivery_base", primary=str(primary), base=base, tip=head)
-    print(result)
-    return result
-
-
 def advance_review_push_queue(
     primary: str, *, runner=subprocess.run, allowed: tuple[str, ...] | None = None,
 ) -> str:
@@ -542,7 +531,7 @@ def queued_review_candidates(
     sessions=None,
     runner=subprocess.run,
 ) -> tuple[UnpushedPushCandidate, ...]:
-    """Resolve saved blockers or discovered default deliveries in snapshot order, excluding running agents.
+    """Resolve saved blockers, default deliveries and pending terminal worktrees in snapshot order.
 
     Parameters: primary - owning checkout; first_only - resolve only the F5 target;
         snapshot - original jobs row; sessions - optional ACC status rows override; runner - Git runner.
@@ -566,7 +555,8 @@ def queued_review_candidates(
                 print(())
                 return ()
             blockers = tuple(tip for tip in blockers if tip in snapshot.review_blockers)
-    if default is not None and blockers:
+    trees = snapshot.review_worktrees if snapshot else ()
+    if default is not None and (blockers or trees):
         active_sessions = live_published_sessions() if sessions is None else sessions
         blockers, _ = exclude_running_tips(default, blockers, active_sessions, runner=runner)
     candidates = []
@@ -587,6 +577,9 @@ def queued_review_candidates(
             candidates.append(with_walkthrough(candidate, skipped, verified, snapshot, runner))
             if first_only:
                 break
+    if default is not None and trees and not (first_only and candidates):
+        pending = unmerged_candidates(default, snapshot, active_sessions, runner)
+        candidates.extend(pending[:1] if first_only else pending)
     result = tuple(candidates)
     print(result)
     return result

@@ -83,6 +83,7 @@ class BackgroundJob:
     review_destination: str = ""
     review_head: str = ""
     review_published: str = ""
+    review_worktrees: tuple[tuple[str, str, str, str], ...] = ()
 
 
 @dataclass(frozen=True)

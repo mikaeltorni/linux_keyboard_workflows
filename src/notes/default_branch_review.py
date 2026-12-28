@@ -150,6 +150,24 @@ def refresh_default_tracking(default: DefaultBranch, *, runner) -> DefaultBranch
     return result
 
 
+def reviewed_task_base(primary: str, base: str, head: str, *, runner) -> str:
+    """Advance past previously published commits and verified reviews on a reused branch.
+
+    Parameters: primary - owning checkout; base - original task baseline;
+        head - current linked checkout tip; runner - Git subprocess runner.
+    Returns: last covered task revision, or the original baseline without proof.
+    """
+    print(f"primary={primary} base={base} head={head} runner={runner}")
+    default = read_default_branch(primary, runner=runner)
+    if default:
+        published = _run_git(runner, primary, ["merge-base", default.published, head])
+        if published and published not in (base, head) and is_ancestor(primary, base, published, runner=runner):
+            base = published
+    result = native.call("delivery_base", primary=str(primary), base=base, tip=head)
+    print(result)
+    return result
+
+
 def build_default_review(path: str, primary: str, *, runner) -> UnpushedPushCandidate | None:
     """Build the selected worktree diff and pin the commit it delivered.
 
@@ -203,7 +221,10 @@ def build_default_review(path: str, primary: str, *, runner) -> UnpushedPushCand
         return None
 
     result = build_delivery_candidate(default, path, task_branch, base, head, bool(delivery), runner=runner)
-    if result and result.delivery_head:
+    if result and not result.delivery_head:
+        if reviewed_task_base(primary, base, head, runner=runner) == head:
+            result = replace(result, delivery_already_reviewed=True)
+    elif result:
         covered = delivery_review_commits(default, result, runner=runner)
         approved = approved_default_reviews(default, runner=runner)
         # Only a contiguous approved prefix can move the displayed baseline.

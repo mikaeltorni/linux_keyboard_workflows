@@ -411,9 +411,12 @@ refs and also checks unpublished default-branch history at startup and roughly
 once a minute. It scans primary checkouts in the MT stack, Notes projects and
 ACC activity roots directly under the projects directory. Outside the stack,
 hidden and Vibe projects are excluded. Discovery needs a known default branch
-and a configured destination with a local tracking ref. Saved side branches
-appear only through explicit worktree requests. Closing a terminal leaves
-unpublished work in the queue. During a runner reload the indicator shows
+and a configured destination with a local tracking ref. In the MT stack,
+the queue also finds unmerged commits in worktrees that ACC identifies as
+edited by one open session, including an interrupted session. Other side
+branches need an explicit push request. Closing a terminal leaves saved
+requests and unpublished default-branch changes in the queue.
+During a runner reload the indicator shows
 **Refreshing…** without stale actions until the new app reports its jobs.
 It expires after 90 seconds if the replacement never reports.
 
@@ -443,7 +446,7 @@ the approved history through that point. **Esc** leaves it local. Discovery
 alone never grants permission to push.
 
 With the ACC model status extension active, **right-click the queued count**
-to review pending work by completed CLI session. Left-click opens job details.
+to review pending commits by CLI session. Left-click opens job details.
 The review window appears at once and shows **Checking queued reviews…** while
 Git is read; reviewing one terminal shows **Checking this terminal's commits…**.
 Press **Esc** to cancel either check.
@@ -453,10 +456,17 @@ Every 15 seconds the app checks each queued project and live ACC session, and
 reads Git again only where a commit, branch, checkout or setting changed. Queued
 projects are also fetched about every 3 minutes, so a click reuses a remote check
 up to 5 minutes old instead of waiting for the network. Prepared answers stay in
-memory until the app restarts. A click still checks for changes first, so new
-commits always appear, and a push is refused if the remote branch has moved.
+memory until the app restarts. A click rechecks the queued commits. If a
+worktree changes during that check, review it after the next scan. A push
+is refused if the remote branch has moved.
 Moving to the next worktree with **Enter** reuses the same prepared answers, and
 background preparation pauses while the review window is loading.
+
+An approved worktree can show **Waiting for worktree merge** in the jobs list.
+Its approved commits drop out of the review totals and **F4** skips them.
+On a reused branch, the review starts after previously published work.
+Use **F4** to review any uncommitted changes separately.
+
 The taskbar counts repositories, so **4 queued** can open as **Queued review 1/1**
 when all four belong to one session. To review a specific CLI, use **F4** in
 that terminal. Both views list the session’s worktrees and files in the
@@ -468,9 +478,10 @@ their pushes. It also works while the diff is still loading. If a request cannot
 be saved, the review stays on that session and shows the reason.
 
 **Ctrl+Left Alt+Enter** opens a confirmation for every remaining review in
-the batch, including other terminals. Both confirmations show one list of all
-affected repositories. Each appears once, regardless of how many commits or
-worktrees it has. Repositories with the same name show their full paths.
+the batch, including other terminals. Both confirmations show the same list of
+affected repositories. **1/2** and **2/2** indicate which confirmation you’re on.
+Each repository appears once, regardless of how many commits or worktrees
+it has. Repositories with the same name show their full paths.
 Press **Enter** to continue, then **Enter** again to
 approve the entire list unread and request pushes. **Esc** on either screen
 returns to review. Failed requests stay queued and appear with the error.
