@@ -39,12 +39,7 @@ pub(super) fn notes_clear_dispatch_prompt(c: &Obj) -> PyResult<()> {
 /// Returns: number of selectable rows.
 #[pyfunction]
 pub(super) fn notes_dispatch_prompt_row_count(c: &Obj) -> PyResult<usize> {
-    let field = if c.getattr("_dispatch_prompt_stage")?.eq("projects")? {
-        "_dispatch_prompt_rows"
-    } else {
-        "_dispatch_prompt_catalog"
-    };
-    c.getattr(field)?.len()
+    choices(c)?.0.len()
 }
 
 /// Select the highlighted row when the selection is empty.
@@ -216,4 +211,88 @@ pub(super) fn notes_launch_hint<'py>(c: &Obj, api: &Obj<'py>, folder: bool) -> P
             "esc-cancel",
         ),
     )
+}
+
+/// Show the corresponding popup only while its confirmation is pending.
+/// Parameters: c - controller; folder - whether this is an untagged note.
+/// Returns: None.
+#[pyfunction]
+pub(super) fn notes_show_launch_popup(c: &Obj, folder: bool) -> PyResult<()> {
+    let (pending, line) = if folder {
+        (
+            "_pending_agent_untagged",
+            "_agent_untagged_confirmation_line",
+        )
+    } else {
+        (
+            "_pending_cannot_one_agent",
+            "_cannot_one_agent_confirmation_line",
+        )
+    };
+    if !c.getattr("confirm_overlay")?.is_none() && !c.getattr(pending)?.is_none() {
+        c.call_method1("_show_confirmation_popup", (c.call_method0(line)?,))?;
+    }
+    Ok(())
+}
+
+/// Persist dispatch choices by stable note identity.
+/// Parameters: c - controller.
+/// Returns: consumed key.
+#[pyfunction]
+pub(super) fn notes_save_dispatch_skills<'py>(c: &Obj<'py>) -> PyResult<Obj<'py>> {
+    let store = c.getattr("store")?;
+    let id = c.getattr("_dispatch_skill_note_id")?;
+    if let Some((index, _)) = find(&store.call_method0("read_entries_sorted")?, &id)? {
+        let picked = c.getattr("_dispatch_skill_picked")?;
+        store.call_method1("set_dispatch_skills_at", (index, &picked))?;
+        event!(c,"notes_mode.py__save_dispatch_skills","note_id"=>text(c,"_dispatch_skill_note_id")?,"picked"=>snapshot(&picked)?);
+    }
+    c.setattr("_dispatch_skill_note_id", c.py().None())?;
+    c.setattr("mode", "view")?;
+    c.call_method0("_reload_active_lists")?;
+    paint(c, "view")?;
+    swallowed(c)
+}
+
+/// Resolve the current dispatch catalog and selection.
+/// Parameters: c - controller.
+/// Returns: rows, selected values and key attribute.
+fn choices<'py>(c: &Obj<'py>) -> PyResult<(Obj<'py>, Obj<'py>, &'static str)> {
+    if c.getattr("_dispatch_prompt_stage")?.eq("projects")? {
+        Ok((
+            c.getattr("_dispatch_prompt_rows")?,
+            c.getattr("_dispatch_prompt_projects")?,
+            "id",
+        ))
+    } else {
+        Ok((
+            c.getattr("_dispatch_prompt_catalog")?,
+            c.getattr("_dispatch_prompt_skills")?,
+            "name",
+        ))
+    }
+}
+
+/// Toggle a skill or project while preserving selection order.
+/// Parameters: c - controller.
+/// Returns: None.
+#[pyfunction]
+pub(super) fn notes_toggle_dispatch_prompt_row(c: &Obj) -> PyResult<()> {
+    let (rows, picked, field) = choices(c)?;
+    if !rows.is_truthy()? {
+        return Ok(());
+    }
+    let key = rows
+        .get_item(c.getattr("_dispatch_prompt_cursor")?)?
+        .getattr(field)?;
+    if key.is_truthy()? {
+        let action = if picked.contains(&key)? {
+            "remove"
+        } else {
+            "append"
+        };
+        picked.call_method1(action, (&key,))?;
+        event!(c,"notes_mode.py__toggle_dispatch_prompt_row","stage"=>text(c,"_dispatch_prompt_stage")?,"row"=>key,"picked"=>picked.len()?);
+    }
+    Ok(())
 }
