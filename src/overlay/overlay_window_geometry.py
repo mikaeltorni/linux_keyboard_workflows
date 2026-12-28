@@ -31,6 +31,7 @@ from .token_meter import extract_token_meter_regions, paint_token_meter_regions
 from ..debug_logger import get_logger
 
 from ..lazy_facade import facade_loader
+from ..native import review_module
 
 _GEOMETRY_DEBUG = os.environ.get("KBW_DEBUG") == "1"
 _facade = facade_loader(__package__, "overlay_window")
@@ -44,13 +45,7 @@ def _impl_SequenceOverlayWindow_set_viewport_width(self, width: int | None):
     """
     if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
         print(f"self={object.__repr__(self)} width={width}", file=sys.stderr)
-    try:
-        requested = int(width) if width else None
-        self._viewport_width_px = (
-            max(requested or 0, 1) if requested is not None else None
-        )
-    except (TypeError, ValueError):
-        self._viewport_width_px = None
+    self._viewport_width_px = review_module().window_cap(width)
     if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
         print(None, file=sys.stderr)
 
@@ -154,16 +149,7 @@ def _impl_SequenceOverlayWindow_set_max_width(self, width: int | None):
     """
     if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
         print(f"self={object.__repr__(self)} width={width}", file=sys.stderr)
-    try:
-        requested_width = int(width) if width else None
-        self._max_width = (
-            max(requested_width or 0, 1)
-            if requested_width is not None
-            else None
-        )
-    except (TypeError, ValueError):
-        self._max_width = None
-
+    self._max_width = review_module().window_cap(width)
     if self._max_width is None:
         self._wrap_char_count = None
         self._applied_max_width = None
@@ -194,10 +180,9 @@ def _impl_SequenceOverlayWindow_set_max_width(self, width: int | None):
         finally:
             probe_window.destroy()
             self._drain_gtk_events()
-        if wide_width <= base_width:
-            self._pixels_per_char = 8.0
-        else:
-            self._pixels_per_char = (wide_width - base_width) / 199
+        self._pixels_per_char = review_module().glyph_advance(
+            wide_width, base_width, len(long_text) - len(short_text),
+        )
         self._wrap_char_count = _facade().overlay_wrap_char_count(
             self._max_width,
             pixels_per_char=self._pixels_per_char,
@@ -333,13 +318,12 @@ def _impl_SequenceOverlayWindow_preferred_height(self):
     """
     if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
         print(f"self={object.__repr__(self)}", file=sys.stderr)
-    if getattr(self, "_fixed_size", None) is not None:
-        result = self._fixed_size[1]
-        if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    natural = self._window.get_preferred_size()[1]
-    result = natural.height
+    result = review_module().preferred_dimension(
+        getattr(self, "_fixed_size", None),
+        getattr(self._window, "get_preferred_size", None),
+        1,
+        None,
+    )
     if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
         print(result, file=sys.stderr)
     return result
@@ -353,24 +337,12 @@ def _impl_SequenceOverlayWindow_actual_width(self):
     """
     if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
         print(f"self={object.__repr__(self)}", file=sys.stderr)
-    getter = getattr(self._window, "get_size", None)
-    if getter is None or not self.is_visible():
-        result = 0
-        if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    try:
-        result = int(getter()[0])
-        if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    except Exception:
-        result = 0
-        if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
+    result = review_module().actual_dimension(
+        getattr(self._window, "get_size", None), self.is_visible, 0,
+    )
     if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
-        print(None, file=sys.stderr)
+        print(result, file=sys.stderr)
+    return result
 
 
 def _impl_SequenceOverlayWindow_actual_height(self):
@@ -381,24 +353,12 @@ def _impl_SequenceOverlayWindow_actual_height(self):
     """
     if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
         print(f"self={object.__repr__(self)}", file=sys.stderr)
-    getter = getattr(self._window, "get_size", None)
-    if getter is None or not self.is_visible():
-        result = 0
-        if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    try:
-        result = int(getter()[1])
-        if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    except Exception:
-        result = 0
-        if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
+    result = review_module().actual_dimension(
+        getattr(self._window, "get_size", None), self.is_visible, 1,
+    )
     if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
-        print(None, file=sys.stderr)
+        print(result, file=sys.stderr)
+    return result
 
 
 def _impl_SequenceOverlayWindow_screen_rect(self):
@@ -427,13 +387,9 @@ def _impl_SequenceOverlayWindow_screen_rect(self):
         if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
             print(None, file=sys.stderr)
         return None
-    width = self.actual_width()
-    height = self.actual_height()
-    if width <= 0 or height <= 0:
-        if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
-            print(None, file=sys.stderr)
-        return None
-    result = (int(x), int(y), width, height)
+    result = review_module().window_bounds(
+        x, y, self.actual_width(), self.actual_height(),
+    )
     if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
         print(result, file=sys.stderr)
     return result
@@ -478,26 +434,15 @@ def _impl_SequenceOverlayWindow_preferred_width(self):
     """
     if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
         print(f"self={object.__repr__(self)}", file=sys.stderr)
-    if getattr(self, "_fixed_size", None) is not None:
-        result = self._fixed_size[0]
-        if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    size_getter = getattr(self._window, "get_preferred_size", None)
-    natural = int(size_getter()[1].width) if size_getter is not None else 0
-    if natural > 0:
-        result = natural
-        if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    content = self.content_width_px()
-    text = self._label.get_text() if self._label is not None else ""
-    if self._viewport_width_px is not None:
-        result = _facade().notes_overlay_window_width_px(text, content, self._viewport_width_px, pixels_per_char=self._pixels_per_char)
-        if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    result = max(content, 1)
+    result = review_module().preferred_dimension(
+        getattr(self, "_fixed_size", None),
+        getattr(self._window, "get_preferred_size", None),
+        0,
+        lambda: review_module().fit_content_width(
+            _facade(), self._label.get_text() if self._label is not None else "",
+            self.content_width_px(), self._viewport_width_px, self._pixels_per_char,
+        ),
+    )
     if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
         print(result, file=sys.stderr)
     return result
@@ -515,8 +460,9 @@ def _impl_SequenceOverlayWindow_width_for_monitor_geometry(cls, monitor_rect: tu
     if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
         print(f"cls={cls} monitor_rect={monitor_rect}", file=sys.stderr)
     _x, _y, monitor_width, _height = monitor_rect
-    target_width = max(int(monitor_width) - 2 * cls.MONITOR_EDGE_MARGIN_PX, 1)
-    result = max(cls.MIN_WRAP_WIDTH_PX, target_width)
+    result = review_module().monitor_wrap_width(
+        monitor_width, cls.MONITOR_EDGE_MARGIN_PX, cls.MIN_WRAP_WIDTH_PX,
+    )
     if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
         print(result, file=sys.stderr)
     return result
@@ -530,31 +476,9 @@ def _impl_SequenceOverlayWindow__default_wrap_width(self):
     """
     if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
         print(f"self={object.__repr__(self)}", file=sys.stderr)
-    display = _facade().Gdk.Display.get_default()
-    if display is None or display.get_n_monitors() == 0:
-        result = self.MAX_WIDTH_FALLBACK_PX
-        if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-
-    primary_monitor = display.get_primary_monitor()
-    n_monitors = display.get_n_monitors()
-    if isinstance(primary_monitor, int):
-        index = max(0, min(primary_monitor, n_monitors - 1))
-        geometry = display.get_monitor(index).get_geometry()
-    elif primary_monitor is None:
-        geometry = display.get_monitor(0).get_geometry()
-    else:
-        geometry = primary_monitor.get_geometry()
-    if geometry is None:
-        result = self.MAX_WIDTH_FALLBACK_PX
-        if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    width = max(int(geometry.width), 1)
-    height = max(int(geometry.height), 1)
-    result = self.width_for_monitor_geometry(
-        (int(geometry.x), int(geometry.y), width, height),
+    result = review_module().primary_wrap_width(
+        _facade().Gdk.Display.get_default(), self.MAX_WIDTH_FALLBACK_PX,
+        self.width_for_monitor_geometry,
     )
     if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
         print(result, file=sys.stderr)
@@ -604,30 +528,9 @@ def _impl_SequenceOverlayWindow__wrapped_display_text(self, text: str):
     """
     if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
         print(f"self={object.__repr__(self)} text=<private>", file=sys.stderr)
-    result = text
-    if text and self._max_width is not None and self._wrap_char_count is not None:
-        if _facade().CODE_ROW_START in text:
-            chunks = []
-            prose = []
-            for row in text.split("\n"):
-                if row.startswith(_facade().CODE_ROW_START):
-                    if prose:
-                        chunks.append(_facade().format_notes_overlay_text(
-                            "\n".join(prose), self._wrap_char_count, measure=self._measure_markup_px,
-                        ))
-                        prose.clear()
-                    chunks.append(row)
-                else:
-                    prose.append(row)
-            if prose:
-                chunks.append(_facade().format_notes_overlay_text(
-                    "\n".join(prose), self._wrap_char_count, measure=self._measure_markup_px,
-                ))
-            result = "\n".join(chunks)
-        else:
-            result = _facade().format_notes_overlay_text(
-                text, self._wrap_char_count, measure=self._measure_markup_px,
-            )
+    result = review_module().wrap_window_text(
+        _facade(), text, self._max_width, self._wrap_char_count, self._measure_markup_px,
+    )
     if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
         print("result=<private>", file=sys.stderr)
     return result
@@ -641,7 +544,10 @@ def _impl_SequenceOverlayWindow_set_review_limits(self, limits: tuple[int, int] 
     if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
         print(f"self={object.__repr__(self)} limits={limits}", file=sys.stderr)
     previous = getattr(self, "_review_limits", None)
-    if limits != previous:
+    restyle, resize = review_module().review_transition(
+        limits, previous, getattr(self, "_fixed_size", None),
+    )
+    if restyle:
         self._review_limits = limits
         if hasattr(self, "_review_stack"):
             frame = self._review_stack.get_style_context()
@@ -656,8 +562,7 @@ def _impl_SequenceOverlayWindow_set_review_limits(self, limits: tuple[int, int] 
                 body.add_class("phrase-overlay-box")
                 self._review_footer.hide()
     # CENTER_AT can clear the viewport between reviews on the same monitor.
-    fixed = getattr(self, "_fixed_size", None)
-    if limits != fixed and (limits or fixed == previous):
+    if resize:
         self.set_viewport_size(limits)
     if _GEOMETRY_DEBUG and not threading.current_thread().daemon:
         print(None, file=sys.stderr)
@@ -673,12 +578,15 @@ def _impl_SequenceOverlayWindow_set_viewport_size(self, size: tuple[int, int] | 
         print(f"self={object.__repr__(self)} size={size}", file=sys.stderr)
     self._fixed_size = size
     self._sticky_size = None
-    self._scrolled.set_propagate_natural_width(size is None)
-    self._scrolled.set_propagate_natural_height(size is None)
+    natural, scroll, background = review_module().viewport_policy(
+        size, getattr(self, "_review_limits", None),
+    )
+    self._scrolled.set_propagate_natural_width(natural)
+    self._scrolled.set_propagate_natural_height(natural)
     self._scrolled.set_policy(_facade().Gtk.PolicyType.AUTOMATIC,
-                              _facade().Gtk.PolicyType.AUTOMATIC if size else _facade().Gtk.PolicyType.NEVER)
+                              _facade().Gtk.PolicyType.AUTOMATIC if scroll else _facade().Gtk.PolicyType.NEVER)
     context = self._scrolled.get_style_context()
-    if size is not None and not getattr(self, "_review_limits", None):
+    if background:
         context.add_class("phrase-overlay-box")
     else:
         context.remove_class("phrase-overlay-box")
