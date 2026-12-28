@@ -1,90 +1,12 @@
-"""Sibling module of /home/mk/projects/.worktrees/linux_keyboard_workflows/linux_keyboard_workflows_refactor-srp-src/src/hotkey/notes_mode_agent_launch.py (SRP split): advance.
-
-The facade notes_mode_agent_launch.py re-exports these names so existing
-imports keep working; cross-module lookups go through the facade so
-monkeypatching the facade module keeps affecting callers.
-"""
+"""Silent launch adapters and external desktop callbacks for notes mode."""
 from __future__ import annotations
 
-import os
-import re
-import subprocess
-import time
-from collections.abc import (
-    Iterable,
-)
-from ..notes.chat_handoff import (
-    NIGHT_MODE_PROMPT_SUFFIX,
-    append_night_mode_suffix,
-    build_retry_prompt,
-    strip_night_mode_suffix,
-)
-from ..notes.dispatch_skills import (
-    skill_invocation,
-)
-from ..notes.worktree_transfer import (
-    build_acc_transfer_argv,
-    compact_transcript_text,
-    estimate_transfer_tokens,
-    invoke_acc_transfer,
-    package_transcript_markdown,
-    resolve_acc_binary,
-    transfer_launch_allowed,
-)
-from ..notes import (
-    uncategorized_send,
-)
-from .model_catalog import (
-    model_launch_args,
-)
-from ..notes.notes_store import (
-    NoteEntry,
-)
-from ..notes.session_open_batch import (
-    SessionOpenJob,
-    parse_placement,
-    plan_workspace_batches,
-)
-from ..notes.workspace_monitor_placement import (
-    activate_window,
-    apply_workspace_monitor_placement,
-    normalize_monitor,
-    normalize_tile_mode,
-    tile_window_group,
-    tile_window_groups,
-)
-from ..notes.codex_accounts import available_codex_instance
-from ..notes.session_monitors import restore_session_monitor_choices
-from ..notes.primary_monitor import default_placement_monitor
-from ..notes.workspace_runtime import (
-    KBW_MONITOR_ENV,
-    KBW_TILE_ENV,
-    KBW_WORKSPACE_ENV,
-    move_window_to_workspace,
-    normalize_workspace,
-    switch_to_workspace,
-)
-from .notes_mode_constants import (
-    KBW_IN_PROGRESS_NOTE_ID_ENV,
-    KBW_NOTES_FILE_ENV,
-    RouteDecision,
-    _join_hint_segments,
-)
-from .notes_repo_discovery import (
-    is_under_shared_worktrees_store,
-    resolve_default_project_checkout,
-)
-from .notes_agent_launch import (
-    ACC_CODEX_INSTANCE_ENV,
-    SESSION_ATTACH_DEFER_TERMINAL_PLACEMENT_ENV,
-    _dispatch_prompt_body,
-    _prepend_dispatch_skills,
-    _wip_worktree_prompt,
-    _worktree_agent_prompt,
-)
+from collections.abc import Iterable
 
-from ..lazy_facade import facade_loader
+from ..notes.session_open_batch import SessionOpenJob
 from ..service_console import show_message
+from ..lazy_facade import facade_loader
+from ..native import review_module
 
 _facade = facade_loader(__package__, "notes_mode_agent_launch")
 
@@ -130,30 +52,7 @@ def _impl_NotesAgentLaunchMixin__launch_session_batches(self, jobs: list[Session
         background - preserve the current workspace and focused window.
     Returns: None.
     """
-    jobs = _facade().restore_session_monitor_choices(jobs)
-    if background:
-        self._launch_background_session_jobs(jobs)
-        return
-
-    pending: list[_facade().SessionOpenJob] = []
-    for job in jobs:
-        window_id = self._resolve_session_window(job.note_id, job.tmux_name)
-        if not window_id:
-            pending.append(job)
-            continue
-        activated = self._place_session_window(
-            str(window_id),
-            workspace=job.workspace,
-            monitor=job.monitor,
-            tile=job.tile,
-            background=background,
-        )
-        show_message("notes_mode.py:agent_session_focus_existing", {'note_id': job.note_id, 'session_id': job.session_id, 'window_id': window_id, 'activated': activated, 'switched': not background, 'workspace': job.workspace})
-    batches = _facade().plan_workspace_batches(pending)
-    show_message("notes_mode.py:agent_session_batches_planned", {'batches': len(batches), 'launching': len(pending), 'focused': len(jobs) - len(pending)})
-    for batch in batches:
-        self._launch_interactive_workspace_batch(batch.workspace, list(batch.jobs))
-
+    return review_module().notes_launch_session_batches(self, _facade(), jobs, background, show_message)
 
 
 def _impl_NotesAgentLaunchMixin__launch_background_session_jobs(self, jobs: list[SessionOpenJob]):
@@ -169,61 +68,7 @@ def _impl_NotesAgentLaunchMixin__launch_background_session_jobs(self, jobs: list
     Parameters: self - controller; jobs - session requests.
     Returns: None.
     """
-    existing: dict[str, int] = {}
-    pending: list[_facade().SessionOpenJob] = []
-    for job in jobs:
-        window_id = self._resolve_session_window(job.note_id, job.tmux_name)
-        if window_id:
-            existing[job.note_id] = int(window_id)
-        else:
-            pending.append(job)
-
-    launched = [job for job in pending if self._spawn_session_attach(job)]
-    resolved = self._wait_for_session_windows(launched) if launched else {}
-    windows = {**existing, **resolved}
-    if len(windows) != len(jobs):
-        self.log_entry(
-            "notes_mode.py:agent_session_bulk_placement_deferred",
-            expected=len(jobs),
-            resolved=len(windows),
-            launched=len(launched),
-        )
-        return
-
-    self.log_entry(
-        "notes_mode.py:agent_session_bulk_windows_ready",
-        count=len(jobs),
-    )
-    for job in jobs:
-        window_id = windows[job.note_id]
-        monitor = (
-            _facade().default_placement_monitor(job.monitor, logger=self.logger)
-            if job.note_id in resolved
-            else job.monitor
-        )
-        self._place_session_window(
-            str(window_id),
-            workspace=job.workspace,
-            monitor=monitor,
-            tile=job.tile,
-            background=True,
-        )
-        self.log_entry(
-            "notes_mode.py:agent_session_bulk_window_placed",
-            note_id=job.note_id,
-            window_id=window_id,
-            workspace=job.workspace,
-            monitor=monitor,
-            tile=job.tile or "",
-        )
-    tiled = _facade().tile_window_groups(
-        [str(windows[job.note_id]) for job in jobs], logger=self.logger
-    )
-    self.log_entry(
-        "notes_mode.py:agent_session_bulk_workspaces_tiled",
-        window_count=len(jobs),
-        tiled=tiled,
-    )
+    return review_module().notes_launch_background_session_jobs(self, _facade(), jobs)
 
 
 def _impl_NotesAgentLaunchMixin__launch_interactive_workspace_batch(self, workspace: int | None, jobs: list[SessionOpenJob]):
@@ -235,63 +80,7 @@ def _impl_NotesAgentLaunchMixin__launch_interactive_workspace_batch(self, worksp
     Parameters: self - controller; workspace - destination workspace; jobs - session requests.
     Returns: None.
     """
-    if workspace is not None:
-        switched = _facade().switch_to_workspace(workspace, logger=self.logger)
-        self.log_entry(
-            "notes_mode.py:agent_session_workspace_selected",
-            workspace=workspace,
-            switched=switched,
-            count=len(jobs),
-        )
-    launched: list[_facade().SessionOpenJob] = []
-    for job in jobs:
-        if self._spawn_session_attach(job):
-            launched.append(job)
-    if not launched:
-        return
-    resolved = self._wait_for_session_windows(launched)
-    tile_anchors: dict[int | None, str] = {}
-    for job in launched:
-        window_id = resolved.get(job.note_id, 0)
-        if not window_id:
-            continue
-        # These windows were just opened, so they get the default: a
-        # project without its own monitor lands on the desktop's main
-        # monitor instead of on whichever monitor happened to hold the
-        # focused window. The focus-existing branch in
-        # ``_launch_session_batches`` deliberately keeps configured-only
-        # placement so a window the user moved by hand is not dragged back.
-        launch_monitor = _facade().default_placement_monitor(
-            job.monitor, logger=self.logger
-        )
-        activated = self._place_session_window(
-            str(window_id),
-            workspace=job.workspace,
-            monitor=launch_monitor,
-            tile=job.tile,
-            background=False,
-        )
-        self.log_entry(
-            "notes_mode.py:agent_session_attach_window_placed",
-            note_id=job.note_id,
-            session_id=job.session_id,
-            window_id=window_id,
-            workspace=job.workspace,
-            monitor=launch_monitor,
-            configured_monitor=job.monitor,
-            tile=job.tile or "",
-            activated=activated,
-        )
-        tile_anchors[launch_monitor] = str(window_id)
-    for monitor, window_id in tile_anchors.items():
-        tiled = _facade().tile_window_group(window_id, logger=self.logger)
-        self.log_entry(
-            "notes_mode.py:agent_session_attach_window_tiled",
-            workspace=workspace,
-            monitor=monitor,
-            window_id=window_id,
-            tiled=tiled,
-        )
+    return review_module().notes_launch_interactive_workspace_batch(self, _facade(), workspace, jobs)
 
 
 def _impl_NotesAgentLaunchMixin__handoff_chat_to_agent(self, index: int):
@@ -307,45 +96,7 @@ def _impl_NotesAgentLaunchMixin__handoff_chat_to_agent(self, index: int):
     Parameters: self - controller; index - browse row.
     Returns: key routing decision.
     """
-    entry = self._entry_at_unified_index(index)
-    provider = self._agent_session_provider
-    session_id = (
-        provider(entry.id) if entry is not None and provider is not None else None
-    )
-    if entry is None or not session_id:
-        self.log_entry(
-            "notes_mode.py:chat_handoff_skipped",
-            note_id=entry.id if entry is not None else None,
-            reason="no_live_session",
-        )
-        return False, None, None
-    repo_path = self._resolve_agent_path_for_note(entry) or self.projects_root
-    self._handoff_session_id = session_id
-    self._handoff_note_id = entry.id
-    self._handoff_repo_path = repo_path
-    self._handoff_editor.reset()
-    self._agent_note = entry.text
-    self._agent_note_id = entry.id
-    self._agent_multi_ids = []
-    self._clear_agent_config_state()
-    self._agent_cli = None
-    self._agent_model_flag = None
-    self._agent_effort_flag = None
-    self._agent_cursor = 0
-    self._agent_preset_mode = False
-    self._agent_preset_edit_id = None
-    self._agent_projects = []
-    self._agent_path = repo_path
-    self._agent_stage = "cli"
-    self.mode = "agent"
-    self.log_entry(
-        "notes_mode.py:chat_handoff_picker_opened",
-        note_id=entry.id,
-        session_id=session_id,
-        repo_path=repo_path,
-    )
-    self.overlay.update(self._render_agent_menu())
-    return False, None, None
+    return review_module().notes_session_action(self, index, True)
 
 
 def _impl_NotesAgentLaunchMixin__cannot_one_agent_confirmation_line(self):
@@ -357,14 +108,7 @@ def _impl_NotesAgentLaunchMixin__cannot_one_agent_confirmation_line(self):
     Parameters: self - controller.
     Returns: override hint.
     """
-    pending = self._pending_cannot_one_agent or {}
-    preview = pending.get("preview") or "this note"
-    return _facade()._join_hint_segments(
-        f"⚠ «{preview}» was marked as not doable with one agent — "
-        "really send to an agent?",
-        "enter-confirm",
-        "esc-cancel",
-    )
+    return review_module().notes_launch_hint(self, _facade(), False)
 
 
 def _impl_NotesAgentLaunchMixin__cancel_dispatch_skills(self):
@@ -373,16 +117,7 @@ def _impl_NotesAgentLaunchMixin__cancel_dispatch_skills(self):
     Parameters: self - controller.
     Returns: key routing decision.
     """
-    self.log_entry(
-        "notes_mode.py__cancel_dispatch_skills",
-        note_id=self._dispatch_skill_note_id or "",
-        discarded=list(self._dispatch_skill_picked),
-    )
-    self._dispatch_skill_note_id = None
-    self._dispatch_skill_picked = []
-    self.mode = "view"
-    self.overlay.update(self._render_view())
-    return False, None, None
+    return review_module().notes_cancel_dispatch_skills(self)
 
 
 def _impl_NotesAgentLaunchMixin__clear_dispatch_prompt(self):
@@ -391,14 +126,7 @@ def _impl_NotesAgentLaunchMixin__clear_dispatch_prompt(self):
     Parameters: self - controller.
     Returns: None.
     """
-    self._dispatch_prompt_stage = None
-    self._dispatch_prompt_catalog = []
-    self._dispatch_prompt_skills = []
-    self._dispatch_prompt_rows = []
-    self._dispatch_prompt_projects = []
-    self._dispatch_prompt_scoped = False
-    self._dispatch_prompt_cursor = 0
-    self._dispatch_prompt_editor.reset("")
+    return review_module().notes_clear_dispatch_prompt(self)
 
 
 def _impl_NotesAgentLaunchMixin__dispatch_prompt_row_count(self):
@@ -407,9 +135,7 @@ def _impl_NotesAgentLaunchMixin__dispatch_prompt_row_count(self):
     Parameters: self - controller.
     Returns: selectable rows.
     """
-    if self._dispatch_prompt_stage == "projects":
-        return len(self._dispatch_prompt_rows)
-    return len(self._dispatch_prompt_catalog)
+    return review_module().notes_dispatch_prompt_row_count(self)
 
 
 def _impl_NotesAgentLaunchMixin__advance_dispatch_prompt(self):
@@ -423,55 +149,7 @@ def _impl_NotesAgentLaunchMixin__advance_dispatch_prompt(self):
     Parameters: self - controller.
     Returns: key routing decision.
     """
-    if self._dispatch_prompt_stage == "skills":
-        if not self._dispatch_prompt_skills:
-            # Enter on an empty selection picks the highlighted skill
-            # rather than dead-ending the flow.
-            self._toggle_dispatch_prompt_row()
-        if not self._dispatch_prompt_skills:
-            return False, None, None
-        if not self._dispatch_prompt_scoped:
-            self._dispatch_prompt_stage = "projects"
-            self._dispatch_prompt_cursor = 0
-            self.overlay.update(self._render_dispatch_prompt())
-            return False, None, None
-        # Scoped runs already know their repo, so Enter on the skill stage
-        # confirms the run instead of opening the project picker.
-    if not self._dispatch_prompt_projects:
-        self._toggle_dispatch_prompt_row()
-    if not self._dispatch_prompt_projects:
-        return False, None, None
-    self.log_entry(
-        "notes_mode.py__dispatch_prompt_confirmed",
-        skills=list(self._dispatch_prompt_skills),
-        projects=len(self._dispatch_prompt_projects),
-        context=len(self._dispatch_prompt_editor.buffer.strip()),
-    )
-    # The repos are already chosen, so the shared agent menu opens straight
-    # at the CLI stage; the "launch" marker makes _launch_agent hand the
-    # settled harness back to _launch_dispatch_prompt instead of a note.
-    self._dispatch_prompt_stage = "launch"
-    self._agent_multi_ids = []
-    self._agent_note = (
-        f"dispatch run · {len(self._dispatch_prompt_projects)} projects"
-    )
-    self._agent_note_id = None
-    # A dispatch run must never inherit a leftover config-edit context; if
-    # it did, the final stage would save a project config instead of launch.
-    self._clear_agent_config_state()
-    self._agent_cli = None
-    self._agent_model_flag = None
-    self._agent_effort_flag = None
-    self._agent_cursor = 0
-    self._agent_path = None
-    self._agent_untagged_folder = None
-    # The repos are already picked here, so Esc from the CLI stage must
-    # leave the flow instead of falling back into a stale project picker.
-    self._agent_projects = []
-    self._agent_stage = "cli"
-    self.mode = "agent"
-    self.overlay.update(self._render_agent_menu())
-    return False, None, None
+    return review_module().notes_advance_dispatch_prompt(self)
 
 
 def _impl_NotesAgentLaunchMixin__change_agent_untagged_folder(self):
@@ -484,22 +162,7 @@ def _impl_NotesAgentLaunchMixin__change_agent_untagged_folder(self):
     Parameters: self - controller.
     Returns: key routing decision.
     """
-    pending = self._pending_agent_untagged
-    if pending is None:
-        return False, None, None
-    chosen = _facade().uncategorized_send.pick_and_remember_folder(
-        start=pending.get("folder") or None, logger=self.logger
-    )
-    if chosen is not None:
-        pending["folder"] = chosen
-    self.log_entry(
-        "notes_mode.py__change_agent_untagged_folder",
-        folder=chosen,
-        cancelled=chosen is None,
-    )
-    self._show_agent_untagged_confirm_popup()
-    self.overlay.update(self._render_view())
-    return False, None, None
+    return review_module().notes_change_agent_untagged_folder(self, _facade())
 
 
 def _impl_NotesAgentLaunchMixin__agent_launch_extra_env(self):
@@ -508,15 +171,7 @@ def _impl_NotesAgentLaunchMixin__agent_launch_extra_env(self):
     Parameters: self - controller.
     Returns: task linkage variables.
     """
-    note_id = (self._agent_note_id or "").strip()
-    if not note_id or self.in_progress_store is None:
-        return {}
-    if not any(entry.id == note_id for entry in self.in_progress_entries):
-        return {}
-    return {
-        _facade().KBW_IN_PROGRESS_NOTE_ID_ENV: note_id,
-        _facade().KBW_NOTES_FILE_ENV: str(self.in_progress_store.path),
-    }
+    return review_module().notes_agent_launch_extra_env(self, _facade())
 
 
 def _impl_NotesAgentLaunchMixin__build_agent_argv(self, cli: str, model_flag: str | None, effort_flag: str | None, note: str, image_paths: Iterable[str]=(), *, night_mode: bool=False):
@@ -528,26 +183,9 @@ def _impl_NotesAgentLaunchMixin__build_agent_argv(self, cli: str, model_flag: st
         night_mode - append the overnight no-questions instruction at the very end.
     Returns: launcher argv preserving flags and appending night mode at the end when enabled.
     """
-    cli = self._launch_harness_for_model(cli, model_flag)
-    argv: list[str] = [cli]
-    option = self._model_option_for_selection(cli, model_flag)
-    # The legacy oa send path uses its configured server-side Ox Alpha default; legacy flag "-hy3" retained for backwards compatibility;
-    # explicit model selections from Ctrl+M/configuration use --model.
-    if model_flag and cli == "oa" and model_flag not in ("stealth/ox-alpha", "-hy3"):
-        argv.extend(_facade().model_launch_args(option) if option is not None else ["--model", model_flag])
-    elif model_flag and cli != "oa" and cli != "qa":
-        argv.extend(_facade().model_launch_args(option) if option is not None else [model_flag])
-    if effort_flag:
-        argv.append(effort_flag)
-    for image_path in image_paths:
-        argv.extend(["--image", image_path])
-    effective_night_mode = night_mode or note.endswith(_facade().NIGHT_MODE_PROMPT_SUFFIX)
-    body = _facade().strip_night_mode_suffix(note) if effective_night_mode else note
-    final_prompt = body
-    if effective_night_mode:
-        final_prompt = _facade().append_night_mode_suffix(final_prompt)
-    argv.append(final_prompt)
-    return argv
+    return review_module().notes_build_agent_argv(
+        self, _facade(), cli, model_flag, effort_flag, note, image_paths, night_mode
+    )
 
 
 def _impl_NotesAgentLaunchMixin__agent_untagged_confirmation_line(self):
@@ -561,16 +199,4 @@ def _impl_NotesAgentLaunchMixin__agent_untagged_confirmation_line(self):
     Parameters: self - controller.
     Returns: folder hint.
     """
-    pending = self._pending_agent_untagged
-    preview = pending["preview"]
-    folder = pending.get("folder") or "choose a folder"
-    return _facade()._join_hint_segments(
-        f"⚠ send «{preview}» to an uncategorized project?",
-        f"→ {folder}",
-        "enter-pick project",
-        "alt+enter-send here",
-        "alt+r-change folder",
-        "esc-cancel",
-    )
-
-
+    return review_module().notes_launch_hint(self, _facade(), True)

@@ -14,6 +14,7 @@ macro_rules! event {
  }}
 }
 mod agents;
+mod launch;
 mod dispatch;
 mod projects;
 
@@ -78,6 +79,7 @@ fn enter_screen<'py>(
 /// Returns: None.
 pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     trace!("module=<keyboard_review>");
+    launch::register(module)?;
     module.add_function(wrap_pyfunction!(enter_screen, module)?)?;
     trace!("result=()");
     Ok(())
