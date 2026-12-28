@@ -28,7 +28,7 @@ pub(super) fn retry(c: &Obj) -> PyResult<()> {
 /// Clear choices shared by each launch source.
 /// Parameters: c - controller.
 /// Returns: None.
-fn reset(c: &Obj) -> PyResult<()> {
+pub(super) fn reset(c: &Obj) -> PyResult<()> {
     trace!("c=<notes>");
     c.call_method0("_clear_agent_config_state")?;
     for key in ["_agent_cli", "_agent_model_flag", "_agent_effort_flag"] {
@@ -42,7 +42,7 @@ fn reset(c: &Obj) -> PyResult<()> {
 /// Set the first picker stage and optional target folder.
 /// Parameters: c - controller; stage - first menu; path - optional repository path.
 /// Returns: None.
-fn start(c: &Obj, stage: &str, path: Option<&Obj>) -> PyResult<()> {
+pub(super) fn start(c: &Obj, stage: &str, path: Option<&Obj>) -> PyResult<()> {
     trace!("c=<notes> stage={stage} path=<private>");
     c.setattr("_agent_path", path)?;
     c.setattr("_agent_untagged_folder", c.py().None())?;

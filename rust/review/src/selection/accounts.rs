@@ -1,5 +1,6 @@
 //! Combine selectable accounts with optional status data and navigate the picker.
 use super::Obj;
+mod limits;
 use keyboard_workflows::trace;
 use pyo3::{
     exceptions::{PyTypeError, PyValueError},
@@ -426,6 +427,7 @@ fn account_action(
 /// Returns: None.
 pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     trace!("module=<review>");
+    limits::register(module)?;
     module.add_function(wrap_pyfunction!(account_rows, module)?)?;
     module.add_function(wrap_pyfunction!(account_remaining, module)?)?;
     module.add_function(wrap_pyfunction!(account_line, module)?)?;
