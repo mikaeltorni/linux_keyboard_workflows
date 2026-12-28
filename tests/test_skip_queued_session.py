@@ -72,7 +72,7 @@ def test_every_patch_of_the_session_is_skipped_together(batch):
     assert [call.args[0] for call in batch.save.call_args_list] == [first, second]
     assert "Queued review 2/2" in batch.reviewer.overlay.last_text()
     _press_skip_all(batch.router)
-    assert "Skip all 1 queued review?" in batch.reviewer.overlay.last_text()
+    assert "request pushes for 1 repository" in batch.reviewer.overlay.last_text()
     print(None)
 
 

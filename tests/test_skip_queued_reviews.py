@@ -97,7 +97,7 @@ def test_two_confirmations_skip_every_queued_review(batch, enter):
     assert "Ctrl+Left Alt+Enter" in batch.reviewer.overlay.last_text()
     _press_skip_all(batch.router, enter)
     first = batch.reviewer.overlay.last_text()
-    assert "Skip all 2 queued reviews" in first and "(1/2)" in first
+    assert "Skip review and request pushes for 2 repositories" in first and "(1/2)" in first
     assert "Upper" in first and "Lower" in first
     _press_skip_all(batch.router, enter)
     assert batch.reviewer.overlay.last_text() == first
@@ -148,7 +148,6 @@ def test_already_submitted_review_is_not_skipped_again(batch):
     assert "Queued review 2/2" in batch.reviewer.overlay.last_text()
     batch.save.reset_mock()
     _press_skip_all(batch.router)
-    assert "Skip all 1 queued review?" in batch.reviewer.overlay.last_text()
     assert submitted.project_name not in batch.reviewer.overlay.last_text()
     assert "request pushes for 1 repository" in batch.reviewer.overlay.last_text()
     _press(batch.router, ecodes.KEY_ENTER)
@@ -213,8 +212,8 @@ def test_shortcut_is_disabled_outside_the_taskbar_batch(batch, origin):
     print(None)
 
 
-def test_skip_pages_show_every_repository_before_publication(batch):
-    """Page through both confirmations and submit only the listed targets.
+def test_skip_lists_each_repository_once_before_publication(batch):
+    """Show every repository together and submit all changes, including repeats.
 
     Parameters: batch - open taskbar batch with isolated publication.
     Returns: None.
@@ -237,16 +236,12 @@ def test_skip_pages_show_every_repository_before_publication(batch):
     for step in (1, 2):
         first = batch.reviewer.overlay.last_text()
         assert f"({step}/2)" in first and "Skip review and request pushes for 14 repositories" in first
-        assert "Page 1/2" in first and "Lower" in first
-        assert "followup" in first
-        assert "/peer/Lower" in first and "/lower" in first
-        _press(batch.router, ecodes.KEY_PAGEDOWN)
-        second = batch.reviewer.overlay.last_text()
-        assert "Page 2/2" in second and "Upper" in second
-        for item in extras:
-            assert item.project_name in first + second and item.review_head in first + second
-        _press(batch.router, ecodes.KEY_PAGEUP)
-        assert batch.reviewer.overlay.last_text() == first
+        expected = ["/lower", "/peer/Lower", *(f"Repo-{i:02}" for i in range(1, 12)), "Upper"]
+        assert first.splitlines()[2:] == expected
+        assert "Page" not in first and "PgUp" not in first and "15 queued" not in first
+        for key in (ecodes.KEY_PAGEDOWN, ecodes.KEY_PAGEUP):
+            _press(batch.router, key)
+            assert batch.reviewer.overlay.last_text() == first
         batch.save.assert_not_called()
         _press(batch.router, ecodes.KEY_ENTER)
     assert [call.args[0] for call in batch.save.call_args_list] == [lower, *extras, batch.items["/upper"]]
