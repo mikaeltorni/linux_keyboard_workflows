@@ -465,9 +465,10 @@ their pushes. It also works while the diff is still loading. If a request cannot
 be saved, the review stays on that session and shows the reason.
 
 **Ctrl+Left Alt+Enter** opens a confirmation for every remaining review in
-the batch, including other terminals. Both screens show the repository count,
-push destinations and short commit IDs. Use **PgUp** and **PgDn** for lists
-longer than 12 changes. Press **Enter** to continue, then **Enter** again to
+the batch, including other terminals. Both confirmations show one list of all
+affected repositories. Each appears once, regardless of how many commits or
+worktrees it has. Repositories with the same name show their full paths.
+Press **Enter** to continue, then **Enter** again to
 approve the entire list unread and request pushes. **Esc** on either screen
 returns to review. Failed requests stay queued and appear with the error.
 The shortcut works only in the review opened by right-clicking the taskbar count.
