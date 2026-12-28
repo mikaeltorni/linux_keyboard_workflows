@@ -6,6 +6,9 @@ monkeypatching the facade module keeps affecting callers.
 """
 from __future__ import annotations
 
+import os
+import sys
+import threading
 import colorsys
 import json
 import math
@@ -15,6 +18,7 @@ from dataclasses import dataclass
 from datetime import date
 from html import escape
 from typing import Callable, Sequence
+from ..native import review_module
 from ..command_usage_store import format_relative_age
 from ..debug_logger import get_logger
 from .review_button import REVIEW_FOOTER
@@ -34,6 +38,8 @@ from functools import cache
 import importlib as _importlib
 
 
+_DISPLAY_DEBUG = os.environ.get("KBW_DEBUG") == "1"
+
 @cache
 def _facade():
     """Return the facade module overlay.notes_display (lazy import avoids a cycle).
@@ -46,7 +52,7 @@ def _facade():
 from .notes_display_selected_part0 import AGE_SUFFIX_END, AGE_SUFFIX_MARKER, AGE_TEXT_COLOR, COMMIT_AGE_FG_END, COMMIT_AGE_FG_MARKER, COMMIT_AGE_TEXT_COLOR, DIFF_ADD_FG_END, DIFF_ADD_FG_MARKER, DIFF_ADD_TEXT_COLOR, DIFF_DEL_FG_END, DIFF_DEL_FG_MARKER, DIFF_DEL_TEXT_COLOR, FORK_FG_END, FORK_FG_MARKER, FORK_TEXT_COLOR, HISTORY_TIMESTAMP_FG_END, HISTORY_TIMESTAMP_FG_MARKER, HISTORY_TIMESTAMP_TEXT_COLOR, PRIVATE_VIS_FG_END, PRIVATE_VIS_FG_MARKER, PRIVATE_VIS_TEXT_COLOR, PUBLIC_VIS_FG_END, PUBLIC_VIS_FG_MARKER, PUBLIC_VIS_TEXT_COLOR, RED_FG_END, RED_FG_MARKER, REVIEW_PENDING_FG_END, REVIEW_PENDING_FG_MARKER, REVIEW_PENDING_TEXT_COLOR, REVIEW_REVIEWED_FG_END, REVIEW_REVIEWED_FG_MARKER, REVIEW_REVIEWED_TEXT_COLOR, STAR_FG_END, STAR_FG_MARKER, STAR_TEXT_COLOR, UNKNOWN_VIS_FG_END, UNKNOWN_VIS_FG_MARKER, UNKNOWN_VIS_TEXT_COLOR, UNPUSHED_TEXT_COLOR, WINDOW_FOCUS_FG_END, WINDOW_FOCUS_FG_MARKER, WINDOW_FOCUS_TEXT_COLOR
 
 
-def _split_tag_segments(line: str) -> tuple[str, list[tuple[str, str, str]]]:
+def _split_tag_segments(line: str) -> tuple[str, list[tuple[str, str, str, bool]]]:
     """Replace inline ``TAG_ROW_MARKER`` segments with placeholders.
 
     A tag is ``TAG_ROW_MARKER`` + six ``RRGGBB`` hex digits + name +
@@ -65,33 +71,12 @@ def _split_tag_segments(line: str) -> tuple[str, list[tuple[str, str, str]]]:
         following hex digits (or missing terminator) is treated as a stray glyph
         and copied through as text rather than producing a malformed token.
     """
-    # Most browse rows have no tags. Skip the Python scan entirely there.
-    display = _facade()
-    if display.TAG_ROW_MARKER not in line and display.AGENT_BADGE_MARKER not in line:
-        return line, []
-    markers = (display.TAG_ROW_MARKER, display.AGENT_BADGE_MARKER)
-    tags: list[tuple[str, str, str, bool]] = []
-    parts: list[str] = []
-    i = 0
-    n = len(line)
-    while i < n:
-        if line[i] in markers:
-            body = line[i + 1 :]
-            if len(body) >= 6 and display._HEX_RE.match(body[:6]):
-                hex_color = body[:6]
-                rest = body[6:]
-                term = rest.find(display.TAG_NAME_TERMINATOR)
-                if term != -1:
-                    name = rest[:term]
-                    placeholder = f"\x00TAG{len(tags)}\x00"
-                    is_badge = line[i] == display.AGENT_BADGE_MARKER
-                    tags.append((placeholder, hex_color, name, is_badge))
-                    parts.append(placeholder)
-                    i += 1 + 6 + len(name) + 1
-                    continue
-        parts.append(line[i])
-        i += 1
-    return "".join(parts), tags
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print(f"line=<private>", file=sys.stderr)
+    result = review_module().split_tag_segments(_facade(), line)
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print("result=<private display>", file=sys.stderr)
+    return result
 
 # Inline colored-foreground runs carried on completion-footer rows. Each run is
 # ``start`` + content + ``end``; the GTK boundary strips the markers and wraps
@@ -117,7 +102,7 @@ _FG_RUN_COLORS: dict[str, tuple[str, str]] = {
 
 # Most text between foreground spans is ordinary prose. Locate only the
 # start markers, keeping the paired end and color in the existing map.
-_FG_START = re.compile("[" + re.escape("".join(_FG_RUN_COLORS)) + "]")
+_FG_START = "".join(_FG_RUN_COLORS)
 
 
 def _split_fg_segments(line: str) -> tuple[str, list[tuple[str, str, str]]]:
@@ -141,25 +126,12 @@ def _split_fg_segments(line: str) -> tuple[str, list[tuple[str, str, str]]]:
         matching end marker is treated as a stray glyph and copied through as
         text rather than producing a malformed token.
     """
-    colors = _facade()._FG_RUN_COLORS
-    runs: list[tuple[str, str, str]] = []
-    parts: list[str] = []
-    offset = 0
-    for match in _FG_START.finditer(line):
-        if match.start() < offset:
-            continue
-        end_marker, color = colors[match.group()]
-        end = line.find(end_marker, match.end())
-        if end == -1:
-            continue
-        placeholder = f"\x00FG{len(runs)}\x00"
-        runs.append((placeholder, line[match.end():end], color))
-        parts.extend((line[offset:match.start()], placeholder))
-        offset = end + 1
-    if not runs:
-        return line, []
-    parts.append(line[offset:])
-    return "".join(parts), runs
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print(f"line=<private>", file=sys.stderr)
+    result = review_module().split_fg_segments(line, _facade()._FG_RUN_COLORS, _FG_START)
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print("result=<private display>", file=sys.stderr)
+    return result
 
 _HEX_RE = re.compile(r"^[0-9a-fA-F]{6}$")
 
@@ -181,59 +153,50 @@ _CATALOG_COLUMN_GUTTER = 3
 def _split_deadline_bg_marker(line: str) -> tuple[str, str]:
     """Split a leading deadline-background prefix off an overlay row.
 
-    Args:
-        line: One overlay row that may start with
+    Parameters: line - One overlay row that may start with
             :data:`DEADLINE_BG_ROW_MARKER` followed by six ``RRGGBB`` hex digits.
 
-    Returns:
-        A ``(hex_color, remainder)`` pair; ``hex_color`` is empty for rows
+    Returns: A ``(hex_color, remainder)`` pair; ``hex_color`` is empty for rows
         without a deadline-background prefix. A marker with fewer than six
         following hex digits is treated as stray text and left in place.
     """
-    if line.startswith(_facade().DEADLINE_BG_ROW_MARKER) and len(line) >= 1 + _facade()._DEADLINE_HEX_LEN:
-        candidate = line[1 : 1 + _facade()._DEADLINE_HEX_LEN]
-        if _facade()._HEX_RE.match(candidate):
-            return candidate, line[1 + _facade()._DEADLINE_HEX_LEN :]
-    return "", line
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print(f"line=<private>", file=sys.stderr)
+    result = review_module().split_deadline_bg_marker(_facade(), line)
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print("result=<private display>", file=sys.stderr)
+    return result
 
 def _split_project_marker(line: str) -> tuple[str, str, str]:
     """Split a leading project color prefix off an overlay row.
 
-    Args:
-        line: One overlay row that may start with :data:`PROJECT_ROW_MARKER`
+    Parameters: line - One overlay row that may start with :data:`PROJECT_ROW_MARKER`
             followed by six ``RRGGBB`` hex digits.
 
-    Returns:
-        A ``(hex_color, label, remainder)`` triple; ``hex_color`` and ``label``
+    Returns: A ``(hex_color, label, remainder)`` triple; ``hex_color`` and ``label``
         are empty for rows without a project prefix, and ``label`` is empty when
         the prefix carries a color square but no external tag.
     """
-    if line.startswith(_facade().PROJECT_ROW_MARKER) and len(line) >= 1 + _facade()._PROJECT_HEX_LEN:
-        hex_color = line[1 : 1 + _facade()._PROJECT_HEX_LEN]
-        rest = line[1 + _facade()._PROJECT_HEX_LEN :]
-        if rest.startswith(_facade().PROJECT_LABEL_MARKER):
-            end = rest.find(_facade().PROJECT_LABEL_MARKER, len(_facade().PROJECT_LABEL_MARKER))
-            if end != -1:
-                return (
-                    hex_color,
-                    rest[len(_facade().PROJECT_LABEL_MARKER) : end],
-                    rest[end + len(_facade().PROJECT_LABEL_MARKER) :],
-                )
-        return hex_color, "", rest
-    return "", "", line
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print(f"line=<private>", file=sys.stderr)
+    result = review_module().split_project_marker(_facade(), line)
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print("result=<private display>", file=sys.stderr)
+    return result
 
 def _split_row_marker(line: str) -> tuple[str, str]:
     """Split a leading color marker (overdue or priority) off an overlay row.
 
-    Args:
-        line: One overlay row that may start with a private-use marker.
+    Parameters: line - One overlay row that may start with a private-use marker.
 
-    Returns:
-        A ``(marker, remainder)`` pair; ``marker`` is empty for plain rows.
+    Returns: A ``(marker, remainder)`` pair; ``marker`` is empty for plain rows.
     """
-    if line and line[0] in _facade()._MARKER_COLORS:
-        return line[0], line[1:]
-    return "", line
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print(f"line=<private>", file=sys.stderr)
+    result = review_module().split_row_marker(line, _facade()._MARKER_COLORS)
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print("result=<private display>", file=sys.stderr)
+    return result
 
 def _split_inline_project_segments(
     line: str,
@@ -263,36 +226,12 @@ def _split_inline_project_segments(
         digits is treated as a stray glyph and copied through as text rather
         than producing a malformed token.
     """
-    display = _facade()
-    if display.PROJECT_ROW_MARKER not in line:
-        return line, []
-    projects: list[tuple[str, str, str]] = []
-    parts: list[str] = []
-    i = 0
-    n = len(line)
-    while i < n:
-        if line[i] == display.PROJECT_ROW_MARKER and i + 1 + display._PROJECT_HEX_LEN <= n:
-            body = line[i + 1 :]
-            if display._HEX_RE.match(body[:display._PROJECT_HEX_LEN]):
-                hex_color = body[:display._PROJECT_HEX_LEN]
-                rest = body[display._PROJECT_HEX_LEN:]
-                label = ""
-                consumed = 1 + display._PROJECT_HEX_LEN
-                if rest.startswith(display.PROJECT_LABEL_MARKER):
-                    end = rest.find(
-                        display.PROJECT_LABEL_MARKER, len(display.PROJECT_LABEL_MARKER)
-                    )
-                    if end != -1:
-                        label = rest[len(display.PROJECT_LABEL_MARKER) : end]
-                        consumed += end + len(display.PROJECT_LABEL_MARKER)
-                placeholder = f"\x00PROJ{len(projects)}\x00"
-                projects.append((placeholder, hex_color, label))
-                parts.append(placeholder)
-                i += consumed
-                continue
-        parts.append(line[i])
-        i += 1
-    return "".join(parts), projects
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print(f"line=<private>", file=sys.stderr)
+    result = review_module().split_inline_project_segments(_facade(), line)
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print("result=<private display>", file=sys.stderr)
+    return result
 
 
 def sticky_popup_size(
@@ -307,33 +246,32 @@ def sticky_popup_size(
     shrink/grow (and re-centre) on every key press. Holding the largest size
     seen keeps the window still for the whole browse session.
 
-    Args:
-        previous_size: Size held so far, or None when the popup was just
+    Parameters: previous_size - Size held so far, or None when the popup was just
             (re)shown — which snaps it to the fresh content's natural size.
         natural_size: Natural ``(width, height)`` of the current content.
 
-    Returns:
-        The ``(width, height)`` to enforce as the window's minimum size.
+    Returns: The ``(width, height)`` to enforce as the window's minimum size.
     """
-    natural_w = max(int(natural_size[0]), 1)
-    natural_h = max(int(natural_size[1]), 1)
-    if previous_size is None:
-        return (natural_w, natural_h)
-    return (
-        max(int(previous_size[0]), natural_w),
-        max(int(previous_size[1]), natural_h),
-    )
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print(f"previous_size={previous_size} natural_size={natural_size}", file=sys.stderr)
+    result = review_module().sticky_popup_size(previous_size, natural_size)
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print(result, file=sys.stderr)
+    return result
 
 def selected_line_start_visible_in_viewport(horizontal_scroll_offset: int) -> bool:
     """Return whether the ``▶`` marker at the label's left edge is in view.
 
-    Args:
-        horizontal_scroll_offset: Current horizontal scroll offset in pixels.
+    Parameters: horizontal_scroll_offset - Current horizontal scroll offset in pixels.
 
-    Returns:
-        True when the viewport includes column zero (the marker column).
+    Returns: True when the viewport includes column zero (the marker column).
     """
-    return int(horizontal_scroll_offset) <= 0
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print(f"horizontal_scroll_offset={horizontal_scroll_offset}", file=sys.stderr)
+    result = review_module().selected_start_visible(int(horizontal_scroll_offset))
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print(result, file=sys.stderr)
+    return result
 
 def selected_line_visible_in_viewport(
     display_text: str,
@@ -349,32 +287,20 @@ def selected_line_visible_in_viewport(
     ``[offset, offset + window]``. When the line is wider than the viewport
     this is impossible at any single offset.
 
-    Args:
-        display_text: Overlay label text after formatting.
+    Parameters: display_text - Overlay label text after formatting.
         pixels_per_char: Measured average character width from the GTK probe.
         base_max_width_px: Default monitor-derived overlay width cap.
         monitor_width_px: On-screen popup width cap (monitor width).
         horizontal_scroll_offset: Current horizontal scroll offset in pixels.
 
-    Returns:
-        True when the entire selected row is visible without horizontal scroll.
+    Returns: True when the entire selected row is visible without horizontal scroll.
     """
-    line_width = _facade().selected_line_width_px(
-        display_text,
-        pixels_per_char=pixels_per_char,
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print(f"display_text=<private> pixels_per_char={pixels_per_char} base_max_width_px={base_max_width_px} monitor_width_px={monitor_width_px} horizontal_scroll_offset={horizontal_scroll_offset}", file=sys.stderr)
+    result = review_module().selected_line_visible(
+        _facade(), display_text, pixels_per_char, base_max_width_px,
+        monitor_width_px, horizontal_scroll_offset,
     )
-    if line_width is None:
-        return True
-    content = _facade().required_content_width_px(
-        display_text,
-        pixels_per_char=pixels_per_char,
-        base_max_width_px=base_max_width_px,
-    )
-    window = _facade().notes_overlay_window_width_px(
-        display_text,
-        content,
-        monitor_width_px,
-        pixels_per_char=pixels_per_char,
-    )
-    offset = int(horizontal_scroll_offset)
-    return offset <= 0 and offset + window >= line_width
+    if _DISPLAY_DEBUG and not threading.current_thread().daemon:
+        print(result, file=sys.stderr)
+    return result

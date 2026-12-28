@@ -33,6 +33,7 @@ mod controller_state;
 mod workspace;
 mod resume;
 mod screen;
+mod display;
 mod notes;
 mod scope;
 mod session;
@@ -379,6 +380,7 @@ fn keyboard_review(module: &Bound<'_, PyModule>) -> PyResult<()> {
     workspace::register(module)?;
     resume::register(module)?;
     screen::register(module)?;
+    display::register(module)?;
     notes::register(module)?;
     session::register(module)?;
     module.add_class::<Reader>()?;
