@@ -77,7 +77,7 @@ fn install<'py>(
             c.getattr("_accepted_worktrees")?
                 .call_method1("discard", (requested.str()?,))?;
         }
-        scope.call_method1("index", (requested, &result, deltas.call1((&result,))?))?;
+        scope.call_method1("index", (requested, workspace, deltas.call1((&result,))?))?;
     }
     c.setattr("loading", false)?;
     c.setattr("message", "")?;
