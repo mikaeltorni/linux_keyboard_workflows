@@ -9,7 +9,7 @@ from ..notes.project_unpushed import UnpushedPushCandidate
 from .controller_skip import SkipPrompt, current_prompt
 
 CONFIRMATIONS = 2
-LISTED_REVIEWS = 12
+ROWS_PER_PAGE = 12
 
 
 @dataclass(frozen=True)
@@ -26,6 +26,7 @@ class QueueSkipPrompt(SkipPrompt):
     """Pinned batch targets and the confirmation being asked; step 0 reports failures."""
 
     step: int = 1
+    page: int = 0
 
 
 def queue_skip_enabled(self) -> bool:
@@ -55,10 +56,31 @@ def skip_queue(self):
     return False, None, None
 
 
-def _confirmation(generation: int, targets, step: int) -> QueueSkipPrompt:
+def _repository_rows(targets):
+    """Group display rows by delivery checkout without changing publication order.
+
+    Parameters: targets - pinned pending changes in queue order.
+    Returns: unique repository count and target rows. Silent on the input thread.
+    """
+    groups = {}
+    paths = {}
+    for item in targets:
+        root = item.delivery_repo or item.repo_path
+        groups.setdefault(root, []).append(item)
+        paths.setdefault(item.project_name, set()).add(root)
+    rows = []
+    for root, changes in groups.items():
+        name = changes[0].project_name
+        label = root if len(paths[name]) > 1 else name
+        rows.extend(f"{label} → {item.display_target} · {item.review_head[:10]}" for item in changes)
+    return len(groups), rows
+
+
+def _confirmation(generation: int, targets, step: int, page: int = 0) -> QueueSkipPrompt:
     """Describe one confirmation of the pinned targets.
 
-    Parameters: generation - owning review; targets - reviews to skip; step - confirmation number.
+    Parameters: generation - owning review; targets - reviews to skip; step - confirmation number;
+        page - requested zero-based target page.
     Returns: the prompt to display. Silent on the input thread.
     """
     count = f"{len(targets)} queued review{'' if len(targets) == 1 else 's'}"
@@ -69,10 +91,16 @@ def _confirmation(generation: int, targets, step: int) -> QueueSkipPrompt:
             f"Really skip all {count}? (2/{CONFIRMATIONS})",
             "Enter = approve unread and request push - Esc = back to review",
         ]
-    lines.extend(f"{item.project_name} - {item.display_target} {item.review_head[:10]}" for item in targets[:LISTED_REVIEWS])
-    if len(targets) > LISTED_REVIEWS:
-        lines.append(f"... and {len(targets) - LISTED_REVIEWS} more")
-    return QueueSkipPrompt(generation, "\n".join(lines), tuple(targets), step)
+    repositories, rows = _repository_rows(targets)
+    noun = "repository" if repositories == 1 else "repositories"
+    lines.insert(1, f"Skip review and request pushes for {repositories} {noun}")
+    last = (len(rows) - 1) // ROWS_PER_PAGE
+    page = max(0, min(page, last))
+    if last:
+        lines.append(f"Page {page + 1}/{last + 1} · PgUp / PgDn to see more")
+    start = page * ROWS_PER_PAGE
+    lines.extend(rows[start:start + ROWS_PER_PAGE])
+    return QueueSkipPrompt(generation, "\n".join(lines), tuple(targets), step, page)
 
 
 def handle_queue_skip_key(controller, prompt: QueueSkipPrompt, code: int, plain: bool):
@@ -88,6 +116,11 @@ def handle_queue_skip_key(controller, prompt: QueueSkipPrompt, code: int, plain:
             # Some reviews were already submitted, so this batch view is stale.
             return controller.close()
         controller._skip_prompt = None
+        controller._present()
+        return False, None, None
+    if prompt.step and plain and code in (ecodes.KEY_PAGEUP, ecodes.KEY_PAGEDOWN):
+        offset = 1 if code == ecodes.KEY_PAGEDOWN else -1
+        controller._skip_prompt = _confirmation(prompt.generation, prompt.targets, prompt.step, prompt.page + offset)
         controller._present()
         return False, None, None
     if not prompt.step or not plain or code not in (ecodes.KEY_ENTER, ecodes.KEY_KPENTER):
