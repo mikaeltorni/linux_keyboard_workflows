@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import sys
 import threading
+from ..native import review_module
 import colorsys
 import json
 import math
@@ -86,34 +87,8 @@ def format_diff_stat_suffix(added: int | None, removed: int | None) -> str:
     """
     if _FORMAT_DEBUG and not threading.current_thread().daemon:
         print(f"added={added} removed={removed}", file=sys.stderr)
-    if added is None or removed is None:
-        result = ""
-        if _FORMAT_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    try:
-        add_count = int(added)
-        del_count = int(removed)
-    except (TypeError, ValueError):
-        result = ""
-        if _FORMAT_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    # Negative counts cannot come from --numstat; treat them as unusable input
-    # rather than rendering a "+-3".
-    if add_count < 0 or del_count < 0:
-        result = ""
-        if _FORMAT_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    if add_count == 0 and del_count == 0:
-        result = ""
-        if _FORMAT_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    result = (
-        f" {_facade().DIFF_ADD_FG_MARKER}+{add_count}{_facade().DIFF_ADD_FG_END}"
-        f"/{_facade().DIFF_DEL_FG_MARKER}-{del_count}{_facade().DIFF_DEL_FG_END}"
+    result = review_module().format_diff_stat_suffix(
+        _facade(), added, removed,
     )
     if _FORMAT_DEBUG and not threading.current_thread().daemon:
         print(result, file=sys.stderr)
@@ -143,24 +118,9 @@ def format_dirty_worktree_tag(count: int | None) -> str:
     """
     if _FORMAT_DEBUG and not threading.current_thread().daemon:
         print(f"count={count}", file=sys.stderr)
-    if count is None:
-        result = ""
-        if _FORMAT_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    try:
-        total = int(count)
-    except (TypeError, ValueError):
-        result = ""
-        if _FORMAT_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    if total < 2:
-        result = ""
-        if _FORMAT_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    result = f" {_facade().DIFF_ADD_FG_MARKER}[{total}]{_facade().DIFF_ADD_FG_END}"
+    result = review_module().format_dirty_worktree_tag(
+        _facade(), count,
+    )
     if _FORMAT_DEBUG and not threading.current_thread().daemon:
         print(result, file=sys.stderr)
     return result
@@ -182,12 +142,9 @@ def format_default_monitor_label(monitor: int | None) -> str:
     """
     if _FORMAT_DEBUG and not threading.current_thread().daemon:
         print(f"monitor={monitor}", file=sys.stderr)
-    if monitor is None:
-        result = ""
-        if _FORMAT_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    result = f"{_facade().RED_FG_MARKER}M{monitor}{_facade().RED_FG_END}"
+    result = review_module().format_default_monitor_label(
+        _facade(), monitor,
+    )
     if _FORMAT_DEBUG and not threading.current_thread().daemon:
         print(result, file=sys.stderr)
     return result
@@ -210,28 +167,9 @@ def format_visibility_indicator(visibility: str | None) -> str:
     """
     if _FORMAT_DEBUG and not threading.current_thread().daemon:
         print(f"visibility={visibility}", file=sys.stderr)
-    if visibility == "private":
-        result = (
-            f" {_facade().PRIVATE_VIS_FG_MARKER}[private]{_facade().PRIVATE_VIS_FG_END}"
-        )
-        if _FORMAT_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    if visibility == "public":
-        result = (
-            f" {_facade().PUBLIC_VIS_FG_MARKER}[public]{_facade().PUBLIC_VIS_FG_END}"
-        )
-        if _FORMAT_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    if visibility == "unknown":
-        result = (
-            f" {_facade().UNKNOWN_VIS_FG_MARKER}[unknown]{_facade().UNKNOWN_VIS_FG_END}"
-        )
-        if _FORMAT_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    result = ""
+    result = review_module().format_visibility_indicator(
+        _facade(), visibility,
+    )
     if _FORMAT_DEBUG and not threading.current_thread().daemon:
         print(result, file=sys.stderr)
     return result
@@ -288,58 +226,9 @@ def format_completion_footer(
     """
     if _FORMAT_DEBUG and not threading.current_thread().daemon:
         print(f"projects=<private> width={width} max_line_chars={max_line_chars}", file=sys.stderr)
-    if not projects:
-        result = []
-        if _FORMAT_DEBUG and not threading.current_thread().daemon:
-            print("result=<private>", file=sys.stderr)
-        return result
-    segments: list[str] = []
-    for project in projects:
-        label = ""
-        commit_age = None
-        diff_added = None
-        diff_removed = None
-        dirty_worktrees = None
-        if len(project) >= 12:
-            dirty_worktrees = project[11]
-        if len(project) >= 11:
-            diff_added, diff_removed = project[9], project[10]
-        if len(project) >= 9:
-            commit_age = project[8]
-        if len(project) >= 8:
-            slot, name, hex_color, percent, done, total, unpushed, label = project[:8]
-        elif len(project) >= 7:
-            slot, name, hex_color, percent, done, total, unpushed = project[:7]
-        else:
-            slot, name, hex_color, percent, done, total = project[:6]
-            unpushed = None
-        # Hollow 0/0 gauges used to ride on every empty project and pad the
-        # packed strip with empty bars between real ones — reuse the bar helper
-        # only when there is something to complete.
-        try:
-            done_count = int(done)
-            total_count = int(total)
-        except (TypeError, ValueError):
-            done_count = total_count = 0
-        has_progress = total_count > 0 or done_count > 0
-        run = (
-            _facade().format_completion_text(percent, done_count, total_count, width=width)
-            if has_progress
-            else ""
-        )
-        # Slots count 1-20 in the label even though the 0 key types slots
-        # 10 and 20; the row number must match what the menus show.
-        digit = _facade().slot_display_number(slot - 1, banks=2) or str(slot)
-        suffix = _facade().format_unpushed_suffix(unpushed)
-        age_suffix = _facade().format_commit_age_suffix(commit_age)
-        diff_suffix = _facade().format_diff_stat_suffix(diff_added, diff_removed)
-        worktree_suffix = _facade().format_dirty_worktree_tag(dirty_worktrees)
-        gauge_gap = f"  {run}" if run else ""
-        segments.append(
-            f"{_facade().project_row_prefix(hex_color, label)}{digit} - {name}"
-            f"{worktree_suffix}{diff_suffix}{gauge_gap}{suffix}{age_suffix}"
-        )
-    result = _facade()._pack_completion_footer_segments(segments, max_line_chars)
+    result = review_module().format_completion_footer(
+        _facade(), projects, width, max_line_chars,
+    )
     if _FORMAT_DEBUG and not threading.current_thread().daemon:
         print("result=<private>", file=sys.stderr)
     return result
@@ -381,49 +270,9 @@ def format_completion_footer_header(
     """
     if _FORMAT_DEBUG and not threading.current_thread().daemon:
         print(f"unpushed_total={unpushed_total} total_done={total_done} total_total={total_total} block_width={block_width} public_unpushed_total={public_unpushed_total} off_main_total={off_main_total} width={width} auto_push_disabled={auto_push_disabled}", file=sys.stderr)
-    if block_width < 1:
-        result = None
-        if _FORMAT_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    # Each cluster is (rendered_with_markers, visible_len); markers are
-    # non-printing so they never count toward the centered visible width.
-    clusters: list[tuple[str, int]] = []
-    if unpushed_total > 0 or public_unpushed_total > 0:
-        counter = f"unpushed {unpushed_total} | {public_unpushed_total}"
-        # Keep the independent off-main count beside the unpushed counts.
-        if off_main_total > 0:
-            counter = f"{counter} off main: {off_main_total}"
-        clusters.append((f"{_facade().RED_FG_MARKER}{counter}{_facade().RED_FG_END}", len(counter)))
-    elif off_main_total > 0:
-        counter = f"OFF MAIN/MASTER: {off_main_total}"
-        clusters.append((f"{_facade().RED_FG_MARKER}{counter}{_facade().RED_FG_END}", len(counter)))
-    if total_total > 0:
-        percent = round(100 * total_done / total_total)
-        progress = _facade().format_completion_text(
-            percent, total_done, total_total, width=width
-        )
-        total_run = f"TOTAL {progress}"
-        clusters.append((total_run, len(total_run)))
-    if not clusters:
-        # No counters and no TOTAL progress (every project empty) — nothing to
-        # center above the bars block.
-        result = None
-        if _FORMAT_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    core = _facade()._HEADER_CLUSTER_SEP.join(rendered for rendered, _ in clusters)
-    visible_len = sum(vis for _, vis in clusters) + len(_facade()._HEADER_CLUSTER_SEP) * (
-        len(clusters) - 1
+    result = review_module().format_completion_footer_header(
+        _facade(), unpushed_total, total_done, total_total, block_width, public_unpushed_total, off_main_total, width, auto_push_disabled,
     )
-    # Visible width excludes the non-printing color markers; the leading padding
-    # centers the visible run within ``block_width`` so the header's midpoint
-    # lands exactly on ``block_width // 2``. The ``+ 1`` before the floor
-    # division corrects the off-by-one from double floor division so
-    # ``pad + visible_len // 2 == block_width // 2`` for both even and odd
-    # widths. When the header is wider than the block it starts at the left
-    # edge (no padding).
-    result = _facade()._position_completion_header(core, block_width, visible_len, auto_push_disabled)
     if _FORMAT_DEBUG and not threading.current_thread().daemon:
         print(result, file=sys.stderr)
     return result
@@ -441,11 +290,9 @@ def format_daily_box(items: list[tuple[str, bool]]) -> str:
     """
     if _FORMAT_DEBUG and not threading.current_thread().daemon:
         print(f"items=<private>", file=sys.stderr)
-    lines = ["★ daily"]
-    for index, (text, done) in enumerate(items[:_facade().MAX_DAILY_SLOTS]):
-        row = f"{_facade().DAILY_SLOT_DIGITS[index]} {text}"
-        lines.append(_facade().DONE_ROW_MARKER + row if done else row)
-    result = "\n".join(lines)
+    result = review_module().format_daily_box(
+        _facade(), items,
+    )
     if _FORMAT_DEBUG and not threading.current_thread().daemon:
         print("result=<private>", file=sys.stderr)
     return result
@@ -483,40 +330,9 @@ def format_event_timeline(
     """
     if _FORMAT_DEBUG and not threading.current_thread().daemon:
         print(f"items=<private> width={width} direction={direction} hours={hours} show_empty={show_empty}", file=sys.stderr)
-    if not items and not show_empty:
-        result = ""
-        if _FORMAT_DEBUG and not threading.current_thread().daemon:
-            print("result=<private>", file=sys.stderr)
-        return result
-    frame_width = max(
-        int(width) if width is not None else _facade().TIMELINE_DEFAULT_WIDTH,
-        _facade().TIMELINE_MIN_WIDTH,
+    result = review_module().format_event_timeline(
+        _facade(), items, width, direction, hours, show_empty,
     )
-    duration = max(int(hours), 1)
-    event_count = sum(1 for item in items if item.kind == "event")
-    summary = _facade()._timeline_summary(event_count, len(items) - event_count)
-    # One lane (a three-row box) per item, in axis order, so the block height
-    # is deterministic (see :func:`timeline_line_count`) and the notes list can
-    # reserve exactly the right number of rows before the helper renders.
-    shown = items[:_facade().TIMELINE_MAX_LANES]
-    overflow = len(items) - len(shown)
-    lines = [
-        _facade()._timeline_top_border(
-            summary, frame_width, direction=direction, hours=duration
-        ),
-        _facade()._timeline_hour_labels(frame_width, duration),
-        _facade()._timeline_ruler(frame_width, duration),
-    ]
-    for item in shown:
-        box = _facade()._build_event_box(item, frame_width, duration)
-        lines.extend(_facade()._timeline_lane_rows([box], frame_width))
-    if overflow:
-        note = f" … +{overflow} more not shown "
-        inner = [" "] * (frame_width - 2)
-        _facade()._timeline_write(inner, note, 1)
-        lines.append(_facade()._timeline_frame_row("".join(inner), left=_facade()._BOX_V, right=_facade()._BOX_V))
-    lines.append(_facade()._BOX_BL + _facade()._BOX_H * (frame_width - 2) + _facade()._BOX_BR)
-    result = "\n".join(lines)
     if _FORMAT_DEBUG and not threading.current_thread().daemon:
         print("result=<private>", file=sys.stderr)
     return result
@@ -528,13 +344,9 @@ def format_extra_lines_hint(extra_lines: int) -> str:
     """
     if _FORMAT_DEBUG and not threading.current_thread().daemon:
         print(f"extra_lines={extra_lines}", file=sys.stderr)
-    if extra_lines <= 0:
-        result = ""
-        if _FORMAT_DEBUG and not threading.current_thread().daemon:
-            print(result, file=sys.stderr)
-        return result
-    suffix = "line" if extra_lines == 1 else "lines"
-    result = f"+{extra_lines} {suffix}"
+    result = review_module().format_extra_lines_hint(
+        extra_lines,
+    )
     if _FORMAT_DEBUG and not threading.current_thread().daemon:
         print(result, file=sys.stderr)
     return result
@@ -571,264 +383,9 @@ def format_notes_overlay_text(
     """
     if _FORMAT_DEBUG and not threading.current_thread().daemon:
         print(f"raw=<private> wrap_char_count={wrap_char_count} measure=<private>", file=sys.stderr)
-    if not raw or wrap_char_count < 1:
-        result = raw
-        if _FORMAT_DEBUG and not threading.current_thread().daemon:
-            print("result=<private>", file=sys.stderr)
-        return result
-
-    lines: list[str] = []
-    # Pending right-aligned suffixes: index of the row's last line ->
-    # (text, row prefix for a spill line, history timestamp flag). Attached once
-    # the widest suffix-bearing row is known (see :func:`_apply_age_column`).
-    acc_labels = {}
-    ages: dict[int, tuple[str, str, bool]] = {}
-    selected_needs_expand = False
-    # Commit-graph payload seen on the line before a footer block, consumed by
-    # whichever footer branch runs next (see
-    # :func:`_compose_completion_footer_with_graph`).
-    pending_commit_graph: _facade().ActivityCountMaps | None = None
-    pending_runtime: dict[str, _facade().ActivityRuntimeCell] = {}
-    paragraphs = raw.split("\n")
-    index = 0
-    while index < len(paragraphs):
-        paragraph = paragraphs[index]
-        # A bare rule marker expands to a rule exactly the window width, which
-        # pins the popup open at the full monitor width for submenus that would
-        # otherwise shrink to their longest row (see :func:`full_width_rule`).
-        if paragraph == _facade().FULL_WIDTH_RULE_MARKER:
-            lines.append(_facade()._FULL_WIDTH_RULE_GLYPH * wrap_char_count)
-            index += 1
-            continue
-        # The workspace separator is the same width-measured expansion, kept as
-        # a dashed rule and re-prefixed with its own marker so the markup pass
-        # paints the whole row light blue (see :data:`WORKSPACE_TOP_RULE_MARKER`).
-        if paragraph == _facade().WORKSPACE_TOP_RULE_MARKER:
-            lines.append(
-                _facade().WORKSPACE_TOP_RULE_MARKER
-                + _facade()._workspace_top_rule_text(wrap_char_count)
-            )
-            index += 1
-            continue
-        # The pinned event calendar ships as a one-line JSON payload (only
-        # this process knows the real monospace width); expand it into the
-        # full-width framed box here, at ``wrap_char_count``, so its lines are
-        # exactly the window width and never wrapped or truncated below. The
-        # payload carries the active past/next window so title and scale match.
-        # The compose project/model catalogs ship as a one-line cell payload for
-        # the same reason as the timeline: only this process knows the window's
-        # real character budget, so the grid is packed here, at
-        # ``wrap_char_count``, and fills the width the hint line already claims.
-        # The commit-activity graph ships as a one-line payload immediately
-        # before the footer block, for the same reason as the catalog: only this
-        # process knows the real ``wrap_char_count``, so only here can the grid
-        # be measured against the width left over beside the bars. Buffer it and
-        # emit nothing -- the footer branches below draw it alongside the bars.
-        graph_activity = (_facade()._decode_commit_graph_payload(paragraph)
-                          if paragraph.startswith(_facade().COMMIT_GRAPH_PAYLOAD_MARKER) else None)
-        if graph_activity is not None:
-            pending_commit_graph, pending_runtime = graph_activity
-            index += 1
-            following = paragraphs[index] if index < len(paragraphs) else ""
-            if ((pending_runtime or pending_commit_graph[3]) and not following.startswith(_facade().COMPLETION_FOOTER_HEADER_MARKER)
-                    and not _facade()._is_completion_footer_line(following)):
-                commits, stars, tokens, losses = pending_commit_graph
-                lines.extend(_facade()._compose_completion_footer_with_graph(
-                    [], commits, star_counts=stars, token_counts=tokens, loss_counts=losses,
-                    runtime_cells=pending_runtime, block_width=0, wrap_char_count=wrap_char_count,
-                ))
-                pending_commit_graph, pending_runtime = None, {}
-            continue
-        # The projects submenu's per-project graph is the free-standing variant:
-        # it has no footer block to lean against, so it expands right here into
-        # its own indented rows under the project entry it belongs to. Measuring
-        # is still the helper's job -- a grid that does not fit the real width
-        # yields no lines, leaving that project's row untouched.
-        graph_row = (_facade()._decode_commit_graph_row(paragraph)
-                     if paragraph.startswith(_facade().COMMIT_GRAPH_ROW_PAYLOAD_MARKER) else None)
-        if graph_row is not None:
-            row_indent, (row_counts, row_stars, row_tokens, row_losses) = graph_row
-            lines.extend(
-                _facade().expand_commit_graph_row_lines(
-                    row_counts,
-                    star_counts=row_stars,
-                    token_counts=row_tokens,
-                    loss_counts=row_losses,
-                    indent=row_indent,
-                    wrap_char_count=wrap_char_count,
-                )
-            )
-            index += 1
-            continue
-        catalog_cells = _facade()._cells_from_catalog_payload(paragraph)
-        if catalog_cells is not None:
-            lines.extend(_facade().pack_display_columns(catalog_cells, width=wrap_char_count))
-            index += 1
-            continue
-        timeline_frame = _facade()._frame_from_timeline_payload(paragraph)
-        if timeline_frame is not None:
-            rendered = _facade().format_event_timeline(
-                timeline_frame.items,
-                wrap_char_count,
-                direction=timeline_frame.direction,
-                hours=timeline_frame.hours,
-                show_empty=not timeline_frame.items,
-            )
-            if rendered:
-                lines.extend(rendered.split("\n"))
-            index += 1
-            continue
-        # The centered completion-footer header must stay on its own row (never
-        # re-packed with the bar rows, which would drag projects onto it) and be
-        # centered across the full overlay *as this overlay actually renders it*.
-        # The header arrives pre-centered against the main app's loose budget
-        # estimate, but only here is the real Pango-measured ``wrap_char_count``
-        # known — so look ahead to the immediately-following bar block, repack it
-        # at that true budget, and re-center the header within the whole overlay.
-        # Emitting both together keeps the header on its own line above the bars.
-        if paragraph.startswith(_facade().COMPLETION_FOOTER_HEADER_MARKER):
-            header_line = paragraph
-            index += 1
-            footer_block: list[str] = []
-            while index < len(paragraphs) and _facade()._is_completion_footer_line(
-                paragraphs[index]
-            ):
-                footer_block.append(paragraphs[index])
-                index += 1
-            status_budget = _facade().completion_footer_status_budget(
-                wrap_char_count,
-                graph_present=pending_commit_graph is not None,
-                runtime_width=_facade()._runtime_lane_width(pending_runtime),
-                loss_width=_facade()._STAR_LOSS_LANE_WIDTH if pending_commit_graph and pending_commit_graph[3] else 0,
-            )
-            repacked = _facade()._repack_completion_footer_lines(footer_block, status_budget)
-            block_width = _facade().completion_footer_block_width(
-                footer_block, budget=status_budget
-            )
-            lines.append(
-                _facade()._recenter_completion_footer_header(header_line, wrap_char_count)
-            )
-            lines.extend(
-                _facade()._compose_completion_footer_with_graph(
-                    repacked,
-                    pending_commit_graph[0] if pending_commit_graph else None,
-                    star_counts=(
-                        pending_commit_graph[1] if pending_commit_graph else None
-                    ),
-                    token_counts=(
-                        pending_commit_graph[2] if pending_commit_graph else None
-                    ),
-                    loss_counts=pending_commit_graph[3] if pending_commit_graph else None,
-                    runtime_cells=pending_runtime,
-                    block_width=block_width,
-                    wrap_char_count=wrap_char_count,
-                )
-            )
-            pending_commit_graph, pending_runtime = None, {}
-            continue
-        if _facade()._is_completion_footer_line(paragraph):
-            footer_block: list[str] = []
-            while index < len(paragraphs) and _facade()._is_completion_footer_line(
-                paragraphs[index]
-            ):
-                footer_block.append(paragraphs[index])
-                index += 1
-            status_budget = _facade().completion_footer_status_budget(
-                wrap_char_count,
-                graph_present=pending_commit_graph is not None,
-                runtime_width=_facade()._runtime_lane_width(pending_runtime),
-                loss_width=_facade()._STAR_LOSS_LANE_WIDTH if pending_commit_graph and pending_commit_graph[3] else 0,
-            )
-            lines.extend(
-                _facade()._compose_completion_footer_with_graph(
-                    _facade()._repack_completion_footer_lines(footer_block, status_budget),
-                    pending_commit_graph[0] if pending_commit_graph else None,
-                    star_counts=(
-                        pending_commit_graph[1] if pending_commit_graph else None
-                    ),
-                    token_counts=(
-                        pending_commit_graph[2] if pending_commit_graph else None
-                    ),
-                    loss_counts=pending_commit_graph[3] if pending_commit_graph else None,
-                    runtime_cells=pending_runtime,
-                    block_width=_facade().completion_footer_block_width(
-                        footer_block, budget=status_budget
-                    ),
-                    wrap_char_count=wrap_char_count,
-                )
-            )
-            pending_commit_graph, pending_runtime = None, {}
-            continue
-        # Deadline wash is outermost on the wire (left of project square); strip
-        # it first so project/row markers and ▶/▶⤷ detection see clean text.
-        deadline_bg_hex, paragraph = _facade()._split_deadline_bg_marker(paragraph)
-        project_hex, project_label, paragraph = _facade()._split_project_marker(paragraph)
-        marker, paragraph = _facade()._split_row_marker(paragraph)
-        # Grey ages and history times are placed by _apply_age_column below.
-        # Strip them before wrapping and reserve their actual visible width.
-        acc_label = ""
-        if paragraph.endswith("\ue091") and "\ue090" in paragraph:
-            paragraph, acc_label = paragraph.rsplit("\ue090", 1)
-            acc_label = acc_label[:-1]
-            paragraph, _ = _facade().split_age_suffix(paragraph)
-        paragraph, history_time = _facade().split_history_timestamp_suffix(paragraph)
-        paragraph, age_text = _facade().split_age_suffix(paragraph)
-        suffix_text = history_time or age_text
-        row_budget = wrap_char_count
-        if suffix_text:
-            row_budget = max(
-                wrap_char_count - max(_facade().AGE_FIELD_WIDTH, len(suffix_text)) - _facade().AGE_COLUMN_GAP, 1
-            )
-        if acc_label:
-            acc_label = acc_label[:max(wrap_char_count - 4, 1)]
-            row_budget = max(wrap_char_count - len(acc_label) - _facade().AGE_COLUMN_GAP, 1)
-        formatted: list[str]
-        if paragraph.startswith("▶⤷ "):
-            formatted = _facade()._wrap_expanded_selected_row(paragraph, wrap_char_count)
-        elif paragraph.startswith("▶ "):
-            paragraph, had_multiline_pending = _facade().resolve_collapsed_multiline_suffix(
-                paragraph, row_budget
-            )
-            truncated = _facade()._truncate_row(paragraph, row_budget)
-            selected_needs_expand = (
-                truncated != paragraph
-                or _facade().collapsed_multiline_row_needs_expand(paragraph)
-                or had_multiline_pending
-            )
-            formatted = [truncated]
-        elif paragraph.startswith("  "):
-            formatted = [_facade()._truncate_row(paragraph, row_budget)]
-        elif "x-expand" in paragraph and not selected_needs_expand:
-            formatted = _facade()._wrap_plain_paragraph(
-                _facade()._strip_expand_hint(paragraph), wrap_char_count
-            )
-        else:
-            formatted = _facade()._wrap_plain_paragraph(paragraph, wrap_char_count)
-        if marker:
-            formatted = [marker + line for line in formatted]
-        if project_hex and formatted:
-            # The square (and optional label) mark only the note's first line.
-            formatted[0] = (
-                _facade().project_row_prefix(project_hex, project_label) + formatted[0]
-            )
-        if deadline_bg_hex:
-            # Re-prefix every wrapped line so notes_overlay_markup paints the
-            # green→red wash on continuations, not only the first line.
-            prefix = _facade().DEADLINE_BG_ROW_MARKER + deadline_bg_hex
-            formatted = [prefix + line for line in formatted]
-        if suffix_text and formatted:
-            spill_prefix = marker
-            if deadline_bg_hex:
-                spill_prefix = _facade().DEADLINE_BG_ROW_MARKER + deadline_bg_hex + spill_prefix
-            ages[len(lines) + len(formatted) - 1] = (suffix_text, spill_prefix, bool(history_time))
-        if acc_label and formatted:
-            acc_labels[len(lines)] = acc_label
-        lines.extend(formatted)
-        index += 1
-    for row_index, label in acc_labels.items():
-        padding = max(wrap_char_count - _facade().row_display_width(lines[row_index]) - len(label), _facade().AGE_COLUMN_GAP)
-        lines[row_index] += " " * padding + "\ue092" + label + "\ue093"
-    result = "\n".join(_facade()._apply_age_column(lines, ages, wrap_char_count, measure))
+    result = review_module().format_notes_overlay_text(
+        _facade(), raw, wrap_char_count, measure,
+    )
     if _FORMAT_DEBUG and not threading.current_thread().daemon:
         print("result=<private>", file=sys.stderr)
     return result
