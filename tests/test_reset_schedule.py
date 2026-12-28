@@ -345,3 +345,34 @@ def test_next_reset_survives_windows_without_reset_epoch(tmp_path):
         },
     )
     assert provider.next_reset_for("ca", now=now).timestamp() == good
+
+
+def test_account_limits_ignore_invalid_rows_and_prefer_weekly_limits():
+    """Compare native account decisions with the published limit rules.
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    from src.notes import reset_schedule as schedule
+
+    now = datetime.fromtimestamp(100, timezone.utc)
+    five = {"label": "5HR", "used_percent": 100, "resets_at": 200}
+    week = {"label": " 7d ", "used_percent": 100, "resets_at": 300}
+    day = {"label": "daily", "used_percent": 100, "resets_at": 400}
+    invalid = {"label": "week", "used_percent": True, "resets_at": False}
+    for rows, availability, epoch, reason in [
+        ([None, invalid], None, None, "none"),
+        ([day, week, five], (0, 0), 300, "both_exhausted"),
+        ([day], (0, 0), 400, "24h_exhausted"),
+        ([week], (0, 0), 300, "week_exhausted"),
+        ([five], (0, 100), 200, "5h_exhausted"),
+        ([dict(week, used_percent=90)], (50, 10), 300, "soonest"),
+    ]:
+        expected = datetime.fromtimestamp(epoch, timezone.utc) if epoch else None
+        assert schedule.choose_codex_reset(rows, now) == (expected, reason), rows
+        assert schedule.codex_account_availability(rows) == availability, rows
+    accounts = [{"id": True}, {"id": 0}, {"id": 3, "windows": [five]}, {"id": 4}]
+    assert schedule.default_reset_codex_instance(accounts) == 3
+    assert schedule.choose_best_codex_instance(accounts) == 3
+    assert not schedule.codex_fleet_fully_reset(accounts)
+    print(None)
