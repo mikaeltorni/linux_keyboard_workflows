@@ -262,14 +262,11 @@ def _impl_NotesStore__sanitized_project_vibe(self, entry: ProjectEntry):
 
 def _impl_NotesStore_set_project_path(self, project_id: str, path: str | None):
     """Tag or untag a project with the git repository it belongs to.
-
-    Args:
-        project_id: Stable id of the project to update.
-        path: Absolute repository path, or ``None`` to clear the tag.
-
-    Returns:
-        The updated project, or ``None`` for an unknown id.
+    Parameters: self - notes store; project_id - stable project identifier; path - repository path or None.
+    Returns: updated project or None for a missing target.
     """
+    if not threading.current_thread().daemon:
+        print(f"self=<private> project_id=<private> path=<private>", file=sys.stderr)
     with self._lock:
         document = self._read_document()
         existing = next(
@@ -277,6 +274,8 @@ def _impl_NotesStore_set_project_path(self, project_id: str, path: str | None):
             None,
         )
         if existing is None:
+            if not threading.current_thread().daemon:
+                print("result=<private record>", file=sys.stderr)
             return None
         updated = _facade().ProjectEntry(
             id=project_id,
@@ -306,16 +305,18 @@ def _impl_NotesStore_set_project_path(self, project_id: str, path: str | None):
         "notes_store.py:set_project_path", project_id=project_id, path=path
     )
     self._record_change("Tag project repository")
+    if not threading.current_thread().daemon:
+        print("result=<private record>", file=sys.stderr)
     return updated
 
 
 def _impl_NotesStore_set_project_workspace(self, project_id: str, workspace: int | None):
     """Assign or clear a project workspace through shared ACC metadata.
-
-    Parameters: self - notes store instance; project_id - stable project id; workspace - explicit desktop or None to inherit.
-    Returns: the updated project or None for an unknown id.
+    Parameters: self - notes store; project_id - stable project identifier; workspace - desktop number or None.
+    Returns: updated project or None for a missing target.
     """
-    print(f"self={object.__repr__(self)} project_id={project_id} workspace={workspace}")
+    if not threading.current_thread().daemon:
+        print(f"self=<private> project_id=<private> workspace={workspace}", file=sys.stderr)
     from .acc_projects import save_workspace
 
     resolved = _facade().normalize_workspace(workspace)
@@ -326,7 +327,8 @@ def _impl_NotesStore_set_project_workspace(self, project_id: str, workspace: int
             None,
         )
         if existing is None:
-            print(None)
+            if not threading.current_thread().daemon:
+                print("result=<private record>", file=sys.stderr)
             return None
         updated = _facade().ProjectEntry(
             id=project_id,
@@ -360,7 +362,8 @@ def _impl_NotesStore_set_project_workspace(self, project_id: str, workspace: int
         workspace=resolved,
     )
     self._record_change("Set project workspace")
-    print(updated)
+    if not threading.current_thread().daemon:
+        print("result=<private record>", file=sys.stderr)
     return updated
 
 

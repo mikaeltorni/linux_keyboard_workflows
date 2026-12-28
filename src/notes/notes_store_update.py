@@ -520,21 +520,16 @@ def _impl_NotesStore_update_agent_task_by_id(self, note_id: str, task: str):
 
 def _impl_NotesStore_update_project(self, project_id: str, *, name: str, color: tuple[int, int, int], label: str=''):
     """Rename and recolor an existing project tag in place.
-
-    Args:
-        project_id: Stable id of the project to update.
-        name: Replacement display name.
-        color: Replacement RGB channels, each 0-255.
-
-    Returns:
-        The updated project, or ``None`` for a blank name or unknown id.
-
-    The project's tagged repository path is preserved untouched: only the
-    repo picker (:meth:`set_project_path`) rewrites it.
+    Parameters: self - notes store; project_id - stable project identifier; name - display name; color - RGB channels; label - short label.
+    Returns: updated project or None for a missing target or blank name.
     """
+    if not threading.current_thread().daemon:
+        print(f"self=<private> project_id=<private> name=<private> color={color} label=<private>", file=sys.stderr)
     normalized = self._normalize(name)
     _facade()._validate_color(color)
     if not normalized:
+        if not threading.current_thread().daemon:
+            print("result=<private record>", file=sys.stderr)
         return None
     with self._lock:
         document = self._read_document()
@@ -543,6 +538,8 @@ def _impl_NotesStore_update_project(self, project_id: str, *, name: str, color: 
             None,
         )
         if existing is None:
+            if not threading.current_thread().daemon:
+                print("result=<private record>", file=sys.stderr)
             return None
         updated = _facade().ProjectEntry(
             id=project_id,
@@ -575,6 +572,8 @@ def _impl_NotesStore_update_project(self, project_id: str, *, name: str, color: 
         "notes_store.py:update_project", project_id=project_id, name=normalized
     )
     self._record_change("Edit project")
+    if not threading.current_thread().daemon:
+        print("result=<private record>", file=sys.stderr)
     return updated
 
 
