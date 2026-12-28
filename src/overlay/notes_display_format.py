@@ -6,6 +6,9 @@ monkeypatching the facade module keeps affecting callers.
 """
 from __future__ import annotations
 
+import os
+import sys
+import threading
 import colorsys
 import json
 import math
@@ -35,6 +38,9 @@ from functools import cache
 import importlib as _importlib
 
 
+_FORMAT_DEBUG = os.environ.get("KBW_DEBUG") == "1"
+
+
 @cache
 def _facade():
     """Return the facade module overlay.notes_display (lazy import avoids a cycle).
@@ -42,7 +48,12 @@ def _facade():
     Parameters: none.
     Returns: the overlay.notes_display module, which re-exports every name moved out of it.
     """
-    return _importlib.import_module(__package__ + "." + 'notes_display')
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print(f"parameters=none", file=sys.stderr)
+    result = _importlib.import_module(__package__ + "." + 'notes_display')
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print(result, file=sys.stderr)
+    return result
 
 from .notes_display_TimelineItem import TimelineItem
 from .notes_display_selected import TIMELINE_DEFAULT_DIRECTION, TIMELINE_DEFAULT_HOURS, _PROGRESS_BAR_WIDTH
@@ -64,34 +75,49 @@ def format_diff_stat_suffix(added: int | None, removed: int | None) -> str:
     work here". A zero on only one side is kept (``+60/-0``) because dropping it
     would make an addition-only diff ambiguous.
 
-    Args:
-        added: Added lines in the checkout's uncommitted diff, or ``None`` when
+    Parameters: added - Added lines in the checkout's uncommitted diff, or ``None`` when
             the project has no repo tag / the path is not a readable checkout.
         removed: Removed lines in that same diff, or ``None``.
 
-    Returns:
-        `` {DIFF_ADD}+A{END}/{DIFF_DEL}-R{END}`` when either count is positive,
+    Returns: `` {DIFF_ADD}+A{END}/{DIFF_DEL}-R{END}`` when either count is positive,
         otherwise an empty string so untagged and clean projects keep their
         historical row shape. The leading space stays outside the colored runs
         so the gap survives in the marker-free plain text.
     """
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print(f"added={added} removed={removed}", file=sys.stderr)
     if added is None or removed is None:
-        return ""
+        result = ""
+        if _FORMAT_DEBUG and not threading.current_thread().daemon:
+            print(result, file=sys.stderr)
+        return result
     try:
         add_count = int(added)
         del_count = int(removed)
     except (TypeError, ValueError):
-        return ""
+        result = ""
+        if _FORMAT_DEBUG and not threading.current_thread().daemon:
+            print(result, file=sys.stderr)
+        return result
     # Negative counts cannot come from --numstat; treat them as unusable input
     # rather than rendering a "+-3".
     if add_count < 0 or del_count < 0:
-        return ""
+        result = ""
+        if _FORMAT_DEBUG and not threading.current_thread().daemon:
+            print(result, file=sys.stderr)
+        return result
     if add_count == 0 and del_count == 0:
-        return ""
-    return (
+        result = ""
+        if _FORMAT_DEBUG and not threading.current_thread().daemon:
+            print(result, file=sys.stderr)
+        return result
+    result = (
         f" {_facade().DIFF_ADD_FG_MARKER}+{add_count}{_facade().DIFF_ADD_FG_END}"
         f"/{_facade().DIFF_DEL_FG_MARKER}-{del_count}{_facade().DIFF_DEL_FG_END}"
     )
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print(result, file=sys.stderr)
+    return result
 
 def format_dirty_worktree_tag(count: int | None) -> str:
     """Return a green `` [N]`` marker for how many checkouts hold pending edits.
@@ -108,24 +134,36 @@ def format_dirty_worktree_tag(count: int | None) -> str:
     Only counts of two or more render: a single dirty checkout is the ordinary
     case and a ``[1]`` on every row would be pure noise.
 
-    Args:
-        count: How many of the project's checkouts have uncommitted changes, or
+    Parameters: count - How many of the project's checkouts have uncommitted changes, or
             ``None`` when the project has no repo tag / is unreadable.
 
-    Returns:
-        `` {GREEN}[N]{END}`` when ``count >= 2``, otherwise an empty string. The
+    Returns: `` {GREEN}[N]{END}`` when ``count >= 2``, otherwise an empty string. The
         leading space stays outside the colored run so the gap survives in the
         marker-free plain text.
     """
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print(f"count={count}", file=sys.stderr)
     if count is None:
-        return ""
+        result = ""
+        if _FORMAT_DEBUG and not threading.current_thread().daemon:
+            print(result, file=sys.stderr)
+        return result
     try:
         total = int(count)
     except (TypeError, ValueError):
-        return ""
+        result = ""
+        if _FORMAT_DEBUG and not threading.current_thread().daemon:
+            print(result, file=sys.stderr)
+        return result
     if total < 2:
-        return ""
-    return f" {_facade().DIFF_ADD_FG_MARKER}[{total}]{_facade().DIFF_ADD_FG_END}"
+        result = ""
+        if _FORMAT_DEBUG and not threading.current_thread().daemon:
+            print(result, file=sys.stderr)
+        return result
+    result = f" {_facade().DIFF_ADD_FG_MARKER}[{total}]{_facade().DIFF_ADD_FG_END}"
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print(result, file=sys.stderr)
+    return result
 
 def format_default_monitor_label(monitor: int | None) -> str:
     """Return the red ``M#`` label for an auto-detected default monitor.
@@ -135,18 +173,24 @@ def format_default_monitor_label(monitor: int | None) -> str:
     red run separates that automatic value from a monitor the user assigned,
     which stays in the normal row color.
 
-    Args:
-        monitor: 1-based main monitor number, or ``None`` when the desktop
+    Parameters: monitor - 1-based main monitor number, or ``None`` when the desktop
             could not be probed.
 
-    Returns:
-        ``M#`` wrapped in the red FG markers, or ``""`` when ``monitor`` is
+    Returns: ``M#`` wrapped in the red FG markers, or ``""`` when ``monitor`` is
         ``None``. Markers are stripped by :func:`notes_overlay_markup`, so the
         plain-text rendering still reads ``M#``.
     """
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print(f"monitor={monitor}", file=sys.stderr)
     if monitor is None:
-        return ""
-    return f"{_facade().RED_FG_MARKER}M{monitor}{_facade().RED_FG_END}"
+        result = ""
+        if _FORMAT_DEBUG and not threading.current_thread().daemon:
+            print(result, file=sys.stderr)
+        return result
+    result = f"{_facade().RED_FG_MARKER}M{monitor}{_facade().RED_FG_END}"
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print(result, file=sys.stderr)
+    return result
 
 def format_visibility_indicator(visibility: str | None) -> str:
     """Return a colored ``[private]`` / ``[public]`` / ``[unknown]`` fragment.
@@ -156,29 +200,41 @@ def format_visibility_indicator(visibility: str | None) -> str:
     distinct foreground colors. Unknown stays fail-closed (never styled as
     private). Untagged / unclassified callers pass ``None`` and get no marker.
 
-    Args:
-        visibility: ``"private"``, ``"public"``, or ``"unknown"``; any other
+    Parameters: visibility - ``"private"``, ``"public"``, or ``"unknown"``; any other
             value (including ``None``) yields an empty string.
 
-    Returns:
-        A leading-space-prefixed run wrapping ``[private]``, ``[public]``, or
+    Returns: A leading-space-prefixed run wrapping ``[private]``, ``[public]``, or
         ``[unknown]`` in the matching FG markers, or ``""`` when visibility is
         missing / unrecognized. Markers are stripped by
         :func:`notes_overlay_markup` so plain text still shows the brackets.
     """
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print(f"visibility={visibility}", file=sys.stderr)
     if visibility == "private":
-        return (
+        result = (
             f" {_facade().PRIVATE_VIS_FG_MARKER}[private]{_facade().PRIVATE_VIS_FG_END}"
         )
+        if _FORMAT_DEBUG and not threading.current_thread().daemon:
+            print(result, file=sys.stderr)
+        return result
     if visibility == "public":
-        return (
+        result = (
             f" {_facade().PUBLIC_VIS_FG_MARKER}[public]{_facade().PUBLIC_VIS_FG_END}"
         )
+        if _FORMAT_DEBUG and not threading.current_thread().daemon:
+            print(result, file=sys.stderr)
+        return result
     if visibility == "unknown":
-        return (
+        result = (
             f" {_facade().UNKNOWN_VIS_FG_MARKER}[unknown]{_facade().UNKNOWN_VIS_FG_END}"
         )
-    return ""
+        if _FORMAT_DEBUG and not threading.current_thread().daemon:
+            print(result, file=sys.stderr)
+        return result
+    result = ""
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print(result, file=sys.stderr)
+    return result
 
 def format_completion_footer(
     projects: list[tuple],
@@ -209,8 +265,7 @@ def format_completion_footer(
     shortened), so a wide monitor shows every project on one line and a
     narrow one wraps.
 
-    Args:
-        projects: ``(slot, name, hex_color, percent, done, total)`` tuples in
+    Parameters: projects - ``(slot, name, hex_color, percent, done, total)`` tuples in
             display order, optionally with a 7th ``unpushed`` element
             (``int | None``), an 8th ``label`` element (short external tag
             rendered left of the square in the project color; ``""`` for none),
@@ -229,11 +284,15 @@ def format_completion_footer(
         width: Gauge width in cells.
         max_line_chars: Soft cap on characters per footer row before wrapping.
 
-    Returns:
-        A list of footer lines (empty when there are no projects).
+    Returns: A list of footer lines (empty when there are no projects).
     """
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print(f"projects=<private> width={width} max_line_chars={max_line_chars}", file=sys.stderr)
     if not projects:
-        return []
+        result = []
+        if _FORMAT_DEBUG and not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
+        return result
     segments: list[str] = []
     for project in projects:
         label = ""
@@ -280,7 +339,10 @@ def format_completion_footer(
             f"{_facade().project_row_prefix(hex_color, label)}{digit} - {name}"
             f"{worktree_suffix}{diff_suffix}{gauge_gap}{suffix}{age_suffix}"
         )
-    return _facade()._pack_completion_footer_segments(segments, max_line_chars)
+    result = _facade()._pack_completion_footer_segments(segments, max_line_chars)
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print("result=<private>", file=sys.stderr)
+    return result
 
 def format_completion_footer_header(
     unpushed_total: int,
@@ -317,8 +379,13 @@ def format_completion_footer_header(
         width - gauge cells; auto_push_disabled - show disabled badge in left padding.
     Returns: marked centered header, or None when there is no header content.
     """
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print(f"unpushed_total={unpushed_total} total_done={total_done} total_total={total_total} block_width={block_width} public_unpushed_total={public_unpushed_total} off_main_total={off_main_total} width={width} auto_push_disabled={auto_push_disabled}", file=sys.stderr)
     if block_width < 1:
-        return None
+        result = None
+        if _FORMAT_DEBUG and not threading.current_thread().daemon:
+            print(result, file=sys.stderr)
+        return result
     # Each cluster is (rendered_with_markers, visible_len); markers are
     # non-printing so they never count toward the centered visible width.
     clusters: list[tuple[str, int]] = []
@@ -341,7 +408,10 @@ def format_completion_footer_header(
     if not clusters:
         # No counters and no TOTAL progress (every project empty) — nothing to
         # center above the bars block.
-        return None
+        result = None
+        if _FORMAT_DEBUG and not threading.current_thread().daemon:
+            print(result, file=sys.stderr)
+        return result
     core = _facade()._HEADER_CLUSTER_SEP.join(rendered for rendered, _ in clusters)
     visible_len = sum(vis for _, vis in clusters) + len(_facade()._HEADER_CLUSTER_SEP) * (
         len(clusters) - 1
@@ -354,6 +424,8 @@ def format_completion_footer_header(
     # widths. When the header is wider than the block it starts at the left
     # edge (no padding).
     result = _facade()._position_completion_header(core, block_width, visible_len, auto_push_disabled)
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print(result, file=sys.stderr)
     return result
 
 def format_daily_box(items: list[tuple[str, bool]]) -> str:
@@ -361,19 +433,22 @@ def format_daily_box(items: list[tuple[str, bool]]) -> str:
 
     Each task is prefixed with its 1-9/0 numpad slot digit; tasks already done
     for the day carry :data:`DONE_ROW_MARKER` so they render struck through in
-    place. The word ``DAILY`` never appears \u2014 only the task text.
+    place. The word ``DAILY`` never appears — only the task text.
 
-    Args:
-        items: ``(text, done)`` pairs in stable slot order (max ten shown).
+    Parameters: items - ``(text, done)`` pairs in stable slot order (max ten shown).
 
-    Returns:
-        A newline-joined overlay payload for the daily box.
+    Returns: A newline-joined overlay payload for the daily box.
     """
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print(f"items=<private>", file=sys.stderr)
     lines = ["★ daily"]
     for index, (text, done) in enumerate(items[:_facade().MAX_DAILY_SLOTS]):
         row = f"{_facade().DAILY_SLOT_DIGITS[index]} {text}"
         lines.append(_facade().DONE_ROW_MARKER + row if done else row)
-    return "\n".join(lines)
+    result = "\n".join(lines)
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print("result=<private>", file=sys.stderr)
+    return result
 
 def format_event_timeline(
     items: list[TimelineItem],
@@ -393,8 +468,7 @@ def format_event_timeline(
     lanes, and a closing border. It is exactly ``width`` characters wide so it
     matches the notes window.
 
-    Args:
-        items: :class:`TimelineItem` values already filtered to the active
+    Parameters: items - :class:`TimelineItem` values already filtered to the active
             window and sorted oldest-or-soonest first on the placement axis.
         width: Character width to render at (the notes-window budget). Falls
             back to :data:`TIMELINE_DEFAULT_WIDTH` and is floored at
@@ -404,12 +478,16 @@ def format_event_timeline(
         show_empty: When True and ``items`` is empty, still draw a titled empty
             frame (used when the user has cycled to an empty window).
 
-    Returns:
-        A newline-joined overlay payload, or ``""`` when there are no items and
+    Returns: A newline-joined overlay payload, or ``""`` when there are no items and
         ``show_empty`` is False.
     """
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print(f"items=<private> width={width} direction={direction} hours={hours} show_empty={show_empty}", file=sys.stderr)
     if not items and not show_empty:
-        return ""
+        result = ""
+        if _FORMAT_DEBUG and not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
+        return result
     frame_width = max(
         int(width) if width is not None else _facade().TIMELINE_DEFAULT_WIDTH,
         _facade().TIMELINE_MIN_WIDTH,
@@ -438,14 +516,28 @@ def format_event_timeline(
         _facade()._timeline_write(inner, note, 1)
         lines.append(_facade()._timeline_frame_row("".join(inner), left=_facade()._BOX_V, right=_facade()._BOX_V))
     lines.append(_facade()._BOX_BL + _facade()._BOX_H * (frame_width - 2) + _facade()._BOX_BR)
-    return "\n".join(lines)
+    result = "\n".join(lines)
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print("result=<private>", file=sys.stderr)
+    return result
 
 def format_extra_lines_hint(extra_lines: int) -> str:
-    """Return a compact ``+N lines`` hint for multiline notes."""
+    """Return a compact ``+N lines`` hint for multiline notes.
+    Parameters: extra_lines - hidden line count.
+    Returns: hint text or an empty string.
+    """
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print(f"extra_lines={extra_lines}", file=sys.stderr)
     if extra_lines <= 0:
-        return ""
+        result = ""
+        if _FORMAT_DEBUG and not threading.current_thread().daemon:
+            print(result, file=sys.stderr)
+        return result
     suffix = "line" if extra_lines == 1 else "lines"
-    return f"+{extra_lines} {suffix}"
+    result = f"+{extra_lines} {suffix}"
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print(result, file=sys.stderr)
+    return result
 
 def format_notes_overlay_text(
     raw: str,
@@ -468,23 +560,22 @@ def format_notes_overlay_text(
     wash (marker + six hex digits) ride on every wrapped line so color and
     wash span every continuation; the project square stays first-line-only.
 
-    Args:
-        raw: Multi-line overlay payload from :meth:`NotesModeController._render_view`.
+    Parameters: raw - Multi-line overlay payload from :meth:`NotesModeController._render_view`.
         wrap_char_count: Maximum characters per line.
         measure: Optional callable returning the pixel width of a Pango markup
             string (the GTK helper owns the only real Pango context). When
             given, the right-aligned age column is aligned on exact pixels
             instead of whole monospace cells.
 
-    Returns:
-        The display string shown in the GTK overlay label.
-    Parameters: raw - overlay payload; wrap_char_count - row width; measure - optional text measurement.
-    Returns: formatted overlay text.
+    Returns: The display string shown in the GTK overlay label.
     """
-    print(f"raw=<redacted chars={len(raw) if raw is not None else None}> wrap_char_count={wrap_char_count} measure={measure}")
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print(f"raw=<private> wrap_char_count={wrap_char_count} measure=<private>", file=sys.stderr)
     if not raw or wrap_char_count < 1:
-        print(f"result=<redacted chars={len(raw) if raw is not None else None}>")
-        return raw
+        result = raw
+        if _FORMAT_DEBUG and not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
+        return result
 
     lines: list[str] = []
     # Pending right-aligned suffixes: index of the row's last line ->
@@ -738,5 +829,6 @@ def format_notes_overlay_text(
         padding = max(wrap_char_count - _facade().row_display_width(lines[row_index]) - len(label), _facade().AGE_COLUMN_GAP)
         lines[row_index] += " " * padding + "\ue092" + label + "\ue093"
     result = "\n".join(_facade()._apply_age_column(lines, ages, wrap_char_count, measure))
-    print(f"result=<redacted chars={len(result)}>")
+    if _FORMAT_DEBUG and not threading.current_thread().daemon:
+        print("result=<private>", file=sys.stderr)
     return result
