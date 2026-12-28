@@ -51,17 +51,62 @@ fn project_flag<'p>(
             consent.call1((path, allow))?;
         }
     }
+    let changes = PyDict::new(api.py());
+    changes.set_item(flag, value)?;
+    let result = merge_project(api, document, id, &row, &changes)?;
+    trace!("result=<project>");
+    Ok(Some(result))
+}
+
+/// Update a project location or presentation without modifying its automation flags.
+/// Parameters: api - store facade; document - locked snapshot; id - project identifier; changes - validated location or presentation fields.
+/// Returns: replacement project or None for a missing identifier.
+#[pyfunction]
+fn project_edit<'p>(
+    api: &Obj<'p>,
+    document: &Obj<'p>,
+    id: &Obj<'p>,
+    changes: &Bound<'p, PyDict>,
+) -> PyResult<Option<Obj<'p>>> {
+    trace!("api=<store> document=<private> id=<private> changes=<private>");
+    for (key, _) in changes.iter() {
+        if !matches!(
+            key.extract::<&str>()?,
+            "path" | "workspace" | "name" | "color" | "label"
+        ) {
+            return Err(PyValueError::new_err("Unknown project field"));
+        }
+    }
+    let result = project(document, id)?
+        .map(|row| merge_project(api, document, id, &row, changes))
+        .transpose()?;
+    trace!("result=<project>");
+    Ok(result)
+}
+
+/// Rebuild owned fields while preserving account overrides and unknown metadata.
+/// Parameters: api - store facade; document - locked snapshot; id - project identifier; row - original record; changes - owned replacements.
+/// Returns: project projection used by the editing command.
+fn merge_project<'p>(
+    api: &Obj<'p>,
+    document: &Obj<'p>,
+    id: &Obj<'p>,
+    row: &Obj<'p>,
+    changes: &Bound<'p, PyDict>,
+) -> PyResult<Obj<'p>> {
+    trace!("api=<store> document=<private> id=<private> row=<project> changes=<private>");
     let copy = row.call_method0("copy")?;
-    copy.set_item(flag, value)?;
-    // Flag edits return the legacy projection and leave the stored account untouched.
+    copy.call_method1("update", (changes,))?;
+    // The edit result omits the account override, which stays on the stored record.
     copy.call_method1("pop", ("agent_codex_instance", api.py().None()))?;
     let updated = api.call_method1("_project_from_value", (copy,))?;
     let fields = updated.call_method0("as_dict")?;
-    let clear = [(
-        "clear_missing",
-        ("path", "hidden", "workspace", "vibe", "cannot_one_agent"),
-    )]
-    .into_py_dict(api.py())?;
+    let mut keys = vec!["path", "hidden", "workspace", "vibe", "cannot_one_agent"];
+    if changes.contains("label")? {
+        keys.push("label");
+    }
+    let clear =
+        [("clear_missing", pyo3::types::PyTuple::new(api.py(), keys)?)].into_py_dict(api.py())?;
     let output = PyList::empty(api.py());
     for item in document.get_item("projects")?.try_iter()? {
         let item = item?;
@@ -73,7 +118,7 @@ fn project_flag<'p>(
     }
     document.set_item("projects", output)?;
     trace!("result=<project>");
-    Ok(Some(updated))
+    Ok(updated)
 }
 
 /// Update only the launch default, skipping writes for unchanged accounts.
@@ -239,6 +284,7 @@ fn note_transfer<'p>(
 /// Returns: None.
 pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     trace!("module=<review>");
+    module.add_function(wrap_pyfunction!(project_edit, module)?)?;
     module.add_function(wrap_pyfunction!(project_flag, module)?)?;
     module.add_function(wrap_pyfunction!(project_account, module)?)?;
     module.add_function(wrap_pyfunction!(note_setting, module)?)?;

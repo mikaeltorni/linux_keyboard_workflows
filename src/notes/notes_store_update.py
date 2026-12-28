@@ -29,6 +29,8 @@ from .workspace_monitor_placement import normalize_monitor, normalize_tile_mode
 from .workspace_runtime import WORKSPACE_COUNT, normalize_workspace
 
 from ..lazy_facade import facade_loader
+from ..native import review_module
+from .notes_store_set import _persist
 
 _facade = facade_loader(__package__, "notes_store")
 
@@ -531,43 +533,13 @@ def _impl_NotesStore_update_project(self, project_id: str, *, name: str, color: 
         if not threading.current_thread().daemon:
             print("result=<private record>", file=sys.stderr)
         return None
-    with self._lock:
-        document = self._read_document()
-        existing = next(
-            (value for value in document["projects"] if value["id"] == project_id),
-            None,
-        )
-        if existing is None:
-            if not threading.current_thread().daemon:
-                print("result=<private record>", file=sys.stderr)
-            return None
-        updated = _facade().ProjectEntry(
-            id=project_id,
-            name=normalized,
-            color=tuple(color),
-            path=existing.get("path"),
-            hidden=bool(existing.get("hidden", False)),
-            workspace=_facade().normalize_workspace(existing.get("workspace")),
-            vibe=bool(existing.get("vibe", False)),
-            cannot_one_agent=bool(existing.get("cannot_one_agent", False)),
-            label=_facade().normalize_project_label(label),
-        )
-        document["projects"] = [
-            (
-                _facade()._merge_record(
-                    value,
-                    updated.as_dict(),
-                    clear_missing=(
-                        "path", "hidden", "workspace", "vibe",
-                        "cannot_one_agent", "label",
-                    ),
-                )
-                if value["id"] == project_id
-                else value
-            )
-            for value in document["projects"]
-        ]
-        self._write_document(document)
+    updated = _persist(
+        self, review_module().project_edit, project_id, {"name": normalized, "color": color, "label": label}
+    )
+    if updated is None:
+        if not threading.current_thread().daemon:
+            print("result=<private record>", file=sys.stderr)
+        return None
     self.logger.info(
         "notes_store.py:update_project", project_id=project_id, name=normalized
     )
