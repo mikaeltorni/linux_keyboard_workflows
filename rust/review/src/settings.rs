@@ -1,5 +1,6 @@
 //! Apply settings inside the store's existing document transaction.
 use keyboard_workflows::trace;
+mod collections;
 use pyo3::{
     exceptions::PyValueError,
     prelude::*,
@@ -284,6 +285,7 @@ fn note_transfer<'p>(
 /// Returns: None.
 pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     trace!("module=<review>");
+    collections::register(module)?;
     module.add_function(wrap_pyfunction!(project_edit, module)?)?;
     module.add_function(wrap_pyfunction!(project_flag, module)?)?;
     module.add_function(wrap_pyfunction!(project_account, module)?)?;

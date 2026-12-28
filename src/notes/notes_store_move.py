@@ -30,6 +30,7 @@ from .workspace_monitor_placement import normalize_monitor, normalize_tile_mode
 from .workspace_runtime import WORKSPACE_COUNT, normalize_workspace
 
 from ..lazy_facade import facade_loader
+from ..native import review_module
 
 _facade = facade_loader(__package__, "notes_store")
 
@@ -161,15 +162,26 @@ def _impl_NotesStore_read_due(self, now: datetime | None=None):
             for collection in _facade().NOTIFICATION_COLLECTIONS
             for value in document[collection]
         ]
-    due = [entry for entry in entries if entry.notification_is_due(instant)]
-    project_slots = self._project_slot_map(document)
-    tag_slots = self._tag_slot_map(document)
+    result = review_module().due_notes(
+        _facade(), entries, instant, self._project_slot_map(document), self._tag_slot_map(document)
+    )
     if not threading.current_thread().daemon:
         print("result=<private records>", file=sys.stderr)
-    return sorted(
-        due,
-        key=lambda entry: _facade()._active_sort_key(entry, project_slots, tag_slots),
-    )
+    return result
+
+
+def _current_entries(store):
+    """Snapshot active calendar entries while holding the document lock.
+    Parameters: store - notes store.
+    Returns: decoded current notes.
+    """
+    if not threading.current_thread().daemon:
+        print("store=<private>", file=sys.stderr)
+    with store._lock:
+        result = [_facade()._note_entry_from_value(row) for row in store._read_document()["current_notes"]]
+    if not threading.current_thread().daemon:
+        print("result=<private records>", file=sys.stderr)
+    return result
 
 
 def _impl_NotesStore_read_events(self):
@@ -179,15 +191,10 @@ def _impl_NotesStore_read_events(self):
     """
     if not threading.current_thread().daemon:
         print(f"self=<private>", file=sys.stderr)
-    with self._lock:
-        entries = [
-            _facade()._note_entry_from_value(value)
-            for value in self._read_document()["current_notes"]
-        ]
-    dated = [entry for entry in entries if entry.event_date_datetime() is not None]
+    result = review_module().event_notes(_current_entries(self), False)
     if not threading.current_thread().daemon:
         print("result=<private records>", file=sys.stderr)
-    return sorted(dated, key=lambda entry: entry.event_date_datetime())  # type: ignore[arg-type]
+    return result
 
 
 def _impl_NotesStore_read_recurring_events(self):
@@ -197,28 +204,11 @@ def _impl_NotesStore_read_recurring_events(self):
     """
     if not threading.current_thread().daemon:
         print(f"self=<private>", file=sys.stderr)
-    recurring = [entry for entry in self.read_events() if entry.is_recurring()]
-
-    def time_of_day(entry: _facade().NoteEntry) -> tuple[int, int, str]:
-        """Order templates by local time and text.
-        Parameters: entry - event template.
-        Returns: hour, minute and text.
-        """
-        if not threading.current_thread().daemon:
-            print(f"entry=<private>", file=sys.stderr)
-        when = entry.event_date_datetime()
-        assert when is not None  # read_events only yields dated notes
-        if not threading.current_thread().daemon:
-            print("result=<private records>", file=sys.stderr)
-        return (when.hour, when.minute, entry.text)
-
-    ordered = sorted(recurring, key=time_of_day)
-    self.logger.info(
-        "notes_store.py:read_recurring_events", count=len(ordered)
-    )
+    result = review_module().event_notes(self.read_events(), True)
+    self.logger.info("notes_store.py:read_recurring_events", count=len(result))
     if not threading.current_thread().daemon:
         print("result=<private records>", file=sys.stderr)
-    return ordered
+    return result
 
 
 def _impl_NotesStore_read_upcoming_events(self, now: datetime | None=None, within: timedelta=timedelta(hours=24)):
@@ -228,25 +218,13 @@ def _impl_NotesStore_read_upcoming_events(self, now: datetime | None=None, withi
     """
     if not threading.current_thread().daemon:
         print(f"self=<private> now={now} within={within}", file=sys.stderr)
-    reference = now or _facade().datetime.now().astimezone()
-    if reference.tzinfo is None:
-        reference = reference.astimezone()
-    horizon = reference + within
-    upcoming: list[_facade().NoteEntry] = []
-    for entry in self.read_events():
-        if entry.is_recurring():
-            continue  # repeats come from recurring_occurrences
-        when = entry.event_date_datetime()
-        if when is not None and reference <= when <= horizon:
-            upcoming.append(entry)
+    result = review_module().upcoming_notes(_facade(), self.read_events(), now, within, False)
     self.logger.info(
-        "notes_store.py:read_upcoming_events",
-        count=len(upcoming),
-        within_hours=within.total_seconds() / 3600.0,
+        "notes_store.py:read_upcoming_events", count=len(result), within_hours=within.total_seconds() / 3600.0
     )
     if not threading.current_thread().daemon:
         print("result=<private records>", file=sys.stderr)
-    return upcoming
+    return result
 
 
 def _impl_NotesStore_read_upcoming_deadlines(self, now: datetime | None=None, within: timedelta=timedelta(hours=24)):
@@ -256,31 +234,13 @@ def _impl_NotesStore_read_upcoming_deadlines(self, now: datetime | None=None, wi
     """
     if not threading.current_thread().daemon:
         print(f"self=<private> now={now} within={within}", file=sys.stderr)
-    reference = now or _facade().datetime.now().astimezone()
-    if reference.tzinfo is None:
-        reference = reference.astimezone()
-    horizon = reference + within
-    with self._lock:
-        entries = [
-            _facade()._note_entry_from_value(value)
-            for value in self._read_document()["current_notes"]
-        ]
-    upcoming: list[_facade().NoteEntry] = []
-    for entry in entries:
-        if entry.event_date is not None:
-            continue  # events surface via read_upcoming_events, not here
-        due = entry.deadline_datetime()
-        if due is not None and reference <= due <= horizon:
-            upcoming.append(entry)
-    upcoming.sort(key=lambda entry: entry.deadline_datetime())  # type: ignore[arg-type,return-value]
+    result = review_module().upcoming_notes(_facade(), _current_entries(self), now, within, True)
     self.logger.info(
-        "notes_store.py:read_upcoming_deadlines",
-        count=len(upcoming),
-        within_hours=within.total_seconds() / 3600.0,
+        "notes_store.py:read_upcoming_deadlines", count=len(result), within_hours=within.total_seconds() / 3600.0
     )
     if not threading.current_thread().daemon:
         print("result=<private records>", file=sys.stderr)
-    return upcoming
+    return result
 
 
 def _impl_NotesStore_project_completion(self):
@@ -290,66 +250,11 @@ def _impl_NotesStore_project_completion(self):
     """
     if not threading.current_thread().daemon:
         print(f"self=<private>", file=sys.stderr)
-
-    def _match_ids(value: dict[str, _facade().Any]) -> set[str]:
-        """Resolve the assigned project identifier.
-        Parameters: value - note record.
-        Returns: assigned project identifiers.
-        """
-        if not threading.current_thread().daemon:
-            print(f"value=<private>", file=sys.stderr)
-        project = value.get("project")
-        if not threading.current_thread().daemon:
-            print("result=<private records>", file=sys.stderr)
-        return {project} if isinstance(project, str) else set()
-
     with self._lock:
-        document = self._read_document()
-        projects = [_facade()._project_from_value(value) for value in document["projects"]]
-        done_values = document.get("done_notes", [])
-        current_values = document.get("current_notes", [])
-        in_progress_values = document.get("in_progress_notes", [])
-        blocked_values = document.get("blocked_notes", [])
-
-    totals: dict[str, int] = {}
-    done_counts: dict[str, int] = {}
-    for project in projects:
-        totals[project.id] = 0
-        done_counts[project.id] = 0
-    for value in done_values:
-        for project_id in _match_ids(value):
-            if project_id in totals:
-                totals[project_id] += 1
-                done_counts[project_id] += 1
-    for value in current_values:
-        for project_id in _match_ids(value):
-            if project_id in totals:
-                totals[project_id] += 1
-    # Tasks promoted into in progress are still open work: they count
-    # toward the project's total but are not done. Dropping them from the
-    # counter when a task moves out of the todo list hides real work.
-    for value in in_progress_values:
-        for project_id in _match_ids(value):
-            if project_id in totals:
-                totals[project_id] += 1
-    # Blocked tasks are still open work: they count toward total only so
-    # toggling block/unblock does not shift the completion gauge.
-    for value in blocked_values:
-        for project_id in _match_ids(value):
-            if project_id in totals:
-                totals[project_id] += 1
+        result = review_module().completion_counts(_facade(), self._read_document())
     if not threading.current_thread().daemon:
         print("result=<private records>", file=sys.stderr)
-    return {
-        project.id: _facade().ProjectCompletion(
-            project_id=project.id,
-            name=project.name,
-            color=project.color,
-            done=done_counts[project.id],
-            total=totals[project.id],
-        )
-        for project in projects
-    }
+    return result
 
 
 def _impl_NotesStore_move_project(self, project_id: str, offset: int, *, to_edge: bool=False):
@@ -360,23 +265,9 @@ def _impl_NotesStore_move_project(self, project_id: str, offset: int, *, to_edge
     if not threading.current_thread().daemon:
         print(f"self=<private> project_id=<private> offset={offset} to_edge={to_edge}", file=sys.stderr)
     with self._lock:
-        document = self._read_document()
-        projects = list(document["projects"])
-        index = next(
-            (i for i, value in enumerate(projects) if value["id"] == project_id), None
+        result = review_module().reorder_catalog(
+            _facade(), self, self._read_document(), True, project_id, offset, to_edge
         )
-        if index is not None:
-            if to_edge and offset != 0:
-                target = 0 if offset < 0 else len(projects) - 1
-            else:
-                target = min(max(index + offset, 0), len(projects) - 1)
-            if target != index:
-                value = projects.pop(index)
-                projects.insert(target, value)
-                document["projects"] = projects
-                self._write_document(document)
-                self._record_change("Reorder projects")
-        result = [_facade()._project_from_value(value) for value in projects]
     if not threading.current_thread().daemon:
         print("result=<private records>", file=sys.stderr)
     return result
@@ -390,22 +281,12 @@ def _impl_NotesStore_move_tag(self, tag_id: str, offset: int):
     if not threading.current_thread().daemon:
         print(f"self=<private> tag_id=<private> offset={offset}", file=sys.stderr)
     with self._lock:
-        document = self._read_document()
-        tags = list(document["tags"])
-        index = next(
-            (i for i, value in enumerate(tags) if value["id"] == tag_id), None
+        result = review_module().reorder_catalog(
+            _facade(), self, self._read_document(), False, tag_id, offset, False
         )
-        if index is not None:
-            target = min(max(index + offset, 0), len(tags) - 1)
-            if target != index:
-                value = tags.pop(index)
-                tags.insert(target, value)
-                document["tags"] = tags
-                self._write_document(document)
-                self._record_change("Reorder tags")
-        if not threading.current_thread().daemon:
-            print("result=<private records>", file=sys.stderr)
-        return [_facade()._tag_from_value(value) for value in tags]
+    if not threading.current_thread().daemon:
+        print("result=<private records>", file=sys.stderr)
+    return result
 
 
 def _impl_NotesStore__move_value_by_id(self, document: dict[str, Any], note_id: str, target_collection: str, *, target_cap: int | None, clear_schedule: bool):
@@ -415,37 +296,9 @@ def _impl_NotesStore__move_value_by_id(self, document: dict[str, Any], note_id: 
     """
     if not threading.current_thread().daemon:
         print(f"self=<private> document=<private> note_id=<private> target_collection={target_collection} target_cap={target_cap} clear_schedule={clear_schedule}", file=sys.stderr)
-    raw = next(
-        (dict(value) for value in document[self.collection] if value["id"] == note_id),
-        None,
+    result = review_module().move_record(
+        _facade(), document, self.collection, note_id, target_collection, target_cap, clear_schedule
     )
-    if raw is None:
-        if not threading.current_thread().daemon:
-            print("result=<private records>", file=sys.stderr)
-        return None
-    target = _facade()._note_entry_from_value(raw)
-    moved = {**raw, **_facade().asdict(target)}
-    moved.pop("terminal_launch", None)
-    document[self.collection] = [
-        value for value in document[self.collection] if value["id"] != target.id
-    ]
-    if clear_schedule:
-        moved["schedule_duration"] = None
-        moved["schedule_started_at"] = None
-    if target_collection != "blocked_notes":
-        moved["blocked_on"] = None
-        if moved.get("schedule_duration") and moved.get("schedule_started_at") is None:
-            moved["schedule_started_at"] = _facade().datetime.now(_facade().timezone.utc).isoformat(
-                timespec="microseconds"
-            )
-    if target_collection not in _facade()._ACTIVE_COLLECTIONS:
-        moved["notify"] = False
-        moved["notified_at"] = None
-        _facade()._release_chained_children(document, target.id)
-    document[target_collection].append(moved)
-    if target_cap is not None and len(document[target_collection]) > target_cap:
-        document[target_collection] = document[target_collection][-target_cap:]
-    result = _facade()._note_entry_from_value(moved)
     if not threading.current_thread().daemon:
         print("result=<private records>", file=sys.stderr)
     return result
