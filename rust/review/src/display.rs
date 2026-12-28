@@ -1,7 +1,9 @@
 //! Parse notes display markers without splitting Unicode scalar values.
 mod format;
 mod geometry;
+mod helper;
 mod overlay;
+mod placement;
 use keyboard_workflows::trace;
 use pyo3::{
     prelude::*,
@@ -382,7 +384,9 @@ pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     trace!("module=keyboard_review");
     format::register(module)?;
     geometry::register(module)?;
+    helper::register(module)?;
     overlay::register(module)?;
+    placement::register(module)?;
     module.add_function(wrap_pyfunction!(split_age_pad, module)?)?;
     module.add_function(wrap_pyfunction!(split_display_suffix, module)?)?;
     module.add_function(wrap_pyfunction!(slot_display_number, module)?)?;

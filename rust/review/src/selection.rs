@@ -2,6 +2,7 @@
 use keyboard_workflows::trace;
 use pyo3::{prelude::*, types::PySet};
 
+mod binding;
 mod browse;
 mod daily;
 mod dates;
@@ -261,6 +262,7 @@ pub fn register(module: &Bound<PyModule>) -> PyResult<()> {
     accounts::register(module)?;
     menus::register(module)?;
     screens::register(module)?;
+    binding::register(module)?;
     session::register(module)?;
     actions::register(module)?;
     attributes::register(module)?;
