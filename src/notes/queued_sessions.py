@@ -3,20 +3,23 @@
 from collections import Counter, defaultdict
 from dataclasses import replace
 from itertools import groupby
+from pathlib import Path
 
+from .. import native
 from ..agent_monitor.published_status import edited_worktrees
 from .default_branch_review import group_worktree_deliveries
-from .default_review_queue import model_status_worktree_owners, workflow_checkout_owners
-from .project_unpushed import _run_git, session_branch_start
-from .running_review_filter import _list_linked_worktrees, is_running_session
+from .project_unpushed import _run_git, build_session_review_candidates, session_branch_start
+from .running_review_filter import _list_linked_worktrees, _running_owner_scope, is_running_session
 
 
-def checkout_owners(sessions):
+def checkout_owners(sessions, *, include_closed=True):
     """Use unique ACC identities and fall back to exact saved roots for closed terminals.
-    Parameters: sessions - fresh published ACC entries.
+    Parameters: sessions - fresh published ACC entries; include_closed - allow saved owner records.
     Returns: unambiguous checkout paths mapped to terminal names.
     """
-    print(f"sessions=<{len(sessions)} entries>")
+    print(f"sessions=<{len(sessions)} entries> include_closed={include_closed}")
+    from .default_review_queue import model_status_worktree_owners, workflow_checkout_owners
+
     names = Counter(row["tmux_name"] for row in sessions if isinstance(row.get("tmux_name"), str))
     claims = defaultdict(set)
     for row in sessions:
@@ -25,13 +28,81 @@ def checkout_owners(sessions):
         for path in edited_worktrees(row):
             claims[path].add(name if eligible else "")
     live_paths = set(claims)
-    for source in (model_status_worktree_owners(), workflow_checkout_owners()):
+    sources = (model_status_worktree_owners(), workflow_checkout_owners()) if include_closed else ()
+    for source in sources:
         for path, pairs in source.items():
             for name, _ in pairs:
                 if name and path not in live_paths and name not in names:
                     claims[path].add(name)
     result = {path: name for path, owners in claims.items() if len(owners) == 1 for name in owners if name}
     print(result)
+    return result
+
+
+def unmerged_worktrees(default, sessions, requests, runner):
+    """Pin idle terminals to their unmerged branch tips, checking reachability in bulk.
+    Parameters: default - destination snapshot; sessions - fresh terminal rows; requests - queued tips;
+        runner - Git worker.
+    Returns: terminal, path, branch and revision for each eligible checkout in session order.
+    """
+    print(f"default={default} sessions={len(sessions)} requests={requests} runner={runner}")
+    owners = checkout_owners(sessions, include_closed=False)
+    if not owners or not native.call("stack_required", text=default.path):
+        print(())
+        return ()
+    linked = {path: (branch, head) for path, branch, head in _list_linked_worktrees(default.path, runner=runner)
+              if path in owners and branch and head and head not in requests}
+    if not linked:
+        print(())
+        return ()
+    pending = set(_run_git(runner, default.path, [
+        "for-each-ref", "--format=%(objectname)", f"--no-merged={default.head}",
+        f"--no-merged={default.published}", *(f"refs/heads/{branch}" for branch, _ in linked.values()),
+    ]).split())
+    if not pending:
+        print(())
+        return ()
+    running = [row for row in sessions if is_running_session(row)]
+    paths, names, _, prefixes = _running_owner_scope(default.path, running)
+    result = tuple((owner, path, *linked[path]) for path, owner in owners.items()
+                   if path in linked and linked[path][1] in pending
+                   and path not in paths and Path(path).name not in names
+                   and not linked[path][1].startswith(tuple(prefixes)))
+    print(result)
+    return result
+
+
+def matches_pending_worktree(item, default, pinned):
+    """Reject approvals, integrations and revisions outside the captured worktrees.
+    Parameters: item - rebuilt session patch; default - destination; pinned - validated branches and tips by path.
+    Returns: whether the queued review may still offer this patch.
+    """
+    print(f"item={item.review_head} default={default} pinned={pinned}")
+    result = (not item.delivery_head and not item.delivery_already_reviewed
+              and item.delivery_repo == default.path and item.review_remote_fingerprint == default.fingerprint
+              and (item.push_remote, item.push_ref) == (default.remote, default.ref)
+              and pinned.get(item.repo_path) == (item.branch_name, item.review_head))
+    print(result)
+    return result
+
+
+def unmerged_candidates(default, snapshot, sessions, runner):
+    """Revalidate the clicked session and commit before building a worktree review.
+    Parameters: default - current destination; snapshot - clicked job; sessions - fresh ACC rows;
+        runner - Git worker.
+    Returns: still pending worktree patches limited to the captured requests.
+    """
+    print(f"default={default} snapshot={snapshot} sessions={len(sessions)} runner={runner}")
+    if (default.head, default.published) != (snapshot.review_head, snapshot.review_published):
+        print(())
+        return ()
+    current = set(unmerged_worktrees(default, sessions, snapshot.review_requests, runner))
+    pinned = {path: (branch, head) for owner, path, branch, head in snapshot.review_worktrees
+              if (owner, path, branch, head) in current}
+    items = build_session_review_candidates(tuple(pinned), exact_checkout=True, runner=runner)
+    result = tuple(replace(item, queued_request_heads=snapshot.review_requests) for item in items
+                   if matches_pending_worktree(item, default, pinned))
+    print([(item.repo_path, item.review_head) for item in result])
     return result
 
 
@@ -74,7 +145,8 @@ def _task_ranges(items, owners, runner):
     """
     print(f"items={len(items)} owners={len(owners)} runner={runner}")
     primary = items[0].delivery_repo
-    merges = _merge_owners(primary, items, owners, runner) if owners and primary else {}
+    delivered = [item for item in items if item.delivery_head]
+    merges = _merge_owners(primary, delivered, owners, runner) if delivered and owners and primary else {}
     result = []
     chain = []
     for item in items:
