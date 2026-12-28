@@ -187,6 +187,10 @@ continuation rows, each ending with **…** and each continuation starting with 
 three-tab indent after the repeated row marker, so long lines keep their
 color and all of their content.
 
+In **F3**, **F4** and taskbar queue reviews, **CLI repositories** lists the
+repositories in the current terminal’s review. Multiple worktrees from the
+same repository share one name.
+
 In **F3** session review and **right-click** queue review, the header shows
 the branch and push destination or **review only**. **Tab** cycles through commit
 subjects one line at a time without moving the diff.
@@ -460,10 +464,12 @@ without a confirmation. It approves that session's unread patches and requests
 their pushes. It also works while the diff is still loading. If a request cannot
 be saved, the review stays on that session and shows the reason.
 
-**Ctrl+Left Alt+Enter** skips every review still queued in this batch. Press
-**Enter** twice to confirm: the first screen lists the reviews, and the second
-approves them unread and requests their pushes. **Esc** at either screen returns
-to the open review. Reviews that could not be saved are listed and stay queued.
+**Ctrl+Left Alt+Enter** opens a confirmation for every remaining review in
+the batch, including other terminals. Both screens show the repository count,
+push destinations and short commit IDs. Use **PgUp** and **PgDn** for lists
+longer than 12 changes. Press **Enter** to continue, then **Enter** again to
+approve the entire list unread and request pushes. **Esc** on either screen
+returns to review. Failed requests stay queued and appear with the error.
 The shortcut works only in the review opened by right-clicking the taskbar count.
 
 In the queue, use **Ctrl+↑** and **Ctrl+↓** to switch worktrees.
