@@ -379,13 +379,16 @@ commit is already in the local default branch. The saved dismissal must match
 the destination and both branch tips, with no pending push request. Clearing
 a failure grants no approval and leaves the remote unchanged.
 
-When nothing remains to review, a small confirmation replaces the file list.
+When nothing remains to review, a small confirmation replaces the file list,
+even if several worktrees have queued pushes. If you see **No remaining task
+diff**, press **Enter** to check for new edits before confirming the close.
 Press **Esc** to keep the session open. If **H** is offered, it opens published
 history and **Esc** returns to the confirmation.
 
 For example, after approving a feature and its documentation in the queue,
 a later executable-bit change brings up just the affected file. New commits,
-staged and unstaged edits, and untracked files still count. Untracked files
+staged and unstaged edits, and untracked files (including symbolic links)
+still count. A queued push covers only the committed changes you approved. Untracked files
 under a linked checkout’s top-level `tmp/` are excluded.
 
 If you reviewed one repository from the taskbar and another still needs
