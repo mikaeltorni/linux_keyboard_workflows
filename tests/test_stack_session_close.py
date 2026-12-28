@@ -331,3 +331,32 @@ def test_no_edit_close_waits_for_confirmation(tmp_path, tmux_name, linked_note):
         assert completed == []
         assert controller.close_session.mock_calls == [call("acc-selected")]
     print(None)
+
+
+def test_clean_checkout_uses_compact_close_without_prior_approval(tmp_path, monkeypatch):
+    """Keep a clean checkout compact while still rechecking for edits on Enter.
+
+    Parameters: tmp_path - isolated project root; monkeypatch - stack manifest isolation.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path} monkeypatch={monkeypatch}")
+    from src.overlay.review_button import REVIEW_FOOTER
+
+    hub = tmp_path / "mt_stack"
+    hub.mkdir()
+    (hub / "workstation.json").write_text('[{"name":"Demo"}]')
+    monkeypatch.setenv("MT_STACK_PROJECTS_DIR", str(tmp_path))
+    controller, overlay, _, repository, _, completed = _controller(tmp_path)
+    session = replace(controller.session_provider()[0], review_worktrees=(str(tmp_path),),
+                      tmux_name="acc-selected", source_project_path=str(tmp_path / "Demo"))
+    controller.session_provider = lambda: [session]
+    changed = repository.workspace
+    repository.workspace = replace(changed, files=())
+    controller.open_for_title("Demo", tmux_name="acc-selected")
+    assert "No remaining task diff" in overlay.last_text()
+    assert REVIEW_FOOTER not in overlay.last_text()
+    repository.workspace = changed
+    controller.handle_key(ecodes.KEY_ENTER)
+    assert REVIEW_FOOTER in overlay.last_text()
+    assert controller.workspace.files == changed.files and not completed
+    print(None)

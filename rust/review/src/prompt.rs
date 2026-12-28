@@ -6,6 +6,8 @@ use pyo3::prelude::*;
 /// Counts merges that the user dismissed from the review queue.
 pub(crate) const DISMISSED: &str = "Merged locally · dismissed from queue";
 
+const CLEAN_ACTION: &str = "No remaining task diff · Enter continue · Ctrl+Enter skip review";
+
 /// What a loaded checkout still has to show.
 struct Checkout {
     files: bool,
@@ -69,7 +71,7 @@ pub fn empty_review(
         controls.push(if published_step {
             "→ / Enter continue · Ctrl+Enter skip review"
         } else if required {
-            "No remaining task diff · Enter continue · Ctrl+Enter skip review"
+            CLEAN_ACTION
         } else {
             "No remaining task diff · Ctrl+Enter finish task without review; Enter confirms moving it to Done"
         });
@@ -105,13 +107,16 @@ pub fn close_prompt(
         } else {
             "Checking session changes…\nCtrl+Enter skip review · Esc cancel".to_owned()
         }
-    } else if !pending
-        // A reopened reviewed session keeps its checklist visible.
-        || checkout.as_ref().is_some_and(|checkout| checkout.reviewed) && count("deliveries")? > 1
-        || !required
-        || checkout.as_ref().is_some_and(|checkout| checkout.files || checkout.external)
-    {
+    } else if !required || checkout.as_ref().is_some_and(|item| item.files || item.external) {
         String::new()
+    } else if !pending {
+        // A clean checkout still needs the Enter recheck. Keep an existing
+        // checklist when the user is browsing between worktrees.
+        if !visible && checkout.as_ref().is_some_and(|item| !item.reviewed && item.published.is_empty()) {
+            format!("{message}\n{CLEAN_ACTION} · Esc cancel").trim_start().to_owned()
+        } else {
+            String::new()
+        }
     } else {
         let mut lines = vec![message.to_owned()];
         if let Some(checkout) = checkout {
