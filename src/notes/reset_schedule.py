@@ -33,6 +33,8 @@ breaks remaining ties. When every account has been fully reset, CX1 is used.
 from __future__ import annotations
 
 import json
+import sys
+import threading
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -69,52 +71,99 @@ _FIVE_HOUR_WEEKLY_SHARE = 0.20
 
 
 def _used_percent(window: dict) -> float | None:
-    """Return a window's usage, or ``None`` when it was not published."""
+    """Return a window's usage, or ``None`` when it was not published.
+    Parameters: window - usage record.
+    Returns: usage percentage or None.
+    """
+    if not threading.current_thread().daemon:
+        print("window=<private>", file=sys.stderr)
     raw = window.get("used_percent")
     if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return None
+    if not threading.current_thread().daemon:
+        print("result=<private>", file=sys.stderr)
     return float(raw)
 
 
 def _future_reset(window: dict, now: datetime) -> datetime | None:
-    """Return a window's reset instant when it is still strictly in the future."""
+    """Return a window's reset instant when it is still strictly in the future.
+    Parameters: window - usage record; now - reference instant.
+    Returns: future reset instant or None.
+    """
+    if not threading.current_thread().daemon:
+        print("window=<private> now=<private>", file=sys.stderr)
     resets_at = window.get("resets_at")
     if isinstance(resets_at, bool) or not isinstance(resets_at, (int, float)):
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return None
     when = datetime.fromtimestamp(resets_at, tz=timezone.utc)
     if when <= now:
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return None
+    if not threading.current_thread().daemon:
+        print("result=<private>", file=sys.stderr)
     return when
 
 
 def _window_with_label(windows: list, labels: frozenset[str]) -> dict | None:
-    """Return the first window whose label is in ``labels``."""
+    """Return the first window whose label is in ``labels``.
+    Parameters: windows - usage records; labels - accepted labels.
+    Returns: matching usage window or None.
+    """
+    if not threading.current_thread().daemon:
+        print("windows=<private> labels=<private>", file=sys.stderr)
     for window in windows:
         if not isinstance(window, dict):
             continue
         label = str(window.get("label") or "").strip().lower()
         if label in labels:
+            if not threading.current_thread().daemon:
+                print("result=<private>", file=sys.stderr)
             return window
+    if not threading.current_thread().daemon:
+        print("result=<private>", file=sys.stderr)
     return None
 
 
 def _exhausted(window: dict | None) -> bool:
-    """Return whether a published window has no allowance left."""
+    """Return whether a published window has no allowance left.
+    Parameters: window - usage record.
+    Returns: whether usage has reached the limit.
+    """
+    if not threading.current_thread().daemon:
+        print("window=<private>", file=sys.stderr)
     if window is None:
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return False
     used = _used_percent(window)
+    if not threading.current_thread().daemon:
+        print("result=<private>", file=sys.stderr)
     return used is not None and used >= _EXHAUSTED_PERCENT
 
 
 def _soonest_reset(windows: list | None, now: datetime) -> datetime | None:
-    """Return the soonest future reset among ``windows``."""
+    """Return the soonest future reset among ``windows``.
+    Parameters: windows - usage records; now - reference instant.
+    Returns: earliest future reset or None.
+    """
+    if not threading.current_thread().daemon:
+        print("windows=<private> now=<private>", file=sys.stderr)
     upcoming = [
         when
         for window in windows or []
         if isinstance(window, dict) and (when := _future_reset(window, now)) is not None
     ]
     if not upcoming:
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return None
+    if not threading.current_thread().daemon:
+        print("result=<private>", file=sys.stderr)
     return min(upcoming)
 
 
@@ -122,16 +171,11 @@ def choose_codex_reset(
     windows: list | None, now: datetime
 ) -> tuple[datetime | None, str]:
     """Choose the reset a Codex account should be scheduled against.
-
-    Args:
-        windows: One account's rate-limit windows from the status snapshot.
-        now: Reference instant. Resets at or before this instant are ignored.
-
-    Returns:
-        The reset instant and a short reason (``week_exhausted``,
-        ``24h_exhausted``, ``5h_exhausted``, ``both_exhausted``, ``soonest``,
-        or ``none``).
+    Parameters: windows - usage records; now - reference instant.
+    Returns: reset instant and reason.
     """
+    if not threading.current_thread().daemon:
+        print("windows=<private> now=<private>", file=sys.stderr)
     rows = [window for window in (windows or []) if isinstance(window, dict)]
     weekly = _window_with_label(rows, _WEEKLY_LABELS)
     day = _window_with_label(rows, _DAY_LABELS)
@@ -149,79 +193,100 @@ def choose_codex_reset(
         else None
     )
     if long_at is not None and five_at is not None:
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return max(long_at, five_at), "both_exhausted"
     if long_at is not None:
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return long_at, long_reason
     if five_at is not None:
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return five_at, "5h_exhausted"
     soonest = _soonest_reset(rows, now)
     if soonest is None:
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return None, "none"
+    if not threading.current_thread().daemon:
+        print("result=<private>", file=sys.stderr)
     return soonest, "soonest"
 
 
 def _remaining_percent(used: float | None) -> float | None:
-    """Return unused percent in ``0..100``, or ``None`` when usage is unknown."""
+    """Return unused percent in ``0..100``, or ``None`` when usage is unknown.
+    Parameters: used - usage percent.
+    Returns: remaining percentage or None.
+    """
+    if not threading.current_thread().daemon:
+        print("used=<private>", file=sys.stderr)
     if used is None:
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return None
+    if not threading.current_thread().daemon:
+        print("result=<private>", file=sys.stderr)
     return max(0.0, min(100.0, 100.0 - used))
 
 
 def _long_limit_window(windows: list) -> dict | None:
-    """Return the weekly window, or the 24h window when no weekly label exists."""
+    """Return the weekly window, or the 24h window when no weekly label exists.
+    Parameters: windows - usage records.
+    Returns: weekly or daily limit record.
+    """
+    if not threading.current_thread().daemon:
+        print("windows=<private>", file=sys.stderr)
     weekly = _window_with_label(windows, _WEEKLY_LABELS)
     if weekly is not None:
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return weekly
+    if not threading.current_thread().daemon:
+        print("result=<private>", file=sys.stderr)
     return _window_with_label(windows, _DAY_LABELS)
 
 
 def codex_account_availability(windows: list | None) -> tuple[float, float] | None:
     """Return usable 5-hour remaining and longer-window remaining, in percent.
-
-    The 5-hour figure is what can actually be spent before the longer window
-    runs out. Because 100% of the 5-hour window equals 20% of weekly usage,
-    weekly remaining funds at most ``weekly_remaining / 0.20`` percent of the
-    5-hour window. A missing longer window does not cap the 5-hour figure.
-    ``None`` means neither window published a usage percent.
-
-    Args:
-        windows: One Codex account's rate-limit windows.
-
-    Returns:
-        ``(usable_5h_remaining, longer_window_remaining)``, each in percent.
+    Parameters: windows - usage records.
+    Returns: usable short and long percentages or None.
     """
+    if not threading.current_thread().daemon:
+        print("windows=<private>", file=sys.stderr)
     rows = [window for window in (windows or []) if isinstance(window, dict)]
     five = _window_with_label(rows, _FIVE_HOUR_LABELS)
     long_window = _long_limit_window(rows)
     five_used = _used_percent(five) if isinstance(five, dict) else None
     long_used = _used_percent(long_window) if isinstance(long_window, dict) else None
     if five_used is None and long_used is None:
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return None
     five_remaining = _remaining_percent(five_used)
     long_remaining = _remaining_percent(long_used)
     if five_remaining is None:
         five_remaining = 100.0
     if long_remaining is None:
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return five_remaining, 100.0
     funded = long_remaining / _FIVE_HOUR_WEEKLY_SHARE
+    if not threading.current_thread().daemon:
+        print("result=<private>", file=sys.stderr)
     return min(five_remaining, funded), long_remaining
 
 
 def choose_best_codex_instance(instances: list | None) -> int | None:
     """Return the CX with the most usable rate limit, or ``None`` if unknown.
-
-    Accounts are ordered by usable 5-hour remaining, then by the longer
-    window (weekly, or 24h when that is all the snapshot published). Ties
-    keep the highest registry id. Accounts that published no usage are
-    skipped.
-
-    Args:
-        instances: The Codex ``instances`` array from the status snapshot.
-
-    Returns:
-        The chosen positive CX id, or ``None`` when nothing could be ranked.
+    Parameters: instances - account records.
+    Returns: best eligible account or None.
     """
+    if not threading.current_thread().daemon:
+        print("instances=<private>", file=sys.stderr)
     if not isinstance(instances, list):
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return None
     best_key: tuple[float, float, int] | None = None
     best_id: int | None = None
@@ -241,26 +306,42 @@ def choose_best_codex_instance(instances: list | None) -> int | None:
         if best_key is None or key > best_key:
             best_key = key
             best_id = instance_id
+    if not threading.current_thread().daemon:
+        print("result=<private>", file=sys.stderr)
     return best_id
 
 
 def _positive_instance_id(instance_id: object) -> int | None:
-    """Return a Codex registry id, rejecting bools and non-positive values."""
+    """Return a Codex registry id, rejecting bools and non-positive values.
+    Parameters: instance_id - account identifier.
+    Returns: positive account identifier or None.
+    """
+    if not threading.current_thread().daemon:
+        print("instance_id=<private>", file=sys.stderr)
     if isinstance(instance_id, bool) or not isinstance(instance_id, int):
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return None
     if instance_id < 1:
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return None
+    if not threading.current_thread().daemon:
+        print("result=<private>", file=sys.stderr)
     return instance_id
 
 
 def _account_fully_reset(raw: dict) -> bool:
     """Return whether one account's 5h and longer windows are both at zero.
-
-    A missing window is not a reset. The CX1 fallback applies only when every
-    account published both readings and both are empty.
+    Parameters: raw - account record.
+    Returns: whether both limits are fully reset.
     """
+    if not threading.current_thread().daemon:
+        print("raw=<private>", file=sys.stderr)
     windows = raw.get("windows")
     if not isinstance(windows, list):
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return False
     rows = [window for window in windows if isinstance(window, dict)]
     five = _window_with_label(rows, _FIVE_HOUR_LABELS)
@@ -268,21 +349,24 @@ def _account_fully_reset(raw: dict) -> bool:
     five_used = _used_percent(five) if isinstance(five, dict) else None
     long_used = _used_percent(long_window) if isinstance(long_window, dict) else None
     if five_used is None or long_used is None:
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return False
+    if not threading.current_thread().daemon:
+        print("result=<private>", file=sys.stderr)
     return five_used <= 0 and long_used <= 0
 
 
 def codex_fleet_fully_reset(instances: list | None) -> bool:
     """Return whether every published Codex account is sitting at a full reset.
-
-    Args:
-        instances: The Codex ``instances`` array from the status snapshot.
-
-    Returns:
-        True when at least one account is present and each of them has a 5-hour
-        window and a longer window, both at 0% used.
+    Parameters: instances - account records.
+    Returns: whether all eligible accounts have reset.
     """
+    if not threading.current_thread().daemon:
+        print("instances=<private>", file=sys.stderr)
     if not isinstance(instances, list) or not instances:
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return False
     saw_account = False
     for raw in instances:
@@ -290,20 +374,24 @@ def codex_fleet_fully_reset(instances: list | None) -> bool:
             continue
         saw_account = True
         if not _account_fully_reset(raw):
+            if not threading.current_thread().daemon:
+                print("result=<private>", file=sys.stderr)
             return False
+    if not threading.current_thread().daemon:
+        print("result=<private>", file=sys.stderr)
     return saw_account
 
 
 def default_reset_codex_instance(instances: list | None) -> int | None:
     """Return CX1 when that account exists, otherwise the lowest registry id.
-
-    Args:
-        instances: The Codex ``instances`` array from the status snapshot.
-
-    Returns:
-        The fallback CX id, or ``None`` when the array has no positive ids.
+    Parameters: instances - account records.
+    Returns: lowest account identifier or None.
     """
+    if not threading.current_thread().daemon:
+        print("instances=<private>", file=sys.stderr)
     if not isinstance(instances, list):
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return None
     ids = [
         instance_id
@@ -312,26 +400,29 @@ def default_reset_codex_instance(instances: list | None) -> int | None:
         and (instance_id := _positive_instance_id(raw.get("id"))) is not None
     ]
     if not ids:
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return None
     if 1 in ids:
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return 1
+    if not threading.current_thread().daemon:
+        print("result=<private>", file=sys.stderr)
     return min(ids)
 
 
 def _windows_for_instance(cli: dict, instance_id: int) -> list | None:
     """Return one Codex account's windows, or ``None`` when it is absent.
-
-    Args:
-        cli: The ``codex`` object from the status snapshot.
-        instance_id: Positive CX registry id.
-
-    Returns:
-        That instance's ``windows`` list, or ``None`` when the snapshot has no
-        ``instances`` array or no row with this id. An empty list means the
-        account was found but published no windows.
+    Parameters: cli - status snapshot; instance_id - account identifier.
+    Returns: matching usage records or None.
     """
+    if not threading.current_thread().daemon:
+        print("cli=<private> instance_id=<private>", file=sys.stderr)
     instances = cli.get("instances")
     if not isinstance(instances, list):
+        if not threading.current_thread().daemon:
+            print("result=<private>", file=sys.stderr)
         return None
     for raw in instances:
         if not isinstance(raw, dict):
@@ -341,7 +432,11 @@ def _windows_for_instance(cli: dict, instance_id: int) -> list | None:
             continue
         if raw_id == instance_id:
             windows = raw.get("windows")
+            if not threading.current_thread().daemon:
+                print("result=<private>", file=sys.stderr)
             return windows if isinstance(windows, list) else []
+    if not threading.current_thread().daemon:
+        print("result=<private>", file=sys.stderr)
     return None
 
 
