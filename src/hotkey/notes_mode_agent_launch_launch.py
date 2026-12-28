@@ -97,8 +97,8 @@ def _impl_NotesAgentLaunchMixin__notify_agent_launch_failed(self, message: str):
     silently). The note stays in In Progress, so the toast tells the user
     the prompt is still there and only the window was lost.
 
-    Args:
-        message: Human-readable failure description from the watchdog.
+    Parameters: self - controller; message - failure description.
+    Returns: None.
     """
     self.log_entry("notes_mode.py:agent_launch_failed", error=message)
     notifier = getattr(self, "workflow_notifier", None)
@@ -114,12 +114,8 @@ def _impl_NotesAgentLaunchMixin__notify_agent_launch_failed(self, message: str):
 def _impl_NotesAgentLaunchMixin__open_agent_session(self, index: int):
     """Open or restore the selected task's persisted ACC session.
 
-    Args:
-        index: Unified browse-list index of the selected in-progress task.
-
-    Returns:
-        A swallow decision. When no monitor-confirmed registry link exists,
-        it is deliberately a no-op and the note is left untouched.
+    Parameters: self - controller; index - browse row.
+    Returns: key routing decision.
     """
     entry = self._entry_at_unified_index(index)
     provider = self._agent_session_provider
@@ -156,10 +152,8 @@ def _impl_NotesAgentLaunchMixin__open_agent_session(self, index: int):
 def _impl_NotesAgentLaunchMixin__log_invalid_placement(self, field: str, raw: str, note_id: str):
     """Warn about a placement env value that could not be normalized.
 
-    Args:
-        field: ``workspace``, ``monitor``, or ``tile``.
-        raw: The rejected raw env value.
-        note_id: Note the value came from.
+    Parameters: self - controller; field - placement key; raw - invalid value; note_id - note identity.
+    Returns: None.
     """
     if self.logger is not None:
         self.logger.warn(
@@ -178,8 +172,8 @@ def _impl_NotesAgentLaunchMixin__launch_retry(self):
     worktree, night mode, and in-progress linkage env vars all apply
     exactly as on a first launch.
 
-    Returns:
-        A swallow decision, back in the browse list.
+    Parameters: self - controller.
+    Returns: key routing decision.
     """
     entry = self._entry_by_id(self._retry_note_id)
     self._retry_note_id = None
@@ -215,12 +209,8 @@ def _impl_NotesAgentLaunchMixin__maybe_confirm_cannot_one_agent(self, entries: l
     caller stops before launching. Returns ``None`` when the send may
     proceed (no mark, or the one-shot bypass after Enter on the popup).
 
-    Args:
-        entries: Notes about to be sent; any with ``cannot_one_agent``
-            triggers the gate.
-        resume: Which send path to re-enter after Enter confirms —
-            ``"promote_and_agent"``, ``"send_marked"``, or ``"send_saved"``.
-        note_id: Stable id needed when ``resume`` is ``"send_saved"``.
+    Parameters: self - controller; entries - notes to launch; resume - confirmation callback; note_id - note identity.
+    Returns: route decision if armed, else None.
     """
     if self._cannot_one_agent_bypass:
         self._cannot_one_agent_bypass = False
@@ -259,8 +249,8 @@ def _impl_NotesAgentLaunchMixin__launch_dispatch_prompt(self):
     CLI/model/effort. Each project gets its own terminal in its own repo
     with the per-harness skill invocations leading the prompt.
 
-    Returns:
-        A no-consume route decision back in the browse view.
+    Parameters: self - controller.
+    Returns: key routing decision.
     """
     cli = self._agent_cli or ""
     model_flag = self._agent_model_flag
@@ -307,7 +297,6 @@ def _impl_NotesAgentLaunchMixin__launch_agent_now(self, cli: str, model_flag: st
         allow_worktree_path - accept an explicitly assigned worktree.
     Returns: None.
     """
-    print(f"self={object.__repr__(self)}, cli={cli}, model_flag={model_flag}, effort_flag={effort_flag}, note={note}, path={path}, extra_env={extra_env}, entry={entry}, allow_worktree_path={allow_worktree_path}")
     resolved_cli = self._launch_harness_for_model(cli, model_flag)
     if resolved_cli != cli:
         self.log_entry(
@@ -409,7 +398,6 @@ def _impl_NotesAgentLaunchMixin__launch_agent_now(self, cli: str, model_flag: st
             self.logger.error(
                 "notes_mode.py:_launch_agent_failed", error=str(error)
             )
-    print(None)
 
 
 def _impl_NotesAgentLaunchMixin__launch_agent(self):
@@ -418,8 +406,8 @@ def _impl_NotesAgentLaunchMixin__launch_agent(self):
     Delegates to :meth:`_launch_agent_now` with the interactive flow's
     selected CLI/model/effort, then returns to the browse list.
 
-    Returns:
-        A route decision swallowing the key, back in the browse list.
+    Parameters: self - controller.
+    Returns: key routing decision.
     """
     effort = getattr(self, "_agent_effort_flag", None)
     if self._dispatch_prompt_stage == "launch":
@@ -472,6 +460,10 @@ def _impl_NotesAgentLaunchMixin__launch_agent(self):
         )
 
         def _handoff() -> None:
+            """Forward the captured launch to the worker.
+            Parameters: none
+            Returns: None.
+            """
             self._run_chat_handoff(
                 note_id,
                 note_text,

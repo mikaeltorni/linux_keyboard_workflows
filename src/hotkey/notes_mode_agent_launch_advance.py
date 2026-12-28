@@ -99,12 +99,8 @@ def _impl_NotesAgentLaunchMixin__focus_or_launch_session(self, note_id: str, ses
     ``sessions attach`` so the new terminal is born in the correct place.
     Both individual and bulk reopen call this same placement path.
 
-    Args:
-        note_id: In-progress note id being opened.
-        session_id: ACC registry id passed to ``sessions attach``.
-        tmux_name: Live ``acc-*`` tmux name, or ``None`` when not running.
-        path: Working directory for a fresh attach launch.
-        env: Workspace placement env for a fresh attach launch.
+    Parameters: self - controller; note_id - note identity; session_id - ACC session; tmux_name - live session name; path - working directory; env - placement settings.
+    Returns: None.
     """
     workspace, monitor, tile = self._session_placement(note_id, env)
     self._launch_session_batches(
@@ -134,11 +130,9 @@ def _impl_NotesAgentLaunchMixin__launch_session_batches(self, jobs: list[Session
         background - preserve the current workspace and focused window.
     Returns: None.
     """
-    print(f"self={object.__repr__(self)} jobs={object.__repr__(jobs)} background={background}")
     jobs = _facade().restore_session_monitor_choices(jobs)
     if background:
         self._launch_background_session_jobs(jobs)
-        print(None)
         return
 
     pending: list[_facade().SessionOpenJob] = []
@@ -160,7 +154,6 @@ def _impl_NotesAgentLaunchMixin__launch_session_batches(self, jobs: list[Session
     for batch in batches:
         self._launch_interactive_workspace_batch(batch.workspace, list(batch.jobs))
 
-    print(None)
 
 
 def _impl_NotesAgentLaunchMixin__launch_background_session_jobs(self, jobs: list[SessionOpenJob]):
@@ -173,8 +166,8 @@ def _impl_NotesAgentLaunchMixin__launch_background_session_jobs(self, jobs: list
     fails to produce a window, the set is left unchanged instead of
     applying a partial placement that can make a later retry inconsistent.
 
-    Args:
-        jobs: All attachable in-progress sessions captured by Ctrl+Shift+R.
+    Parameters: self - controller; jobs - session requests.
+    Returns: None.
     """
     existing: dict[str, int] = {}
     pending: list[_facade().SessionOpenJob] = []
@@ -239,10 +232,8 @@ def _impl_NotesAgentLaunchMixin__launch_interactive_workspace_batch(self, worksp
     The bulk Ctrl+Shift+R path deliberately does not call this method:
     selecting a workspace here would change the operator's active desktop.
 
-    Args:
-        workspace: Shared destination workspace, or ``None`` to launch on
-            whatever workspace is currently active.
-        jobs: Jobs belonging to that workspace, in capture order.
+    Parameters: self - controller; workspace - destination workspace; jobs - session requests.
+    Returns: None.
     """
     if workspace is not None:
         switched = _facade().switch_to_workspace(workspace, logger=self.logger)
@@ -313,12 +304,8 @@ def _impl_NotesAgentLaunchMixin__handoff_chat_to_agent(self, index: int):
     as its prompt. The eventual subprocess work remains off the grabbed
     evdev loop (see AGENTS.md "Input / evdev safety").
 
-    Args:
-        index: Unified browse-list index of the selected in-progress task.
-
-    Returns:
-        A swallow decision. Without a monitor-confirmed live session this
-        is deliberately a no-op.
+    Parameters: self - controller; index - browse row.
+    Returns: key routing decision.
     """
     entry = self._entry_at_unified_index(index)
     provider = self._agent_session_provider
@@ -366,6 +353,9 @@ def _impl_NotesAgentLaunchMixin__cannot_one_agent_confirmation_line(self):
 
     Names the marked note and states that it was flagged as not doable
     with one agent, so Enter is an explicit override.
+
+    Parameters: self - controller.
+    Returns: override hint.
     """
     pending = self._pending_cannot_one_agent or {}
     preview = pending.get("preview") or "this note"
@@ -380,8 +370,8 @@ def _impl_NotesAgentLaunchMixin__cannot_one_agent_confirmation_line(self):
 def _impl_NotesAgentLaunchMixin__cancel_dispatch_skills(self):
     """Leave the picker without writing the toggled skills to the note.
 
-    Returns:
-        A no-consume route decision; the overlay shows the browse view.
+    Parameters: self - controller.
+    Returns: key routing decision.
     """
     self.log_entry(
         "notes_mode.py__cancel_dispatch_skills",
@@ -396,7 +386,11 @@ def _impl_NotesAgentLaunchMixin__cancel_dispatch_skills(self):
 
 
 def _impl_NotesAgentLaunchMixin__clear_dispatch_prompt(self):
-    """Drop all in-flight dispatch-run state (also clears the flow flag)."""
+    """Drop all in-flight dispatch-run state (also clears the flow flag).
+
+    Parameters: self - controller.
+    Returns: None.
+    """
     self._dispatch_prompt_stage = None
     self._dispatch_prompt_catalog = []
     self._dispatch_prompt_skills = []
@@ -408,7 +402,11 @@ def _impl_NotesAgentLaunchMixin__clear_dispatch_prompt(self):
 
 
 def _impl_NotesAgentLaunchMixin__dispatch_prompt_row_count(self):
-    """Return how many selectable rows the current stage shows."""
+    """Return how many selectable rows the current stage shows.
+
+    Parameters: self - controller.
+    Returns: selectable rows.
+    """
     if self._dispatch_prompt_stage == "projects":
         return len(self._dispatch_prompt_rows)
     return len(self._dispatch_prompt_catalog)
@@ -422,8 +420,8 @@ def _impl_NotesAgentLaunchMixin__advance_dispatch_prompt(self):
     agent CLI/model/effort menu (the same selector note sends use), so the
     harness choice and its per-CLI skill rendering stay in one place.
 
-    Returns:
-        A no-consume route decision.
+    Parameters: self - controller.
+    Returns: key routing decision.
     """
     if self._dispatch_prompt_stage == "skills":
         if not self._dispatch_prompt_skills:
@@ -483,8 +481,8 @@ def _impl_NotesAgentLaunchMixin__change_agent_untagged_folder(self):
     session, and leaves the confirmation prompt standing with the new
     target shown. Cancelling the chooser keeps the previous folder.
 
-    Returns:
-        A route decision swallowing the key; the prompt stays up.
+    Parameters: self - controller.
+    Returns: key routing decision.
     """
     pending = self._pending_agent_untagged
     if pending is None:
@@ -505,7 +503,11 @@ def _impl_NotesAgentLaunchMixin__change_agent_untagged_folder(self):
 
 
 def _impl_NotesAgentLaunchMixin__agent_launch_extra_env(self):
-    """Return linkage env vars when launching from an in-progress note."""
+    """Return linkage env vars when launching from an in-progress note.
+
+    Parameters: self - controller.
+    Returns: task linkage variables.
+    """
     note_id = (self._agent_note_id or "").strip()
     if not note_id or self.in_progress_store is None:
         return {}
@@ -526,12 +528,6 @@ def _impl_NotesAgentLaunchMixin__build_agent_argv(self, cli: str, model_flag: st
         night_mode - append the overnight no-questions instruction at the very end.
     Returns: launcher argv preserving flags and appending night mode at the end when enabled.
     """
-    print(
-        f"self={object.__repr__(self)} cli={cli} model_flag={model_flag} "
-        f"effort_flag={effort_flag} note_len={len(note)} "
-        f"image_count={len(image_paths) if hasattr(image_paths, '__len__') else 'iterable'} "
-        f"night_mode={night_mode}"
-    )
     cli = self._launch_harness_for_model(cli, model_flag)
     argv: list[str] = [cli]
     option = self._model_option_for_selection(cli, model_flag)
@@ -551,7 +547,6 @@ def _impl_NotesAgentLaunchMixin__build_agent_argv(self, cli: str, model_flag: st
     if effective_night_mode:
         final_prompt = _facade().append_night_mode_suffix(final_prompt)
     argv.append(final_prompt)
-    print(f"argv_len={len(argv)}")
     return argv
 
 
@@ -562,6 +557,9 @@ def _impl_NotesAgentLaunchMixin__agent_untagged_confirmation_line(self):
     target is visible before confirming, and advertises Alt+R for
     changing it. With no folder known yet it says a folder must be
     chosen (Alt+Enter then opens the chooser).
+
+    Parameters: self - controller.
+    Returns: folder hint.
     """
     pending = self._pending_agent_untagged
     preview = pending["preview"]
