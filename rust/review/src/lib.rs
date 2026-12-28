@@ -4,6 +4,7 @@
 //! interpreter lock and wait for the same state.
 
 mod checklist;
+mod settings;
 mod clipboard;
 mod device;
 mod keyboard;
@@ -382,6 +383,7 @@ fn keyboard_review(module: &Bound<'_, PyModule>) -> PyResult<()> {
     screen::register(module)?;
     display::register(module)?;
     notes::register(module)?;
+    settings::register(module)?;
     session::register(module)?;
     module.add_class::<Reader>()?;
     module.add_function(wrap_pyfunction!(routing::route_review, module)?)?;

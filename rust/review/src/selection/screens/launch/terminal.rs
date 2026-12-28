@@ -112,13 +112,7 @@ fn prepare<'py>(
     let path = c.call_method1("_resolve_agent_path_for_note", (entry,))?;
     let worktree = entry.getattr("agent_worktree")?;
     let mut prompt = note.clone();
-    if worktree.is_truthy()?
-        && api
-            .getattr("os")?
-            .getattr("path")?
-            .call_method1("isdir", (&worktree,))?
-            .is_truthy()?
-    {
+    if promote::directory(api, &worktree)? {
         prompt = prompt.add(api.call_method1("_wip_worktree_prompt", (worktree,))?)?;
     }
     let skills = entry.getattr("dispatch_skills")?;
