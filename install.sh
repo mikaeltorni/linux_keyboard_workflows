@@ -789,7 +789,7 @@ configure_core_setup() {
   # Fail before configuration, package, input or service changes.
   # The master installation chain installs ACC first; a standalone checkout
   # can use ACC_DIR without copying ACC's implementation.
-  if ! run_as_target env PYTHONPATH="$PROJECT_DIR" python3 -c \
+  if ! run_as_target env ACC_DIR="${ACC_DIR:-}" PYTHONPATH="$PROJECT_DIR" python3 -c \
       'from src.notes.worktree_behind import WorktreeBehindCache, compute_behind_count'; then
     printf '1\n' >&2
     return 1

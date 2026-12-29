@@ -533,7 +533,7 @@
       "sequence": "seo",
       "description": "Open repo_seo_optimization directory",
       "action": "change_directory",
-      "path": "/home/mk/projects/repo_seo_optimization",
+      "path": "~/projects/repo_seo_optimization",
       "project_name": "repo_seo_optimization"
     }
   ],

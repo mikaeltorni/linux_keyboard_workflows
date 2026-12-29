@@ -641,3 +641,37 @@ def test_install_without_replaced_programs_leaves_the_service_running(tmp_path):
     assert "RESTART" not in result.stdout
     assert left == ["pa"]
     print(None)
+
+
+def test_core_setup_forwards_acc_checkout_across_sudo(tmp_path):
+    """Check the worktree dependency when sudo clears the environment.
+    Parameters: tmp_path - isolated target home and ACC checkout.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    checkout = tmp_path / "custom ACC"
+    module = checkout / "scripts/worktree_behind.py"
+    module.parent.mkdir(parents=True)
+    module.write_text("compute_behind_count = object()\nWorktreeBehindCache = object()\n")
+    sudo = tmp_path / "sudo"
+    sudo.write_text('#!/bin/sh\nshift 3\nexec env -i PATH="$PATH" "$@"\n')
+    sudo.chmod(0o755)
+    script = """
+    export ACC_DIR="$1/custom ACC"
+    source ./install.sh
+    TARGET_HOME="$1"
+    TARGET_USER="fixture-user"
+    PATH="$1:$PATH"
+    # Stop before real builds or installation.
+    # Parameters: none. Returns: exits the fixture successfully.
+    prepare_native_tools() { echo parameters=none >&2; echo native; echo 0 >&2; exit 0; }
+    if isc_route_readonly_args --select ""; then exit $?; fi
+    main --select ""
+    """
+    result = subprocess.run(
+        ["bash", "-c", script, "_", str(tmp_path)],
+        cwd=Path(__file__).resolve().parents[1], text=True, capture_output=True, timeout=15,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "native" in result.stdout.splitlines()
+    print(None)

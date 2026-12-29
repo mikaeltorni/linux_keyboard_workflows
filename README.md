@@ -2,6 +2,8 @@
 
 This repository is part of [Mt_stack](https://github.com/mikaeltorni/mt_stack), a collection of independent Linux setup projects.
 
+Core setup and every optional component require [Linux Agent Command Center](https://github.com/mikaeltorni/linux_agent_command_center) (ACC) for worktree status in notes. The Mt_stack workstation installer prepares ACC on a clean system and reuses an existing installation. For a standalone install, set `ACC_DIR` to your ACC checkout if it is outside `~/projects/linux_agent_command_center`.
+
 Linux Keyboard Workflows provides keyboard shortcuts, text expansion, saved commands, notes, agent session controls, and Git worktree review for Linux desktops.
 
 It is for people who run coding agents in terminals and want to work from the keyboard. Press the section key `§` (the key above Tab, `` ` `` on US layouts) and then a short sequence such as `§ki`. The program types a command, opens a project, or shows an overlay on top of your desktop.
@@ -27,7 +29,6 @@ It is for people who run coding agents in terminals and want to work from the ke
 - **Tested on:** Ubuntu 24.04.5 LTS (x86_64) with GNOME Shell 46 on X11.
 - **Python 3.13 or newer.** [uv](https://docs.astral.sh/uv/) is recommended for installing `pa`.
 - **Rust and a C linker**: parts of the program are built from Rust source. The installer adds missing prerequisites before building; Rust bootstrap needs no `sudo`, while installing `gcc`/`libc6-dev` does. If the native build or publication fails, the installer stops before component configuration or service restart; prerequisite packages, a bootstrapped toolchain, and artifacts already published during that attempt can remain.
-- **[Linux Agent Command Center](https://github.com/mikaeltorni/linux_agent_command_center) (ACC),** installed first. It tracks coding agent sessions, and the installer stops if it is missing.
 - **Access to keyboard devices.** The program reads `/dev/input/event*`. The installer sets this up, and that step needs `sudo`.
 - **A clipboard tool:** `wl-clipboard`, `xclip`, or `xsel`.
 - **7z for archives:** `pa fast-archive`, `pa fast-archive-noworktrees`, `pa fast-archive-partial`, and `pa fast-archive-test` require `7z` on `PATH` (Ubuntu package `p7zip-full`). Core setup installs a missing package automatically when run as root; a non-root run records the manual sudo step and continues. If the package is already installed but `7z` is absent from the target user's `PATH`, the installer warns instead of reinstalling.
@@ -37,9 +38,9 @@ The installer adds the system packages each component needs, such as GTK 3 for t
 
 ## Install
 
-The easiest way is the [MT Stack workstation profile](https://github.com/mikaeltorni/mt_stack#install-the-workstation-profile). Select `linux_keyboard_workflows` there and it prepares ACC for you.
+The easiest way is the [MT Stack workstation profile](https://github.com/mikaeltorni/mt_stack#install-the-workstation-profile). Select `linux_keyboard_workflows` there.
 
-To install directly, first run `bash install.sh --default` in an [ACC checkout](https://github.com/mikaeltorni/linux_agent_command_center). The default location is `~/projects/linux_agent_command_center`; set `ACC_DIR` if yours is elsewhere. Then run:
+To install directly, first run `bash install.sh --default` in an [ACC checkout](https://github.com/mikaeltorni/linux_agent_command_center). Then run:
 
 ```bash
 git clone --depth 1 https://github.com/mikaeltorni/linux_keyboard_workflows.git
