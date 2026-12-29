@@ -86,6 +86,7 @@ from .session_completion import (
 )
 from .controller_skip import skip_walkthrough as _skip_walkthrough
 from .controller_skip_queue import QueueSkip, queue_skip_enabled as _queue_skip_enabled, skip_queue as _skip_queue
+from .controller_skip_session import SessionSkip, session_skip_enabled as _session_skip_enabled
 from .scan_window import begin_scan as _begin_scan, cancel_scan as _cancel_scan, claim_scan as _claim_scan, scan_is_current as _scan_is_current
 
 
@@ -94,7 +95,9 @@ class CodeReviewController:
     skip_walkthrough = _skip_walkthrough
     skip_queue = _skip_queue
     queue_skip_enabled = _queue_skip_enabled
+    session_skip_enabled = _session_skip_enabled
     _queue_skip: QueueSkip | None = None
+    _session_skip: SessionSkip | None = None
     begin_scan = _begin_scan
     scan_is_current = _scan_is_current
     claim_scan = _claim_scan
@@ -392,8 +395,19 @@ class CodeReviewController:
         return _impl_CodeReviewController_open_for_note(self, note_id, on_close=on_close)
     def _prepare_note_review(self, note_id: str, on_close: Callable[[], object] | None):
         return _impl_CodeReviewController__prepare_note_review(self, note_id, on_close)
-    def open_for_unpushed_project(self, candidate: UnpushedPushCandidate | LocalRange, *, on_push: Callable[[UnpushedPushCandidate], object], on_reviewed: Callable[[UnpushedPushCandidate], object], on_close: Callable[[], object], closes_task: bool=False, batch_position: tuple[int, int] | None=None, following: Totals=Totals(), session_plan: SessionReview | None=None, save_submission: Callable[[UnpushedPushCandidate], object] | None=None, queue_skip: QueueSkip | None=None):
-        return _impl_CodeReviewController_open_for_unpushed_project(self, candidate, on_push=on_push, on_reviewed=on_reviewed, on_close=on_close, closes_task=closes_task, batch_position=batch_position, following=following, session_plan=session_plan, save_submission=save_submission, queue_skip=queue_skip)
+    def open_for_unpushed_project(self, candidate: UnpushedPushCandidate | LocalRange, *, on_push: Callable[[UnpushedPushCandidate], object], on_reviewed: Callable[[UnpushedPushCandidate], object], on_close: Callable[[], object], closes_task: bool=False, batch_position: tuple[int, int] | None=None, following: Totals=Totals(), session_plan: SessionReview | None=None, save_submission: Callable[[UnpushedPushCandidate], object] | None=None, queue_skip: QueueSkip | None=None, session_skip: SessionSkip | None=None):
+        """Open the committed review facade for one candidate or CLI session plan.
+
+        Parameters: self - review controller; candidate - selected range; on_push - approval callback;
+            on_reviewed - completion callback; on_close - exit callback; closes_task - close CLI on push;
+            batch_position - queue progress; following - later workload; session_plan - CLI ranges;
+            save_submission - durable saver; queue_skip - batch skip access; session_skip - CLI skip access.
+        Returns: key routing decision after scheduling the review.
+        """
+        print(f"self={object.__repr__(self)} candidate={candidate.repo_path} on_push={on_push} on_reviewed={on_reviewed} on_close={on_close} closes_task={closes_task} batch_position={batch_position} following={following} session_plan={object.__repr__(session_plan) if session_plan else None} save_submission={save_submission} queue_skip={queue_skip} session_skip={session_skip}")
+        result = _impl_CodeReviewController_open_for_unpushed_project(self, candidate, on_push=on_push, on_reviewed=on_reviewed, on_close=on_close, closes_task=closes_task, batch_position=batch_position, following=following, session_plan=session_plan, save_submission=save_submission, queue_skip=queue_skip, session_skip=session_skip)
+        print(result)
+        return result
     def _load_push_candidate(self, candidate: UnpushedPushCandidate | LocalRange, following: Totals, *, reopen: bool):
         return _impl_CodeReviewController__load_push_candidate(self, candidate, following, reopen=reopen)
     def open_for_title(self, title: str, *, tmux_name: str=''):

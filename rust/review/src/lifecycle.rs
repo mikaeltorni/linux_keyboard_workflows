@@ -107,6 +107,7 @@ fn close_review<'py>(c: &Object<'py>, facade: &Object<'py>) -> PyResult<Object<'
         "_vibe_confirm_center",
         "_session_plan",
         "_queue_skip",
+        "_session_skip",
         "_scope",
         "_scope_progress",
         "_close_push_candidate",

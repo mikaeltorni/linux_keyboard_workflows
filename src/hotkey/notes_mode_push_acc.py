@@ -11,6 +11,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from threading import Lock
 from .. import native
+from ..code_review.controller_skip_session import SessionSkip
 from ..code_review.progress import ReviewPlan, patch_inventory, review_plan
 from ..code_review.repository import LocalRange, local_range
 from ..code_review.resume import saved_positions
@@ -173,7 +174,51 @@ def _impl_NotesPushMixin__open_acc_review(self, candidates: tuple[UnpushedPushCa
             ),
             on_reviewed=self._record_acc_review,
             on_close=lambda: None,
+            save_submission=self._save_acc_session_submission,
+            session_skip=SessionSkip(
+                submit=self._submit_acc_session_submissions,
+                advance=lambda: None,
+            ),
         )
+    print(None)
+
+
+def _impl_NotesPushMixin__save_acc_session_submission(self, candidate: UnpushedPushCandidate):
+    """Persist approval and push request locally for delivery-backed CLI patches.
+
+    Parameters: self - Notes controller; candidate - eligible session candidate.
+    Returns: None.
+    """
+    print(f"self={object.__repr__(self)} candidate={candidate.repo_path}")
+    if getattr(candidate, "delivery_repo", ""):
+        _facade().request_review_push(candidate, publish=False, runner=self._unpushed_push_runner)
+    print(None)
+
+
+def _impl_NotesPushMixin__submit_acc_session_submissions(self, candidates: tuple[UnpushedPushCandidate, ...]):
+    """Publish skipped CLI session submissions sequentially without blocking the review UI.
+
+    Parameters: self - Notes controller; candidates - saved delivery and direct branch candidates.
+    Returns: None.
+    """
+    print(f"self={object.__repr__(self)} candidates={len(candidates)}")
+    delivery = tuple(item for item in candidates if getattr(item, "delivery_repo", ""))
+    direct = tuple(item for item in candidates if not getattr(item, "delivery_repo", ""))
+    if delivery:
+        self._publish_submissions(delivery)
+    if direct:
+        def publish_direct() -> None:
+            """Push direct session branches in order on one background worker.
+
+            Parameters: none.
+            Returns: None.
+            """
+            print("parameters=none")
+            for item in direct:
+                self._push_acc_reviewed_candidate(item)
+            print(None)
+
+        self._unpushed_push_thread_runner(publish_direct)
     print(None)
 
 

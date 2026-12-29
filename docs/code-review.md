@@ -132,8 +132,12 @@ feature look the same as before.
   Checking the last file of a **review only** range moves you to the next
   worktree without granting approval. For an eligible patch, press **Enter**
   after checking its files to request a push. If another worktree remains,
-  one more **Right** also requests the push and moves on. **Esc** exits
-  without submitting the remaining patches.
+  one more **Right** also requests the push and moves on. Press **Ctrl+Enter**
+  at any time (even while viewing a **review only** range or while the diff is
+  loading) to skip this CLI session in one press, approving and requesting pushes
+  for its eligible patches, skipping **review only** ranges, and closing the
+  review without closing the terminal. **Esc** exits without submitting the
+  remaining patches.
 - **F4** also shows checked filenames for previously completed worktrees when
   Git verifies that the review still covers the current changes.
   If consecutive merges from one task edit the same file, **F4** can reuse
@@ -474,10 +478,13 @@ when all four belong to one session. To review a specific CLI, use **F4** in
 that terminal. Both views list the session’s worktrees and files in the
 **WORKTREES** box on the right when there are multiple checkouts.
 
-**Ctrl+Enter** skips the CLI session on screen and opens the next one right away,
-without a confirmation. It approves that session's unread patches and requests
-their pushes. It also works while the diff is still loading. If a request cannot
-be saved, the review stays on that session and shows the reason.
+**Ctrl+Enter** skips the CLI session on screen right away without a
+confirmation — both in the taskbar queue (opening the next session) and in an
+**F3** / terminal commit-count review (closing the review while leaving the
+terminal open). It approves that session's unread eligible patches, requests
+their pushes, and skips any **review only** ranges. It also works while the diff
+is still loading. If a request cannot be saved, the review stays on that session
+and shows the reason.
 
 **Ctrl+Left Alt+Enter** opens a confirmation for every remaining review in
 the batch, including other terminals. Both confirmations show the same list of
