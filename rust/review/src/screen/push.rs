@@ -304,8 +304,10 @@ pub(super) fn render_push<'py>(
             )?;
             patch(c, facade, &candidate, local, &lines, &controls)?;
         }
-        if c.call_method0("queue_skip_enabled")?.is_truthy()? {
+        if c.call_method0("session_skip_enabled")?.is_truthy()? {
             controls.append("Ctrl+Enter skip this session")?;
+        }
+        if c.call_method0("queue_skip_enabled")?.is_truthy()? {
             controls.append("Skip all queued - Ctrl+Left Alt+Enter")?;
         }
         facade.call_method1("review_frame", (lines, controls))?

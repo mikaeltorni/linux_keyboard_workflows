@@ -271,7 +271,9 @@ def _impl_NotesPushMixin__publish_approved_patches(self):
         try:
             detail = _facade().advance_saved_submission(candidate, runner=self._unpushed_push_runner)
             self._notify_unpushed_push(detail)
-            self.job_coordinator.panel.sync_review_push(candidate.delivery_repo)
+            panel = getattr(getattr(self, "job_coordinator", None), "panel", None)
+            if panel is not None:
+                panel.sync_review_push(candidate.delivery_repo)
         except Exception as error:
             self._notify_unpushed_push(f"Review update failed for {candidate.project_name}: {error}")
     print(None)
