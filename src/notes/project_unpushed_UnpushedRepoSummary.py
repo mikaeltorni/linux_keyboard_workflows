@@ -1,4 +1,4 @@
-"""Sibling module of /home/mk/projects/.worktrees/linux_keyboard_workflows/linux_keyboard_workflows_refactor-srp-src/src/notes/project_unpushed.py (SRP split): UnpushedRepoSummary.
+"""Sibling module of src/notes/project_unpushed.py (SRP split): UnpushedRepoSummary.
 
 The facade project_unpushed.py re-exports these names so existing
 imports keep working; cross-module lookups go through the facade so

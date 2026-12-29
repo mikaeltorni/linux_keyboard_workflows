@@ -1,4 +1,4 @@
-"""Sibling module of /home/mk/projects/.worktrees/linux_keyboard_workflows/linux_keyboard_workflows_refactor-srp-src/src/hotkey/event_router.py (SRP split): open.
+"""Sibling module of src/hotkey/event_router.py (SRP split): open.
 
 The facade event_router.py re-exports these names so existing
 imports keep working; cross-module lookups go through the facade so

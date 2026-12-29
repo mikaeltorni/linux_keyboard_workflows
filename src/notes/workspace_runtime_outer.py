@@ -1,4 +1,4 @@
-"""Sibling module of /home/mk/projects/.worktrees/linux_keyboard_workflows/linux_keyboard_workflows_refactor-srp-src/src/notes/workspace_runtime.py (SRP split): outer.
+"""Sibling module of src/notes/workspace_runtime.py (SRP split): outer.
 
 The facade workspace_runtime.py re-exports these names so existing
 imports keep working; cross-module lookups go through the facade so

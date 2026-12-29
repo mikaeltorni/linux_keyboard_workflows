@@ -1,4 +1,4 @@
-"""Sibling module of /home/mk/projects/.worktrees/linux_keyboard_workflows/linux_keyboard_workflows_refactor-srp-src/src/notes/notes_store.py (SRP split): constants.
+"""Sibling module of src/notes/notes_store.py (SRP split): constants.
 
 The facade notes_store.py re-exports these names so existing
 imports keep working; cross-module lookups go through the facade so

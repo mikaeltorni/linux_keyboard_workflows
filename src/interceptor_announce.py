@@ -1,4 +1,4 @@
-"""Sibling module of /home/mk/projects/.worktrees/linux_keyboard_workflows/linux_keyboard_workflows_refactor-srp-src/src/interceptor.py (SRP split): announce.
+"""Sibling module of src/interceptor.py (SRP split): announce.
 
 The facade interceptor.py re-exports these names so existing
 imports keep working; cross-module lookups go through the facade so
