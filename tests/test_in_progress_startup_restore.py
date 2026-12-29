@@ -54,7 +54,8 @@ def test_startup_reopens_saved_in_progress_sessions_after_boot(tmp_path, live):
         assert open_in_progress_sessions_on_startup(notes,
             [SimpleNamespace(id='web', path='/repo/web')], session_rows=rows,
             has_session=lambda name: live, attached=lambda name: False,
-            restore=lambda sid: calls.append(sid) or (), claim=claim) == expected
+            restore=lambda sid: calls.append(sid) or (), claim=claim,
+            await_network=lambda: True) == expected
         assert calls == ['active']
     # The notes and saved bookmarks are not migrated or rewritten.
     assert [entry.id for entry in notes] == ['active', 'benched']
@@ -70,12 +71,14 @@ def test_startup_skips_attached_windows_and_ambiguous_bookmarks():
     """
     print('parameters=none')
     restore = Mock(return_value=())
+    wait = Mock(return_value=True)
     notes = [note('attached'), note('ambiguous')]
     rows = [row('attached', 'attached'), row('first', 'ambiguous'), row('second', 'ambiguous')]
     assert open_in_progress_sessions_on_startup(notes, [], session_rows=rows,
         has_session=lambda name: name == 'acc-attached', attached=lambda name: True,
-        restore=restore, claim=lambda: True) == 0
+        restore=restore, claim=lambda: True, await_network=wait) == 0
     restore.assert_not_called()
+    wait.assert_not_called()
     assert rows[1]['id'] == 'first' and rows[2]['id'] == 'second'
     print(None)
 
@@ -91,7 +94,7 @@ def test_startup_recovers_unlinked_exact_prompt_bookmarks():
     assert open_in_progress_sessions_on_startup([note('legacy')],
         [SimpleNamespace(id='web', path='/repo/web')], session_rows=[row('saved', None)],
         has_session=lambda name: False, attached=lambda name: False, restore=restore,
-        claim=lambda: True) == 1
+        claim=lambda: True, await_network=lambda: True) == 1
     restore.assert_called_once_with('saved')
     print(None)
 
@@ -108,7 +111,7 @@ def test_startup_failed_restore_preserves_notes_and_other_sessions():
     restore = Mock(side_effect=[None, ()])
     assert open_in_progress_sessions_on_startup(notes, [], session_rows=rows,
         has_session=lambda name: False, attached=lambda name: False, restore=restore,
-        claim=lambda: True) == 1
+        claim=lambda: True, await_network=lambda: True) == 1
     assert [entry.id for entry in notes] == ['bad', 'good']
     assert [entry['id'] for entry in rows] == ['bad', 'good']
     print(None)
@@ -227,6 +230,7 @@ def test_startup_preserves_acc_visibility(monkeypatch, second_output, second_sta
     rows = [row('first', 'first'), row('second', 'second')]
     assert open_in_progress_sessions_on_startup(
         notes, [], session_rows=rows, has_session=lambda name: False, claim=lambda: True,
+        await_network=lambda: True,
     ) == opened
     assert sorted(call.args[0] for call in calls.attach.call_args_list) == ['first', 'second']
     calls.minimize.assert_not_called()
@@ -306,6 +310,7 @@ esac
         notes, [SimpleNamespace(id='web', path='/repo/web')], session_rows=rows,
         has_session=lambda name: name in {'acc-already-open', 'acc-detached'},
         attached=lambda name: name == 'acc-already-open', claim=lambda: True, notes_file=notes_file,
+        await_network=lambda: True,
     )
 
     assert opened == 3
@@ -314,4 +319,153 @@ esac
         'detached', 'fast', 'rejected', 'slow',
     ]
     tile.assert_called_once_with(['101', '202', '303'])
+    print(None)
+
+
+def test_wait_for_startup_network_retries_until_probe_succeeds():
+    """Poll the probe until it answers instead of giving up after one failure.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print('parameters=none')
+    import src.notes.session_startup as module
+    now = [0.0]
+    sleeps = []
+    probes = []
+
+    def clock():
+        """Read the fake monotonic clock.
+
+        Parameters: none.
+        Returns: the current fake time.
+        """
+        print('parameters=none')
+        result = now[0]
+        print(result)
+        return result
+
+    def sleep(seconds):
+        """Advance the fake clock by the requested delay.
+
+        Parameters: seconds - requested delay.
+        Returns: None.
+        """
+        print(f'seconds={seconds}')
+        sleeps.append(seconds)
+        now[0] += seconds
+        print(None)
+
+    outcomes = iter([False, False, True])
+
+    def probe():
+        """Fail twice, then report connectivity.
+
+        Parameters: none.
+        Returns: the scripted probe outcome.
+        """
+        print('parameters=none')
+        probes.append(now[0])
+        result = next(outcomes)
+        print(result)
+        return result
+
+    assert module.wait_for_startup_network(deadline_s=60.0, poll_s=2.0,
+        probe=probe, clock=clock, sleep=sleep) is True
+    assert len(probes) == 3
+    assert sleeps == [2.0, 2.0]
+    print(None)
+
+
+def test_wait_for_startup_network_proceeds_after_deadline():
+    """Stop waiting at the bounded deadline so an offline boot still restores.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print('parameters=none')
+    import src.notes.session_startup as module
+    now = [0.0]
+    sleeps = []
+
+    def clock():
+        """Read the fake monotonic clock.
+
+        Parameters: none.
+        Returns: the current fake time.
+        """
+        print('parameters=none')
+        result = now[0]
+        print(result)
+        return result
+
+    def sleep(seconds):
+        """Advance the fake clock by the requested delay.
+
+        Parameters: seconds - requested delay.
+        Returns: None.
+        """
+        print(f'seconds={seconds}')
+        sleeps.append(seconds)
+        now[0] += seconds
+        print(None)
+
+    def probe():
+        """Always report no connectivity.
+
+        Parameters: none.
+        Returns: False.
+        """
+        print('parameters=none')
+        print(False)
+        return False
+
+    assert module.wait_for_startup_network(deadline_s=5.0, poll_s=2.0,
+        probe=probe, clock=clock, sleep=sleep) is False
+    assert sleeps == [2.0, 2.0, 1.0]
+    assert now[0] == 5.0
+    print(None)
+
+
+def test_startup_waits_for_network_before_attaching():
+    """Wait once for connectivity before any restored agent launches.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print('parameters=none')
+    events = []
+
+    def wait():
+        """Record the readiness gate.
+
+        Parameters: none.
+        Returns: True.
+        """
+        print('parameters=none')
+        events.append('wait')
+        print(True)
+        return True
+
+    def restore(session_id):
+        """Record one attach.
+
+        Parameters: session_id - restored registry identity.
+        Returns: no placed windows.
+        """
+        print(f'session_id={session_id}')
+        events.append('restore:' + session_id)
+        print(())
+        return ()
+
+    notes = [note('one'), note('two')]
+    rows = [row('one', 'one'), row('two', 'two')]
+    assert open_in_progress_sessions_on_startup(notes, [], session_rows=rows,
+        has_session=lambda name: False, attached=lambda name: False,
+        restore=restore, claim=lambda: True, await_network=wait) == 2
+    assert events[0] == 'wait'
+    assert events.count('wait') == 1
+    assert sorted(event for event in events if event.startswith('restore:')) == [
+        'restore:one', 'restore:two',
+    ]
     print(None)

@@ -459,7 +459,12 @@ Paused and completed goals use the regular task timer.
   label. Fresh agent terminals and explicit ACC session recovery are placed on
   that workspace. After login following a reboot, the app automatically
   reopens saved conversations for unbenched **In Progress** tasks, including
-  missing tmux panes. Recovery runs once per boot on a background worker and
+  missing tmux panes. Before launching anything it waits until the network
+  answers (DNS resolution and an outbound connection, polled for up to two
+  minutes), because restored agents refresh their sign-in over the network at
+  cold start and an early launch can leave them showing a login screen; an
+  offline boot still reopens after the wait expires. Recovery runs once per
+  boot on a background worker and
   opens the eligible terminals concurrently, with one window per saved
   session. Routine app reloads respect terminals closed during that boot.
   Startup skips already attached windows and avoids GNOME monitor 1.

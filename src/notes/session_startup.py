@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import os
+import socket
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
@@ -97,6 +99,66 @@ def restore_startup_session(session_id: str) -> tuple[str, ...] | None:
     return result
 
 
+STARTUP_NETWORK_DEADLINE_S = 120.0
+STARTUP_NETWORK_POLL_S = 2.0
+STARTUP_NETWORK_PROBE_TIMEOUT_S = 3.0
+# Stable public endpoints: a successful connect proves both DNS resolution and
+# outbound TCP, the two things an agent's cold-start sign-in refresh needs.
+_STARTUP_NETWORK_CANDIDATES = (
+    ("one.one.one.one", 443),
+    ("dns.google", 443),
+    ("example.com", 80),
+)
+
+
+def probe_startup_network(
+    candidates: Sequence[tuple[str, int]] = _STARTUP_NETWORK_CANDIDATES,
+    timeout_s: float = STARTUP_NETWORK_PROBE_TIMEOUT_S,
+) -> bool:
+    """Report whether DNS resolution and an outbound TCP connect succeed.
+
+    Parameters: candidates - host/port pairs tried in order; timeout_s - per-attempt connect timeout.
+    Returns: True when any candidate connects, False when every attempt fails.
+    """
+    print(f"candidates={candidates} timeout_s={timeout_s}", file=sys.stderr)
+    for host, port in candidates:
+        try:
+            with socket.create_connection((host, port), timeout=timeout_s):
+                print(True, file=sys.stderr)
+                return True
+        except OSError:
+            continue
+    print(False, file=sys.stderr)
+    return False
+
+
+def wait_for_startup_network(
+    *,
+    deadline_s: float = STARTUP_NETWORK_DEADLINE_S,
+    poll_s: float = STARTUP_NETWORK_POLL_S,
+    probe: Callable[[], bool] = probe_startup_network,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> bool:
+    """Wait until the network answers or the bounded deadline passes.
+
+    Parameters: deadline_s - maximum total wait; poll_s - delay between probes;
+        probe - connectivity check; clock - monotonic time source; sleep - delay function.
+    Returns: True when the probe succeeded, False when the deadline passed first.
+    """
+    print(f"deadline_s={deadline_s} poll_s={poll_s} probe={probe} clock={clock} sleep={sleep}", file=sys.stderr)
+    deadline = clock() + deadline_s
+    while True:
+        if probe():
+            print(True, file=sys.stderr)
+            return True
+        remaining = deadline - clock()
+        if remaining <= 0:
+            print(False, file=sys.stderr)
+            return False
+        sleep(min(poll_s, remaining))
+
+
 def open_in_progress_sessions_on_startup(
     notes: Sequence[Any], projects: Sequence[Any], *,
     session_rows: Sequence[Mapping[str, Any]] | None = None,
@@ -105,6 +167,7 @@ def open_in_progress_sessions_on_startup(
     attached: Callable[[str], bool] = _default_attached,
     restore: Callable[[str], tuple[str, ...] | None] | None = None,
     claim: Callable[[], bool] | None = None,
+    await_network: Callable[[], bool] | None = None,
     notes_file: str = '',
 ) -> int:
     """Reopen saved In Progress sessions, including missing panes after reboot.
@@ -119,10 +182,11 @@ def open_in_progress_sessions_on_startup(
     Parameters: notes - In Progress notes; projects - shared project tags;
         session_rows - optional registry snapshot; tracker_agents - known identities;
         has_session - live pane probe; attached - terminal client probe; restore - injected ACC attach;
-        claim - once-per-boot gate; notes_file - exact shared Notes document path.
+        claim - once-per-boot gate; await_network - readiness gate waited on before launching,
+        defaulting to the bounded network wait; notes_file - exact shared Notes document path.
     Returns: number of successfully reopened terminals.
     """
-    print(f'notes={object.__repr__(notes)} projects={projects} session_rows={object.__repr__(session_rows)} tracker_agents={object.__repr__(tracker_agents)} has_session={has_session} attached={attached} restore={restore} claim={claim} notes_file={notes_file}', file=sys.stderr)
+    print(f'notes={object.__repr__(notes)} projects={projects} session_rows={object.__repr__(session_rows)} tracker_agents={object.__repr__(tracker_agents)} has_session={has_session} attached={attached} restore={restore} claim={claim} await_network={await_network} notes_file={notes_file}', file=sys.stderr)
     if not (claim or claim_startup_open_for_boot)():
         print(0, file=sys.stderr)
         return 0
@@ -146,6 +210,12 @@ def open_in_progress_sessions_on_startup(
     if not pending:
         print(0, file=sys.stderr)
         return 0
+
+    # Restored agents sign in over the network at cold start (Vibe's OIDC
+    # refresh fails while DNS is still down after boot and leaves its sign-in
+    # screen up), so wait for connectivity before launching anything. The wait
+    # is bounded: an offline boot still restores after the deadline.
+    (await_network or wait_for_startup_network)()
 
     opened = 0
     all_ready = True
