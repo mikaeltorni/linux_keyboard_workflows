@@ -40,6 +40,7 @@ from ..overlay.notes_display import (
     text_display_width,
 )
 from . import editor_changes
+from .controller_accept import display_checkout
 from .progress import Totals, already_reviewed, external_summary, progress_row
 from .session_review import SessionReview
 from .models import LocalRange
@@ -191,6 +192,14 @@ def _impl_CodeReviewController__continue_scoped_worktree_review(self, session: R
     self.confirm_accept = False
     self.sessions[self.session_index] = _facade().replace(session, project_path=next_path)
     self.reader.clear()
+    requested = Path(next_path)
+    prepared = self._scope.preloaded.pop(requested, None) if self._scope else None
+    if prepared:
+        self._generation += 1
+        self._completion_without_review = False
+        display_checkout(self, self._generation, requested, *prepared)
+        print(True)
+        return True
     self.loading = True
     self.workspace = None
     self.message = f"Loading next edited worktree: {next_path}"

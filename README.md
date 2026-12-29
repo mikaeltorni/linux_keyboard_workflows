@@ -75,7 +75,7 @@ The program runs in the background after installation. Press `§`, then a sequen
 | `§` then **←** | Write a new note |
 | `§` then **↓** / **↑** | Browse notes from the newest / oldest |
 | `§` then **→** | Review Git worktree changes |
-| **F3** or **F4** in an ACC terminal | See the current CLI’s repositories above the review. When there’s nothing to review, **F4** shows a small close prompt. |
+| **F3** or **F4** in an ACC terminal | See the current CLI’s repositories above the review. **F4** preloads upcoming worktree diffs as you review. When there’s nothing to review, **F4** shows a small close prompt. |
 | Right-click the taskbar’s queued count | Review pending commits by session, including unmerged work from interrupted MT stack sessions. **F4** skips approved commits and still checks local edits. |
 | **Ctrl+Left Alt+Enter** in the queued review | See each repository once before skipping review and requesting pushes. Press **Enter** twice to approve or **Esc** to cancel. |
 | **Ctrl+→** in a multi-worktree review | Jump to the next worktree and save your place in this one |

@@ -47,6 +47,7 @@ from .progress import Totals, already_reviewed, external_summary, progress_row
 from .session_review import SessionReview
 from .models import LocalRange
 from .checkout_loader import load_concurrently
+from .controller_accept import editor_baseline
 from .completion_scope import CompletionScope, SummaryAction, advance_summary, completion_label, settled
 from .dismissed_merge import apply_close_dismissal
 from .inline_delivery import reload_task
@@ -200,15 +201,29 @@ def _impl_CodeReviewController__scan_scope_files(self, scope: CompletionScope, p
           f"positions={len(positions)} required={required}")
     with self._lock:
         pending = [path for path in map(_facade().Path, paths) if path not in scope.files]
-    for path, workspace in load_concurrently(
-        pending, lambda path: self._load_selected_review(path, True, required),
+
+    def prepare(path):
+        """Read a sibling diff and its editor baseline on the same worker.
+        Parameters: path - scoped checkout.
+        Returns: the workspace and optional editor snapshot.
+        """
+        print(f"path={path}")
+        workspace = self._load_selected_review(path, True, required)
+        baseline = editor_baseline(self.repository, workspace)
+        print(f"workspace={workspace.root} {baseline=}")
+        return workspace, baseline
+
+    for path, prepared in load_concurrently(
+        pending, prepare,
         lambda: scope is self._scope and self.active,
     ):
+        workspace = prepared[0] if prepared else None
         changes = file_deltas(workspace)
         with self._lock:
             if scope is self._scope and self.active and path not in scope.files:
                 scope.index(path, workspace, changes)
                 if workspace and workspace.files:
+                    scope.preloaded[path] = prepared
                     saved = _facade().matching_position(positions, workspace)
                     if saved and saved.mode and self._scope_progress is not None:
                         self._scope_progress[path] = saved

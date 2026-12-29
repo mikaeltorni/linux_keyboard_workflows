@@ -1,11 +1,12 @@
 """One F4 decision for a CLI that delivered work in two repositories."""
 
 from dataclasses import replace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from evdev import ecodes
 import pytest
 
+from src.code_review import editor_changes
 from src.code_review.resume import ReviewStateStore
 from src.overlay.notes_display import notes_overlay_markup
 from tests.test_acc_terminal_review import _git
@@ -98,7 +99,15 @@ def finish_checklist(review, linked, later, route):
         reopen_approved(review, linked, later, queued=False)
     else:
         assert review.workspace.root == linked
-        review.handle_key(ecodes.KEY_RIGHT)
+        with (
+            patch.object(review.repository, "load_completion_workspace",
+                         wraps=review.repository.load_completion_workspace) as load,
+            patch.object(editor_changes, "capture", wraps=editor_changes.capture) as capture,
+        ):
+            review.handle_key(ecodes.KEY_RIGHT)
+        assert later not in [call.args[0] for call in load.call_args_list]
+        assert later not in [call.args[0] for call in capture.call_args_list]
+        assert review._baseline.root == later
         assert "2/3 files left" in review.overlay.last_text()
         assert "Enter = push or queue" not in review.overlay.last_text()
         assert review.workspace.root == later and not review.reviewed_files
@@ -124,7 +133,7 @@ def finish_checklist(review, linked, later, route):
 @pytest.mark.parametrize("route,key", [
     ("resume", ecodes.KEY_ENTER), ("straight", ecodes.KEY_P), ("switch", ecodes.KEY_C),
     ("approved", ecodes.KEY_ENTER), ("changed", ecodes.KEY_ENTER),
-    ("cancel", ecodes.KEY_ENTER), ("retarget", ecodes.KEY_P),
+    ("changed_preload", ecodes.KEY_ENTER), ("cancel", ecodes.KEY_ENTER), ("retarget", ecodes.KEY_P),
 ])
 def test_one_session_decision(session_review, deliveries, route, key):
     """Finish once from the last checklist or restored confirmation, rechecking earlier work.
@@ -136,6 +145,8 @@ def test_one_session_decision(session_review, deliveries, route, key):
     review, other, primary, linked, later = session_review
     _, remote, _, _, base, *_ = deliveries
     requests = lambda path: _git(path, "for-each-ref", "--format=%(objectname)", "refs/acc/push/")
+    if route == "changed_preload":
+        (later / "later.txt").write_text("edited after preload\n")
     finish_checklist(review, linked, later, route)
     assert not requests(primary) and not requests(other)
     review.job_coordinator.enqueue.assert_not_called()
@@ -155,7 +166,7 @@ def test_one_session_decision(session_review, deliveries, route, key):
         while pending:
             pending.pop(0)()
         review.job_coordinator.enqueue.assert_not_called()
-    elif route in ("changed", "retarget"):
+    elif route in ("changed", "changed_preload", "retarget"):
         assert review.active and "changed" in review.overlay.last_text().lower()
         review.job_coordinator.enqueue.assert_not_called()
         assert not requests(primary) and not requests(other)
@@ -167,10 +178,10 @@ def test_one_session_decision(session_review, deliveries, route, key):
         if key != ecodes.KEY_C:
             assert _git(other, "rev-parse", "origin/master") == _git(other, "rev-parse", "HEAD")
             assert requests(primary) == _git(primary, "rev-parse", "HEAD")
-    if key == ecodes.KEY_C or route in ("changed", "retarget", "cancel"):
+    if key == ecodes.KEY_C or route in ("changed", "changed_preload", "retarget", "cancel"):
         assert _git(other, "rev-parse", "origin/master") == base and not requests(primary)
     assert _git(remote, "rev-parse", "master") == base
-    if key == ecodes.KEY_P or route in ("changed", "retarget", "cancel"):
+    if key == ecodes.KEY_P or route in ("changed", "changed_preload", "retarget", "cancel"):
         review.apply_reviewed_note.assert_not_called()
     else:
         review.apply_reviewed_note.assert_called_once_with("complete", "note-1", "acc-selected")

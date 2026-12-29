@@ -108,7 +108,9 @@ feature look the same as before.
 - **Right** visits the next unseen page. Once you have seen every page,
   **Right** checks the file and moves on. When all files have a **✓**, the
   checkout gets a **✓** too. In **F4**, checking the last file of a clean
-  checkout takes you straight to the next pending worktree. If local changes
+  checkout takes you straight to the next pending worktree. F4 loads upcoming
+  diffs in the background. If a diff is still loading, it opens when ready.
+  Changes made after preloading are checked before approval. If local changes
   need a commit, press **Right** or **Enter** at the prompt to commit and
   continue. On the final worktree, **Enter** finishes the review.
 - **Ctrl+Right** skips to the next worktree without checking the current file,

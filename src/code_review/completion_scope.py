@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Literal
 
 from ..native import review_module
+from .editor_changes import Snapshot
 from .models import ReviewWorkspace
 from .progress import FileDelta
 from ..notes.project_unpushed import UnpushedPushCandidate
@@ -63,6 +64,8 @@ class CompletionScope:
     dismissed: set[Path] = field(default_factory=set)
     repositories: dict[str, str] = field(default_factory=dict)
 
+    preloaded: dict[Path, tuple[ReviewWorkspace, Snapshot | None]] = field(default_factory=dict, repr=False)
+
     def index(self, path: Path, workspace: ReviewWorkspace | None, changes: tuple[FileDelta, ...]) -> None:
         """Replace one checkout's status on each scan, including failed reads.
 
@@ -71,6 +74,7 @@ class CompletionScope:
         Returns: None.
         """
         print(f"self={object.__repr__(self)} path={path} workspace={workspace.root if workspace else None} changes={changes}")
+        self.preloaded.pop(path, None)
         if workspace and workspace.worktrees:
             self.repositories[str(path)] = workspace.worktrees[0].path.name
         else:
