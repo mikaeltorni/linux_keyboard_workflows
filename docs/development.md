@@ -6,6 +6,25 @@ How the code is organized, for contributors.
 
 ## Architecture
 
+```mermaid
+flowchart TD
+    Main[main.py] --> Builder[src/interceptor_builder.py]
+    Builder --> Interceptor[src/interceptor.py]
+    Builder --> Finder[src/keyboard/finder.py]
+    Builder --> Tracker[src/hotkey/sequence_tracker.py]
+    Builder --> Handler[src/hotkey/handler.py]
+    Builder --> Notes[src/notes/notes_store.py]
+    Builder --> Clipboard[src/output/clipboard_manager.py]
+    Finder --> Interceptor
+    Interceptor --> Tracker
+    Tracker --> Router[src/hotkey/event_router.py]
+    Handler --> Executor[src/hotkey/action_executor.py]
+    Executor --> Clipboard
+    NotesMode[src/hotkey/notes_mode.py] --> Notes
+    NotesMode --> Clipboard
+    Native[src/native.py] --> Rust[rust/ native workspace]
+```
+
 - `main.py` delegates dependency wiring to `HotkeyInterceptorBuilder` in `src/interceptor_builder.py` so construction stays centralized and testable.
 - Every detected keyboard-capable device is intercepted concurrently; scores only control diagnostic order and never disable a keyboard model. Input topology is checked every 100 ms, so hot-added or replugged keyboards join automatically, while the service stays alive when none are connected.
 - Large reviews keep patch text in the overlay. The review loader reports file counts and the snapshot ID, so opening a review or pressing **Esc** does not print the entire diff to tmux.
