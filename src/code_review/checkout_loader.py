@@ -16,14 +16,14 @@ from .progress import walkthrough_range
 MAX_CHECKOUT_LOADERS = 8
 
 
-def load_concurrently(
-    paths: Sequence[Path], load: Callable[[Path], ReviewWorkspace], wanted: Callable[[], bool],
-) -> Iterator[tuple[Path, ReviewWorkspace | None]]:
+def load_concurrently[T](
+    paths: Sequence[Path], load: Callable[[Path], T], wanted: Callable[[], bool],
+) -> Iterator[tuple[Path, T | None]]:
     """Yield each checkout on the calling thread as soon as its load finishes.
 
     Parameters: paths - checkouts to load; load - thread-safe loader that takes no caller lock;
         wanted - whether the results are still needed.
-    Returns: an iterator of paths with their workspace, or None when that load failed.
+    Returns: an iterator of paths with their result, or None when that load failed.
     """
     print(f"paths={paths} load={load} wanted={wanted}")
     if paths and wanted():

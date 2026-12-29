@@ -48,6 +48,19 @@ def _impl_CodeReviewController__apply_vibe_complete_result(self, display: str, c
     print(None)
 
 
+def editor_baseline(repository, workspace):
+    """Capture the checkout state used to detect later editor saves.
+    Parameters: repository - review reader; workspace - loaded checkout.
+    Returns: the editor snapshot or None for an empty or simulated review.
+    """
+    print(f"repository={object.__repr__(repository)} workspace={workspace.root}")
+    baseline = None
+    if isinstance(repository, _facade().GitReviewRepository) and workspace.files:
+        baseline = _facade().editor_changes.capture(workspace.root)
+    print(baseline)
+    return baseline
+
+
 def _impl_CodeReviewController__apply_workspace(self, generation: int, requested: Path, workspace: ReviewWorkspace, *, restore: ReviewPosition | None=None, session_index: int | None=None, continue_published: bool=False, selected: bool=False):
     """Display the selected worktree.
     Parameters: self - controller; generation - request; requested - path; workspace - diff; restore - position; session_index - selected session;
@@ -55,14 +68,27 @@ def _impl_CodeReviewController__apply_workspace(self, generation: int, requested
     Returns: None.
     """
     print(f"{self=} {generation=} {requested=} workspace={workspace.root} restore=<cursor> {session_index=} {continue_published=} {selected=}")
-    baseline = None
-    if isinstance(self.repository, _facade().GitReviewRepository) and workspace.files:
-        try:
-            baseline = _facade().editor_changes.capture(workspace.root)
-        except Exception as error:
-            self._apply_load_error(generation, error)
-            print(None)
-            return
+    try:
+        baseline = editor_baseline(self.repository, workspace)
+    except Exception as error:
+        self._apply_load_error(generation, error)
+        print(None)
+        return
+    display_checkout(self, generation, requested, workspace, baseline, restore,
+                     session_index, continue_published, selected)
+    print(None)
+
+
+def display_checkout(self, generation, requested, workspace, baseline, restore=None,
+                     session_index=None, continue_published=False, selected=False):
+    """Install a prepared checkout with its original editor snapshot.
+    Parameters: self - controller; generation - request; requested - selected path; workspace - diff;
+        baseline - editor snapshot; restore - cursor; session_index - selected terminal;
+        continue_published - advance past settled history; selected - explicit navigation.
+    Returns: None.
+    """
+    print(f"self={object.__repr__(self)} {generation=} {requested=} workspace={workspace.root} "
+          f"{baseline=} restore=<cursor> {session_index=} {continue_published=} {selected=}")
     with self._lock:
         shown = native.review_module().apply_workspace(
             self, _facade(), generation, requested, workspace, baseline, restore,
