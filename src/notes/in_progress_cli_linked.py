@@ -1,4 +1,4 @@
-"""Sibling module of /home/mk/projects/.worktrees/linux_keyboard_workflows/linux_keyboard_workflows_refactor-srp-src/src/notes/in_progress_cli.py (SRP split): linked.
+"""Sibling module of src/notes/in_progress_cli.py (SRP split): linked.
 
 The facade in_progress_cli.py re-exports these names so existing
 imports keep working; cross-module lookups go through the facade so

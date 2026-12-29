@@ -1,4 +1,4 @@
-"""Sibling module of /home/mk/projects/.worktrees/linux_keyboard_workflows/linux_keyboard_workflows_refactor-srp-src/src/code_review/controller.py (SRP split): open.
+"""Sibling module of src/code_review/controller.py (SRP split): open.
 
 The facade controller.py re-exports these names so existing
 imports keep working; cross-module lookups go through the facade so

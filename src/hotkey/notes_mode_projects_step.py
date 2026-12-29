@@ -1,4 +1,4 @@
-"""Sibling module of /home/mk/projects/.worktrees/linux_keyboard_workflows/linux_keyboard_workflows_refactor-srp-src/src/hotkey/notes_mode_projects.py (SRP split): step.
+"""Sibling module of src/hotkey/notes_mode_projects.py (SRP split): step.
 
 The facade notes_mode_projects.py re-exports these names so existing
 imports keep working; cross-module lookups go through the facade so

@@ -1,4 +1,4 @@
-"""Sibling module of /home/mk/projects/.worktrees/linux_keyboard_workflows/linux_keyboard_workflows_refactor-srp-src/src/overlay/notes_display.py (SRP split): EventBox.
+"""Sibling module of src/overlay/notes_display.py (SRP split): EventBox.
 
 The facade notes_display.py re-exports these names so existing
 imports keep working; cross-module lookups go through the facade so
