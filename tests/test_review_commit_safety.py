@@ -135,20 +135,62 @@ def test_commit_refuses_conflict_marks_until_resolved(repo):
     print(None)
 
 
-def test_linked_worktree_leaves_scratch_files_out(repo, tmp_path):
-    """Keep new files in tmp/ out of the commit and on disk.
-    Parameters: repo - checkout; tmp_path - private folder.
+@pytest.mark.parametrize("ignore_rule", [None, "tmp/\n", "/tmp/\n", "tmp\n"])
+def test_linked_worktree_leaves_scratch_files_out(repo, tmp_path, ignore_rule):
+    """Keep new files in tmp/ out of the commit and on disk, whether tmp is gitignored or not.
+    Parameters: repo - checkout; tmp_path - private folder; ignore_rule - optional .gitignore entry for tmp.
     Returns: None.
     """
-    print(f"{repo=} {tmp_path=}")
+    print(f"{repo=} {tmp_path=} {ignore_rule=}")
+    if ignore_rule is not None:
+        (repo / ".gitignore").write_text(ignore_rule)
+        git(repo, "add", ".gitignore")
+        git(repo, "commit", "-m", "chore: ignore tmp")
     linked = tmp_path / "linked"
     git(repo, "worktree", "add", "-b", "task", str(linked))
     (linked / "tmp").mkdir()
     (linked / "tmp/notes").write_text("scratch")
     (linked / "new.txt").write_text("new")
-    GitReviewRepository().commit_all(linked, "feat: new file")
-    assert git(linked, "show", "--name-only", "--format=", "HEAD") == b"new.txt\n"
+    (linked / "odd *.txt").write_text("glob")
+    review_repo = GitReviewRepository()
+    review_repo.commit_all(linked, "feat: new file", expected_snapshot=review_repo.snapshot(linked))
+    committed = set(git(linked, "show", "--name-only", "--format=", "-z", "HEAD").split(b"\0")) - {b""}
+    assert committed == {b"new.txt", b"odd *.txt"}
     assert (linked / "tmp/notes").read_text() == "scratch"
+    if ignore_rule is not None:
+        assert git(linked, "status", "--porcelain") == b""
+    print(None)
+
+
+def test_linked_worktree_commits_staged_symlink_and_tracked_tmp_with_ignored_tmp(repo, tmp_path):
+    """Commit staged symlinks and tracked tmp/ updates when tmp/ is gitignored, and reject ignored-only worktrees.
+    Parameters: repo - checkout; tmp_path - private folder.
+    Returns: None.
+    """
+    print(f"{repo=} {tmp_path=}")
+    (repo / ".gitignore").write_text("tmp/\ntarget/\n")
+    (repo / "tmp").mkdir()
+    (repo / "tmp/tracked.txt").write_text("before\n")
+    git(repo, "add", ".gitignore")
+    git(repo, "add", "-f", "tmp/tracked.txt")
+    git(repo, "commit", "-m", "chore: seed gitignore and tracked tmp")
+    linked = tmp_path / "linked"
+    git(repo, "worktree", "add", "-b", "task-staged", str(linked))
+    (linked / "tmp/scratch.txt").write_text("scratch")
+    review_repo = GitReviewRepository()
+    before = head_of(linked)
+    with pytest.raises(GitReviewError, match="no changes to commit"):
+        review_repo.commit_all(linked, "fix: nothing to commit", expected_snapshot=review_repo.snapshot(linked))
+    assert head_of(linked) == before
+    assert (linked / "tmp/scratch.txt").read_text() == "scratch"
+    (linked / "target").symlink_to(tmp_path / "shared-target")
+    git(linked, "add", "target")
+    (linked / "tmp/tracked.txt").write_text("after\n")
+    review_repo.commit_all(linked, "fix: accept staged link", expected_snapshot=review_repo.snapshot(linked))
+    committed = set(git(linked, "show", "--name-only", "--format=", "-z", "HEAD").split(b"\0")) - {b""}
+    assert committed == {b"target", b"tmp/tracked.txt"}
+    assert (linked / "tmp/scratch.txt").read_text() == "scratch"
+    assert git(linked, "status", "--porcelain") == b""
     print(None)
 
 

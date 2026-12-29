@@ -1,8 +1,9 @@
 //! Commits a reviewed checkout, and only what the review showed.
-use super::{decode_path, git, join, snapshot};
+use super::{decode_path, git, join, snapshot, untracked};
 use crate::trace;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
+use std::ffi::{OsStr, OsString};
 use std::path::Path;
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -70,6 +71,44 @@ fn refuse_conflicts(root: &Path, limit: Duration) -> Result<(), String> {
     Ok(())
 }
 
+/// Stage tracked changes and reviewed untracked files in a linked worktree.
+///
+/// Git fails when `git add` receives an exclude pathspec naming a gitignored `tmp/` directory,
+/// so linked checkouts stage tracked updates first and add only the exact non-ignored paths from
+/// `untracked::names`.
+///
+/// Parameters: root - linked checkout; limit - longest wait for Git.
+/// Returns: unit, or what Git reported.
+fn stage_linked(root: &Path, limit: Duration) -> Result<(), String> {
+    trace!("commit::stage_linked: root={} limit={limit:?}", root.display());
+    git::run(root, &["add", "--update", "--", ":/"], limit)?;
+    let additions = untracked::names(root, limit)?;
+    if !additions.is_empty() {
+        let folder = tempfile::tempdir().map_err(|error| error.to_string())?;
+        let path_file = folder.path().join("paths");
+        let mut bytes = Vec::new();
+        for name in &additions {
+            bytes.extend_from_slice(name);
+            bytes.push(0);
+        }
+        std::fs::write(&path_file, &bytes).map_err(|error| error.to_string())?;
+        let mut from_file = OsString::from("--pathspec-from-file=");
+        from_file.push(&path_file);
+        git::run(
+            root,
+            &[
+                OsStr::new("--literal-pathspecs"),
+                OsStr::new("add"),
+                OsStr::new("--pathspec-file-nul"),
+                from_file.as_os_str(),
+            ],
+            limit,
+        )?;
+    }
+    trace!("commit::stage_linked: result=()");
+    Ok(())
+}
+
 /// Stage every reviewed change and commit it.
 ///
 /// Parameters: request - checkout, subject and reviewed state.
@@ -92,9 +131,7 @@ pub fn all(request: &Request) -> Result<Outcome, String> {
     }
     refuse_conflicts(&root, limit)?;
     if root.join(".git").is_file() {
-        // A linked worktree keeps scratch files in tmp/. Only tracked ones belong in the commit.
-        git::run(&root, &["add", "--update", "--", ":/"], limit)?;
-        git::run(&root, &["add", "--all", "--", ":/", ":(exclude,glob)tmp/**"], limit)?;
+        stage_linked(&root, limit)?;
     } else {
         git::run(&root, &["add", "--all", "--", ":/"], limit)?;
     }
