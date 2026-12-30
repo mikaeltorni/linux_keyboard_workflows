@@ -473,13 +473,14 @@ def _pending_review_state(primary: str, *, runner) -> tuple[DefaultBranch | None
     return result
 
 
-def _non_blocking_job_status(default: DefaultBranch, *, runner) -> tuple[str, str]:
+def _non_blocking_job_status(default: DefaultBranch, requests=None, *, runner) -> tuple[str, str]:
     """Classify a queued push repository that currently has no review blockers.
 
-    Parameters: default - pinned default branch; runner - Git subprocess runner.
+    Parameters: default - pinned default branch; requests - optional active request heads from
+        ``delivery_pending``; runner - Git subprocess runner.
     Returns: ``(status, message)`` pair distinguishing diverged remotes, publish-ready requests, and unmerged worktrees.
     """
-    print(f"default={default} runner={runner}")
+    print(f"default={default} requests={requests} runner={runner}")
     if is_default_diverged(default, runner=runner):
         result = (STATUS_FAILED, f"Diverged from {default.remote}/{default.branch} — rebase before pushing")
         print(result)
@@ -492,7 +493,12 @@ def _non_blocking_job_status(default: DefaultBranch, *, runner) -> tuple[str, st
     for line in refs.splitlines():
         ref, _, oid = line.partition(" ")
         parts = ref.removeprefix(prefix).split("/")
-        if not oid or parts[-1] != oid or is_ancestor(default.path, oid, default.published, runner=runner):
+        if (
+            not oid
+            or parts[-1] != oid
+            or (requests is not None and oid not in requests)
+            or is_ancestor(default.path, oid, default.published, runner=runner)
+        ):
             continue
         if len(parts) == 2 and parts[0] == "merged":
             if is_ancestor(default.path, oid, default.head, runner=runner):
@@ -682,7 +688,7 @@ def review_push_job(primary: str, sessions, *, runner=subprocess.run):
                 if waiting else "Waiting for running agent"
             )
         else:
-            status, detail = _non_blocking_job_status(default, runner=runner)
+            status, detail = _non_blocking_job_status(default, requests, runner=runner)
         result = BackgroundJob(f"review-push:{default.path}", KIND_REPO_PUSH, label, status=status, message=detail,
                                review_requests=requests, review_blockers=reviewable_blockers,
                                review_destination=request_prefix(default))
@@ -691,10 +697,10 @@ def review_push_job(primary: str, sessions, *, runner=subprocess.run):
 
 
 def clear_failed_review_push_requests(primary: str, *, runner=subprocess.run) -> bool:
-    """Delete pending push requests only when the default branch is currently diverged.
+    """Delete diverged push requests and conflicting worktree push requests.
 
     Parameters: primary - owning checkout; runner - Git subprocess runner.
-    Returns: True when one or more failed push request refs were deleted, else False.
+    Returns: True when one or more failed or conflicting push request refs were deleted, else False.
     """
     print(f"primary={primary} runner={runner}")
     result = native.call("delivery_clear", primary=str(primary))

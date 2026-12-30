@@ -52,7 +52,7 @@ _facade = facade_loader(__package__, "notes_mode_push")
 
 
 def _impl_NotesPushMixin_clear_failed_jobs(self):
-    """Schedule background cleanup of failed queue jobs and diverged push requests.
+    """Schedule background cleanup of failed queue jobs and diverged or conflicting push requests.
 
     Parameters: self - Notes controller sharing the jobs panel.
     Returns: None.
@@ -67,7 +67,7 @@ def _impl_NotesPushMixin_clear_failed_jobs(self):
 
 
 def _impl_NotesPushMixin__clear_failed_jobs_worker(self, paths: tuple[str, ...]):
-    """Delete failed diverged push requests and drop failed transient queue jobs.
+    """Delete failed diverged or conflicting worktree push requests and drop failed transient queue jobs.
 
     Parameters: self - Notes controller; paths - failed review-push repository paths.
     Returns: None.
@@ -172,12 +172,13 @@ def _impl_NotesPushMixin__resolve_empty_review_queue(self, rows):
     parts = []
     for path, job in rows:
         try:
-            if job.review_requests and job.status != _facade().STATUS_FAILED and _facade().advance_review_push_queue(
+            status = getattr(panel.review_push_jobs.get(path), "status", job.status) if panel is not None else job.status
+            if job.review_requests and status != _facade().STATUS_FAILED and _facade().advance_review_push_queue(
                 path, allowed=job.review_requests, runner=self._unpushed_push_runner,
             ):
                 parts.append(f"Published {_facade().Path(path).name}")
             if panel is not None:
-                if job.review_requests and job.status != _facade().STATUS_FAILED:
+                if job.review_requests and status != _facade().STATUS_FAILED:
                     panel.sync_review_push(path, runner=self._unpushed_push_runner)
                 updated = panel.review_push_jobs.get(path)
                 if updated:
