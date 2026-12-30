@@ -114,6 +114,7 @@ class LocalRange:
     review_base: str
     review_head: str
     count: int
+    delivery_already_reviewed: bool = False
 
 
 @dataclass(frozen=True)

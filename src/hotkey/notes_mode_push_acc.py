@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from pathlib import Path
+import subprocess
 from threading import Lock
 from .. import native
 from ..code_review.controller_skip_session import SessionSkip
@@ -19,7 +21,12 @@ from ..code_review.resume import ReviewStateStore
 from ..code_review.session_review import SessionPatch, SessionReview
 from ..agent_monitor.published_status import edited_worktrees, read_published_snapshot, snapshot_is_fresh
 from ..notes.git_scan_cache import scan_runner
-from ..notes.default_branch_review import record_default_review
+from ..notes.default_branch_review import (
+    approval_prefix,
+    approved_default_reviews,
+    read_default_branch,
+    record_default_review,
+)
 from ..notes.default_review_queue import (
     advance_review_push_queue,
     advance_saved_submission,
@@ -30,6 +37,7 @@ from ..notes.default_review_queue import (
 from ..notes.job_queue import KIND_REPO_PUSH, KIND_REPO_SCAN, STATUS_FAILED
 from ..notes.project_unpushed import (
     UnpushedPushCandidate,
+    _run_git,
     build_local_branch_push_plan,
     build_session_review_candidates,
     format_push_result_body,
@@ -92,7 +100,7 @@ def _impl_NotesPushMixin__load_acc_session_review(self, outline_id: str, token: 
             candidates = _facade().build_session_review_candidates(
                 paths, runner=runner, exact_checkout=True,
             )
-            eligible = self._session_ranges(paths, candidates)
+            eligible = self._session_ranges(paths, candidates, runner=runner)
             if self.active or not reviewer.claim_scan(token):
                 pass  # Cancelled, or Notes took the keyboard while Git was read.
             elif eligible:
@@ -109,18 +117,53 @@ def _impl_NotesPushMixin__load_acc_session_review(self, outline_id: str, token: 
     print(None)
 
 
-def _impl_NotesPushMixin__session_ranges(self, paths, candidates):
+def _local_range_reviewed(item: LocalRange, runner) -> bool:
+    """Check whether a read-only local range is already covered by a Git review approval.
+
+    Parameters: item - pinned local range; runner - Git subprocess runner.
+    Returns: True when the primary repository holds a verified approval ref covering review_head.
+    """
+    print(f"item={item.repo_path} runner={runner}")
+    reviewed = False
+    try:
+        if item.review_head and _facade().Path(item.repo_path).is_dir():
+            primary = _facade().primary_review_checkout(item.repo_path, runner=runner)
+            default = read_default_branch(primary, runner=runner) if primary else None
+            if default is not None:
+                approved = approved_default_reviews(default, runner=runner)
+                if approved:
+                    if item.review_head in approved:
+                        reviewed = True
+                    else:
+                        prefix = approval_prefix(default)
+                        containing = _run_git(
+                            runner, primary,
+                            ["for-each-ref", "--format=%(objectname)", "--contains", item.review_head, prefix],
+                        ).splitlines()
+                        reviewed = any(oid in approved for oid in containing)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        reviewed = False
+    print(reviewed)
+    return reviewed
+
+
+def _impl_NotesPushMixin__session_ranges(self, paths, candidates, *, runner=None):
     """Keep session order and include verifiable local ranges without enabling pushes.
-    Parameters: self - Notes controller; paths - exact ACC edit scope; candidates - pushable ranges.
+    Parameters: self - Notes controller; paths - exact ACC edit scope; candidates - pushable ranges;
+        runner - optional Git subprocess runner for checking existing approvals.
     Returns: eligible committed reviews for this CLI.
     """
-    print(f"self={object.__repr__(self)} paths={paths} candidates={len(candidates)}")
+    print(f"self={object.__repr__(self)} paths={paths} candidates={len(candidates)} runner={runner}")
+    git_runner = runner or self._unpushed_push_runner
     by_path = {item.repo_path: item for item in candidates}
     ranges = []
     for path in paths:
         item = by_path.get(path)
         if item is None and len(paths) > 1:
             item = _facade().local_range(path)
+            if isinstance(item, _facade().LocalRange) and not item.delivery_already_reviewed:
+                if _local_range_reviewed(item, git_runner):
+                    item = replace(item, delivery_already_reviewed=True)
         if item is None:
             continue
         if (getattr(item, "delivery_repo", "") or

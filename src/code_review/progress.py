@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from .. import native
 from ..notes.release_imports import session_range
 from ..notes.project_unpushed import UnpushedPushCandidate
+from .models import LocalRange
 from ..overlay.notes_display import (
     DIFF_ADD_FG_MARKER, DIFF_ADD_FG_END, DIFF_DEL_FG_MARKER, DIFF_DEL_FG_END,
     REVIEW_HUNK_ROW_MARKER, row_display_width,
@@ -34,12 +35,12 @@ ReviewPlan = tuple["SessionReview", ...]
 
 
 def already_reviewed(candidate) -> bool:
-    """Identify a verified delivery shown solely to confirm publication.
+    """Identify a verified delivery or local range already covered by Git approval.
     Parameters: candidate - optional committed patch or local review range.
-    Returns: whether Git approval covers the delivery.
+    Returns: whether Git approval covers the range.
     """
     print(f"candidate={getattr(candidate, 'repo_path', None)}")
-    result = isinstance(candidate, UnpushedPushCandidate) and candidate.delivery_already_reviewed
+    result = isinstance(candidate, (UnpushedPushCandidate, LocalRange)) and candidate.delivery_already_reviewed
     print(result)
     return result
 

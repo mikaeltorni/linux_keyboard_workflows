@@ -108,14 +108,25 @@ fn advance_settled(
 fn advance_completed(c: &Object, facade: &Object, automatic: bool) -> PyResult<bool> {
     trace!("c=<controller> facade=<module> automatic={automatic}");
     let mut started = false;
-    if c.call_method0("_multiple_cli_worktrees")?.is_truthy()? {
-        if c.getattr("_push_review")?.is_truthy()? {
-            if c.getattr("_push_candidate")?
-                .is_instance(&facade.getattr("LocalRange")?)?
-            {
-                c.call_method1("_switch_worktree", (1,))?;
-                started = true;
-            } else if !automatic {
+    let push_review = c.getattr("_push_review")?.is_truthy()?;
+    let local_type = facade.getattr("LocalRange")?;
+    if push_review && c.getattr("_push_candidate")?.is_instance(&local_type)? {
+        let plan = c.getattr("_session_plan")?;
+        let next = if plan.is_truthy()? && plan.getattr("patches")?.len()? > 1 {
+            crate::session::next_pending_offset(&plan, &local_type)?
+        } else {
+            None
+        };
+        if let Some(step) = next {
+            c.call_method1("_switch_worktree", (step,))?;
+            started = true;
+        } else if !automatic {
+            c.call_method0("close")?;
+            started = true;
+        }
+    } else if c.call_method0("_multiple_cli_worktrees")?.is_truthy()? {
+        if push_review {
+            if !automatic {
                 let opts = [("push", true)].into_py_dict(c.py())?;
                 c.call_method("_check_push_approval", (), Some(&opts))?;
                 started = true;
@@ -155,7 +166,14 @@ fn unchecked(files: &Object, reader: &Object, current: usize) -> PyResult<Option
 fn advance_or_accept(c: &Object) -> PyResult<()> {
     trace!("c=<controller>");
     let workspace = c.getattr("workspace")?;
-    if workspace.is_none() || !workspace.getattr("files")?.is_truthy()? {
+    if workspace.is_none() {
+        trace!("result=()");
+        return Ok(());
+    }
+    if !workspace.getattr("files")?.is_truthy()? {
+        if c.getattr("_push_review")?.is_truthy()? {
+            c.call_method0("_advance_completed_worktree")?;
+        }
         trace!("result=()");
         return Ok(());
     }
@@ -209,6 +227,11 @@ fn request_push(c: &Object, facade: &Object) -> PyResult<()> {
     let callback = c.getattr("_push_on_project")?;
     let available = !candidate.is_none() && !callback.is_none();
     let plan = c.getattr("_session_plan")?;
+    let next_pending = if available && plan.is_truthy()? && plan.getattr("patches")?.len()? > 1 {
+        crate::session::next_pending_offset(&plan, &facade.getattr("LocalRange")?)?
+    } else {
+        None
+    };
     if available && c.getattr("_batch_position")?.is_truthy()? {
         c.setattr("accepting", true)?;
         let work = facade.call_method1(
@@ -223,12 +246,12 @@ fn request_push(c: &Object, facade: &Object) -> PyResult<()> {
         )?;
         let opts = [("name", "review-save-request")].into_py_dict(c.py())?;
         c.call_method("_submit", (work,), Some(&opts))?;
-    } else if available && plan.is_truthy()? && plan.getattr("patches")?.len()? > 1 {
+    } else if let Some(step) = next_pending {
         callback.call1((&candidate,))?;
         let submitted = [("submitted", true)].into_py_dict(c.py())?;
         let next = c
             .getattr("_session_plan")?
-            .call_method("select", (0,), Some(&submitted))?;
+            .call_method("select", (step - 1,), Some(&submitted))?;
         let opts = [("reopen", false)].into_py_dict(c.py())?;
         c.call_method(
             "_load_push_candidate",

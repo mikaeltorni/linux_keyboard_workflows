@@ -155,7 +155,17 @@ fn restore(
         c.getattr("reader")?
             .call_method1("approve_only", (paths,))?;
         c.setattr("confirm_accept", true)?;
-        c.setattr("message", "Already reviewed · confirm publication")?;
+        let local = c
+            .getattr("_push_candidate")?
+            .is_instance(&facade.getattr("LocalRange")?)?;
+        c.setattr(
+            "message",
+            if local {
+                "Already reviewed · review only"
+            } else {
+                "Already reviewed · confirm publication"
+            },
+        )?;
     }
     trace!("result=()");
     Ok(())

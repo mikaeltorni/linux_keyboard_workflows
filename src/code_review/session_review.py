@@ -70,13 +70,13 @@ class SessionReview:
         print(None)
 
     def resume(self, positions: tuple[ReviewPosition, ...]) -> None:
-        """Restore matching pinned ranges and select the most recent checkout.
+        """Restore matching pinned ranges and select the best pending starting checkout.
 
         Parameters: self - newly scanned plan; positions - newest committed reviews first.
         Returns: None.
         """
         print(f"self={object.__repr__(self)} positions={len(positions)}")
-        review_module().resume_patches(self, positions, Totals)
+        review_module().resume_patches(self, positions, Totals, LocalRange, already_reviewed)
         print(None)
 
 

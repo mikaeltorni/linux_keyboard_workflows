@@ -88,8 +88,17 @@ class NotesPushMixin:
         return _impl_NotesPushMixin_open_acc_session_review(self, outline_id)
     def _load_acc_session_review(self, outline_id: str, token: int):
         return _impl_NotesPushMixin__load_acc_session_review(self, outline_id, token)
-    def _session_ranges(self, paths, candidates):
-        return _impl_NotesPushMixin__session_ranges(self, paths, candidates)
+    def _session_ranges(self, paths, candidates, *, runner=None):
+        """Build eligible pushable and local-range entries in session worktree order.
+
+        Parameters: self - Notes controller; paths - edited checkout paths;
+            candidates - pushable session candidates; runner - optional Git subprocess runner.
+        Returns: ordered tuple of eligible pushable or local ranges.
+        """
+        print(f"self={object.__repr__(self)} paths={len(paths)} candidates={len(candidates)} runner={runner}")
+        result = _impl_NotesPushMixin__session_ranges(self, paths, candidates, runner=runner)
+        print(len(result))
+        return result
     def _acc_candidate_is_vibe(self, candidate: UnpushedPushCandidate | LocalRange):
         return _impl_NotesPushMixin__acc_candidate_is_vibe(self, candidate)
     def _open_acc_review(self, candidates: tuple[UnpushedPushCandidate | LocalRange, ...], tmux_name: str):

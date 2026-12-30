@@ -254,6 +254,18 @@ fn patch(
                 .getattr("REVIEW_HUNK_ROW_MARKER")?
                 .add(push_action(c, candidate, skipped)?)?,
         )?;
+    } else {
+        let plan = c.getattr("_session_plan")?;
+        let more = plan.is_truthy()?
+            && plan.getattr("patches")?.len()? > 1
+            && crate::session::next_pending_offset(&plan, &facade.getattr("LocalRange")?)?
+                .is_some();
+        let prompt = if more {
+            "✓ reviewed · → or Enter next worktree"
+        } else {
+            "✓ all files reviewed · → or Enter close"
+        };
+        controls.append(facade.getattr("REVIEW_HUNK_ROW_MARKER")?.add(prompt)?)?;
     }
     if local {
         controls.append("Local commits · review only · Esc close")?;
