@@ -482,6 +482,14 @@ background preparation pauses while the review window is loading.
 
 An approved worktree can show **Waiting for worktree merge** in the jobs list.
 Its approved commits drop out of the review totals and **F4** skips them.
+If its reviewed base is already on the remote default branch and merging its
+non-empty change onto the remote tip leaves that tree unchanged, the request
+drops out of the jobs list and is deleted on the next queue advance; empty
+commits stay queued. A non-diverged **Worktree merge conflict** marks the row
+failed when no reviewable blockers or unmerged open-session worktrees remain,
+stays queued with a warning when unreviewed work remains, and can be cleared
+with **Alt+Right-click** without removing approvals, merged requests, or
+non-conflicting worktree requests.
 On a reused branch, the review starts after previously published work.
 Use **F4** to review any uncommitted changes separately.
 

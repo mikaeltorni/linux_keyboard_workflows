@@ -129,16 +129,16 @@ class JobPanel(HideTimerMixin, BaseComponent):
         return result
 
     def failed_review_paths(self) -> tuple[str, ...]:
-        """List owning repository paths whose persistent review-push job is failed.
+        """List owning repository paths whose persistent review-push job failed or has a conflict.
 
         Parameters: self - taskbar jobs presenter.
-        Returns: tuple of primary repository paths with ``STATUS_FAILED`` rows.
+        Returns: tuple of primary repository paths with ``STATUS_FAILED`` or conflict rows.
         """
         print(f"self={object.__repr__(self)}")
         with self._timer_lock:
             result = tuple(
                 path for path, job in self.review_push_jobs.items()
-                if job.status == STATUS_FAILED
+                if job.status == STATUS_FAILED or "conflict" in job.message.lower()
             )
         print(result)
         return result

@@ -5,9 +5,13 @@ use crate::project::query;
 use crate::trace;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 /// Where all requests are kept.
 const REQUESTS: &str = "refs/acc/push/";
+/// Longest wait for a worktree conflict probe.
+const MERGE_PROBE_LIMIT: Duration = Duration::from_secs(10);
 
 /// What a saved request asks for.
 #[derive(Debug, PartialEq)]
@@ -109,6 +113,70 @@ pub fn is_unchanged(place: &Destination, reviewed: (&str, &str), landed: (&str, 
     result
 }
 
+/// Tell whether a worktree request's patch is already live on the published branch.
+///
+/// Requires `base` to be an ancestor of `place.published` and the worktree range
+/// to change the tree, so intentional empty commits and unpublished bases stay queued.
+///
+/// Parameters: place - destination; base - reviewed start; head - reviewed tip.
+/// Returns: whether merging `head` from `base` onto `place.published` yields the published tree.
+fn is_worktree_published(place: &Destination, base: &str, head: &str) -> bool {
+    trace!("requests::is_worktree_published: base={base} head={head}");
+    let result = history::is_ancestor(place, base, &place.published) == Some(true)
+        && (|| {
+            let base_tree = place.git(&["rev-parse", &format!("{base}^{{tree}}")])?;
+            let head_tree = place.git(&["rev-parse", &format!("{head}^{{tree}}")])?;
+            if base_tree == head_tree {
+                return None;
+            }
+            let published_tree = place.git(&["rev-parse", &format!("{}^{{tree}}", place.published)])?;
+            let merge_base = format!("--merge-base={base}");
+            let merged = place.git(&["merge-tree", "--write-tree", &merge_base, &place.published, head])?;
+            Some(merged.lines().next() == Some(published_tree.as_str()))
+        })()
+        .unwrap_or(false);
+    trace!("requests::is_worktree_published: result={result}");
+    result
+}
+
+/// Tell whether merging a worktree tip into the local default branch definitely conflicts.
+///
+/// Only Git exit code `1` counts as a conflict; spawn errors, timeouts, and other exit codes return false.
+///
+/// Parameters: place - destination; head - reviewed worktree tip.
+/// Returns: whether `git merge-tree --write-tree` exited with code 1.
+fn is_worktree_conflicting(place: &Destination, head: &str) -> bool {
+    trace!("requests::is_worktree_conflicting: head={head}");
+    let mut child = match Command::new("git")
+        .current_dir(&place.path)
+        .args(["merge-tree", "--write-tree", &place.head, head])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(_) => {
+            trace!("requests::is_worktree_conflicting: result=false");
+            return false;
+        }
+    };
+    let deadline = Instant::now() + MERGE_PROBE_LIMIT;
+    let result = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status.code() == Some(1),
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break false;
+            }
+        }
+    };
+    trace!("requests::is_worktree_conflicting: result={result}");
+    result
+}
+
 /// Approve an update that integrated a reviewed worktree without changes.
 ///
 /// Parameters: place - destination; base - reviewed start; head - reviewed tip; step - integrated update.
@@ -160,6 +228,10 @@ fn resolve(place: &Destination, steps: &[Step], allowed: Option<&[String]>) -> B
                 }
             }
             Kind::Worktree(base) => {
+                if is_worktree_published(place, base, &request.head) {
+                    forget(place, &request);
+                    continue;
+                }
                 let Some(step) =
                     steps.iter().find(|(_, tip)| history::is_ancestor(place, &request.head, tip) == Some(true))
                 else {
@@ -262,13 +334,19 @@ pub fn pending(primary: &str, declared: &str) -> Option<(Destination, Pending)> 
         if history::is_ancestor(&place, &request.head, &place.published) == Some(true) {
             continue;
         }
-        if request.kind == Kind::Merged {
-            if !diverged && history::is_ancestor(&place, &request.head, &place.head) == Some(false) {
-                continue;
+        match &request.kind {
+            Kind::Merged => {
+                if !diverged && history::is_ancestor(&place, &request.head, &place.head) == Some(false) {
+                    continue;
+                }
+                merged.insert(request.head.clone());
             }
-            merged.insert(request.head.clone());
-        } else {
-            worktrees.insert(request.head.clone());
+            Kind::Worktree(base) => {
+                if is_worktree_published(&place, base, &request.head) {
+                    continue;
+                }
+                worktrees.insert(request.head.clone());
+            }
         }
         state.requests.insert(request.head);
     }
@@ -333,7 +411,7 @@ pub fn reviewed_base(primary: &str, declared: &str, base: &str, head: &str) -> S
     covered
 }
 
-/// Delete every request for a destination whose local history diverged.
+/// Delete diverged push requests, or conflicting worktree push requests when not diverged.
 ///
 /// Parameters: primary - checkout; declared - required branch or empty text.
 /// Returns: whether any request was deleted.
@@ -341,10 +419,17 @@ pub fn clear_diverged(primary: &str, declared: &str) -> bool {
     trace!("requests::clear_diverged: primary={primary} declared={declared}");
     let place = any(primary).then(|| Destination::read(primary, declared)).flatten();
     let mut result = false;
-    if let Some(place) = place.filter(history::is_diverged) {
+    if let Some(place) = place {
+        let diverged = history::is_diverged(&place);
         for request in list(&place) {
-            forget(&place, &request);
-            result = true;
+            let remove = diverged
+                || (matches!(request.kind, Kind::Worktree(_))
+                    && history::is_ancestor(&place, &request.head, &place.head) != Some(true)
+                    && is_worktree_conflicting(&place, &request.head));
+            if remove {
+                forget(&place, &request);
+                result = true;
+            }
         }
     }
     trace!("requests::clear_diverged: result={result}");
@@ -352,64 +437,5 @@ pub fn clear_diverged(primary: &str, declared: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::project::fixture::{git, repository};
-
-    /// Publish a reviewed worktree after its merge, but not a merge that changed it.
-    ///
-    /// Parameters: none.
-    /// Returns: nothing.
-    #[test]
-    fn publishes_only_an_unchanged_merge() {
-        trace!("publishes_only_an_unchanged_merge: parameters=none");
-        for altered in [false, true] {
-            let root = tempfile::tempdir().unwrap();
-            let folder = root.path().join("app");
-            repository(&folder);
-            git(root.path(), &["init", "-q", "--bare", "-b", "master", "remote"]);
-            git(&folder, &["remote", "add", "origin", "../remote"]);
-            git(&folder, &["push", "-q", "-u", "origin", "master"]);
-            git(&folder, &["switch", "-qc", "task"]);
-            std::fs::write(folder.join("task.txt"), "reviewed\n").unwrap();
-            git(&folder, &["add", "."]);
-            git(&folder, &["commit", "-qm", "task"]);
-            let path = folder.to_str().unwrap();
-            let head = query(&folder, &["rev-parse", "HEAD"]).unwrap();
-            let place = Destination::read(path, "").unwrap();
-            let request = Reviewed {
-                delivery_repo: path.into(),
-                push_remote: place.remote.clone(),
-                push_ref: place.reference.clone(),
-                review_remote_fingerprint: place.fingerprint.clone(),
-                review_base: place.published.clone(),
-                review_head: head.clone(),
-                delivery_head: String::new(),
-            };
-            assert_eq!(save(&request, ""), Ok(true));
-            assert_eq!(advance(path, "", None), None, "not merged yet");
-
-            git(&folder, &["switch", "-q", "master"]);
-            git(&folder, &["merge", "-q", "--no-ff", "--no-commit", "task"]);
-            if altered {
-                std::fs::write(folder.join("task.txt"), "never reviewed\n").unwrap();
-                git(&folder, &["add", "."]);
-            }
-            git(&folder, &["commit", "-qm", "merge"]);
-            let merge = query(&folder, &["rev-parse", "HEAD"]).unwrap();
-            let remote = || query(&root.path().join("remote"), &["rev-parse", "master"]).unwrap();
-            assert_eq!(advance(path, "", Some(&[])), None, "request is outside this batch");
-            assert_eq!(remote(), place.published);
-            if altered {
-                assert_eq!(advance(path, "", None), None);
-                assert_eq!(remote(), place.published);
-                assert_eq!(pending(path, "").unwrap().1.blockers, [merge]);
-            } else {
-                assert_eq!(advance(path, "", None), Some(merge.clone()));
-                assert_eq!(remote(), merge);
-                assert!(!any(path), "the finished request is deleted");
-            }
-        }
-        trace!("publishes_only_an_unchanged_merge: result=()");
-    }
-}
+#[path = "requests_tests.rs"]
+mod tests;

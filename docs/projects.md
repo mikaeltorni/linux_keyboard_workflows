@@ -104,8 +104,15 @@ distinguish `Waiting to publish`, `Waiting for worktree merge`, and
 failed diverged branches (`Diverged from <remote>/<branch>`).
 `Worktree merge conflict` means Git detected a conflict between the reviewed
 commit and the local default branch. The panel can show both blockers at
-once. Resolve them separately before publishing. The check leaves staged
-and working files untouched. On a rejected push, the queue refreshes only the remote-tracking
+once. A standalone `Worktree merge conflict` (with no reviewable blockers or
+unmerged open-session worktrees) is marked failed so it can be cleared; when
+unreviewed work remains and the branch is not diverged, the row stays queued
+so right-clicking still opens that review. Resolve them separately before
+publishing. The check leaves staged and working files untouched. A worktree
+request whose reviewed base is already on the remote default branch and whose
+non-empty tree change leaves that remote tree unchanged drops out of the list
+immediately and is deleted on the next queue advance (empty commits stay
+queued). On a rejected push, the queue refreshes only the remote-tracking
 ref, prunes already-published or orphaned merged requests, and flags
 diverged default branches as failed instead of retrying indefinitely.
 After merging the exact tracked remote tip into your local default branch,
@@ -125,8 +132,12 @@ diverged or unmerged repositories.
 
 **Alt+Right-click** (or **Right-Alt/AltGr+click**)
 on the indicator clears failed jobs — removing failed transient rows from the
-job queue and deleting diverged `refs/acc/push/` requests while preserving
-`refs/acc/review/` approvals and active queued jobs. A dismissed divergence
+job queue and deleting diverged `refs/acc/push/` requests and conflicting
+worktree `refs/acc/push/` requests (where `git merge-tree --write-tree` reports
+a merge conflict with exit code `1`) while preserving `refs/acc/review/`
+approvals, merged requests, non-conflicting worktree requests, and active
+queued jobs. Clearing a non-diverged worktree conflict does not record
+`phraseautomation.dismissedDivergence`. A dismissed divergence
 stays hidden across refreshes and app restarts. A new request, a different
 destination or a change to either branch makes the failure visible again.
 The primary checkout stores the dismissed destination and branch tips locally.

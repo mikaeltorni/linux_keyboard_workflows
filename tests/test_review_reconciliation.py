@@ -316,3 +316,75 @@ def test_batch_save_failure_stays_on_current_patch(deliveries):
     assert reviewer._push_candidate.delivery_head == second
     assert _git(remote, "rev-parse", "master") == first
     print(None)
+
+
+def test_non_diverged_worktree_conflict_fails_and_clears_without_dismissal(deliveries):
+    """Fail a standalone worktree conflict and clear only the conflicting ref without dismissing divergence.
+
+    Parameters: deliveries - isolated managed checkout with two independent worktrees.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    from src.notes.job_queue import STATUS_QUEUED
+
+    primary, remote, earlier, later, base, _, _ = deliveries
+    _git(primary, "reset", "--hard", base)
+    earlier_cand, later_cand = build_session_review_candidates((earlier, later))
+    request_review_push(earlier_cand, publish=False)
+    request_review_push(later_cand, publish=False)
+
+    (primary / "earlier.txt").write_text("published local\n")
+    _git(primary, "add", "earlier.txt")
+    _git(primary, "commit", "-m", "competing published edit")
+    master_cand, = build_session_review_candidates((primary,))
+    assert record_default_review(master_cand)
+    _git(primary, "push", str(remote), "HEAD:master")
+    reviews_before = _git(primary, "for-each-ref", "refs/acc/review/")
+    assert reviews_before != ""
+
+    notes, panel = scan(primary)
+    job = panel.review_push_jobs[str(primary)]
+    assert job.status == STATUS_FAILED
+    assert "conflict" in job.message.lower()
+    assert str(primary) in panel.failed_review_paths()
+
+    notes.clear_failed_jobs()
+    assert "Cleared 1 failed job(s)." == notes._notify_unpushed_push.call_args.args[0]
+    remaining_refs = _git(primary, "for-each-ref", "--format=%(objectname)", "refs/acc/push/").split()
+    assert earlier_cand.review_head not in remaining_refs
+    assert later_cand.review_head in remaining_refs
+    assert _git(primary, "for-each-ref", "refs/acc/review/") == reviews_before
+    assert "phraseautomation.dismisseddivergence=" not in _git(primary, "config", "--local", "--list").lower()
+    updated = panel.review_push_jobs[str(primary)]
+    assert updated.status == STATUS_QUEUED
+    assert updated.message == "Waiting for worktree merge"
+    print(None)
+
+
+def test_non_diverged_worktree_conflict_with_blocker_stays_queued(deliveries):
+    """Keep a conflicting worktree row queued when unreviewed blockers remain while allowing conflict clearing.
+
+    Parameters: deliveries - isolated managed checkout with an independent worktree.
+    Returns: None.
+    """
+    print(f"deliveries={deliveries}")
+    from src.notes.job_queue import STATUS_QUEUED
+
+    primary, _remote, earlier, _later, base, _, _ = deliveries
+    _git(primary, "reset", "--hard", base)
+    earlier_cand, = build_session_review_candidates((earlier,))
+    request_review_push(earlier_cand, publish=False)
+    (primary / "earlier.txt").write_text("unreviewed edit\n")
+    _git(primary, "add", "earlier.txt")
+    _git(primary, "commit", "-m", "unreviewed competing edit")
+
+    notes, panel = scan(primary)
+    job = panel.review_push_jobs[str(primary)]
+    assert job.status == STATUS_QUEUED
+    assert "conflict" in job.message.lower()
+    assert str(primary) in panel.failed_review_paths()
+    notes.open_queued_push_review()
+    assert notes.review_controller.active
+    assert "conflict" in notes._notify_unpushed_push.call_args.args[0].lower()
+    notes.review_controller.handle_key(ecodes.KEY_ESC)
+    print(None)

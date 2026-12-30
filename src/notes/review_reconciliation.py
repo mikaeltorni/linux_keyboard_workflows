@@ -133,9 +133,11 @@ def reconcile_review_job(primary, sessions, *, discover, refresh, runner=subproc
             job = replace(job, review_head=default.head, review_published=default.published,
                           review_worktrees=trees)
     if job and warnings:
+        has_reviewable = bool(job.review_blockers or job.review_worktrees)
         message = " · ".join(warnings)
-        if (job.review_blockers or job.review_worktrees) and not diverged:
+        if has_reviewable and not diverged:
             message += " · " + job.message
-        job = replace(job, message=message, status=STATUS_FAILED if diverged else job.status)
+        failed = diverged or (warning == "Worktree merge conflict" and not has_reviewable)
+        job = replace(job, message=message, status=STATUS_FAILED if failed else job.status)
     print(job)
     return job

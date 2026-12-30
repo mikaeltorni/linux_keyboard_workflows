@@ -562,3 +562,43 @@ def test_mixed_batch_identifies_skipped_diverged_repository(deliveries):
     assert "other" in notice and "diverged" in notice.lower()
     reviewer.handle_key(ecodes.KEY_ESC)
     print(None)
+
+
+def test_resolve_empty_review_queue_uses_refreshed_panel_status(monkeypatch):
+    """Advance or skip repositories using the refreshed panel status while keeping snapshot requests.
+
+    Parameters: monkeypatch - substitute push advancement.
+    Returns: None.
+    """
+    print(f"monkeypatch={monkeypatch}")
+    from src.hotkey import notes_mode_push as module
+    from src.notes.job_queue import STATUS_FAILED, STATUS_QUEUED
+
+    advance = Mock(return_value="published-sha")
+    monkeypatch.setattr(module, "advance_review_push_queue", advance)
+    panel = JobPanel(None, JobQueue())
+    panel.sync_review_push = Mock()
+    panel.review_push_jobs["/recovered"] = BackgroundJob(
+        "r1", KIND_REPO_PUSH, "recovered", status=STATUS_QUEUED, message="Waiting to publish",
+    )
+    panel.review_push_jobs["/newly-failed"] = BackgroundJob(
+        "r2", KIND_REPO_PUSH, "newly-failed", status=STATUS_FAILED, message="Worktree merge conflict",
+    )
+    rows = (
+        ("/recovered", BackgroundJob(
+            "r1", KIND_REPO_PUSH, "recovered", status=STATUS_FAILED, review_requests=("abc",),
+        )),
+        ("/newly-failed", BackgroundJob(
+            "r2", KIND_REPO_PUSH, "newly-failed", status=STATUS_QUEUED, review_requests=("def",),
+        )),
+    )
+    notes = NotesPushMixin()
+    notes.job_coordinator = SimpleNamespace(panel=panel)
+    notes._unpushed_push_runner = Mock()
+
+    summary = notes._resolve_empty_review_queue(rows)
+    assert advance.call_args_list == [call("/recovered", allowed=("abc",), runner=notes._unpushed_push_runner)]
+    assert panel.sync_review_push.call_args_list == [call("/recovered", runner=notes._unpushed_push_runner)]
+    assert "Published recovered" in summary
+    assert "newly-failed: Worktree merge conflict" in summary
+    print(None)
