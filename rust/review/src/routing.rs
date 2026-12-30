@@ -218,6 +218,9 @@ impl<'py> Press<'py> {
         } else {
             let local = candidate.is_instance(&self.facade.getattr("LocalRange")?)?;
             if local && (self.enter || push) {
+                if self.enter && self.plain && c.call_method0("_push_review_ready")?.is_truthy()? {
+                    c.call_method0("_advance_completed_worktree")?;
+                }
                 return Ok(Some(self.consumed.clone()));
             }
             let ordered = candidate.is_truthy()?

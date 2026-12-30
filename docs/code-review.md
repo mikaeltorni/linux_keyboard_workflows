@@ -70,9 +70,12 @@ list. Missing or stale session data can also leave the list of edits empty.
 The background review worker publishes pending F3 totals in
 `session_review_stats.json` beside ACC’s status snapshot. Hover a taskbar tile
 to see the unreviewed commit count and lines added and deleted across that
-terminal’s prepared ranges. Approved deliveries awaiting publication count
-as zero. After a queued push, published worktrees can still appear in F3
-as read-only context without adding to the totals. A background scan can lag
+terminal’s prepared ranges. Approved deliveries awaiting publication and
+**review only** ranges whose files are all checked in `code-review.json` count
+as zero, and the worker refreshes stats when saved review progress changes.
+After a queued push, published worktrees can still appear in F3 as read-only
+context without adding to the totals, and published worktrees with a verified
+Git review approval stay checked in **WORKTREES**. A background scan can lag
 a new commit or approval.
 
 A branch push review waits if the proposed range would include inherited
@@ -130,9 +133,14 @@ feature look the same as before.
 - **F3** can show committed changes marked **review only** when Git can
   verify the branch starting point but the range is ineligible for a push.
   Checking the last file of a **review only** range moves you to the next
-  worktree without granting approval. For an eligible patch, press **Enter**
-  after checking its files to request a push. If another worktree remains,
-  one more **Right** also requests the push and moves on. Press **Ctrl+Enter**
+  pending worktree without granting approval. Once every remaining worktree is
+  reviewed (`Total left · 0 commits · +0 -0`), press **Right** or **Enter**
+  (or keypad Enter) to close the review without pushing; **P** and **Enter**
+  before checking all files do nothing. For an eligible patch, press **Enter**
+  after checking its files to request a push. If another pending worktree
+  remains, one more **Right** also requests the push and moves on; when only
+  already-reviewed **review only** ranges remain, submitting the last eligible
+  patch closes the review immediately. Press **Ctrl+Enter**
   at any time (even while viewing a **review only** range or while the diff is
   loading) to skip this CLI session in one press, approving and requesting pushes
   for its eligible patches, skipping **review only** ranges, and closing the
@@ -158,8 +166,12 @@ feature look the same as before.
 
 Switching worktrees or sessions, opening the editor, and closing with **Esc**
 save the selected file, line, visited pages and checked files for each checkout.
-Reopen **F3** or **F4** to resume the last checkout still in scope, even after
-an app restart. For example, check a file in one checkout, press **Ctrl+↓**
+Reopen **F3** or **F4** to resume the last pending checkout whose saved base
+and revision still match, even after an app restart. In **F3**, unreviewed
+pushable worktrees take priority over an older saved **review only** checkout,
+and when all saved worktrees are already complete or stale, F3 opens on the
+first remaining pending worktree (or the first checkout if everything is
+reviewed). For example, check a file in one checkout, press **Ctrl+↓**
 to read another, then press **Esc**. Reopening shows the second checkout with
 the first checkout’s checkmarks still visible in **WORKTREES**.
 

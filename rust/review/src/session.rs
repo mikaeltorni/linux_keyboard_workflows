@@ -89,7 +89,69 @@ fn select_patch<'py>(
     Ok((candidate, count))
 }
 
-/// Count work left for a saved checklist.
+/// Check whether a saved position reviewed every measured file of a patch.
+/// Parameters: patch - pinned range; position - saved checklist.
+/// Returns: true when the patch has known paths and every path is reviewed.
+fn patch_complete(patch: &Object, position: &Object) -> PyResult<bool> {
+    trace!("patch=<range> position=<selection>");
+    let paths = patch.getattr("paths")?;
+    let complete = !paths.is_none()
+        && PySet::empty(patch.py())?
+            .call_method1("union", (position.getattr("reviewed_files")?,))?
+            .call_method1("issuperset", (paths,))?
+            .is_truthy()?;
+    trace!("result={complete}");
+    Ok(complete)
+}
+
+/// Check whether a patch still needs file review or explicit publication.
+/// Parameters: patch - session patch entry; local_type - LocalRange class.
+/// Returns: true when the patch is pushable or has unchecked local files.
+pub(crate) fn patch_pending(patch: &Object, local_type: &Object) -> PyResult<bool> {
+    trace!("patch=<range> local_type=LocalRange");
+    let candidate = patch.getattr("candidate")?;
+    let pending = if !candidate.is_instance(local_type)? {
+        true
+    } else if patch.getattr("ready")?.is_truthy()?
+        || candidate.getattr("delivery_already_reviewed")?.is_truthy()?
+    {
+        false
+    } else {
+        let paths = patch.getattr("paths")?;
+        if paths.is_none() {
+            true
+        } else if paths.len()? == 0 {
+            false
+        } else {
+            let position = patch.getattr("position")?;
+            !(position.is_truthy()? && patch_complete(patch, &position)?)
+        }
+    };
+    trace!("result={pending}");
+    Ok(pending)
+}
+
+/// Find the forward offset to the next pending patch in the session plan.
+/// Parameters: plan - active SessionReview; local_type - LocalRange class.
+/// Returns: Some(step) for the next pending patch excluding the current index, or None.
+pub(crate) fn next_pending_offset(plan: &Object, local_type: &Object) -> PyResult<Option<usize>> {
+    trace!("plan=<session> local_type=LocalRange");
+    let patches = plan.getattr("patches")?;
+    let count = patches.len()?;
+    let current = plan.getattr("index")?.extract::<usize>()?;
+    let mut found = None;
+    for step in 1..count {
+        let idx = (current + step) % count;
+        if patch_pending(&patches.get_item(idx)?, local_type)? {
+            found = Some(step);
+            break;
+        }
+    }
+    trace!("result={found:?}");
+    Ok(found)
+}
+
+/// Count work still pending for a saved checklist.
 /// Parameters: patch - pinned range; position - saved selection; totals - totals constructor.
 /// Returns: workload for the remaining files.
 #[pyfunction]
@@ -99,13 +161,7 @@ fn remaining_work<'py>(
     totals: &Object<'py>,
 ) -> PyResult<Object<'py>> {
     trace!("patch=<range> position=<selection> totals=Totals");
-    let paths = patch.getattr("paths")?;
-    let reviewed = position.getattr("reviewed_files")?;
-    let complete = !paths.is_none()
-        && PySet::empty(patch.py())?
-            .call_method1("union", (reviewed,))?
-            .call_method1("issuperset", (paths,))?
-            .is_truthy()?;
+    let complete = patch_complete(patch, position)?;
     let commits = if complete {
         0usize.into_pyobject(patch.py())?.into_any()
     } else {
@@ -151,12 +207,91 @@ fn remember_patch(
     Ok(())
 }
 
-/// Select the latest matching checkout and restore only exact range snapshots.
-/// Parameters: plan - scanned ranges; positions - newest saved positions first; totals - totals constructor.
+/// Check whether a patch still has unchecked files to walk through.
+/// Parameters: patch - session patch entry; already_reviewed - Git approval predicate.
+/// Returns: true when the patch is neither Git-approved nor file-complete.
+fn needs_file_review(patch: &Object, already_reviewed: &Object) -> PyResult<bool> {
+    trace!("patch=<range> already_reviewed=<predicate>");
+    let candidate = patch.getattr("candidate")?;
+    let needed = if already_reviewed.call1((&candidate,))?.is_truthy()?
+        || patch.getattr("ready")?.is_truthy()?
+    {
+        false
+    } else {
+        let paths = patch.getattr("paths")?;
+        if paths.is_none() {
+            true
+        } else if paths.len()? == 0 {
+            false
+        } else {
+            let position = patch.getattr("position")?;
+            !(position.is_truthy()? && patch_complete(patch, &position)?)
+        }
+    };
+    trace!("result={needed}");
+    Ok(needed)
+}
+
+/// Select the initial patch index after matching saved positions.
+/// Parameters: patches - ordered SessionPatch list; resumed - newest-first matched indices;
+/// local_type - LocalRange class; already_reviewed - Git approval predicate.
+/// Returns: zero-based starting patch index.
+fn select_initial_index(
+    patches: &Object,
+    resumed: &[usize],
+    local_type: &Object,
+    already_reviewed: &Object,
+) -> PyResult<usize> {
+    trace!("patches=<list> resumed={resumed:?} local_type=LocalRange already_reviewed=<predicate>");
+    let count = patches.len()?;
+    let mut has_unreviewed_pushable = false;
+    for idx in 0..count {
+        let patch = patches.get_item(idx)?;
+        let is_local = patch.getattr("candidate")?.is_instance(local_type)?;
+        if !is_local && needs_file_review(&patch, already_reviewed)? {
+            has_unreviewed_pushable = true;
+            break;
+        }
+    }
+    for &idx in resumed {
+        let patch = patches.get_item(idx)?;
+        let is_local = patch.getattr("candidate")?.is_instance(local_type)?;
+        if needs_file_review(&patch, already_reviewed)? && (!is_local || !has_unreviewed_pushable) {
+            trace!("result={idx}");
+            return Ok(idx);
+        }
+    }
+    for idx in 0..count {
+        let patch = patches.get_item(idx)?;
+        if needs_file_review(&patch, already_reviewed)? {
+            trace!("result={idx}");
+            return Ok(idx);
+        }
+    }
+    for idx in 0..count {
+        let patch = patches.get_item(idx)?;
+        if patch_pending(&patch, local_type)? {
+            trace!("result={idx}");
+            return Ok(idx);
+        }
+    }
+    trace!("result=0");
+    Ok(0)
+}
+
+/// Restore exact matching range snapshots and select the best pending starting checkout.
+/// Parameters: plan - scanned ranges; positions - newest saved positions first; totals - totals constructor;
+/// local_type - LocalRange class; already_reviewed - Git approval predicate.
 /// Returns: None.
 #[pyfunction]
-fn resume_patches(plan: &Object, positions: &Object, totals: &Object) -> PyResult<()> {
-    trace!("plan=<session> positions=<saved> totals=Totals");
+fn resume_patches(
+    plan: &Object,
+    positions: &Object,
+    totals: &Object,
+    local_type: &Object,
+    already_reviewed: &Object,
+) -> PyResult<()> {
+    trace!("plan=<session> positions=<saved> totals=Totals local_type=LocalRange already_reviewed=<predicate>");
     let py = plan.py();
     let by_branch = PyDict::new(py);
     let patches = plan.getattr("patches")?;
@@ -168,20 +303,17 @@ fn resume_patches(plan: &Object, positions: &Object, totals: &Object) -> PyResul
         );
         by_branch.call_method1("setdefault", (identity, index))?;
     }
-    let mut selected = false;
+    let mut resumed = Vec::new();
     for entry in positions.try_iter()? {
         let position = entry?;
         let identity = (
             position.getattr("worktree_path")?,
             position.getattr("branch")?,
         );
-        let Some(index) = by_branch.get_item(identity)? else {
+        let Some(index_obj) = by_branch.get_item(identity)? else {
             continue;
         };
-        if !selected {
-            plan.setattr("index", &index)?;
-            selected = true;
-        }
+        let index = index_obj.extract::<usize>()?;
         let patch = patches.get_item(index)?;
         let candidate = patch.getattr("candidate")?;
         let head = candidate.getattr("review_head")?;
@@ -193,7 +325,17 @@ fn resume_patches(plan: &Object, positions: &Object, totals: &Object) -> PyResul
         {
             patch.setattr("position", &position)?;
             patch.setattr("remaining", remaining_work(&patch, &position, totals)?)?;
+            if patch_complete(&patch, &position)? {
+                patch.setattr("ready", true)?;
+            }
+            if !resumed.contains(&index) {
+                resumed.push(index);
+            }
         }
+    }
+    if patches.len()? > 0 {
+        let start = select_initial_index(&patches, &resumed, local_type, already_reviewed)?;
+        plan.setattr("index", start)?;
     }
     trace!("None");
     Ok(())

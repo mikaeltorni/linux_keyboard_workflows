@@ -376,7 +376,8 @@ def _impl_CodeReviewController__cli_sidebar(self, opened: dict | None = None):
         selected = plan.index
         checkouts = [
             dict(path=path, feature=named.get(str(patch.candidate.repo_path), ""), published=False, loaded=True,
-                 names=patch.paths, changes=patch.changes, first=1, position=patch.position)
+                 names=patch.paths, changes=patch.changes, first=1, position=patch.position,
+                 approved=already_reviewed(patch.candidate))
             for path, patch in zip(plan.sidebar_paths(), plan.patches)
         ]
     else:
@@ -388,14 +389,17 @@ def _impl_CodeReviewController__cli_sidebar(self, opened: dict | None = None):
         checkouts = [
             dict(path=path, feature=named.get(str(path), ""), published=path in scope.published,
                  loaded=path in scope.files, names=scope.files.get(path), changes=scope.changes.get(path),
-                 first=first.get(path, 1), position=(self._scope_progress or {}).get(path))
+                 first=first.get(path, 1), position=(self._scope_progress or {}).get(path), approved=False)
             for path in paths
         ]
     page = self._visible_diff_rows()
     for checkout in checkouts:
         saved = checkout.pop("position")
+        approved = checkout.pop("approved")
         checkout["reviewed"] = set(saved.reviewed_files) if saved else set()
         checkout["seen"] = dict(saved.visited_pages) if saved and saved.page_size == page else {}
+        if approved and checkout["names"]:
+            checkout["reviewed"] = set(checkout["names"])
         if not self._push_review and checkout["path"] in scope.reviewed:
             checkout["reviewed"] = set(checkout["names"])
     result = self.checklist.checkouts(

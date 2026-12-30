@@ -7,9 +7,11 @@ from tempfile import NamedTemporaryFile
 import threading
 
 from ..agent_monitor.published_status import edited_worktrees, published_snapshot_path
+from ..code_review.models import LocalRange
 from ..code_review.repository import local_range
-from ..code_review.progress import already_reviewed, patch_inventory, review_plan
-from ..code_review.session_review import SessionPatch
+from ..code_review.progress import Totals, already_reviewed, patch_inventory, review_plan
+from ..code_review.resume import ReviewStateStore, saved_positions
+from ..code_review.session_review import SessionPatch, remaining_work
 from ..service_console import show_message
 from .default_review_queue import queued_review_candidates
 from .git_scan_cache import scan_runner
@@ -38,11 +40,52 @@ def prepare_queue(primary: str, job, sessions, runner) -> list:
     return result
 
 
+def _review_state_signature() -> tuple[int, int, int] | None:
+    """Read the private review state file's stat identity without parsing it.
+
+    Parameters: none.
+    Returns: (inode, mtime_ns, size) when present, or None when absent or unreadable.
+    """
+    print("parameters=none")
+    try:
+        stat = ReviewStateStore().path.stat()
+        result = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        result = None
+    print(result)
+    return result
+
+
+def _apply_saved_local_reviews(patches: list[SessionPatch]) -> None:
+    """Clear pending totals for local ranges completely reviewed in saved state.
+
+    Parameters: patches - prepared session patches updated in place.
+    Returns: None.
+    """
+    print(f"patches={len(patches)}")
+    local_patches = [patch for patch in patches if isinstance(patch.candidate, LocalRange)]
+    if local_patches:
+        positions = saved_positions(ReviewStateStore(), "push")
+        by_identity = {}
+        for pos in positions:
+            key = (pos.worktree_path, pos.branch, pos.review_base, pos.snapshot)
+            by_identity.setdefault(key, pos)
+        for patch in local_patches:
+            cand = patch.candidate
+            if cand.review_base and cand.review_head:
+                pos = by_identity.get((
+                    cand.repo_path, cand.branch_name, cand.review_base, f"{cand.review_base}:{cand.review_head}",
+                ))
+                if pos is not None and remaining_work(patch, pos).commits == 0:
+                    patch.remaining = Totals()
+    print(None)
+
+
 def prepare_session(row, runner) -> list:
     """Prepare one terminal’s review ranges for the pending workload display.
 
     Parameters: row - published ACC session; runner - scan runner.
-    Returns: measured patches in worktree order, excluding published fallback ranges.
+    Returns: measured patches in worktree order, excluding published fallback ranges and reviewed local ranges.
     """
     print(f"row={object.__repr__(row)} runner={runner}")
     paths = edited_worktrees(row)
@@ -61,6 +104,7 @@ def prepare_session(row, runner) -> list:
                 continue
         if item is not None:
             result.append(SessionPatch(item, *patch_inventory(item, runner)))
+    _apply_saved_local_reviews(result)
     print(len(result))
     return result
 
@@ -146,6 +190,8 @@ class ReviewPreparer:
         """
         print(f"self={object.__repr__(self)} key={key} paths={paths} states={len(states)} work={work} owners={len(owners)}")
         state = [owners]
+        if key[0] == "session":
+            state.append(_review_state_signature())
         for path in paths:
             common = common_git_dir(path)
             if common not in states:
