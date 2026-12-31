@@ -241,7 +241,7 @@ def test_badge_without_branch_destination_opens_exact_task(monkeypatch):
     controller._unpushed_push_runner = Mock()
     controller._notify_unpushed_push = Mock()
     controller.open_acc_session_review("selected")
-    controller.review_controller.open_for_title.assert_called_once_with("acc-selected", tmux_name="acc-selected")
+    controller.review_controller.open_for_title.assert_called_once_with("acc-selected", tmux_name="acc-selected", source="badge")
     controller.review_controller.open_for_unpushed_project.assert_not_called()
     print(None)
 

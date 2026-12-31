@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 from typing import Callable
 from evdev import ecodes
+from .close_feedback import warn_on_blocked_key
 from ..notes.default_branch_review import approved_session_delivery, record_default_review
 from ..notes.default_review_queue import (
     advance_review_push_queue, next_queued_review, request_review_push,
@@ -382,6 +383,7 @@ def _impl_CodeReviewController__handle_pending_completion_key(self, code: int):
             return result
         print(False, None, None)
         return False, None, None
+    warn_on_blocked_key(self, code)
     print(False, None, None)
     return False, None, None
 

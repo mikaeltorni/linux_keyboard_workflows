@@ -27,6 +27,9 @@ display, review opens on the primary monitor.
 When the review is done, the green close box appears in the middle of the
 console where F4 was pressed, not on the review monitor. If you press F4 over a taskbar tile,
 the box appears just above the taskbar at the pointer.
+While the green F4 box is waiting for a choice, unrelated typing stays out
+of the terminal. The box flashes amber and plays a short alert if sound effects
+are enabled. Press **Esc** to cancel and return to typing.
 The review window keeps a 2% margin on each side, including when another
 review opens on the same monitor. The diff and hotkeys share
 one frame. Hotkeys and clickable actions stay at the bottom

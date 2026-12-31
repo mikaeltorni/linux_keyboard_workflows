@@ -108,7 +108,7 @@ def _impl_NotesPushMixin__load_acc_session_review(self, outline_id: str, token: 
             elif not candidates:
                 # An edited task can have a diff without its own push destination.
                 name = matches[0]["tmux_name"]
-                reviewer.open_for_title(name, tmux_name=name)
+                reviewer.open_for_title(name, tmux_name=name, source="badge")
             else:
                 reviewer.close()
                 self._notify_unpushed_push("No outgoing commits with a push target outside vibe mode.")
