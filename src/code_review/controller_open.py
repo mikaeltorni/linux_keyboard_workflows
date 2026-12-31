@@ -58,6 +58,7 @@ from .models import (
     WorktreeInfo,
 )
 from .repository import CompletionReviewUnavailableError, GitReviewRepository, WorktreeChangedError
+from .taskbar_close import prepare_confirmed_close
 from .sessions import match_note_ids_for_agent_title, match_sessions_for_title
 from .resume import ReviewStateStore
 from .resume import initial_target, matching_position, saved_positions
@@ -164,14 +165,15 @@ def _impl_CodeReviewController__prepare_note_review(self, note_id: str, on_close
     return result
 
 
-def _impl_CodeReviewController_open_for_title(self, title: str, *, tmux_name: str=''):
-    """Resolve §+0 on a worker and open review or the vibe confirmation.
+def _impl_CodeReviewController_open_for_title(self, title: str, *, tmux_name: str='', source: str="f4"):
+    """Resolve the selected terminal and prepare review or completion on a worker.
 
     Parameters: self - review controller; title - console title; tmux_name - exact hovered tmux name, if supplied.
+    source - initiating control, including confirmed taskbar clicks.
     Returns: a decision swallowing the review shortcut.
     """
-    print(f"self={object.__repr__(self)} title=<private> tmux_name=<private>")
-    result = self._queue_open(_facade().partial(self._prepare_title_review, title, tmux_name=tmux_name))
+    print(f"source={source} self={object.__repr__(self)} title=<private> tmux_name=<private>")
+    result = self._queue_open(_facade().partial(self._prepare_title_review, title, tmux_name=tmux_name), source=source)
     print(result)
     return result
 
@@ -180,7 +182,7 @@ def _impl_CodeReviewController__prepare_title_review(self, title: str, *, tmux_n
     """Resolve the title against live sessions and Notes on the review worker.
 
     Parameters: self - review controller; title - console title; tmux_name - exact hovered tmux name, if supplied.
-    Returns: operation that shows the scoped review or completion confirmation.
+    Returns: operation that opens review or completes a confirmed taskbar task.
     """
     print(f"self={object.__repr__(self)} title=<private> tmux_name=<private>")
     all_sessions = list(self.session_provider())
@@ -198,6 +200,11 @@ def _impl_CodeReviewController__prepare_title_review(self, title: str, *, tmux_n
     mode, vibe_sessions, normal_sessions = native.review_module().focused_mode(
         _facade(), sessions, vibe_names, title_note_ids, compact,
     )
+    if self._close_source == "taskbar" and tmux_name:
+        result = prepare_confirmed_close(self, sessions, mode, _facade().build_session_review_candidates)
+        if result is not None:
+            print("result=<confirmed close>")
+            return result
     if mode == "required":
         result = _facade().partial(
             self._open_scoped, sessions=sessions if len(sessions) == 1 else [],

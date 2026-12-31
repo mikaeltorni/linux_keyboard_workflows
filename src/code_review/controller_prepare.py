@@ -103,17 +103,19 @@ def _impl_CodeReviewController__probe_review_target(self):
     print(None)
 
 
-def _impl_CodeReviewController__queue_open(self, prepare: Callable[[], Callable[[int], RouteDecision]], *, on_close: Callable[[], object] | None=None):
+def _impl_CodeReviewController__queue_open(self, prepare: Callable[[], Callable[[int], RouteDecision]], *, on_close: Callable[[], object] | None=None, source: str=""):
     """Queue the latest review preparation without waiting for its data.
 
     Parameters: self - review controller; prepare - worker operation returning
         an in-memory state update; on_close - optional underlying view restoration.
+    source - initiating control, including confirmed taskbar clicks.
     Returns: a decision swallowing the review shortcut.
     """
-    print(f"self={object.__repr__(self)} prepare={object.__repr__(prepare)} on_close={object.__repr__(on_close) if on_close else None}")
+    print(f"source={source} self={object.__repr__(self)} prepare={object.__repr__(prepare)} on_close={object.__repr__(on_close) if on_close else None}")
     with self._lock:
         self._cancel_vibe_result_timer()
         self._generation += 1
+        self._close_source = source
         self._edits = self._baseline = None
         self.pending_completion = None
         self._open_request = (self._generation, prepare)

@@ -120,6 +120,7 @@ class CodeReviewController:
     _accepted_worktrees: set[str] | None = None
 
     _required_close = False
+    _close_source = ""
 
     # Optional pointer probe; a taskbar close starts wherever its tile is.
     pointer_position_provider: Callable[[], tuple[int, int] | None] | None = None
@@ -379,13 +380,14 @@ class CodeReviewController:
         return _impl_CodeReviewController__visible_diff_rows(self)
     def set_session_provider(self, provider: Callable[[], list[ReviewSession]]):
         return _impl_CodeReviewController_set_session_provider(self, provider)
-    def _queue_open(self, prepare: Callable[[], Callable[[int], RouteDecision]], *, on_close: Callable[[], object] | None=None):
+    def _queue_open(self, prepare: Callable[[], Callable[[int], RouteDecision]], *, on_close: Callable[[], object] | None=None, source: str=""):
         """Schedule preparation of the latest review.
         Parameters: self - review controller; prepare - review worker; on_close - optional exit callback.
+            source - initiating control, including confirmed taskbar clicks.
         Returns: the key routing decision.
         """
-        print(f"self={object.__repr__(self)} prepare={object.__repr__(prepare)} on_close={object.__repr__(on_close) if on_close else None}")
-        result = _impl_CodeReviewController__queue_open(self, prepare, on_close=on_close)
+        print(f"source={source} self={object.__repr__(self)} prepare={object.__repr__(prepare)} on_close={object.__repr__(on_close) if on_close else None}")
+        result = _impl_CodeReviewController__queue_open(self, prepare, on_close=on_close, source=source)
         print(result)
         return result
     def _prepare_open_requests(self):
@@ -417,13 +419,14 @@ class CodeReviewController:
         return result
     def _load_push_candidate(self, candidate: UnpushedPushCandidate | LocalRange, following: Totals, *, reopen: bool):
         return _impl_CodeReviewController__load_push_candidate(self, candidate, following, reopen=reopen)
-    def open_for_title(self, title: str, *, tmux_name: str=''):
+    def open_for_title(self, title: str, *, tmux_name: str='', source: str="f4"):
         """Open the review for a title or exact terminal.
         Parameters: self - review controller; title - private window title; tmux_name - optional exact terminal.
+            source - initiating control, including confirmed taskbar clicks.
         Returns: the key routing decision.
         """
-        print(f"self={object.__repr__(self)} title=<private> tmux_name=<private>")
-        result = _impl_CodeReviewController_open_for_title(self, title, tmux_name=tmux_name)
+        print(f"source={source} self={object.__repr__(self)} title=<private> tmux_name=<private>")
+        result = _impl_CodeReviewController_open_for_title(self, title, tmux_name=tmux_name, source=source)
         print(result)
         return result
     def _prepare_title_review(self, title: str, *, tmux_name: str=''):
