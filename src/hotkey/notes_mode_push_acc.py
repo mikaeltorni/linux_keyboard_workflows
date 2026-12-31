@@ -67,8 +67,8 @@ def _impl_NotesPushMixin_open_acc_session_review(self, outline_id: str):
     """
     print(f"self={object.__repr__(self)} outline_id={outline_id}")
     reviewer = self.review_controller
-    if not self.active and reviewer is not None and not reviewer.active:
-        token = reviewer.begin_scan("Checking this terminal's commits…")
+    if not self.active and reviewer is not None:
+        token = reviewer.begin_scan("Checking this terminal's commits…", target=outline_id)
         if token:
             self._unpushed_push_thread_runner(lambda: self._load_acc_session_review(outline_id, token))
     print(None)

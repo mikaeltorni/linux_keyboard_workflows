@@ -104,8 +104,7 @@ def _impl_NotesPushMixin_open_queued_push_review(self):
     print(f"self={object.__repr__(self)}")
     panel = self.job_coordinator.panel if self.job_coordinator else None
     reviewer = self.review_controller
-    if (panel and reviewer and not self.active and not reviewer.active
-            and not reviewer.preparing_open and self._approved_patches is None):
+    if panel and reviewer and not self.active and self._approved_patches is None:
         rows = panel.review_order()
         token = reviewer.begin_scan("Checking queued reviews…")
         if token:

@@ -43,6 +43,7 @@ from ..overlay.notes_display import (
 )
 from . import editor_changes
 from .close_box import arm_anchor
+from .scan_window import close_for_replacement
 from .progress import Totals, already_reviewed, external_summary, progress_row
 from .session_review import SessionReview
 from .models import LocalRange
@@ -113,7 +114,7 @@ def _impl_CodeReviewController__queue_open(self, prepare: Callable[[], Callable[
     """
     print(f"source={source} self={object.__repr__(self)} prepare={object.__repr__(prepare)} on_close={object.__repr__(on_close) if on_close else None}")
     with self._lock:
-        self._cancel_vibe_result_timer()
+        close_for_replacement(self)
         self._generation += 1
         self._close_source = source
         self._edits = self._baseline = None
@@ -347,6 +348,19 @@ def _impl_CodeReviewController__queue_note_completion(self, note_ids: list[str],
     return False, None, None
 
 
+def _show_review_window(overlay, center, color) -> None:
+    """Apply the new review's placement and color before showing its first frame.
+
+    Parameters: overlay - shared window; center - optional monitor or taskbar anchor; color - frame color.
+    Returns: None.
+    """
+    print(f"overlay={object.__repr__(overlay)} center={center} color={color}")
+    arm_anchor(overlay, center)
+    overlay.set_color(color)
+    overlay.show("", centered=True)
+    print(None)
+
+
 def _impl_CodeReviewController__present(self, *, visible: bool=True, reopen: bool=False, vibe_confirm: bool=False, after: Callable[[], object] | None=None):
     """Queue the latest overlay frame without flushing on the hotkey thread.
 
@@ -382,7 +396,8 @@ def _impl_CodeReviewController__present(self, *, visible: bool=True, reopen: boo
         print("parameters=none")
         with self._presentation_lock:
             with self._lock:
-                if generation != self._presentation_generation:
+                # Ordered hides must clear the old monitor anchor before a replacement shows.
+                if generation != self._presentation_generation and (visible or not self._overlay_presented):
                     print(None)
                     return
                 text = self._render() if visible else ""
@@ -398,25 +413,20 @@ def _impl_CodeReviewController__present(self, *, visible: bool=True, reopen: boo
                 self.overlay.hide()
                 self.overlay.set_color(None)
             else:
-                if reopen:
-                    self._overlay_presented = False
-                if not self._overlay_presented:
-                    arm_anchor(self.overlay, center)
-                    self.overlay.set_color(color)
-                    self.overlay.show("", centered=True)
+                if reopen or not self._overlay_presented:
+                    _show_review_window(self.overlay, center, color)
                     self._overlay_presented = True
                 elif refresh and center is None and self._presented_center is not None:
                     # Only hiding drops the helper's anchor, so the primary monitor applies again.
                     self.overlay.hide()
-                    self.overlay.set_color(color)
-                    self.overlay.show("", centered=True)
+                    _show_review_window(self.overlay, center, color)
                 elif refresh:
                     self.overlay.set_color(color)
                     arm_anchor(self.overlay, center)
                 self._presented_color = color
                 self._presented_center = center
                 self.overlay.update(text)
-        if not visible and after is not None:
+        if not visible and after is not None and generation == self._presentation_generation:
             after()
         print(None)
 

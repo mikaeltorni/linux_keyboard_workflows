@@ -1,18 +1,34 @@
 """Own the review window shown while a click's Git scan is still running."""
 
 
-def begin_scan(controller, message: str) -> int:
+def close_for_replacement(controller) -> None:
+    """Suspend the outgoing review under the caller's controller lock.
+
+    Parameters: controller - reviewer about to start a title lookup or taskbar scan.
+    Returns: None.
+    """
+    print(f"controller={object.__repr__(controller)}")
+    if controller.active or controller.preparing_open:
+        controller.close()
+    else:
+        controller._cancel_vibe_result_timer()
+    print(None)
+
+
+def begin_scan(controller, message: str, *, target: str | None = None) -> int:
     """Show a cancellable window immediately, before any Git work.
 
-    Parameters: controller - review controller; message - status text for the window.
-    Returns: a token for this scan, or 0 when a review is already open.
+    Parameters: controller - review controller; message - status text for the window;
+        target - terminal identity or None for the queued review.
+    Returns: a fresh token, or zero for a duplicate click on the same pending scan.
     """
-    print(f"controller={object.__repr__(controller)} message={message}")
+    print(f"controller={object.__repr__(controller)} message={message} target={target}")
     with controller._lock:
-        if controller.active or controller.preparing_open:
+        if controller._scan_message and controller._scan_target == target:
             print(0)
             return 0
-        controller._cancel_vibe_result_timer()
+        close_for_replacement(controller)
+        controller._scan_target = target
         controller._generation += 1
         controller._edits = controller._baseline = None
         controller.pending_completion = None

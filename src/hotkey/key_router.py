@@ -50,6 +50,7 @@ class Mode:
     SUGGESTIONS = 1 << 19
     CONSOLE_KEY = 1 << 20
     QUESTION_KEY = 1 << 21
+    REVIEW_KEY = 1 << 22
 
 
 Step = IntEnum(
@@ -85,6 +86,10 @@ def route_event(router, event):
     console_flags = Mode.CONSOLE_KEY if console else 0
     if console == "code_question":
         console_flags |= Mode.QUESTION_KEY
+    elif console == "review_title":
+        console_flags |= Mode.REVIEW_KEY
+    if console and router._acc_hover_target and time.monotonic() < router._acc_hover_expiry:
+        console_flags |= Mode.LIVE_HOVER
     step = keys.begin(event, modes | console_flags)
     if step != Step.CONTINUE:
         return _SWALLOW if step else _FORWARD
@@ -167,8 +172,6 @@ def _open_modes(router, code: int) -> int:
         modes |= Mode.SEARCH
     if router._command_mode.active:
         modes |= Mode.COMMAND
-    if router._acc_hover_target and time.monotonic() < router._acc_hover_expiry:
-        modes |= Mode.LIVE_HOVER
     return modes
 
 
