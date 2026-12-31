@@ -72,16 +72,14 @@ from .controller_constants import RouteDecision
 
 
 def _impl_CodeReviewController__handle_vibe_complete_confirm_key(self, code: int):
-    """Accept or cancel the on-window §-action confirm (lock held).
-
-    Args:
-        code: Evdev keycode.
-
-    Returns:
-        Swallow decision; may schedule the confirmed store work.
+    """Accept or cancel a compact window action with the controller lock held.
+    Parameters: self - review controller; code - pressed evdev key.
+    Returns: the key routing decision after any confirmation or cancellation.
     """
+    print(f"self={object.__repr__(self)} code=<private key>")
     pending = self.pending_vibe_complete
     if pending is None:  # pragma: no cover - guarded by caller
+        print(False, None, None)
         return False, None, None
     action = self._window_action
     spec = _facade().WINDOW_NOTE_ACTION_SPECS[action]
@@ -92,7 +90,9 @@ def _impl_CodeReviewController__handle_vibe_complete_confirm_key(self, code: int
         # so only it hands off to the shared background job panel. The other
         # actions are single store moves and report inline.
         if action == _facade().WINDOW_ACTION_COMPLETE and self.job_coordinator is not None:
-            return self._queue_note_completion(note_ids, display)
+            decision = self._queue_note_completion(note_ids, display)
+            print(decision)
+            return decision
         self.pending_vibe_complete = None
         self.accepting = True
         self.message = spec.progress.format(display=display)
@@ -104,12 +104,16 @@ def _impl_CodeReviewController__handle_vibe_complete_confirm_key(self, code: int
         self._log(
             "vibe_confirm_accepted", action=action, note_count=len(note_ids)
         )
+        print(False, None, None)
         return False, None, None
     if code in (_facade().ecodes.KEY_ESC, _facade().ecodes.KEY_BACKSPACE, _facade().ecodes.KEY_LEFT):
         self.pending_vibe_complete = None
         self._vibe_confirm_center = None
         self._log("vibe_confirm_cancelled", action=action)
-        return self.close()
+        decision = self.close()
+        print(decision)
+        return decision
+    print(False, None, None)
     return False, None, None
 
 
