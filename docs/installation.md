@@ -78,7 +78,7 @@ Optional components:
 | Component id | Description | Default |
 |---|---|---|
 | `sequence_overlay` | Normal on-screen sequence suggestions (GTK/X11 overlay packages) | on |
-| `sound_effects` | Binding sound playback (`ffmpeg`/`ffplay`) | on |
+| `sound_effects` | Binding sounds and F4 close alerts (`ffmpeg`/`ffplay`) | on |
 | `kitty_overlays` | `§ki` / `§km` / `§ks` kitty command overlays (`kitty` plus overlay packages) | on |
 | `notes_overlay` | `§` + arrow-key notes plus `§` + Right worktree review (GTK, Git, Zenity; Grok Build/Cursor and Qwen integrations) | on |
 | `deadline_notifications` | Due-note colored overlay with Ubuntu Yaru message chime | on |
