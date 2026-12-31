@@ -38,14 +38,14 @@ def _impl_EventRouter_reset_after_input_loss(self, *, reason: str):
 
 
 def _impl_EventRouter_open_acc_session_close(self, tmux_name: str):
-    """Open the F4 close flow for the explicitly selected taskbar terminal.
+    """Submit the confirmed taskbar close for its exact terminal.
 
     Parameters: self - key router; tmux_name - exact registered terminal.
     Returns: None.
     """
     print(f"self={object.__repr__(self)} tmux_name={tmux_name}")
     if self._review is not None and not self._context.active and not self._review.active:
-        self._review.open_for_title(tmux_name, tmux_name=tmux_name)
+        self._review.open_for_title(tmux_name, tmux_name=tmux_name, source="taskbar")
     print(None)
 
 

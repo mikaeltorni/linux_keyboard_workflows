@@ -94,7 +94,7 @@ def test_taskbar_hover_socket_and_clear_preserve_focused_dispatch(tmp_path):
                 router.route(_event(ecodes.KEY_F6, 1))
             elif isinstance(message, tuple):
                 router.open_acc_session_close(message[1])
-        router._review.open_for_title.assert_called_once_with("acc-exact", tmux_name="acc-exact")
+        router._review.open_for_title.assert_called_once_with("acc-exact", tmux_name="acc-exact", source="taskbar")
         assert router._focused_transfer_launcher.call_args_list[0].kwargs == {"session_id": "id"}
         assert router._focused_transfer_launcher.call_args_list[1].kwargs == {}
     router.set_acc_hover_target(target)

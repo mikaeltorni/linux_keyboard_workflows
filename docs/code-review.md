@@ -25,8 +25,8 @@ F4 and other code reviews open on the tallest active portrait display by
 default. The number of diff rows follows its height. With no portrait
 display, review opens on the primary monitor.
 When the review is done, the green close box appears in the middle of the
-console where F4 was pressed, not on the review monitor. If you start the close
-from the taskbar, the box appears just above the taskbar at the pointer.
+console where F4 was pressed, not on the review monitor. If you press F4 over a taskbar tile,
+the box appears just above the taskbar at the pointer.
 The review window keeps a 2% margin on each side, including when another
 review opens on the same monitor. The diff and hotkeys share
 one frame. Hotkeys and clickable actions stay at the bottom
@@ -60,9 +60,9 @@ checkouts recorded as edited by that exact session. When the terminal shows
 an outgoing commit count, click the **top-right activity and Git status box**
 to open the same review. **F4** and the Notes finish action use the same list,
 including edits in several repositories. When ACC reports no edited
-worktrees, **F3** reports that there is nothing to open. **F4**, the Notes
-finish action and the taskbar’s **Alt+click → Close and mark Done** ask for
-confirmation. **Enter** closes the selected session and moves its linked
+worktrees, **F3** reports that there is nothing to open. **F4** and the Notes
+finish action ask for confirmation. **Alt+click** uses the confirmation
+on the taskbar itself. **Enter** closes the selected session and moves its linked
 task to Done. **Esc** keeps both open. No changes are approved or pushed.
 If you expected a diff, cancel and retry once ACC has refreshed its session
 list. Missing or stale session data can also leave the list of edits empty.
@@ -345,9 +345,9 @@ errors still block completion. The move appears in the taskbar jobs indicator.
 
 Focused **F4** matches the task's note identity or exact AI title before project
 name hints. To finish a task from the taskbar, hold **Left Alt**, left-click
-its tile, then choose **Close and mark Done**. This opens review for that
-registered tmux session. **Esc** cancels without closing the CLI or moving
-the task to Done. If the launcher and the background process scan both
+its tile, then press **Enter** or click **Close and mark Done**.
+**Esc** cancels without closing the CLI or moving the task to Done.
+If the selected session still needs review, its changes open in the reviewer. If the launcher and the background process scan both
 report the same live launch, they appear as one review target. Conflicting
 matches stay unselected so completion cannot affect another task.
 
@@ -385,10 +385,11 @@ repository.
   prefix can advance the remote. The request keeps the approved commit and
   destination across app restarts.
 
-Completion review checks every worktree from the latest editing turn. **F4**
-and **Alt+click** on the taskbar tile go straight to the close confirmation
-when all linked worktrees are unchanged and their patches are already approved
-or published. Saved approvals count while a push is queued, even after an app
+Completion review checks every worktree from the latest editing turn.
+When all linked worktrees are unchanged and already approved or published,
+**F4** shows the green close confirmation. Confirming **Alt+click** on the
+taskbar instead requests all eligible pushes and closes that session without
+a second prompt. Saved approvals count while a push is queued, even after an app
 restart. Git must match the approved revisions, patch and destination.
 
 If you cleared a failed push because the branches diverged, **F4** and the
@@ -397,7 +398,7 @@ commit is already in the local default branch. The saved dismissal must match
 the destination and both branch tips, with no pending push request. Clearing
 a failure grants no approval and leaves the remote unchanged.
 
-When nothing remains to review, a small confirmation replaces the file list,
+In **F4**, a small confirmation replaces the file list when nothing remains to review,
 even if several worktrees have queued pushes. If you see **No remaining task
 diff**, press **Enter** to check for new edits before confirming the close.
 Press **Esc** to keep the session open. If **H** is offered, it opens published
