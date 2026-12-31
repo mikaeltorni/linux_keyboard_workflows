@@ -110,7 +110,7 @@ def _impl_CodeReviewController__queue_open(self, prepare: Callable[[], Callable[
         an in-memory state update; on_close - optional underlying view restoration.
     Returns: a decision swallowing the review shortcut.
     """
-    print(f"self={object.__repr__(self)} prepare={prepare} on_close={on_close}")
+    print(f"self={object.__repr__(self)} prepare={object.__repr__(prepare)} on_close={object.__repr__(on_close) if on_close else None}")
     with self._lock:
         self._cancel_vibe_result_timer()
         self._generation += 1

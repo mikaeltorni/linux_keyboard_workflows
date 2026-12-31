@@ -380,7 +380,14 @@ class CodeReviewController:
     def set_session_provider(self, provider: Callable[[], list[ReviewSession]]):
         return _impl_CodeReviewController_set_session_provider(self, provider)
     def _queue_open(self, prepare: Callable[[], Callable[[int], RouteDecision]], *, on_close: Callable[[], object] | None=None):
-        return _impl_CodeReviewController__queue_open(self, prepare, on_close=on_close)
+        """Schedule preparation of the latest review.
+        Parameters: self - review controller; prepare - review worker; on_close - optional exit callback.
+        Returns: the key routing decision.
+        """
+        print(f"self={object.__repr__(self)} prepare={object.__repr__(prepare)} on_close={object.__repr__(on_close) if on_close else None}")
+        result = _impl_CodeReviewController__queue_open(self, prepare, on_close=on_close)
+        print(result)
+        return result
     def _prepare_open_requests(self):
         return _impl_CodeReviewController__prepare_open_requests(self)
     def _read_vibe_project_names(self):
@@ -411,7 +418,14 @@ class CodeReviewController:
     def _load_push_candidate(self, candidate: UnpushedPushCandidate | LocalRange, following: Totals, *, reopen: bool):
         return _impl_CodeReviewController__load_push_candidate(self, candidate, following, reopen=reopen)
     def open_for_title(self, title: str, *, tmux_name: str=''):
-        return _impl_CodeReviewController_open_for_title(self, title, tmux_name=tmux_name)
+        """Open the review for a title or exact terminal.
+        Parameters: self - review controller; title - private window title; tmux_name - optional exact terminal.
+        Returns: the key routing decision.
+        """
+        print(f"self={object.__repr__(self)} title=<private> tmux_name=<private>")
+        result = _impl_CodeReviewController_open_for_title(self, title, tmux_name=tmux_name)
+        print(result)
+        return result
     def _prepare_title_review(self, title: str, *, tmux_name: str=''):
         return _impl_CodeReviewController__prepare_title_review(self, title, tmux_name=tmux_name)
     def _sessions_for_tmux(self, sessions: list[ReviewSession], tmux_name: str):
