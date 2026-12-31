@@ -21,6 +21,12 @@ Git scanning, editor launches, OpenRouter,
 staging, and committing all run on background workers; none can block the single
 grabbed-input event loop.
 
+To switch reviews, press **F4** in another console or over its taskbar tile,
+or open a review from the taskbar. The current review closes as if you pressed
+**Esc**. Reopen an unchanged diff to return to the same file and line with
+your reviewed files and visited pages intact. Switching leaves the previous
+task open and does not approve or push its changes.
+
 F4 and other code reviews open on the tallest active portrait display by
 default. The number of diff rows follows its height. With no portrait
 display, review opens on the primary monitor.

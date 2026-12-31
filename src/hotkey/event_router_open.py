@@ -44,7 +44,7 @@ def _impl_EventRouter_open_acc_session_close(self, tmux_name: str):
     Returns: None.
     """
     print(f"self={object.__repr__(self)} tmux_name={tmux_name}")
-    if self._review is not None and not self._context.active and not self._review.active:
+    if self._review is not None and not self._context.active:
         self._review.open_for_title(tmux_name, tmux_name=tmux_name, source="taskbar")
     print(None)
 

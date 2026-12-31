@@ -60,6 +60,7 @@ pub mod mode {
     /// The current keymap assigns this press to a console action.
     pub const CONSOLE_KEY: u32 = 1 << 20;
     pub const QUESTION_KEY: u32 = 1 << 21;
+    pub const REVIEW_KEY: u32 = 1 << 22;
 }
 
 /// What Python does next. `src/hotkey/key_router.py` holds the same list.
@@ -262,8 +263,10 @@ impl KeyState {
             true
         } else if self.meta == 0 {
             false
-        } else if is(mode::REVIEW) || is(mode::EDITING_QUESTION) {
+        } else if is(mode::EDITING_QUESTION) {
             true
+        } else if is(mode::REVIEW) {
+            !(is(mode::REVIEW_KEY) && self.console(value, modes, 0))
         } else if is(mode::NOTES) {
             // Ctrl+Super+digit picks a preset in Notes.
             !(DIGITS.contains(&code) && self.ctrl != 0 && self.shift == 0 && self.alt == 0)
@@ -320,6 +323,9 @@ impl KeyState {
                     (1, ESC) => Step::CancelCopy,
                     _ => Step::Swallow,
                 });
+            } else if is(mode::REVIEW) && is(mode::REVIEW_KEY) && self.console(value, modes, stage)
+            {
+                result = Some(Step::Console);
             } else if is(mode::REVIEW_PREPARING) {
                 result = Some(match (down, code) {
                     (true, _) if is(mode::TRIGGER) => Step::ClosePreparing,
@@ -340,6 +346,22 @@ impl KeyState {
         result
     }
 
+    /// Check whether this press can dispatch the mapped console command.
+    /// Parameters: self - held modifiers; value - press state; modes - active contexts; stage - routing progress.
+    /// Returns: whether the console may receive this press.
+    fn console(&self, value: i32, modes: u32, stage: u8) -> bool {
+        trace!("KeyState::console: value={value} modes={modes:#x} stage={stage}");
+        let is = |bit| modes & bit != 0;
+        let console = stage < stage::CONSOLE
+            && value == 1
+            && !is(mode::CAPTURING)
+            && is(mode::CONSOLE_KEY)
+            && self.ctrl | self.alt | self.shift == 0
+            && (self.meta == 0 || is(mode::LIVE_HOVER));
+        trace!("KeyState::console: result={console}");
+        console
+    }
+
     /// Settle keys for the overlays that own the whole keyboard.
     /// Parameters: self - the state; code - the key; value - its press state;
     /// modes - open modes; stage - where to resume.
@@ -348,12 +370,7 @@ impl KeyState {
         trace!("KeyState::owner: code={code} value={value} modes={modes:#x} stage={stage}");
         let is = |bit| modes & bit != 0;
         let down = value == 1;
-        let console = stage < stage::CONSOLE
-            && down
-            && !is(mode::CAPTURING)
-            && is(mode::CONSOLE_KEY)
-            && self.ctrl | self.alt | self.shift == 0
-            && (self.meta == 0 || is(mode::LIVE_HOVER));
+        let console = self.console(value, modes, stage);
         let result = if down && is(mode::SECTION_KEY) && self.ctrl != 0 {
             Some(Step::Reset)
         } else if is(mode::REVIEW) {

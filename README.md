@@ -88,6 +88,8 @@ The program runs in the background after installation. Press `§`, then a sequen
 | `§tn` | Turn clipboard text into an identifier |
 | `§pam` / `§par` | Attach to / restart the background service |
 
+Opening another review with **F4** or from the taskbar saves your place and closes the current review just like **Esc**. You can reopen it later to continue.
+
 Every folder in `~/projects` also gets its own shortcut, made from its initials. Press **F1** in the notes list for its key help. See [all hotkeys](docs/hotkeys.md), [notes](docs/notes.md), and [code review](docs/code-review.md).
 
 ### Commands
